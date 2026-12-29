@@ -7,13 +7,13 @@ function WideMe() {
   return html`<main class="wide"><div class="top"><h1>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h1>
       <button class="pill" onClick=${() => openSheet('ask')}>Ask about your data</button><button class="pill on" onClick=${() => Native.go('camera')}>Log food</button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
     <${NeedsAi}/><${Undo}/>
-    <div class="dash"><div class="cols">
+    <${Pending}/><div class="dash"><div class="cols">
       <div class="a"><${Summary} t=${dayTotals(day)} frac=${dayFraction(now, settings.start, settings.end)}/>${settings.weight && !did && html`<${Morning}/>`}${WEB && html`<button class="drop" onClick=${() => Native.go('camera')}>Drop a food photo anywhere, or paste one</button>`}</div>
       <section class="card mus"><${Guy} bg=${CARD} lively levels=${Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0]))} label="Muscles trained this week" tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} small level=${m => setLevel(by[m])} label="Muscles trained this week"/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || `${hit} of ${GROUPS.length} muscles trained this week`}</button>`}/></section>
       <section class="card all"><h3 style="margin-bottom:8px">${settings.kj ? 'Energy' : 'Calories'}, last 14 days</h3><${Trend} keys=${span(T, 14)} n=${energyN} goal=${settings.goals.energy_kcal || 0}/></section>
       <section class="card"><div class="h2row"><h3>${avg ? kilos(avg) : list.length ? kilos(list[list.length - 1].kg) : 'Weight'}</h3><button class="blue" onClick=${() => openSheet('body')}>Body</button></div><p class="grey">${trend.ready ? `${signed(trend.perWeek)} a week` : 'Check in a few mornings a week to see your trend'}</p>
         ${w.length > 1 && html`<${Line} rows=${w.map(x => ({t: x.d, v: weekAverage(list, x.d), label: dayName(x.k)}))} fmt=${kilos} label="Weight, 7-day average"/>`}</section>
-      <section class="card"><div class="h2row"><h3>${best ? best.e.name : 'Strength'}</h3><button class="blue" onClick=${() => openSheet('training')}>Training</button></div><p class="grey">${best ? 'Estimated 1-rep max on your most used lift' : 'Log a lift twice to see it here'}</p>
+      <section class="card"><div class="h2row"><h3>${best ? best.e.name : 'Strength'}</h3><button class="blue" onClick=${() => openSheet('training')}>Training</button></div><p class="grey">${best ? 'Estimated max for 1 rep on your most used lift' : 'Log a lift twice to see it here'}</p>
         ${best && html`<${Line} rows=${best.h.map(x => ({t: x.t, v: settings.lb ? x.e1rm * 2.20462 : x.e1rm, label: dayName(dayKey(new Date(x.t)))}))} fmt=${v => `${Math.round(v * 10) / 10} ${liftUnit()}`} label=${best.e.name}/>`}</section></div>
       <aside class="card feed"><${Timeline}/></aside></div></main>`;
 }
@@ -31,7 +31,7 @@ function WideTrain() {
 }
 function WideExercise({e}) {
   const h = exerciseHistory(tracked(), e.name), {spec} = pictureOf(e.name), next = nextTime(e.name), field = {w: 'e1rm', b: 'reps', t: 'secs', d: 'secs'}[e.kind], unit = v => (field === 'e1rm' ? kgText(Math.round(v * 10) / 10) : field === 'reps' ? plural(Math.round(v), 'rep') : mmss(v)), scale = settings.lb && field === 'e1rm' ? 2.20462 : 1;
-  const rows = h.filter(x => x[field] > 0).map(x => ({t: x.t, v: x[field] * scale, label: dayName(dayKey(new Date(x.t)))})), what = {e1rm: 'Estimated 1-rep max', reps: 'Most reps', secs: 'Longest'}[field];
+  const rows = h.filter(x => x[field] > 0).map(x => ({t: x.t, v: x[field] * scale, label: dayName(dayKey(new Date(x.t)))})), what = {e1rm: 'Max for 1 rep (est.)', reps: 'Most reps', secs: 'Longest'}[field];
   return html`<div class="exd"><section class="card hero"><div><h2>${e.name}</h2><p class="grey">${[e.equip !== 'None' && e.equip, gymName(e.gear.gym)].filter(Boolean).join(' at ')}. ${[e.muscle, ...e.more].join(', ')}</p>
       ${next && html`<small>Next time</small><strong>${e.kind === 'b' ? `${next.reps} reps${next.kg ? ` with ${kgText(next.kg)}` : ''}` : `${kgText(next.kg)} × ${next.reps}`}</strong>`}<button class="more blue" onClick=${() => openSheet('exercise', {name: e.name})}>Muscles, rep range and settings</button></div>
       ${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}</section>

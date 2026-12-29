@@ -20,6 +20,7 @@ function Train() {
   const start = r => { startWorkout(r); openLive(); };
   return html`<main><div class="top"><h1>Train<small>${week ? `${plural(week, 'workout')} in the last 7 days` : 'Nothing in the last 7 days'}</small></h1></div>
     <button class="btn main" style="margin-top:12px" onClick=${() => (active ? openLive() : start(null))}>${!active ? 'Start an empty workout' : active.editing ? 'Go back to your edit' : 'Resume workout'}</button>
+    ${!gear.list.length && !active && html`<button class="card rec" style="margin-top:14px" onClick=${() => openSheet('starter')}><b>First time? Start here</b><small>Pick what your gym has and get a short full-body session.</small></button>`}
     <${WaitingGear}/><button class="card rec" style="margin-top:14px" onClick=${() => openSheet('exercises')}><b>My equipment</b><small>${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Empty. Add machines and exercises as you use them'}</small></button>
     <div class="h2row"><h2>Routines</h2><button class="blue" onClick=${() => openSheet('routine')}>New</button></div>
     ${routines.list.map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
@@ -60,7 +61,8 @@ function Block({b, bi}) {
     ${(b.ss || b.note || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) && repText(b, ex.kind), b.note].filter(Boolean).join('. ')}</p>`}
     ${here !== undefined && html`<p class="bn warn">This one is at ${gymName(ex.gear.gym)}.${here ? '' : ' Add the one here to track it separately.'}</p>${here && html`<button class="add" style="margin:0 0 10px" onClick=${() => change({ex: here.name})}>Use ${here.name} instead</button>`}`}
     ${adv && left && html`<p class="bn adv"><b>${ex.kind === 'b' ? `Aim for ${adv.reps} reps${adv.kg ? ` with ${kgText(adv.kg)} added` : ''}` : `Try ${kgText(adv.kg)} × ${adv.reps}${adv.fast ? ', fast' : ''}`}</b> ${adviceWhy(b, adv)}${ex.kind === 'w' && adv.before < 3 && adv.high > adv.low ? ` Your real level is likely between ${kgText(adv.low)} and ${kgText(adv.high)}.` : ''}</p>`}
-    ${adv && left && bi === active.blocks.findIndex(x => adviceFor(x)) && tracked().filter(w => w.from === 'forkcast').length < 3 && html`<p class="bn grey">An estimate from your logs. Go lighter if unsure, and stop if it hurts.</p>`}
+    ${adv && left && bi === active.blocks.findIndex(x => adviceFor(x)) && tracked().filter(w => w.from === 'forkcast').length < 3 && html`<p class="bn grey">${brain().m.first.length ? 'An estimate from your logs' : 'A starting guess, with none of your own logs yet'}. Go lighter if unsure, and stop if it hurts.</p>`}
+    ${plateNote(pictureOf(b.ex).spec) && !b.sets.some(s => s.done) && html`<p class="bn grey">${plateNote(pictureOf(b.ex).spec)}</p>`}
     <${RangeRow} b=${b} bi=${bi} adv=${left ? adv : null}/>
     ${tip && tip.up && !active.editing && html`<p class="bn good">You hit every rep last time. Try ${kgText(tip.kg)} × ${tip.reps}.</p>`}
     <div class=${`set head k${ex.kind} ${settings.rpe ? 'rpe' : ''}`}><span>Set</span><span>Last time</span>${HEADS[ex.kind]().map(h => html`<span class=${ex.kind === 't' ? 'wide2' : ''}>${h}</span>`)}${settings.rpe && html`<span>RPE</span>`}<span/></div>
@@ -85,7 +87,7 @@ function Live() {
 function SetType({s: {bi, si}}) {
   const b = active && active.blocks[bi], s = b && b.sets[si];
   if (!s) return null;
-  const about = {normal: 'Counts towards your volume and records', warmup: "Doesn't count towards volume or records", drop: 'Lighter weight straight after the last set', failure: "You couldn't do another rep"};
+  const about = {normal: 'Counts towards your totals and records', warmup: "Doesn't count towards totals or records", drop: 'Lighter weight straight after the last set', failure: "You couldn't do another rep"};
   return html`<${Menu} title=${`Set ${si + 1}`}>${SET_TYPES.map(([id, name]) => html`<${Choice} on=${s.type === id} name=${name} about=${about[id]} pick=${() => { setSet(bi, si, {type: id}); closeSheet(); }}/>`)}
     <button class="btn bad" onClick=${() => { saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? {...x, sets: x.sets.filter((y, j) => j !== si)} : x))}); closeSheet(); }}>Delete set</button><//>`;
 }
@@ -120,7 +122,7 @@ function Plates({s}) {
 /** Shared by the live workout and the main settings. */
 const WorkoutSettings = () => html`<div class="card tight">
   <button class="f lk" onClick=${() => openSheet('traingoal')}><span class="l">Training goal<small>Sets your rep ranges</small></span><span class="grey">${trainGoal().name}</span><${Icon} n="next" s=${18}/></button>
-  <${Check} id="rpe" name="Track RPE" about="Effort out of 10. 8 means you had two reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
+  <${Check} id="rpe" name="Track effort (RPE)" about="Effort out of 10. 8 means you had two reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
   <${Check} id="al" name="Ask how many more you could have done" about=${settings.rpe ? "Not asked while RPE is on, as RPE says the same thing" : "On every set of a new machine, then only on the last set. It makes suggestions much better"} on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
   <${Check} id="ar" name="Start a rest timer after each set" on=${settings.autoRest} set=${autoRest => { saveSettings({autoRest}); if (active) saveActive({...active, blocks: active.blocks.map(b => ({...b, rest: autoRest ? b.rest || settings.rest : 0}))}); }}/>
   ${settings.autoRest && html`<div class="f"><span class="l">Usual rest</span><${RestPick} v=${settings.rest} set=${rest => saveSettings({rest})}/></div>`}
@@ -145,7 +147,7 @@ function Finish() {
 }
 
 /* ---------- a finished workout ---------- */
-const RECORD = {weight: v => `heaviest, ${kgText(v)}`, e1rm: v => `best estimated 1-rep max, ${kgText(Math.round(v * 10) / 10)}`, volume: v => `most lifted in one set, ${kgText(v)}`, reps: v => `most reps, ${v}`, time: v => `longest, ${mmss(v)}`};
+const RECORD = {weight: v => `heaviest, ${kgText(v)}`, e1rm: v => `best estimated max for 1 rep, ${kgText(Math.round(v * 10) / 10)}`, volume: v => `most lifted in one set, ${kgText(v)}`, reps: v => `most reps, ${v}`, time: v => `longest, ${mmss(v)}`};
 function Workout({s: {id, fresh}}) {
   const w = training.list.find(x => x.id === id), [msg, setMsg] = useState('');
   if (!w) return html`<${Sheet} title="Workout"><p class="grey">This workout was deleted.</p><//>`;
@@ -153,15 +155,15 @@ function Workout({s: {id, fresh}}) {
   for (const r of w.records || []) (rec[r.ex] = rec[r.ex] || []).push(r);
   return html`<${Sheet} title=${workoutName(w)}><p class="grey" style="margin-top:4px">${when(w.start)}${w.gym && gymName(w.gym) ? ` at ${gymName(w.gym)}` : ''}${w.from === 'hevy' ? ', from Hevy' : w.from === 'import' ? `, from ${w.app || 'another app'}` : w.from === 'phone' ? ', from Health Connect' : ''}</p>
     ${fresh && html`<p class="lead" style="margin:12px 0 0">${(w.records || []).length ? `Nice work. New records on ${plural(Object.keys(rec).length, 'exercise')}.` : 'Nice work. Saved.'}</p>`}
-    <div class="card total three"><div class="stat"><small>Time</small>${Math.round((w.end - w.start) / 60000)} min</div>${blocks.length > 0 && html`<div class="stat"><small>Sets</small>${doneSets(w)}</div><div class="stat"><small>Volume</small>${lifted(w)}</div>`}</div>
-    ${(w.photos || []).length > 0 ? html`<div class="photos">${w.photos.map((p, i) => html`<figure key=${p}><img src=${`photo/${p}`} alt=${`Photo ${i + 1} from this workout`} onClick=${() => openSheet('photo', {p, drop: () => dropWorkoutPhoto(id, p)})}/></figure>`)}</div><button class="more blue" onClick=${() => snapWorkout(w)}>Add another photo</button>` : html`<button class=${'btn snap ' + (fresh ? 'main' : '')} style="margin-top:14px" onClick=${() => snapWorkout(w)}><${Icon} n="camera" s=${20}/>${fresh ? 'Take a photo to finish' : 'Add a photo'}</button>`}
+    <div class="card total three"><div class="stat"><small>Time</small>${Math.round((w.end - w.start) / 60000)} min</div>${blocks.length > 0 && html`<div class="stat"><small>Sets</small>${doneSets(w)}</div><div class="stat"><small>Total lifted</small>${lifted(w)}</div>`}</div>
+    ${(w.photos || []).length > 0 ? html`<div class="photos">${w.photos.map((p, i) => html`<figure key=${p}><img src=${`photo/${p}`} alt=${`Photo ${i + 1} from this workout`} onClick=${() => openSheet('photo', {p, drop: () => dropWorkoutPhoto(id, p)})}/></figure>`)}</div><button class="more blue" onClick=${() => snapWorkout(w)}>Add another photo</button>` : html`<button class="btn snap" style="margin-top:14px" onClick=${() => snapWorkout(w)}><${Icon} n="camera" s=${20}/>Add a photo${fresh ? ' (optional)' : ''}</button>`}
     ${w.note && html`<p style="margin-top:14px">${w.note}</p>`}
     ${blocks.map(b => { const kind = findExercise(b.ex).kind; let n = 0; return html`<div class="card item"><button class="blue exl" onClick=${() => openSheet('exercise', {name: b.ex})}>${b.ex}</button>${(b.ss || b.note) && html`<p class="why">${[b.ss && `Superset ${b.ss}`, b.note].filter(Boolean).join('. ')}</p>`}
       ${b.sets.map(s => html`<p class="ds"><span>${TYPE_MARK[s.type] || ++n}</span>${setText(s, kind)}${s.rpe ? html`<em>RPE ${s.rpe}</em>` : s.left !== undefined && s.left !== null ? html`<em>${s.left}${s.left >= 12 ? '+' : ''} left</em>` : ''}</p>`)}
       ${(rec[b.ex] || []).slice(0, 2).map(r => html`<p class="good hint2">New record: ${RECORD[r.kind](r.value)}</p>`)}</div>`; })}
     ${!blocks.length && html`<p class="hint">Your phone only shares when you trained, not the exercises.</p>`}
     <h2>What you'd eaten</h2><div class="card">${f ? html`<p>${grams(f.carbs4)} g carbs in the 4 hours before${f.since !== null ? `, last meal ${mins(f.since)} earlier` : ''}.</p>${x.perf !== null && x.perf !== undefined && html`<p class="grey" style="margin-top:6px">You were ${perfText(x.perf)} compared with your last three goes at these exercises.</p>`}` : html`<p class="grey">Not enough food logged in the day before to say.</p>`}</div>
-    ${blocks.length > 0 && html`<h2>Review</h2>${!v || v.status === 'failed' ? html`${v && html`<p class="fail" style="margin:0 0 10px">${v.error}</p>`}<button class="btn ask" disabled=${!aiReady()} onClick=${() => reviewWorkout(id)}><${Icon} n="spark" s=${20}/>${v ? 'Try again' : 'How did this session go?'}</button>` : v.status === 'working' ? html`<${Working} text="Comparing it with your recent sessions"/>`
+    ${blocks.length > 0 && html`<h2>Review</h2>${!v || v.status === 'failed' ? html`${v && html`<p class="fail" style="margin:0 0 10px">${v.error}</p>`}<button class="btn ask" disabled=${!aiReady()} onClick=${() => reviewWorkout(id)}><${Icon} n="spark" s=${20}/>${v ? 'Try again' : 'How did this session go?'}</button>${!aiReady() && html`<p class="hint">A written review needs an AI service. You can add one in Settings.</p>`}` : v.status === 'working' ? html`<${Working} text="Comparing it with your recent sessions"/>`
       : html`<div class="card"><p>${v.verdict}</p>${v.points.length > 0 && html`<ul>${v.points.map(p => html`<li>${p}</li>`)}</ul>`}${v.next_time.length > 0 && html`<h3 style="margin-top:14px">Next time</h3>${v.next_time.map(n => html`<p style="margin-top:8px"><b class="sb">${n.exercise}</b><br/>${n.advice}</p>`)}`}<${ByAi} more="Go by how you feel on the day."/></div>`}`}
     <div style="margin-top:20px">${blocks.length > 0 && html`<button class="btn" disabled=${!!active} onClick=${() => { startWorkout({id: null, name: workoutName(w), blocks: toRoutine(blocks)}); go({sheets: []}); openLive(); }}>Do this workout again</button>
       <button class="btn" disabled=${!!msg} onClick=${() => { saveRoutines([...routines.list, {id: uid(), name: workoutName(w), blocks: toRoutine(blocks)}]); setMsg('Saved to your routines'); }}>${msg || 'Save as a routine'}</button><button class="btn" disabled=${!!active} onClick=${() => { if (editWorkout(w)) swapSheet('live'); }}>Edit</button>`}
@@ -192,6 +194,14 @@ function Picture({e}) {
     ${own && spec && html`<button class="more blue" onClick=${() => (fits === 'name' ? askPose(g.id) : setPose(g.id, {fits: 'none'}))}>${fits === 'name' ? 'Wrong movement? Match it again' : 'Hide this animation'}</button>`}
     ${own && drawError && html`<p class="fail">${drawError}</p>`}`}`;
 }
+/** How to set up and do it, under the figure, with anything read off your machine's own sticker. */
+function HowTo({e}) {
+  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && MOVE_CUES[spec.movement], note = plateNote(spec), sticker = e.gear && e.gear.setup;
+  return html`${sticker && html`<div class="card cues"><p><b>From your machine's sticker</b> ${sticker}</p></div>`}
+    ${(cues || note) && html`<div class="card cues">${cues && html`${['Set up', 'Do', 'Avoid'].map((t, i) => html`<p><b>${t}</b> ${cues[i]}</p>`)}`}${note && html`<p>${note}</p>`}</div>`}`;
+}
+/** Sleds weigh different amounts, so only what you add is counted. */
+const plateNote = spec => (spec && ['leg_press', 'hack_squat'].includes(spec.movement) ? 'Weight: count the plates or the stack, not the sled. Do it the same way each time.' : '');
 /** Your photo of it if there is one, else a still of the figure. */
 function Mini({e}) {
   if (e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo)) return html`<img class="still" src=${`thumb/${e.gear.photo}`} alt=""/>`;
@@ -199,11 +209,13 @@ function Mini({e}) {
   return spec && html`<${Still} spec=${spec}/>`;
 }
 function Exercise({s: {name}}) {
-  const e = findExercise(name), h = exerciseHistory(e.gear ? tracked() : training.list, name), views = {w: [['e1rm', 'Est. 1-rep max'], ['top', 'Heaviest'], ['volume', 'Volume']], b: [['reps', 'Most reps']], t: [['secs', 'Longest']], d: [['secs', 'Longest']]}[e.kind];
+  const e = findExercise(name), h = exerciseHistory(e.gear ? tracked() : training.list, name), views = {w: [['e1rm', 'Max for 1 rep (est.)'], ['top', 'Heaviest'], ['volume', 'Total lifted']], b: [['reps', 'Most reps']], t: [['secs', 'Longest']], d: [['secs', 'Longest']]}[e.kind];
+  const [mean, setMean] = useState(false), plainly = [e.muscle, ...(e.more || [])].filter(m => MUSCLE_MEANS[m]);
   const [v, setV] = useState(views[0][0]), fmt = (k, x) => (!x ? '–' : k === 'reps' ? String(Math.round(x)) : k === 'secs' ? mmss(x) : kgText(Math.round(x * 10) / 10)), scale = settings.lb && v !== 'reps' && v !== 'secs' ? 2.20462 : 1;
   const rows = h.filter(x => x[v] > 0).map(x => ({t: x.t, v: x[v] * scale, label: dayName(dayKey(new Date(x.t)))}));
-  return html`<${Sheet} title=${name} right=${e.gear && html`<button class="blue tb" onClick=${() => openSheet('editgear', {id: e.gear.id})}>Edit</button>`}><p class="grey">${[e.muscle, ...(e.more || [])].join(', ')}${e.equip && e.equip !== 'None' ? `. ${e.equip}` : ''}${e.gear && e.gear.gym ? ` at ${gymName(e.gear.gym)}` : ''}</p>
-    <${Picture} e=${e}/>${e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo) && html`<img class="gearpic" src=${`photo/${e.gear.photo}`} alt="Your photo of it"/>`}
+  return html`<${Sheet} title=${name} right=${e.gear && html`<button class="blue tb" onClick=${() => openSheet('editgear', {id: e.gear.id})}>Edit</button>`}><p class="grey">${[e.muscle, ...(e.more || [])].join(', ')}${e.equip && e.equip !== 'None' ? `. ${e.equip}` : ''}${e.gear && e.gear.gym ? ` at ${gymName(e.gear.gym)}` : ''}${plainly.length > 0 && html` <button class="what blue" aria-expanded=${mean} onClick=${() => setMean(!mean)}>Where's that?</button>`}</p>
+    ${mean && html`<div class="card cues">${plainly.map(m => html`<p><b class="sb">${m}</b> ${MUSCLE_MEANS[m]}</p>`)}</div>`}
+    <${Picture} e=${e}/><${HowTo} e=${e}/>${e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo) && html`<img class="gearpic" src=${`photo/${e.gear.photo}`} alt="Your photo of it"/>`}
     ${!h.length ? html`<div class="card empty" style="margin-top:14px"><p class="grey">Log this once to start its history.</p></div>${e.gear && html`<${GearStory} g=${e.gear}/>`}` : html`
       <div class="card total three" style="margin-bottom:12px">${views.map(([k, t]) => html`<div class="stat"><small>${t}</small>${fmt(k, Math.max(...h.map(x => x[k])))}</div>`)}</div>
       ${rows.length > 1 && html`${views.length > 1 && html`<${Seg} name="Chart" items=${views} on=${v} pick=${setV}/>`}<div class="card"><${Line} key=${v} rows=${rows} fmt=${x => fmt(v, x / scale)} label=${name}/></div>`}
@@ -226,16 +238,19 @@ function Routine({s}) {
     ${old && html`<${Sure} text="Delete routine" act=${() => { saveRoutines(routines.list.filter(x => x.id !== r.id)); closeSheet(); }}/>`}<//>`;
 }
 function Coach() {
-  const [a, setA] = useState({goal: trainGoal().name, days: (profile || {}).sessions || 3, minutes: 60, experience: 'Some experience', note: ''}), p = draftPlan, set = o => setA({...a, ...o}), one = l => l.map(x => [x, x]);
+  const logged = training.list.length, [a, setA] = useState({goal: trainGoal().name, days: (profile || {}).sessions || 3, minutes: 60, experience: logged < 12 ? 'New to it' : logged < 100 ? 'Some experience' : 'Experienced', note: ''}), p = draftPlan, set = o => setA({...a, ...o}), one = l => l.map(x => [x, x]);
   const keep = () => { saveRoutines([...routines.list, ...p.days.map(d => ({id: uid(), name: d.name, blocks: d.blocks.map(b => ({id: uid(), ...b}))}))]); draftPlan = null; closeSheet(); };
   if (p && p.status === 'working') return html`<${Sheet} title="Make me a plan"><${Working} text="Writing your routines. This can take a minute."/><//>`;
   if (p && p.status === 'done') return html`<${Sheet} title="Your plan"><p class="lead">${p.summary}</p>${p.days.map(d => html`<div class="card item"><strong class="wh">${d.name}</strong>${d.blocks.map(b => html`<p class="ds2"><b class="sb">${b.ex}</b><small>${b.sets.length} × ${repText(b, findExercise(b.ex).kind)}, ${mmss(b.rest)} rest${b.ss ? `, superset ${b.ss}` : ''}${b.note ? `. ${b.note}` : ''}</small></p>`)}</div>`)}
     <${ByAi} more="Swap anything that hurts or doesn't suit you, and see a professional about injuries."/>
     <button class="btn main" style="margin-top:16px" onClick=${keep}>Save ${plural(p.days.length, 'routine')}</button><button class="btn" onClick=${() => { draftPlan = null; redraw(); }}>Change what I asked for</button><//>`;
-  return html`<${Sheet} title="Make me a plan">${p && html`<p class="fail">${p.error}</p>`}<${NeedsAi}/>${gear.list.length < 4 ? html`<p class="lead">Add what you train with first. A plan only uses your own equipment, and ${gear.list.length ? `${plural(gear.list.length, 'exercise')} isn't enough yet` : 'there is none yet'}.</p><button class="btn main" style="margin:14px 0" onClick=${() => swapSheet('exercises')}>Add equipment</button>` : html`<p class="grey">Built from the ${gear.list.length} exercises in your equipment.</p>`}
+  const n = gear.list.length, few = n < 4;
+  const why = !aiReady() ? 'A plan is written by an AI service, and none is set up.' : few ? `A plan needs at least 4 exercises. You have ${n}, so add ${4 - n} more.` : '';
+  const foot = html`${why && html`<p class="why-not">${why}</p>`}<button class="btn main" disabled=${!!why} onClick=${() => planRoutines({goal: a.goal, days_a_week: a.days, minutes_per_session: a.minutes, experience: a.experience, notes: a.note.trim()})}>Make my plan</button>`;
+  return html`<${Sheet} title="Make me a plan" foot=${foot}>${p && html`<p class="fail">${p.error}</p>`}
+    ${why ? html`<p class="lead">${why}${!aiReady() && few ? ` It also needs at least 4 exercises, and you have ${n}.` : ''}</p>${!n && html`<button class="btn main" style="margin-top:12px" onClick=${() => swapSheet('starter')}>First time? Start here</button>`}${few && html`<button class="btn" style="margin-top:10px" onClick=${() => swapSheet('exercises')}>Add equipment</button>`}${!aiReady() && html`<button class="btn" style="margin-top:10px" onClick=${() => openSheet('settings')}>Add an AI service</button>`}` : html`<p class="grey">Built from the ${n} exercises in your equipment.</p>`}
     <h2>Goal</h2><${Pills} items=${one(TRAIN_GOALS.map(g => g.name))} on=${a.goal} pick=${goal => set({goal})}/>
     <h2>Days a week</h2><${Pills} items=${one([1, 2, 3, 4, 5, 6])} on=${a.days} pick=${days => set({days})}/><h2>Time per session</h2><${Pills} items=${[30, 45, 60, 75, 90].map(x => [x, `${x} min`])} on=${a.minutes} pick=${minutes => set({minutes})}/>
     <h2>Experience</h2><${Pills} items=${one(['New to it', 'Some experience', 'Experienced'])} on=${a.experience} pick=${experience => set({experience})}/>
-    <h2>Anything else?</h2><textarea class="text" aria-label="Anything else" placeholder="Injuries, exercises you love or hate, muscles to focus on" value=${a.note} onInput=${e => set({note: e.target.value})}/>
-    <button class="btn main" style="margin-top:18px" disabled=${!aiReady() || gear.list.length < 4} onClick=${() => planRoutines({goal: a.goal, days_a_week: a.days, minutes_per_session: a.minutes, experience: a.experience, notes: a.note.trim()})}>Make my plan</button><//>`;
+    <h2>Anything else?</h2><textarea class="text" aria-label="Anything else" placeholder="Injuries, exercises you love or hate, muscles to focus on" value=${a.note} onInput=${e => set({note: e.target.value})}/><//>`;
 }

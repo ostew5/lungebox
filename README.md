@@ -25,8 +25,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       strength.js         the strength model: suggests weights, learns each machine and its muscles
       reps.js             training goals with their research, and a model that learns your rep ranges
       next.js             what to do next in a session
-      moves.js            the animated movements, and which one an exercise is
-      gear.js             what a machine or typed exercise is, and which muscles it starts on
+      moves.js            the animated movements, which one an exercise is, and how to do each
+      gear.js             what a machine or typed exercise is, which muscles it starts on, and a first session
       place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
       gym.js              your equipment, joined to the model and your workouts
