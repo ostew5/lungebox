@@ -33,7 +33,7 @@ function Sport({s}) {
 }
 
 /** A gym session from earlier: when and how long first, then the usual tracker. */
-function Past() {
+function LogPast() {
   const [d, setD] = useState({start: Date.now() - 86400000, mins: 60}), ok = d.mins > 0 && d.start + d.mins * 60000 <= Date.now();
   return html`<${Sheet} title="Log a past workout" foot=${html`<button class="btn main" disabled=${!ok || !!active} onClick=${() => { startPast(d.start, d.mins); swapSheet('live'); }}>Add the exercises</button>`}>
     <p class="grey" style="margin:4px 0 12px">Say when it was and how long it took, then add what you did.</p><${WhenFields} start=${d.start} mins=${d.mins} set=${(t, mins) => setD({start: t ?? d.start, mins})}/>

@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, sport: Sport, past: Past, times: Times, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
@@ -25,7 +25,7 @@ window.onStart = what => {
   if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
 };
 // Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
-window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; closeSheet(); return true; };
+window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : closeSheet(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
@@ -35,7 +35,8 @@ showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
 showFind = o => { go({tab: 'me', sheets: [{...o, kind: 'find', key: uid()}]}); };
 window.onTyped = text => Native.matches(JSON.stringify(quickMatches(text)));
 window.onFind = (text, pick, photos, ask) => showFind({q: text, pick, photos: JSON.parse(photos || '[]'), ask: !!ask});
-if (!profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];
+// Never over a workout in progress, and not again once it has been left.
+if (!active && !settings.setupDone && !profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];
 else if (active && ui.tab === 'train') ui.sheets = [{kind: 'live', key: uid()}];
 if (settings.notice !== NOTICE) ui.sheets = [...ui.sheets, {kind: 'facts', key: uid()}];
 render(html`<${App}/>`, document.getElementById('app'));

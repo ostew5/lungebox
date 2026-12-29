@@ -14,7 +14,7 @@ const STYLE_NAMES = {2: ['heavier', 'lighter'], 3: ['heavier', 'middle', 'lighte
 function Reps({s}) {
   const g = gearOf(s.name), b = active && s.bi !== undefined ? active.blocks[s.bi] : null, now = rangeFor(s.name, b), [r, setR] = useState(s.to ? around(Math.log(s.to)) : [now.lo, now.hi]), [lock, setLock] = useState(now.how === 'lock');
   if (!g) return html`<${Sheet} title="Rep range"><p class="grey">This exercise isn't in your equipment.</p><//>`;
-  const goal = trainGoal(), big = isBig(g), warn = offRangeFine(s.name, g.kind) ? '' : rangeWarning(goal, big, r[0], r[1]), m = repStyle(), k = m.style(s.name), group = m.styles.length > 1 && k >= 0 ? m.styles[k].names.filter(n => n !== s.name) : [], step = (i, d) => { const x = [...r]; x[i] = Math.max(1, Math.min(60, x[i] + d)); if (i) x[0] = Math.min(x[0], x[1]); else x[1] = Math.max(x[0], x[1]); setR(x); };
+  const goal = trainGoal(), big = isBig(g), warn = offRangeFine(s.name, g.kind) ? '' : rangeNote(g, r[0], r[1], r[0] === now.lo && r[1] === now.hi ? now.how : 'you'), m = repStyle(), k = m.style(s.name), group = m.styles.length > 1 && k >= 0 ? m.styles[k].names.filter(n => n !== s.name) : [], step = (i, d) => { const x = [...r]; x[i] = Math.max(1, Math.min(60, x[i] + d)); if (i) x[0] = Math.min(x[0], x[1]); else x[1] = Math.max(x[0], x[1]); setR(x); };
   const stepper = (i, label) => html`<div class="f"><span class="l">${label}</span><span class="near"><button aria-label=${`Lower ${label.toLowerCase()}`} onClick=${() => step(i, -1)}>−</button><b>${r[i]}</b><button aria-label=${`Raise ${label.toLowerCase()}`} onClick=${() => step(i, 1)}>+</button></span></div>`, same = r[0] === now.lo && r[1] === now.hi && lock === (now.how === 'lock');
   return html`<${Sheet} title="Rep range"><p class="grey" style="margin-top:4px">${s.name}</p>
     <div class="card tight" style="margin-top:12px">${stepper(0, 'From')}${stepper(1, 'To')}<${Check} id="rlock" name="Keep it fixed" about="Otherwise it adjusts to how you train" on=${lock} set=${setLock}/></div>
@@ -29,7 +29,7 @@ function Reps({s}) {
 /** The rep range under an exercise in a workout. It speaks up when the weight changes or doesn't fit. */
 function RangeRow({b, bi, adv}) {
   if (!modelled(gearOf(b.ex)) || active.editing) return null;
-  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeWarning(trainGoal(), isBig(gearOf(b.ex)), r.lo, r.hi), open = to => openSheet('reps', {name: b.ex, bi, to});
+  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
   return off ? html`<div class="rr off"><p>${plural(off, 'rep')} at that weight is outside your ${r.lo} to ${r.hi}.</p><button onClick=${() => open(off)}>Change rep range?</button></div>`
     : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}${side}. Change rep range?` : repsText(r.lo, r.hi) + side}</button>${warn && html`<span class="grey">Outside the usual range for your goal</span>`}</div>`;
 }

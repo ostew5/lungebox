@@ -61,6 +61,12 @@ function DayHead({k}) {
   const line = k === today() ? '' : [on && `${energy(t.energy_kcal)} ${energyUnit()}`, on && `${grams(t.protein_g)} g protein`, (body.days[k] || {}).kg && kilos(body.days[k].kg)].filter(Boolean).join(', ');
   return html`<div class="dayhead"><div><b>${dayName(k)}</b>${line && html`<small>${line}</small>`}</div>${on && html`<button class="pill" disabled=${busy} onClick=${() => { if (!v || v.status === 'failed') review(k); openSheet('review', {k}); }}>${busy ? 'Reviewing' : v && v.verdict ? 'See review' : k === today() ? 'Review so far' : 'Review day'}</button>`}</div>`;
 }
+/** Every finished workout, newest first. */
+function Past() {
+  const [n, setN] = useState(30), list = [...training.list].reverse();
+  return html`<${Sheet} title="Past workouts"><div style="height:8px"/>${list.slice(0, n).map(w => html`<button class="card rec" key=${w.id} onClick=${() => openSheet('workout', {id: w.id})}><b>${workoutName(w)}</b><small>${when(w.start)}, ${workoutLine(w)}</small></button>`)}
+    ${!list.length && html`<p class="grey">No workouts yet.</p>`}${list.length > n && html`<button class="btn" onClick=${() => setN(n + 30)}>Show more</button>`}<//>`;
+}
 const FEED = {all: () => true, food: e => e.m, train: e => e.w, photos: e => (e.m ? e.m.photos : e.w.photos || []).length > 0};
 function Timeline() {
   const [n, setN] = useState(12), show = ui.feed, posts = [], wk = new Set(training.list.map(w => dayKey(new Date(w.start))));

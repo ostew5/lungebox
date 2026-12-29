@@ -147,6 +147,8 @@ function You() {
       : html`<p class="grey">${missing.length ? `Add your ${missing.join(' and ')} to see these.` : 'These need an adult age.'}</p>`}<//>`;
 }
 
+/** Leaving the first questions, by Skip or Back, means they aren't asked again. */
+const leaveSetup = () => { saveSettings({setupDone: true}); closeSheet(); };
 /* ---------- first run: the same questions, one at a time ---------- */
 function Setup() {
   const old = profile || {}, [step, setStep] = useState(0);
@@ -167,7 +169,7 @@ function Setup() {
   };
   // Each step is kept when you leave it, so stopping halfway loses nothing.
   const next = () => { if (step) saveProfile({...(profile || {}), ...full, fat: full.fat || (profile || {}).fat || null}); saveSettings({aim: p.aim}); setStep(step + 1); [...document.querySelectorAll('.sheet')].pop().scrollTo(0, 0); };
-  return html`<div class="sheet"><main><div class="top"><button class="round" aria-label="Back" onClick=${() => (step ? setStep(step - 1) : closeSheet())}><${Icon} n="back"/></button><h1 style="font-size:22px">${steps[step]}</h1><button class="grey" style="min-height:44px;padding:0 4px" onClick=${() => closeSheet()}>Skip</button></div>
+  return html`<div class="sheet"><main><div class="top"><button class="round" aria-label="Back" onClick=${() => (step ? setStep(step - 1) : leaveSetup())}><${Icon} n="back"/></button><h1 style="font-size:22px">${steps[step]}</h1><button class="grey" style="min-height:44px;padding:0 4px" onClick=${leaveSetup}>Skip</button></div>
     <div class="prog" aria-label=${`Step ${step + 1} of 5`}>${steps.map((x, i) => html`<i class=${i <= step ? 'on' : ''}/>`)}</div>
     ${step === 0 && AIMS.map(a => html`<${Choice} key=${a.id} on=${p.aim === a.id} name=${a.name} about=${a.about} pick=${() => set({aim: a.id})}/>`)}
     ${step === 1 && html`<div class="seg" role="group" aria-label="How exact"><button aria-pressed=${p.approx} class=${p.approx ? 'on' : ''} onClick=${() => set({approx: true})}>Approximate</button><button aria-pressed=${!p.approx} class=${p.approx ? '' : 'on'} onClick=${() => set({approx: false, ...(p.approx ? {age: me.age, height: me.height, weight: me.weight} : {})})}>Exact</button></div>

@@ -51,7 +51,7 @@ const rangeWarning = (goal, big, lo, hi) => { const ok = goal.fast && !big ? goa
 
 const RT = { // CHOICE: practical settings on a log scale, so 0.1 is about 10%
   start: 0.3, styled: 0.22, drift: 0.03, own: 0.15, followed: 0.45, odd: 1.7, wake: 0.3, show: 0.1, // show: how far the centre moves before the range on screen changes
-  within: 0.16, apart: 0.3, styles: 3,
+  within: 0.16, apart: 0.3, styles: 3, recent: 30, spread: 0.2, // a learned range takes in all but the lowest and highest fifth of your last 30 sets
 };
 const centreOf = (lo, hi) => Math.log(Math.sqrt(lo * hi)), around = c => { const lo = Math.max(1, Math.round(Math.exp(c) * 0.8)); return [lo, Math.max(lo + 1, Math.round(Math.exp(c) * 1.2))]; };
 /** The best split of the centres into one to three groups. More groups have to earn their place. */
@@ -74,6 +74,7 @@ function likelyStyle(styles, traits, ex) {
   return p[top] / t > 0.6 ? styles[top] : null;
 }
 /** sessions = [{t, items: [{ex, z (log of typical reps), own (you chose it, rather than following a suggestion)}]}] in order.
+ *  An item may list its reps, so a learned range covers what you usually do, not only the middle of it.
  *  traits = {ex: {big, lower, free}}. start(ex) = the goal's range. picks = {ex: {lo, hi, t}} ranges you set by hand. */
 function learnReps({sessions, traits, start, picks = {}}) {
   const by = {};
@@ -90,12 +91,14 @@ function learnReps({sessions, traits, start, picks = {}}) {
       const v = it.z - x.c, side = Math.abs(v) > RT.odd * Math.sqrt(x.P + R) ? Math.sign(v) : 0;
       if (side && side === x.off) { x.P += RT.wake ** 2; x.wake = 3; } else if (side && x.n >= 3) R *= 6;
       x.off = side; if (x.wake) x.wake--;
+      if (it.reps) x.done = [...(x.done || []), ...it.reps].slice(-RT.recent);
       const K = x.P / (x.P + R); x.c += K * v; x.P *= 1 - K; x.n++;
       if (Math.abs(x.c - x.at) > RT.show) { x.range = around(x.c); x.at = x.c; x.how = 'learned'; }
     }
     styles = findStyles(Object.keys(by).filter(ex => by[ex].n >= 2).map(ex => ({ex, c: by[ex].c})));
   }
-  const get = ex => { const p = picks[ex], x = by[ex]; return p && (!x || x.t !== p.t) ? picked(p) : x || begin2(ex); };
+  const covering = x => { if (x.how !== 'learned' || !x.done || x.n < 4) return x; const s = [...x.done].sort((a, b) => a - b), at = (q, f) => s[f(q * (s.length - 1))]; return {...x, range: [Math.min(x.range[0], at(RT.spread, Math.floor)), Math.max(x.range[1], at(1 - RT.spread, Math.ceil))]}; };
+  const get = ex => { const p = picks[ex], x = by[ex]; return p && (!x || x.t !== p.t) ? picked(p) : x ? covering(x) : begin2(ex); };
   return {styles, get, settled: ex => { const x = get(ex); return x.n >= 4 && !x.wake; }, style: ex => styles.findIndex(s => s.names.includes(ex))};
 }
 if (typeof module !== 'undefined') module.exports = {TRAIN_GOALS, goalById, goalPick, leftFor, rangeWarning, findStyles, learnReps, around, centreOf};

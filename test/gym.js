@@ -117,6 +117,22 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
   A.deepEqual(rec(50,8),[]);A.deepEqual(rec(35,8),['help']);A.deepEqual(rec(40,9),['helpreps']);A.equal(h.run('volume(old[0])'),0);A.equal(h.run("modelled(gearOf('Pull Up (Assisted)'))"),false);
   A.equal(h.run("suggest1({block:{sets:[{type:'normal',kg:40,reps:12}]}},{},findExercise('Pull Up (Assisted)')).kg"),35);
   A.equal(h.run("setText({kg:40,reps:8},'w',true)"),'40 kg help × 8');}
+ // ---- history with RPE turns RPE on, once; finer steps are learned; close lifts set a sensible first weight; big lifts have their own muscle shares
+ {const rows=['title,start_time,end_time,exercise_title,set_type,weight_kg,reps,rpe'];[[25,'01'],[27.5,'03'],[30,'05'],[27.5,'08']].forEach(([kg,d])=>rows.push(`Push,${d} Dec 2026 18:00,${d} Dec 2026 19:00,Triceps Rope Pushdown,normal,${kg},12,8`,`Push,${d} Dec 2026 18:00,${d} Dec 2026 19:00,Bench Press (Barbell),normal,87.5,8,8`));
+  const r=app({});r.g.csv=rows.join('\n');r.run('startImport(csv)');A.match(r.run('saveImport(true)'),/RPE/);A.equal(r.run('settings.rpe'),true);
+  r.run('saveSettings({rpe:false})');r.run('startImport(csv)');A(!/RPE/.test(r.run('saveImport(true)')));A.equal(r.run('settings.rpe'),false);
+  const step=()=>r.run("stepOf(gearOf('Triceps Rope Pushdown'))");A.equal(step(),2.5);A.equal(r.run('gapIn([20,25])'),null);A.equal(r.run('gapIn([20,30,40])'),10);
+  r.run("editGear(gearOf('Triceps Rope Pushdown').id,{step:5,stepSet:true})");A.equal(step(),5,'one you set stays');
+  r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Incline Bench Press (Barbell)')));startWorkout(null);saveActive({...active,blocks:[newBlock('Incline Bench Press (Barbell)')]})");
+  const a1=J(r.run('adviceFor(active.blocks[0])'));A.equal(a1.relative,'Bench Press (Barbell)');A(a1.kg>=52.5&&a1.kg<=70,`incline starts near but under bench, got ${a1.kg}`);
+  A.deepEqual(J(r.run("startMap(['Lower back'],['Quads','Glutes','Hamstrings','Traps'],'Deadlift (Barbell)')")),{'Lower back':.3,Quads:.2,Glutes:.2,Hamstrings:.2,Traps:.1});
+  for(const[n,m]of Object.entries(J(r.run('SHARES')))){r.g.n=n;const e=J(r.run('LIBRARY.find(e=>e.name===n)'));A.equal(Object.keys(m)[0],e.muscle,n);A.deepEqual(Object.keys(m).slice(1).sort(),[...e.more].sort(),n);A(Math.abs(Object.values(m).reduce((x,y)=>x+y,0)-1)<.001,n);A(Object.keys(m).every(g=>r.run(`GROUPS.includes('${g}')`)),n)}
+  // equipment saved with the old flat map moves to the new one, unless its muscles were changed
+  const item=(id,start)=>({id,name:id,type:'Deadlift (Barbell)',kind:'w',equip:'Barbell',gym:null,start,step:2.5,added:1}),u=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[item('a',{'Lower back':.526,Glutes:.158,Hamstrings:.158,Traps:.158}),item('b',{Glutes:1})]})});
+  A.equal(u.run("gear.list[0].start.Quads"),.2);A.deepEqual(J(u.run('gear.list[1].start')),{Glutes:1});
+  r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Fly (Machine)')));addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')))");
+  A.deepEqual(J(r.run("['Triceps Rope Pushdown','Chest Fly (Machine)','Chest Press (Machine)','Incline Bench Press (Barbell)'].map(n=>likeness('Bench Press (Barbell)',n))")),[2,1,0,0]);
+  A.deepEqual(J(r.run("['Chest Press (Machine)','Incline Bench Press (Barbell)','Lat Pulldown (Cable)','Deadlift (Barbell)'].map(movement)")),['press','press','pulldown','hinge']);}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);

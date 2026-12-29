@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
+  rpe: false, rpeSaid: false, setupDone: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 const pad = n => String(n).padStart(2, '0');
@@ -346,7 +346,11 @@ function allExercises() {
 function addExercise(e) { if (![...LIBRARY, ...custom.list].some(x => x.name.toLowerCase() === e.name.toLowerCase())) { custom = {list: [...custom.list, {more: [], ...e}]}; Native.write('exercises', JSON.stringify(custom)); } redraw(); }
 /** Your choice for this exercise, else by its name. */
 const sideFor = ex => (gearOf(ex) || {}).side ?? oneSided(ex);
-const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: settings.autoRest ? settings.rest : 0, ss: '', ...(sideFor(ex) ? {side: true} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
+/** Seconds to rest after each set. A rest of 0 means none was chosen, so the usual one applies. Only picking Off (off: true) is off. */
+const restOf = b => (b.off ? 0 : b.rest > 0 ? b.rest : settings.autoRest ? usualRest(b.ex) : 0);
+/** Heavy barbell lifts rest longer, unless you've chosen your own usual rest. */
+const usualRest = ex => (settings.rest === DEFAULTS.rest && findExercise(ex).equip === 'Barbell' && /\b(squat|deadlift|bench press|overhead press)\b/i.test((gearOf(ex) || {}).type || ex) ? 180 : settings.rest);
+const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: 0, ss: '', ...(sideFor(ex) ? {side: true} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
 
 function saveActive(a) {
   active = a;
@@ -357,7 +361,7 @@ function saveActive(a) {
 function startWorkout(routine) {
   if (active) return;
   saveActive({id: uid(), start: Date.now(), gym: gear.gym, title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
-    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
+    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
   if (settings.locate) locateGym();
 }
 /** A workout done earlier: you give the time and length, so it isn't timed by your typing. */
@@ -380,7 +384,7 @@ function logSet(bi, si, at = Date.now()) {
   const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
-  const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : b.rest;
+  const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restOf(b);
   saveActive({...active, blocks, last: at, restUntil: rest && at + rest * 1000 > Date.now() ? at + rest * 1000 : 0});
   return true;
 }
@@ -397,7 +401,7 @@ function upcoming(max = 12) {
     const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
     Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
     const round = !b.ss || a.blocks.every(x => x.ss !== b.ss || x.sets.length <= at[1] || x.sets[at[1]].done);
-    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${at[1] + 1} of ${b.sets.length}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? b.rest : 0});
+    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${at[1] + 1} of ${b.sets.length}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restOf(b) : 0});
   }
   return out;
 }
@@ -433,7 +437,9 @@ function finishWorkout(updateRoutine) {
   delete w.sets; delete w.review;
   w.records = records(w, tracked().filter(x => x.id !== w.id && x.start < w.start));
   const rest = training.list.filter(x => x.id !== w.id);
-  if (updateRoutine && active.routine) saveRoutines(routines.list.map(r => (r.id !== active.routine ? r : {...r, blocks: toRoutine(blocks, r.blocks)})));
+  const r = !old && routines.list.find(x => x.id === active.routine);
+  // New weights and reps are kept without asking. A change to the exercises or sets only goes into the routine if you said so.
+  if (r && (updateRoutine || !routineChanges(r, active.blocks).length)) saveRoutines(routines.list.map(x => (x !== r ? x : {...r, blocks: updatedRoutine(r, active.blocks, !routineChanges(r, active.blocks).length)})));
   active = null;
   Native.write('active', 'null');
   Native.workout('');
@@ -450,7 +456,14 @@ function rerecord(from) {
   const list = training.list.map(w => { if (w.from !== 'forkcast' || w.start < from || !ours.has(w)) return w; const r = records(w, mine.filter(x => x.id !== w.id && x.start < w.start)); if (JSON.stringify(r) === JSON.stringify(w.records || [])) return w; changed = true; return {...w, records: r}; });
   if (changed) saveTraining(list);
 }
-const toRoutine = (blocks, old = []) => blocks.map(b => ({id: uid(), ex: b.ex, note: b.note, rest: b.rest, ss: b.ss, ...(b.side === undefined ? {} : {side: b.side}), ...(b.load === undefined ? {} : {load: b.load}), ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps}))}));
+/** A routine's note is the pinned one. What was typed during a workout stays with that workout. */
+const toRoutine = blocks => blocks.map(b => ({id: b.from || uid(), ex: b.ex, note: b.pin || '', rest: b.rest, ...(b.off ? {off: true} : {}), ss: b.ss, ...(b.side === undefined ? {} : {side: b.side}), ...(b.load === undefined ? {} : {load: b.load}), ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps}))}));
+/** The routine after a workout. Sets that weren't ticked keep what the routine had. same: only weights and reps are taken. */
+function updatedRoutine(r, blocks, same) {
+  const now = forRoutine(r, blocks), had = b => r.blocks.find(x => x.id === b.from);
+  const sets = b => b.sets.map((s, i) => { const o = had(b) && had(b).ex === b.ex ? had(b).sets[i] : null; return {type: s.type, kg: s.done ? s.kg : o ? o.kg ?? null : null, reps: s.done ? s.reps : o ? o.reps ?? null : null}; });
+  return same ? r.blocks.map(x => { const b = now.find(y => y.from === x.id); return {...x, sets: sets(b)}; }) : toRoutine(now).map((x, i) => ({...x, sets: sets(now[i])}));
+}
 function discardWorkout() { active = null; Native.write('active', 'null'); Native.workout(''); redraw(); }
 function editWorkout(w) { if (active) return false; saveActive({id: uid(), editing: w.id, start: w.start, title: w.title, note: w.note || '', gym: w.gym || null, routine: null, last: w.end, restUntil: 0, blocks: blocksOf(w).map(b => ({...b, id: uid(), sets: b.sets.map(s => ({...s, done: s.done || w.end}))}))}); return true; }
 const editSaved = (id, fn) => saveTraining(training.list.map(w => { if (w.id !== id) return w; const c = {...w}; fn(c); return c; }));

@@ -45,5 +45,7 @@ const big=[];for(let k=0;k<200;k++)big.push({t:t0+k*D,items:[...Array(6)].map((_
  a.run(`startWorkout(null);saveActive({...active,blocks:[newBlock('${BP}')]});logSet(0,0)`);const re=app(a.F);A.equal(re.run('active.blocks.length'),1);A(re.run('adviceFor(active.blocks[0]).kg')>0);a.run('discardWorkout()');
  const e=app();e.run('startWorkout(null)');A.equal(J(e.run('planNext(60)')).items.length,0);
  for(const s of J(a.run('tables()')))for(const r of s.rows)A.equal(r.length,s.cols.length,s.name);
+ // a learned range takes in what you usually do, not only the middle of it, and isn't warned about for a set or two at one end
+ {const s=[...Array(8)].map((_,k)=>({t:t0+k*3*D,items:[{ex:'x',z:Math.log(4.5),own:true,reps:[7,4,4,5,6,4]}]})),r=run(s).get('x').range;A(r[0]<=4&&r[1]>=6,`${r}`);}
  console.log('reps ok');
 })().catch(e=>{console.error(e);process.exit(1)});
