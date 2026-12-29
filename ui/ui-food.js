@@ -35,7 +35,7 @@ function Summary({t}) {
     <div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span>${c && html`<span class=${'st ' + c.tone}>${standingText(cal, c.p)}</span>`}</div>
     ${c && bar(t.energy_kcal, c)}
     ${c && html`<button class="rng" onClick=${() => openSheet('week')}>${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}On target is ${rangeText(cal, c.z)} <${Icon} n="next" s=${15}/></button>`}
-    <div class="macros">${macros.map(n => { const w = g[n.k] && where(n, t[n.k]); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b><span class="grey"> g</span></p>${w && html`<small class="grey aim">Aim ${rangeText(n, w.z)}</small>${bar(t[n.k], w)}<small class=${w.tone}>${standingText(n, w.p)}</small>`}</div>`; })}</div>
+    <div class="macros">${macros.map(n => { const w = g[n.k] && where(n, t[n.k]); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b><span class="grey"> g</span></p>${w && html`<small class="grey aim">Aim ${rangeText(n, w.z).replace(/ (g|mg)\b/, '\u00a0$1')}</small>${bar(t[n.k], w)}<small class=${w.tone}>${standingText(n, w.p)}</small>`}</div>`; })}</div>
     <button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
 }
 

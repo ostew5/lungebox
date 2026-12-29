@@ -31,6 +31,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       import.js           workouts from any app's CSV or JSON
       gym.js              your equipment, joined to the model and your workouts
       coach.js            routines, workout reviews and questions
+      foods.js            the built-in food list, made by art/foods from USDA SR28 (public domain)
+      pick.js             finding a food in it, or typing the numbers in, with no AI
       diary.js            saved data, settings, the live workout, jobs, backup
       glance.js           the short summary that home screen widgets draw from
       data.js xlsx.js     every table in one place, and the Excel file made from it

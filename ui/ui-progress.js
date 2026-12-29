@@ -41,7 +41,8 @@ function Trend({keys, n, goal}) {
 /** The page in one sentence: calories and protein, against what counts as on target. */
 function foodSentence(rows, live, days) {
   const at = k => { const r = rows.find(r => r.n.k === k); return r && {n: r.n, have: r.avg, p: standing(r.avg, goalRange(k, r.goal))}; }, cal = at('energy_kcal'), pro = at('protein_g');
-  const gap = (x, what) => (x.p.state === 'in' ? `${what} on target` : x.p.state === 'togo' ? `${amount(x.n, x.p.by)} of ${what} ${live ? 'to go' : 'short'}` : `${amount(x.n, x.p.by)} of ${what} over`);
+  // kcal and kJ already say energy, so only the other goals are named after the amount.
+  const gap = (x, what, of = what === 'energy' ? '' : ` of ${what}`) => (x.p.state === 'in' ? `${what} on target` : `${amount(x.n, x.p.by)}${of} ${x.p.state === 'over' ? 'over' : live ? 'to go' : 'short'}`);
   const parts = [cal && gap(cal, 'energy'), pro && gap(pro, 'protein')].filter(Boolean);
   if (!parts.length) return '';
   return live ? `So far today: ${parts.join(' and ')}.` : `On average over ${plural(days, 'full day')}: ${parts.join(' and ')}.`;
