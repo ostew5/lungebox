@@ -104,7 +104,8 @@ function weightStep(name) {
   const g = findExercise(name).gear;
   if (!g || !['w', 'b'].includes(g.kind)) return 0;
   const kgs = [...new Set(tracked().flatMap(w => blocksOf(w).filter(b => b.ex === name).flatMap(b => b.sets.filter(s => s.type !== 'warmup' && s.kg > 0).map(s => s.kg))))].sort((a, b) => a - b);
-  return Math.min(g.step || usualStep(g.equip), ...kgs.slice(1).map((v, i) => Math.round((v - kgs[i]) * 100) / 100).filter(v => v >= 1));
+  // Nothing has ever been added to this bodyweight movement, so there's no step to speak of.
+  return g.kind === 'b' && !kgs.length ? 0 : Math.min(g.step || usualStep(g.equip), ...kgs.slice(1).map((v, i) => Math.round((v - kgs[i]) * 100) / 100).filter(v => v >= 1));
 }
 /** "target 5-8 reps, weight step 2.5 kg", or '' for anything not lifted. */
 function targetWords(name) {
@@ -159,7 +160,7 @@ function snapshot(question = '') {
   const lines = Object.entries(by).map(([ex, list]) => {
     const e = findExercise(ex), full = a.exercises.includes(ex), some = full ? list.slice(-150) : list.filter(x => a.named.has(x.date));
     if (!a.training && !some.length) return '';
-    const head = `${ex} (${[e.muscle, e.kind === 'b' ? 'bodyweight, kg is added' : '', targetWords(ex)].filter(Boolean).join('; ')}): ${list.length} ${list.length === 1 ? 'session' : 'sessions'} ${list[0].date}${list.length > 1 ? ` to ${list[list.length - 1].date}, top set ${best(list[0])} then ${best(list[list.length - 1])}` : `, top set ${best(list[0])}`}`;
+    const head = `${ex} (${[e.muscle, e.kind === 'b' && list.some(x => x.sets.some(s => s.kg)) ? 'bodyweight, kg is added' : '', targetWords(ex)].filter(Boolean).join('; ')}): ${list.length} ${list.length === 1 ? 'session' : 'sessions'} ${list[0].date}${list.length > 1 ? ` to ${list[list.length - 1].date}, top set ${best(list[0])} then ${best(list[list.length - 1])}` : `, top set ${best(list[0])}`}`;
     return [head, ...some.map(x => `  ${x.date}: ${x.sets.map(setShort).join(', ')}${x.note ? ` (note: ${x.note})` : ''}`)].join('\n');
   }).filter(Boolean);
   if (lines.length) out.push(`\nExercises (sets are kg×reps)\n${lines.join('\n')}`);
