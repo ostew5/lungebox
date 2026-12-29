@@ -1,21 +1,25 @@
 'use strict';
 /* Progress (food, training, body), the feed, and questions about your data. */
 const RANGES = [['today', 'Today', 1], ['7', '7 days', 7], ['30', '30 days', 30]];
+const RINGS = [0.1, 0.25, 0.5, 1, 2, 4, 8];
+/** Percent of each goal on a log scale, so one big number doesn't flatten the rest. The whole picture is squeezed towards the middle by the
+ *  same rule, so a line that would be straight on an even scale bends here, and its curve shows how strong the squeeze is. */
 function Radar({rows, prev, names, frac}) {
-  const N = rows.length, W = 340, H = 310, cx = W / 2, cy = H / 2, R = 100, live = frac !== null, cap = 2;
-  const max = Math.max(1.25, ...rows.map(r => Math.min(cap, r.pct)), ...prev.map(r => Math.min(cap, r.pct))), len = v => Math.min(cap, v) / max * R;
-  const at = (i, d) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; };
-  const poly = f => rows.map((r, i) => at(i, f(r, i)).map(v => v.toFixed(1)).join(',')).join(' ');
-  const was = prev.length === N, over = r => r.pct > 1.05 && r.n.kind !== 'reach', pc = v => `${Math.round(v * 100)}%`;
-  return html`<svg class="plot" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal. ${rows.map(r => `${r.n.name} ${pc(r.pct)}`).join(', ')}${live ? `. An even day would be at ${pc(frac)} by now` : ''}`}>
-      <polygon points=${poly(() => len(0.5))} style="stroke:#333336;stroke-width:1"/><polygon points=${poly(() => R)} style="stroke:#333336;stroke-width:1"/>
-      ${rows.map((r, i) => { const [x, y] = at(i, R); return html`<line x1=${cx} y1=${cy} x2=${x} y2=${y} style="stroke:#333336;stroke-width:1"/>`; })}
-      ${was && html`<polygon points=${poly((r, i) => len(prev[i].pct))} style="stroke:#98989f;stroke-width:1.5"/>`}
-      <polygon points=${poly(r => len(r.pct))} style="fill:#0a8cff;fill-opacity:.22;stroke:#0a8cff;stroke-width:2"/>
-      <polygon points=${poly(() => len(1))} style="stroke:#fff;stroke-width:2"/>
-      ${live && frac > 0 && frac < 1 && html`<polygon points=${poly(() => len(frac))} style="stroke:#fff;stroke-width:2;stroke-dasharray:3 5"/>`}
-      ${rows.map((r, i) => { const [x, y] = at(i, len(r.pct)); return html`<circle cx=${x} cy=${y} r="4.5" style=${`fill:${over(r) ? '#ff9f0a' : '#0a8cff'};stroke:#1c1c1e;stroke-width:2`}/>`; })}
-      ${rows.map((r, i) => { const [x, y] = at(i, R * 1.14), c = (x - cx) / R, anchor = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle', dy = y < cy - 60 ? -10 : y > cy + 60 ? 8 : 0;
+  const N = rows.length, W = 340, H = 316, cx = W / 2, cy = H / 2, R = 106, KNEE = 0.1, live = frac !== null, was = prev.length === N, cap = 10, keep = v => Math.max(0, Math.min(cap, v));
+  const max = Math.max(1.5, ...rows.map(r => keep(r.pct)), ...(was ? prev.map(r => keep(r.pct)) : [])), len = v => Math.log1p(v / KNEE) / Math.log1p(max / KNEE) * R;
+  const dir = i => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [Math.cos(a), Math.sin(a)]; }, at = (i, d) => dir(i).map((c, k) => (k ? cy : cx) + c * d);
+  const bent = f => { const pts = []; for (let i = 0; i < N; i++) { const [a, b] = [i, (i + 1) % N].map(q => dir(q).map(c => c * keep(f(q)))); for (let t = 0; t < 24; t++) { const x = a[0] + (b[0] - a[0]) * t / 24, y = a[1] + (b[1] - a[1]) * t / 24, d = Math.hypot(x, y), k = d ? len(d) / d : 0; pts.push(`${(cx + x * k).toFixed(1)},${(cy + y * k).toFixed(1)}`); } } return pts.join(' '); };
+  const over = r => r.pct > 1.05 && r.n.kind !== 'reach', pc = v => `${Math.round(v * 100)}%`, rings = RINGS.filter(v => v !== 1 && v < max * 0.93), mid = Math.PI / N, tag = v => { const d = len(v * Math.cos(mid)), a = -Math.PI / 2 + mid; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; };
+  return html`<svg class="plot" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal, on a log scale. ${rows.map(r => `${r.n.name} ${pc(r.pct)}`).join(', ')}${live ? `. An even day would be at ${pc(frac)} by now` : ''}`}>
+      ${[...rings, max].map(v => html`<polygon points=${bent(() => v)} style="stroke:#3a3a3c;stroke-width:1"/>`)}
+      ${rows.map((r, i) => { const [x, y] = at(i, R); return html`<line x1=${cx} y1=${cy} x2=${x} y2=${y} style="stroke:#3a3a3c;stroke-width:1"/>`; })}
+      ${was && html`<polygon points=${bent(i => prev[i].pct)} style="stroke:#98989f;stroke-width:1.5"/>`}
+      <polygon points=${bent(i => rows[i].pct)} style="fill:#0a8cff;fill-opacity:.22;stroke:#0a8cff;stroke-width:2"/>
+      <polygon points=${bent(() => 1)} style="stroke:#fff;stroke-width:2"/>
+      ${live && frac > 0 && frac < 1 && html`<polygon points=${bent(() => frac)} style="stroke:#fff;stroke-width:2;stroke-dasharray:3 5"/>`}
+      ${[...rings, 1].map(v => { const [x, y] = tag(v); return html`<text class=${`rg ${v === 1 ? 'one' : ''}`} x=${x} y=${y + 3.2} text-anchor="middle">${v * 100}</text>`; })}
+      ${rows.map((r, i) => { const [x, y] = at(i, len(keep(r.pct))); return html`<circle cx=${x} cy=${y} r="4.5" style=${`fill:${over(r) ? '#ff9f0a' : '#0a8cff'};stroke:#1c1c1e;stroke-width:2`}/>`; })}
+      ${rows.map((r, i) => { const [x, y] = at(i, R * 1.13), c = (x - cx) / R, anchor = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle', dy = y < cy - 60 ? -10 : y > cy + 60 ? 8 : 0;
         return html`<text x=${x} y=${y + dy} text-anchor=${anchor}>${SHORT[r.n.k] || r.n.name}<tspan x=${x} dy="16" class=${over(r) ? 'o' : 'v'}>${pc(r.pct)}</tspan></text>`; })}
     </svg><div class="legend"><span><i style="background:#0a8cff"/>${names[0]}</span><span><i style="background:#fff"/>${live ? '100% for the day' : '100% of goal'}</span>
       ${live && frac > 0 && frac < 1 && html`<span><i class="dash w"/>100% by now (${pc(frac)})</span>`}${was && html`<span><i style="background:#98989f"/>${names[1]}</span>`}</div>`;
@@ -43,7 +47,7 @@ function FoodPart() {
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
     ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} full days logged. Today isn't counted until it's over.</p>`}
     ${!live && !has ? html`<div class="card empty"><p class="grey">Nothing logged in the last ${len} full days. Check back after your first full day.</p></div>` : html`
-    <section class="card">${rows.length >= 3 ? html`<${Radar} rows=${rows} prev=${prev} frac=${frac} names=${[live ? 'Eaten so far' : `Last ${len} days`, `The ${len} days before`]}/><p class="hint">Outside the solid ring is over the goal. Orange marks where that matters.</p>`
+    <section class="card">${rows.length >= 3 ? html`<${Radar} rows=${rows} prev=${prev} frac=${frac} names=${[live ? 'Eaten so far' : `Last ${len} days`, `The ${len} days before`]}/><p class="hint">Outside the solid ring is over the goal. It's a log scale, so rings bunch up further out and lines bend. Orange marks where that matters.</p>`
       : html`<p class="grey">Set at least three goals to see them on a chart.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('setup')}>Work out my goals</button>`}</section>
     ${out.length > 0 && html`<h2>What stands out</h2><div class="card">${out.map((x, i) => html`<p style=${i ? 'margin-top:10px' : ''}>${x}</p>`)}</div>`}
     <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight">${NUTRIENTS.map(x => { const {r, v} = value(x), on = x.k === n.k; return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${amount(x, v)}${r ? `, ${{target: 'aim for', flex: 'around', reach: 'at least', limit: 'max'}[x.kind]} ${amount(x, r.goal)}` : ''}</small></span>${r && html`<span style="text-align:right">${Math.round(r.pct * 100)}%${!live && html`<small>on track ${r.hits} of ${r.days}</small>`}</span>`}</button>`; })}</div>
@@ -59,12 +63,10 @@ function TrainPart() {
   const list = training.list, st = Native.health(), log = trainingLog(), pairs = log.filter(x => x.perf !== null && x.fuel), links = foodLinks(pairs), lifts = list.some(hasSets);
   const value = (f, v) => (f.k === 'carbs4' ? `${grams(v)} g` : f.k === 'kcal24' ? `${energy(v)} ${energyUnit()}` : mins(v)), foundLinks = links.filter(f => f.level === 'clear' || f.level === 'hint').sort((a, b) => a.chance - b.chance);
   const DAY7 = 7 * 86400000, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
-  const sets = muscleSets(tracked(), now - DAY7, now, findExercise), before = muscleSets(tracked(), now - 5 * DAY7, now - DAY7, findExercise), muscles = [...new Set([...Object.keys(sets), ...Object.keys(before)])].map(m => ({name: m, v: sets[m] || 0, text: `${+(sets[m] || 0).toFixed(1)}, usually ${+((before[m] || 0) / 4).toFixed(1)}`})).sort((a, b) => b.v - a.v || (before[b.name] || 0) - (before[a.name] || 0));
   const top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const h = exerciseHistory(tracked(), e.name).filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1]; return last && {e, last, up: h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null}; }).filter(Boolean);
   return html`${!list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`
     <section class="card"><p class="read"><b>${weeks[7]}</b> <span class="grey">${weeks[7] === 1 ? 'workout' : 'workouts'} in the last 7 days</span></p><div class="weeks" role="img" aria-label=${`Workouts a week for 8 weeks: ${weeks.join(', ')}`}>${weeks.map((w, i) => html`<div><b>${w || ''}</b><i class=${i === 7 ? 'now' : ''} style=${`height:${Math.max(3, w / most * 72)}px`}/></div>`)}</div><div class="xs"><span>8 weeks ago</span><span>Now</span></div></section>
-    ${muscles.length > 0 && html`<h2>Hard sets per muscle</h2><div class="card"><${HBars} rows=${muscles}/><p class="hint">Last 7 days, against your weekly average for the 4 weeks before. Helping muscles count as half a set. Around 10 or more a week is a good aim for growth.</p></div>`}
-    <${MuscleStrength}/>${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, last, up}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>Est. 1-rep max ${kgText(Math.round(last.e1rm * 10) / 10)}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`}
+    <h2>Muscles</h2><${MuscleView}/>${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, last, up}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>Est. 1-rep max ${kgText(Math.round(last.e1rm * 10) / 10)}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`}
     <h2>Food and training</h2><section class="card">
     ${!lifts ? html`<p>${list.length ? 'Your phone only shares when you trained, not the weights. Log here or import from Hevy to see how each session went.' : 'See how what you eat lines up with how you train.'}</p>`
       : pairs.length < NEED ? html`<p>${pairs.length} of ${NEED} workouts needed to compare. Each one needs food logged in the day before it, and exercises you've done before.</p>`

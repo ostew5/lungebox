@@ -15,7 +15,7 @@ const blankGear = (name, equip = 'Machine') => ({name, type: null, equip, kind: 
 
 /** Check and change everything about an item before it's saved. */
 function GearForm({d, photo, save, text}) {
-  const [g, setG] = useState({gym: gymName(gear.gym), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), real = g.kind === 'w' || g.kind === 'b';
+  const [g, setG] = useState({gym: gymName(gymNow()), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), real = g.kind === 'w' || g.kind === 'b';
   const map = startMap(g.main, g.help), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
   const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
@@ -60,8 +60,7 @@ function EditGear({s: {id}}) {
   if (!g) return null;
   const top = Math.max(0, ...Object.values(g.start)), d = {...g, gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
   const save = x => {
-    const at = isFree(x) ? '' : (x.gym || '').trim(), had = gear.gyms.find(y => y.name.toLowerCase() === at.toLowerCase()), gym = !at ? null : had ? had.id : uid();
-    if (at && !had) saveGear({gyms: [...gear.gyms, {id: gym, name: at}]});
+    const at = isFree(x) ? '' : (x.gym || '').trim(), gym = at ? gymNamed(at) : null;
     const start = startMap(x.main, x.help);
     editGear(id, {name: x.name.trim(), gym, step: x.step, equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
@@ -97,18 +96,31 @@ function Import() {
 /** The model's view of one exercise: which muscles, how this machine compares, and why. */
 function GearStory({g}) {
   const m = muscleMap(g), feel = modelled(g) ? machineFeel(g) : null, n = brain().m.s.seen[g.name] || 0, same2 = gear.list.filter(x => x.id !== g.id && x.type && x.type === g.type);
-  return html`${modelled(g) && html`<h2>Muscles</h2><div class="card"><${HBars} rows=${[...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])].map(x => ({name: x, v: m.now[x] || 0, text: m.moved ? `${share(m.now[x] || 0)}, started at ${share(m.start[x] || 0)}` : share(m.now[x] || 0)}))}/>
+  return html`${modelled(g) && html`<h2>Muscles</h2><div class="card"><${BodyMap} level=${x => (m.now[x] ? 0.1 + 0.9 * m.now[x] / Math.max(...Object.values(m.now)) : null)} label="Muscles this uses"/><${HBars} rows=${[...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])].map(x => ({name: x, v: m.now[x] || 0, text: m.moved ? `${share(m.now[x] || 0)}, started at ${share(m.start[x] || 0)}` : share(m.now[x] || 0)}))}/>
       <p class="hint">${m.moved ? 'Adjusted from how this and your other exercises have moved together. A muscle that started at zero is linked to it, which may not mean it trains it.' : 'The starting map. It only changes once your muscles have progressed at different enough rates to tell, which usually takes months.'}</p></div>`}
     ${modelled(g) && !isFree(g) && html`<h2>This machine</h2><div class="card"><p>${feel ? `You move about ${Math.abs(Math.round(feel.by * 100))}% ${feel.by >= 0 ? 'more' : 'less'} on it than on a typical one, give or take ${Math.round(feel.sd * 100)}%.` : `${n ? `${plural(n, 'session')} so far.` : 'Not used yet.'} After three sessions it will show how this machine compares with a typical one.`}</p>
       ${same2.length > 0 && html`<p class="hint">Learns together with ${same2.map(x => `${x.name}${x.gym ? ` at ${gymName(x.gym)}` : ''}`).join(' and ')}.</p>`}</div>`}`;
 }
-/** Muscle strength over time, on the Progress tab. */
-function MuscleStrength() {
-  const h = strengthHistory();
-  if (h.length < 4) return html`<h2>Strength by muscle</h2><p class="grey">${4 - h.length === 4 ? 'Log 4 workouts' : `${plural(4 - h.length, 'more workout')} to go`} on your equipment to see this.</p>`;
-  const first = {}, last = h[h.length - 1].by; for (const x of h) for (const m of x.by) if (!(m.muscle in first)) first[m.muscle] = m.index;
-  const rows = last.map(m => ({...m, up: m.index / first[m.muscle] - 1})).sort((a, b) => b.up - a.up), sc = brain().score;
-  return html`<h2>Strength by muscle</h2><div class="card tight">${rows.map(r => html`<div class="f" key=${r.muscle}><span class="l">${r.muscle}</span><span class=${r.up > 0.005 ? 'good' : 'grey'}>${r.up >= 0 ? '+' : '−'}${Math.abs(r.up * 100).toFixed(1)}%</span></div>`)}</div>
-    <p class="hint">Estimated change since you first trained each one.${sc.n >= 12 ? ` Its guesses have been off by ${(sc.model * 100).toFixed(1)}% on average. Assuming you'd repeat last time would be off by ${(sc.repeat * 100).toFixed(1)}%.${brain().trust ? '' : ' So for now it suggests repeating your last weights instead.'}` : ''}</p>`;
+/* ---------- which gym ---------- */
+/** Pick, add or detect the gym. Works for the workout in progress, or for the last gym used when there isn't one. */
+function Gyms() {
+  const [t, setT] = useState(''), on = gymNow(), add = () => { pickGym(gymNamed(t)); setT(''); };
+  return html`<${Sheet} title=${active ? 'Which gym?' : 'My gyms'}>
+    ${gear.gyms.length > 0 && html`<div class="card tight" style="margin-top:8px">${gear.gyms.map(g => html`<div class="f" key=${g.id}><button class="l gymb" aria-pressed=${on === g.id} onClick=${() => pickGym(g.id)}>${g.name}<small>${g.spot ? 'Recognised by location' : 'Location not saved'}</small></button>${on === g.id && html`<${Icon} n="check" s=${20}/>`}<button class="blue tb" aria-label=${`Edit ${g.name}`} onClick=${() => openSheet('gym', {id: g.id})}>Edit</button></div>`)}</div>`}
+    <div class="gadd"><input class="text" aria-label="New gym" placeholder=${gear.gyms.length ? 'Add another gym' : 'Name your gym'} value=${t} onInput=${e => setT(e.target.value)}/><button class="btn main" disabled=${!t.trim()} onClick=${add}>Add</button></div>
+    <h2>Location</h2><div class="card tight"><${Check} id="loc" name="Find my gym when I start a workout" about="You can still change it" on=${!!settings.locate} set=${locate => { saveSettings({locate}); if (locate) locateGym(); }}/></div>
+    <button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${locateGym}>${placing ? 'Finding where you are' : 'Check where I am now'}</button>
+    ${placeNote && html`<p class="hint" role="status">${placeNote}</p>`}
+    <p class="hint">Your location is only checked then, never in the background. Each gym's spot stays on this device and in the backups you save. It isn't sent to your AI service.</p><//>`;
+}
+function Gym({s: {id}}) {
+  const g = gear.gyms.find(x => x.id === id), p = herePlace(), [asked, setAsked] = useState(false), n = gear.list.filter(x => x.gym === id).length;
+  useEffect(() => { if (asked && !placing && p) { editGym(id, {spot: p}); setAsked(false); } });
+  if (!g) return html`<${Sheet} title="Gym"><p class="grey">This gym was removed.</p><//>`;
+  return html`<${Sheet} title=${g.name}><div class="card tight" style="margin-top:8px"><div class="f"><label for="gy">Name</label><input id="gy" class="wide" defaultValue=${g.name} onChange=${e => e.target.value.trim() && editGym(id, {name: e.target.value.trim()})}/></div></div>
+    <p class="hint">${n ? plural(n, 'machine') : 'No machines'} here. ${g.spot ? 'Its location is saved, so it can be recognised.' : 'Its location is not saved yet.'}</p>
+    <button class="btn" disabled=${!!placing} onClick=${() => { place = null; setAsked(true); locateGym(); }}>${placing ? 'Finding where you are' : "I'm here now, save this spot"}</button>${!placing && asked && !p && placeNote && html`<p class="hint warn">${placeNote}</p>`}
+    ${g.spot && html`<button class="btn" onClick=${() => { const {spot, ...rest} = g; saveGear({gyms: gear.gyms.map(x => (x.id === id ? rest : x))}); }}>Forget its location</button>`}
+    <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in your equipment.</p><//>`;
 }
 showGear = id => { const p = gear.pending.find(x => x.id === id); ui.after = [...(p.live && active ? [{kind: 'live', key: uid()}] : []), {kind: 'newgear', id, key: uid()}]; Native.go('train'); };

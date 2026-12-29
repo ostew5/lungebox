@@ -22,12 +22,12 @@ const mainOf = g => (byShare(g.start)[0] || [g.kind === 'd' ? 'Cardio' : 'Other'
 const asExercise = g => ({name: g.name, muscle: mainOf(g), more: byShare(g.start).slice(1).map(x => x[0]), equip: g.equip, kind: g.kind, gear: g});
 /** d = {name, type, equip, kind, main, help, step, brand, model, gym (typed name), photo, by}. Returns the name it was saved under. */
 function addGear(d) {
-  let gyms = gear.gyms, gym = null;
-  const at = (d.gym || '').trim(), free = isFree(d);
-  if (!free && at) { const g = gyms.find(x => x.name.toLowerCase() === at.toLowerCase()); gym = g ? g.id : uid(); if (!g) gyms = [...gyms, {id: gym, name: at}]; }
+  const at = (d.gym || '').trim(), gym = !isFree(d) && at ? gymNamed(at) : null;
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
   const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', start: startMap(d.main || [], d.help || []), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
-  saveGear({gyms, gym: gym || gear.gym, list: [...gear.list, item]});
+  saveGear({list: [...gear.list, item]});
+  // Adding a machine mid-workout says which gym this is, unless you've already said.
+  if (gym && (!training1() || !active.gym)) pickGym(gym);
   return name;
 }
 /** Changes an item. A new name is carried through your workouts and routines, so its history stays together. */

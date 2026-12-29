@@ -55,7 +55,8 @@ import org.json.JSONObject;
 /** The Android connector: native camera first, with the shared app (core/ and ui/, in a WebView) loading behind it. See core/connector.js for the contract. Also files, key storage and API calls. */
 public class MainActivity extends Activity implements Cam.Listener, CaptureScreen.Actions {
     private static final String ORIGIN = "https://servings.invalid/";
-    private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, HEALTH = 7, NOTIFY = 8;
+    private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, HEALTH = 7, NOTIFY = 8, PLACE = 9;
+    private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
     private static final String[] TABS = {"diary", "train", "camera", "feed", "stats"}, NAMES = {"Today", "Train", "Add", "Feed", "Progress"};
@@ -221,11 +222,28 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         if (code == NOTIFY) { WorkoutService.refresh(this); return; }
+        if (code == PLACE) { if (mayLocate()) look(); else tellPlace("denied", null); return; }
         if (code != HEALTH) { updateCamera(); return; }
         // Android answers at once, without showing anything, after two refusals. Then only its settings can turn this on.
         if (!"on".equals(health.status()) && System.currentTimeMillis() - healthAsked < 700)
             open(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"), 0);
         tellHealth(null);
+    }
+
+    private boolean mayLocate() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void look() {
+        if (looking != null) return;
+        looking = new Place(this, new Place.Answer() { @Override public void place(String status, android.location.Location at) { looking = null; tellPlace(status, at); } });
+        looking.start();
+    }
+
+    private void tellPlace(String status, android.location.Location at) {
+        String json = at == null ? "null" : JSONObject.quote("{\"lat\":" + at.getLatitude() + ",\"lon\":" + at.getLongitude() + ",\"acc\":" + Math.round(at.getAccuracy()) + "}");
+        js("window.onPlace&&onPlace(" + JSONObject.quote(status) + "," + json + ")");
     }
 
     private void tellHealth(String json) {
@@ -271,6 +289,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         super.onPause();
         resumed = inFront = false;
         leftAt = System.currentTimeMillis();
+        if (looking != null) looking.finish();  // never looks while the app is away
         updateCamera();
     }
 
@@ -652,6 +671,13 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
         @JavascriptInterface public boolean setKey(String id, String k, String origin) {
             try { vault.set(id, k.trim(), origin); return true; } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface public void locate() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (mayLocate()) look();
+                else requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, PLACE);
+            } });
         }
 
         @JavascriptInterface public String country() { return java.util.Locale.getDefault().getCountry(); }

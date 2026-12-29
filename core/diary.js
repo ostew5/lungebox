@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, askLeft: true, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, carry: true};
+  rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 const pad = n => String(n).padStart(2, '0');
@@ -305,8 +305,9 @@ function saveActive(a) {
 }
 function startWorkout(routine) {
   if (active) return;
-  saveActive({id: uid(), start: Date.now(), title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
+  saveActive({id: uid(), start: Date.now(), gym: gear.gym, title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
     blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
+  if (settings.locate) locateGym();
 }
 const defaultTitle = () => { const h = new Date().getHours(); return `${h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'} workout`; };
 /** Greyed-out numbers for a set: the model's suggestion if it has one, else last time's. */
@@ -366,7 +367,7 @@ function finishWorkout(updateRoutine) {
   const blocks = finished(active);
   if (!blocks.length) return null;
   const old = active.editing && training.list.find(w => w.id === active.editing);
-  const w = {...(old || {}), id: old ? old.id : active.id, start: active.start, end: old ? old.end : Math.max(active.start + 60000, Date.now() - active.last > 2 * 3600000 ? active.last : Date.now()), title: active.title.trim() || 'Workout', type: 'strength', from: 'forkcast', note: active.note, routine: active.routine, blocks};
+  const w = {...(old || {}), id: old ? old.id : active.id, start: active.start, end: old ? old.end : Math.max(active.start + 60000, Date.now() - active.last > 2 * 3600000 ? active.last : Date.now()), title: active.title.trim() || 'Workout', type: 'strength', from: 'forkcast', note: active.note, routine: active.routine, gym: active.gym || null, blocks};
   delete w.sets; delete w.review;
   w.records = records(w, tracked().filter(x => x.id !== w.id && x.start < w.start));
   const rest = training.list.filter(x => x.id !== w.id);
@@ -380,7 +381,7 @@ function finishWorkout(updateRoutine) {
 }
 const toRoutine = (blocks, old = []) => blocks.map(b => ({id: uid(), ex: b.ex, note: b.note, rest: b.rest, ss: b.ss, ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps}))}));
 function discardWorkout() { active = null; Native.write('active', 'null'); Native.workout(''); redraw(); }
-function editWorkout(w) { if (active) return false; saveActive({id: uid(), editing: w.id, start: w.start, title: w.title, note: w.note || '', routine: null, last: w.end, restUntil: 0, blocks: blocksOf(w).map(b => ({...b, id: uid(), sets: b.sets.map(s => ({...s, done: s.done || w.end}))}))}); return true; }
+function editWorkout(w) { if (active) return false; saveActive({id: uid(), editing: w.id, start: w.start, title: w.title, note: w.note || '', gym: w.gym || null, routine: null, last: w.end, restUntil: 0, blocks: blocksOf(w).map(b => ({...b, id: uid(), sets: b.sets.map(s => ({...s, done: s.done || w.end}))}))}); return true; }
 const editSaved = (id, fn) => saveTraining(training.list.map(w => { if (w.id !== id) return w; const c = {...w}; fn(c); return c; }));
 const removeWorkout = id => { training = {...training, hidden: [...(training.hidden || []), id]}; saveTraining(training.list.filter(w => w.id !== id)); relearn(); };
 

@@ -22,6 +22,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       workout.js training.js   sets, records, supersets, Hevy import, food against performance
       strength.js         the strength model: suggests weights, learns each machine and its muscles
       gear.js             what a machine or typed exercise is, and which muscles it starts on
+      place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
       gym.js              your equipment, joined to the model and your workouts
       coach.js            routines, workout reviews and questions
