@@ -36,17 +36,19 @@ final class CaptureScreen extends LinearLayout {
         void askCamera();
         void typed(String text);
         void find(String text, String pick, ArrayList<String> photos, boolean ask);
+        void cancel();
     }
 
     static final int CARD = 0xFF1C1C1E, BLUE = 0xFF0088FF, GREY = 0xFF98989F;
     final TextureView texture;
     final EditText note;
+    private ImageView search;
     final ArrayList<String> photos = new ArrayList<String>();
     private final Actions actions;
     private final Typeface medium, semi;
     private final FrameLayout frame;
     private final TextView message, log;
-    private final LinearLayout thumbs;
+    private final LinearLayout thumbs, top;
     private final HorizontalScrollView strip;
     private final View shutter, blink;
     private final ImageView torch;
@@ -68,7 +70,7 @@ final class CaptureScreen extends LinearLayout {
         setBackgroundColor(Color.BLACK);
         setPadding(dp(16), dp(8), dp(16), dp(10));
 
-        LinearLayout top = new LinearLayout(c);
+        top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
         food = pill("Log food", false);
         fridge = pill("What to eat", true);
@@ -155,7 +157,7 @@ final class CaptureScreen extends LinearLayout {
         TextView drop = text("\u2715", 18, Color.WHITE, medium);
         drop.setGravity(Gravity.CENTER);
         drop.setContentDescription("Cancel this");
-        drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { compose(null, null, null, null, null); } });
+        drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { if (aside()) actions.cancel(); else compose(null, null, null, null, null); } });
         tagRow.addView(drop, new LayoutParams(dp(48), dp(44)));
         tagRow.setVisibility(GONE);
         addView(tagRow, margin(new LayoutParams(-1, -2), 10));
@@ -190,7 +192,7 @@ final class CaptureScreen extends LinearLayout {
         noteRow.setBackground(round(CARD, 12));
         noteRow.setGravity(Gravity.CENTER_VERTICAL);
         noteRow.addView(note, new LayoutParams(0, -2, 1));
-        ImageView search = icon(R.drawable.ic_search, "Search the food list");
+        search = icon(R.drawable.ic_search, "Search the food list");
         search.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { find(""); } });
         noteRow.addView(search, new LayoutParams(dp(50), dp(50)));
         ImageView mic = icon(R.drawable.ic_mic, "Dictate a note");
@@ -291,9 +293,24 @@ final class CaptureScreen extends LinearLayout {
         found.setVisibility(found.getChildCount() == 0 ? GONE : VISIBLE);
     }
 
+    /** A photo that isn't food (a machine, a workout). The food buttons hide, and cancelling goes back where it came from. */
+    boolean aside() { return tag != null && (tag.startsWith("{\"gear\"") || tag.startsWith("{\"workout\"")); }
+    private int had;
+
+    /** Forgets the photo being taken for something else. */
+    void dropAside() {
+        if (!aside()) return;
+        for (int i = thumbs.getChildCount() - 1; i >= had; i--) thumbs.getChildAt(i).performClick();
+        note.setText("");
+        compose(null, null, null, null, null);
+    }
+
     /** Logging food, or photographing the fridge to ask what to eat. */
     void compose(String title, String detail, String t, String hint, String button) {
         tag = t;
+        had = thumbs.getChildCount();
+        top.setVisibility(aside() ? GONE : VISIBLE);
+        search.setVisibility(aside() ? GONE : VISIBLE);
         tagHint = hint;
         tagButton = button;
         tagTitle.setText(title == null ? "" : title);
@@ -304,7 +321,7 @@ final class CaptureScreen extends LinearLayout {
 
     void setMode(boolean asking) {
         ask = asking;
-        if (ask && tag != null) { tag = null; tagRow.setVisibility(GONE); }
+        if (ask && tag != null) { tag = null; tagRow.setVisibility(GONE); top.setVisibility(VISIBLE); search.setVisibility(VISIBLE); }
         food.setBackground(round(ask ? CARD : 0xFF0078E0, 22));
         fridge.setBackground(round(ask ? 0xFF0078E0 : CARD, 22));
         food.setSelected(!ask);

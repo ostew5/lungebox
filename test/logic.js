@@ -19,5 +19,12 @@ const opts={model:'claude-haiku-5-5',search:true,country:'AU',timezone:'Australi
  A.equal(P('target',2300,2000,.5),'over');A.equal(P('target',1500,2000,.5),'ahead');A.equal(P('target',1950,2000,null),'hit');A.equal(P('limit',500,2000,.5),'under');A.equal(P('limit',2001,2000,1),'over');
  const m3={photos:['a','b','c'],note:''},rq=c=>N.analyse(m3,opts,async()=>({status:200,body:JSON.stringify({stop_reason:'end_turn',usage:{},content:[{type:'text',text:JSON.stringify({meal_name:'x',items:[item],meal_photo:c,problem:''})}]})}));
  A.equal((await rq(2)).cover,'b');A.equal((await rq(9)).cover,'a');A.equal((await rq(null)).cover,'a');A.equal((await N.analyse({photos:[],note:'x'},opts,async()=>ok([item]))).cover,null);
+ // ---- answers that don't hold to the schema
+ {const s=N.clean({items:[{name:'Rice',quantity:'2',energy:'1,500',energy_unit:'kcal',protein_g:'10',carbs_g:'100',fat_g:'2'}]},0).items[0];A.equal(s.quantity,2);A.equal(s.per_basis.energy_kcal,1500);
+  const big=N.clean({items:[{quantity:1,energy:1e9,energy_unit:'kcal'}]},0).items[0];A.equal(big.per_basis.energy_kcal,10000);A.equal(big.name,'Food');
+  A.throws(()=>N.clean({items:[{name:'Rice',quantity:1,protein_g:5,carbs_g:60,fat_g:1}]},0),/without calories/);
+  await A.rejects(N.analyse(meal,opts,async()=>ok([{...item,energy:'',protein_g:10,carbs_g:60}])),/without calories/);
+  const text=o=>async()=>({status:200,body:JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(o)}]})});
+  const i=(await N.suggest({photos:[],note:''},{},'m',text({ideas:[{title:'Eggs',energy_kcal:'300'},{title:'Nothing'}]}))).ideas;A.equal(i.length,1);A.deepEqual([i[0].portions,i[0].to_buy],[[],[]]);A.equal(N.ideaItem(i[0]).per_basis.energy_kcal,300);}
  console.log('logic ok');
 })().catch(e=>{console.error(e);process.exit(1)});

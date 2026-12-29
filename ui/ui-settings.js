@@ -1,5 +1,7 @@
 'use strict';
 /* Settings and AI services. */
+/** Under 1200 kcal, or 5000 kJ, is more likely a slip of the unit than a plan. */
+const lowGoal = kcal => kcal > 0 && (settings.kj ? kcal * 4.184 < 5000 : kcal < 1200);
 function Settings({s = {}}) {
   useEffect(() => { if (s.at === 'goals') requestAnimationFrame(() => document.getElementById('goals').scrollIntoView()); }, []);
   const crash = Native.crash(), a = rapid(), b = review1(), canSearch = endpointOf(a.id).search, p = profile, fat = lastBody('fat'), kg = lastBody('kg');
@@ -15,14 +17,14 @@ function Settings({s = {}}) {
       <${Check} id="ws" name="Search the web when there's no label" about=${canSearch ? 'Each search costs a little extra' : `${endpointOf(a.id).name || 'This service'} can't search the web`} on=${settings.search && canSearch} set=${search => saveSettings({search})}/></div>
     <h2 id="goals">Daily goals</h2>
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
-      <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>`)}</div>
+      <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>${n.k === 'energy_kcal' && lowGoal(settings.goals.energy_kcal) && html`<p class="hint warn" role="status" style="margin:0;padding:0 0 10px">${Math.round(settings.goals.energy_kcal).toLocaleString()} kcal (${Math.round(settings.goals.energy_kcal * 4.184).toLocaleString()} kJ) a day is very low. Check you typed it in ${energyUnit()}.</p>`}`)}</div>
     <div class="card tight" style="margin-top:12px"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button></div>
     <h2>Workouts</h2><${WorkoutSettings}/>
     ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check in, then tick off creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => EXTRA.widgets.add(id)}>Add</button></div>`)}</div>`}
     <h2>Morning check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Show it on Me" on=${settings.weight} set=${weight => saveSettings({weight})}/></div>
     <h2>Creatine</h2>
-    <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0})}/></div>
+    <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0, creatineChosen: true})}/></div>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>
     <h2>Foods you don't eat</h2><${DietPicker}/>
     <h2>Eating day</h2>
@@ -114,6 +116,6 @@ const FACTS = [
 const Facts = () => FACTS.map(([t, x]) => html`<div class="card" key=${t} style="margin-top:10px"><b class="sb">${t}</b><p class="grey" style="margin-top:4px">${x}</p></div>`);
 function GoodToKnow() {
   if (settings.notice === NOTICE) return html`<${Sheet} title="Safety and accuracy"><${Facts}/><p class="hint">In an emergency in Australia, call 000.</p><//>`;
-  return html`<div class="sheet"><main><div class="top"><h1 style="font-size:24px">Before you start</h1></div><${Facts}/>
-    <button class="btn main" style="margin-top:18px" onClick=${() => { saveSettings({notice: NOTICE}); closeSheet(); }}>I understand</button><p class="hint" style="text-align:center">You can read this again in Settings.</p></main></div>`;
+  return html`<div class="sheet"><main><div class="top"><h1 style="font-size:24px">Before you start</h1></div><${Facts}/></main>
+    <div class="foot"><button class="btn main" onClick=${() => { saveSettings({notice: NOTICE}); closeSheet(); }}>I understand</button><p class="hint" style="text-align:center">You can read this again in Settings.</p></div></div>`;
 }

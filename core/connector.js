@@ -28,6 +28,7 @@ const CONNECTOR = {
   takeQueue: 0,   // -> JSON array of captures {photos, note, ask, at, tag}, removing them
   hasPhoto: 1, deletePhoto: 1,
   tab: 0, go: 1,  // current tab, and switch tab
+  tabBar: 1,      // (show) hide the tab bar while there is something to accept first. It stays on the capture screen, or there would be no way back
   ask: 0,         // open the capture screen in "What should I eat?" mode
   compose: 5,     // (title, detail, tag, hint, button): open it for one particular thing, named on screen. Photos and a note are optional, hint is the empty note's text,
                   // button is the text on the button, and tag comes back in the queue

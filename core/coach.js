@@ -27,19 +27,19 @@ async function buildRoutines(ask, context, names, model, send) {
 - Avoid anything that clashes with an injury or limit they mention.
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `Library:\n${names.join('\n')}\n\nAbout me:\n${JSON.stringify(context)}\n\nWhat I want:\n${JSON.stringify(ask)}`}]}], output_config: {format: {type: 'json_schema', schema: ROUTINE_SCHEMA}}}, send);
   const by = Object.fromEntries(names.map(n => [n.toLowerCase(), n])), whole = (v, lo, hi, d) => (isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
-  const days = (out.days || []).map(d => {
+  const days = aiObjects(out.days).map(d => {
     let ss = '', used = 0;
-    const good = d.exercises.filter(e => by[(e.name || '').toLowerCase()]);
-    return {name: d.name, blocks: good.map((e, i) => {
+    const good = aiObjects(d.exercises).filter(e => by[aiText(e.name).toLowerCase()]);
+    return {name: aiText(d.name, 'Workout'), blocks: good.map((e, i) => {
       const lo = whole(e.reps_low, 1, 600, 8), hi = Math.max(lo, whole(e.reps_high, 1, 600, 12)), join = e.superset_with_next && i < good.length - 1;
       if (join && !ss) ss = 'ABCDEF'[used++ % 6];
       const mine = ss;
       if (!join) ss = '';
-      return {ex: by[e.name.toLowerCase()], note: e.note || '', rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
+      return {ex: by[e.name.toLowerCase()], note: aiText(e.note), rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
     })};
   }).filter(d => d.blocks.length);
   if (!days.length) throw new Error('No usable routine came back. Try again with a bit more detail.');
-  return {summary: out.summary || '', days};
+  return {summary: aiText(out.summary), days};
 }
 
 const SESSION_SCHEMA = obj({
@@ -54,7 +54,7 @@ async function reviewSession(session, history, context, model, send) {
 - If performance dropped, food, sleep or soreness may explain it, but only mention them when the data supports it, and say "may".
 - Keep weight jumps small.
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: JSON.stringify({session, recent_sessions_of_these_exercises: history, ...context})}]}], output_config: {format: {type: 'json_schema', schema: SESSION_SCHEMA}}}, send);
-  return {verdict: out.verdict, points: out.points || [], next_time: out.next_time || []};
+  return {verdict: aiText(out.verdict, 'No summary came back.'), points: aiTexts(out.points), next_time: aiObjects(out.next_time).map(n => ({exercise: aiText(n.exercise), advice: aiText(n.advice)})).filter(n => n.advice)};
 }
 
 const ANSWER_SCHEMA = obj({
@@ -70,6 +70,6 @@ async function answerQuestion(question, data, model, send) {
 - A pattern in this data is not proof of a cause. Say so when it matters.
 - If the data can't answer it, say what is missing.
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${data}\n\nMy question: ${question}`}]}], output_config: {format: {type: 'json_schema', schema: ANSWER_SCHEMA}}}, send);
-  return {answer: out.answer, points: out.points || [], caution: out.caution || ''};
+  return {answer: aiText(out.answer, 'No answer came back. Try asking again.'), points: aiTexts(out.points), caution: aiText(out.caution)};
 }
 if (typeof module !== 'undefined') module.exports = {buildRoutines, reviewSession, answerQuestion};

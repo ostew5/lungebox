@@ -20,13 +20,14 @@ async def main():
       if r.request.method=='OPTIONS': return await r.fulfill(status=200,headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'})
       
       if r.request.method=='GET': return await r.fulfill(status=200,headers={'access-control-allow-origin':'*'},json=dict(data=[dict(id='claude-haiku-5-5',display_name='Claude Haiku 5.5')]))
-      j=r.request.post_data_json; seen.append((r.request.headers,j)); plan='ideas' in j['output_config']['format']['schema']['properties']
+      j=r.request.post_data_json; seen.append((r.request.headers,j)); props=j['output_config']['format']['schema']['properties']; plan='ideas' in props
+      if 'logged_as' in props: return await r.fulfill(status=200,headers={'access-control-allow-origin':'*'},json=dict(stop_reason='end_turn',usage={},content=[dict(type='text',text=json.dumps(dict(clear=True,name='Chest Press',brand='',model='',library='Chest Press (Machine)',equipment='Machine',logged_as='weight and reps',main_muscles=[],helping_muscles=[],weight_step_kg=None,setup='Seat so the handles are at mid chest.')))]))
       o=dict(summary='You need protein.',foods_seen=['eggs'],problem='',ideas=[dict(title='Egg Scramble',portions=['3 eggs'],how='Scramble.',why='Quick protein.',to_buy=[],energy_kcal=300,protein_g=24,carbs_g=2,fat_g=21,fibre_g=0)]) if plan else dict(meal_name='Weet-Bix Stack',description='Four Weet-Bix',items=[item],meal_photo=1,creatine_g=None,problem='')
       await r.fulfill(status=200,headers={'access-control-allow-origin':'*'},json=dict(stop_reason='end_turn',usage={},content=[dict(type='text',text=json.dumps(o))]))
     await c.route('https://api.anthropic.com/**',api)
     g=await c.new_page(); E=[]
     def hook(g): g.on('pageerror',lambda e:E.append('page '+str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' else None)
-    hook(g); await g.goto(U); await g.click('text=I understand'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('text=Models and services'); await g.click('.choice >> text=Anthropic >> nth=0')
+    hook(g); await g.goto(U); await g.wait_for_selector('text=Before you start'); assert not await g.is_visible('#nav'),'no tabs until it is accepted'; await g.click('text=I understand'); await g.wait_for_selector('#nav'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('text=Models and services'); await g.click('.choice >> text=Anthropic >> nth=0')
     await g.fill('input[type=password]','sk-ant-secret123'); await g.click('text=Connect'); await g.wait_for_selector('text=Key saved')
     # each sheet is one step back
     await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==2; await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==1; await g.go_back(); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count() and g.url==U
@@ -49,6 +50,7 @@ async def main():
     # offline reload: opens on camera, diary kept, photos still show
     srv.shutdown(); srv.server_close(); await g.reload(); await until(g,"document.querySelector('#video').videoWidth>0"); await g.click('[data-tab=me]'); await g.wait_for_selector('text=Egg Scramble'); await g.wait_for_timeout(500); a=await pics(); assert a and all(a),a; await g.screenshot(path='test/w3.png'); print('offline ok')
     # second tab sees changes
+    await g.evaluate("saveSettings({creatine:5,creatineChosen:true})"); await g.wait_for_timeout(100)  # creatine is off until turned on
     k=await c.new_page(); hook(k); await k.goto(U+'?open=diary'); await k.wait_for_selector('.creatine'); await k.click('.creatine'); await k.wait_for_timeout(100); await g.click('[data-tab=me]'); assert await g.is_visible('text=5 g taken'); await k.close()
     await g.click('.morning'); await g.fill('#kg','81.2'); await g.click('text=Save check-in'); await g.wait_for_timeout(100); assert await g.is_visible('text=81.2 kg')
     # export, wipe, restore
@@ -67,6 +69,19 @@ async def main():
     assert 'different address' in await g.evaluate("apiKey('anthropic','https://evil.example').catch(e=>e.message)")
     # a workout survives a reload and opens straight back up
     await g.click('[data-tab=train]'); await g.click('text=Start an empty workout'); await g.click('text=Add exercises'); await g.click('text=Type an exercise'); await g.fill('[aria-label=Exercise]','incline db press'); await g.click('.sheet >> nth=-1 >> .ex >> nth=0'); await g.click('.sheet >> nth=-1 >> .btn.main'); await g.click('text=Add 1 exercise'); await g.wait_for_timeout(100); await g.reload(); await g.wait_for_selector('.live .block'); await g.click('text=Discard workout'); await g.click('text=Tap again to confirm')
+    # a machine photo says what it is and calling it off goes back to where it was asked for, by the button or the phone's back
+    photo="text=Photograph a machine's sticker"
+    await g.click('[data-tab=train]'); await g.click('text=My equipment'); await g.click(photo); await g.wait_for_selector('#ctag >> text=Photo of a machine'); assert not await g.is_visible('#mfood')
+    await g.click('[aria-label="Cancel this"]'); await g.wait_for_selector('.sheet >> text=My equipment'); assert await g.get_attribute('[data-tab=train]','aria-current')=='page'
+    await g.click(photo); await g.wait_for_selector('#ctag >> text=Photo of a machine'); await g.go_back(); await g.wait_for_selector('.sheet >> text=My equipment'); assert await g.locator('.sheet').count()==1 and g.url==U
+    # adding one from its card on Train closes a sheet and shows a notice at once, which used to step back twice and leave a blank page
+    await g.click(photo); await until(g,"document.querySelector('#video').videoWidth>0"); await g.click('#shutter'); await until(g,"document.querySelectorAll('#thumbs img').length==1 && !document.querySelector('#shutter').disabled"); await g.click('#clog')
+    await g.wait_for_selector('.sheet >> text=Check this is right'); await g.wait_for_timeout(200); await g.go_back(); await g.click('text=Check Chest Press (Machine)'); await g.click('.sheet .btn.main >> text=Add'); await g.wait_for_timeout(700)
+    assert g.url==U and await g.is_visible('text=Added Chest Press (Machine)') and await g.is_visible('text=My equipment'),g.url
+    # the same quick close and open from anywhere stays in the app, with one step back for the sheet
+    await g.evaluate("openSheet('settings');closeSheet();openSheet('settings');closeSheet();notice('x');openSheet('settings')"); await g.wait_for_timeout(500); assert g.url==U and await g.locator('.sheet').count()==1
+    await g.go_back(); await g.wait_for_timeout(200); assert g.url==U and not await g.locator('.sheet').count()
+    await g.evaluate("openSheet('exercise',{name:'Chest Press (Machine)'})"); await g.wait_for_selector('.sheet >> text=Seat so the handles are at mid chest.'); await g.go_back(); await g.wait_for_timeout(200)
     for w,hh in((320,568),(384,780),(1024,1366)):
       await g.set_viewport_size(dict(width=w,height=hh))
       for t in('me','train','camera'): await g.click(f'[data-tab={t}]'); await g.wait_for_timeout(60); assert await g.evaluate('document.documentElement.scrollWidth')<=w,(w,t)

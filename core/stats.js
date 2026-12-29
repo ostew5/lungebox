@@ -37,8 +37,8 @@ function byTime(days) {
 function sources(days, k) {
   const by = {};
   for (const i of days.flatMap(d => d.meals.flatMap(m => m.items || []))) {
-    const id = i.name.trim().toLowerCase();
-    (by[id] = by[id] || {name: i.name, v: 0}).v += (i.per_basis[k] || 0) * i.quantity;
+    const name = i.name || 'Food', id = name.trim().toLowerCase();
+    (by[id] = by[id] || {name, v: 0}).v += (i.per_basis[k] || 0) * i.quantity;
   }
   const all = Object.values(by).filter(x => x.v > 0).sort((a, b) => b.v - a.v), sum = all.reduce((s, x) => s + x.v, 0);
   return all.slice(0, 5).map(x => ({...x, share: x.v / sum}));

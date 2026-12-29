@@ -23,8 +23,9 @@ function weightTrend(entries, today, since) {
 /** Weekly change to aim for, in kg, lowest first. Negative is losing. */
 const weightTarget = (aim, kg) => aimOf(aim).rate.map(r => r * kg);
 
-/** What to do about it: {kind, to?}. eaten is the average intake over logged days, days is how many there were. */
-function weightAdvice({trend, aim, goal, eaten, days, creatineNew}) {
+/** What to do about it: {kind, to?}. eaten is the average intake over logged days, days is how many there were.
+ *  profile: someone under 18 or light for their height is never told to eat less, and nobody is told to go under what starting goals would allow. */
+function weightAdvice({trend, aim, goal, eaten, days, creatineNew, profile}) {
   if (!trend.ready) return {kind: 'wait'};
   const [lo, hi] = weightTarget(aim, trend.avg);
   if (trend.perWeek >= lo && trend.perWeek <= hi) return {kind: 'good'};
@@ -32,10 +33,13 @@ function weightAdvice({trend, aim, goal, eaten, days, creatineNew}) {
   // Changing the goal is pointless until the current one is being eaten, and unknowable without enough logging.
   if (days < 8) return {kind: 'log', days};
   if (trend.perWeek < lo) return eaten < goal * 0.93 ? {kind: 'eat', eaten} : {kind: 'raise', to: goal + WEIGHT_STEP};
+  const p = profile || {}, why = p.age > 0 && p.age < 18 ? 'young' : p.height && tooLight(aim, trend.avg, p.height) ? 'light' : '';
+  if (why) return {kind: 'held', why};
   if (creatineNew) return {kind: 'water'};
   if (eaten > goal * 1.07) return {kind: 'over', eaten};
-  return goal - WEIGHT_STEP >= (aim === 'lose' ? 1500 : 1800) ? {kind: 'lower', to: goal - WEIGHT_STEP} : {kind: 'fast'};
+  const least = Math.max(aim === 'lose' ? LEAST : 1800, p.age && p.height ? restEnergy({...p, weight: trend.avg}) : 0);
+  return goal - WEIGHT_STEP >= least ? {kind: 'lower', to: goal - WEIGHT_STEP} : {kind: 'fast'};
 }
 
-if (typeof module !== 'undefined' && typeof aimOf === 'undefined') global.aimOf = require('./body.js').aimOf;
+if (typeof module !== 'undefined' && typeof aimOf === 'undefined') for (const k of ['aimOf', 'restEnergy', 'tooLight', 'LEAST']) global[k] = require('./body.js')[k];
 if (typeof module !== 'undefined') module.exports = {weighIns, weekAverage, weightTrend, weightTarget, weightAdvice};

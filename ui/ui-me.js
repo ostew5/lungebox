@@ -24,6 +24,12 @@ function Hero() {
 
 /** With nothing to read a photo, logging starts at the food list. */
 const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
+/** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
+function Pending() {
+  const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
+  return html`${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : aiReady() ? '. Tap to try again' : '. Tap to pick it from the food list'}</small></button>`)}
+    ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : 'Open to try again'}</small></button>`}`;
+}
 
 /* ---------- the timeline ---------- */
 function Swipe({ps, name, open}) {
@@ -41,11 +47,12 @@ function Post({k, m}) {
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}<${Swipe} ps=${ps} name=${title(m)} open=${open}/>
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }
-const topSet = b => b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0) > (m.kg || 0) * (m.reps || 1) + (m.reps || 0) + (m.secs || 0) ? x : m), null);
+/** The best set of an exercise. With help, that's the least of it. */
+const topSet = b => { const score = x => (assisted(b.ex) ? (x.reps || 0) - (x.kg || 0) * 1000 : (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0)); return b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || score(x) > score(m) ? x : m), null); };
 function WorkoutPost({w}) {
-  const blocks = blocksOf(w), rec = [...new Set((w.records || []).map(r => r.ex))], open = () => openSheet('workout', {id: w.id});
+  const blocks = blocksOf(w), open = () => openSheet('workout', {id: w.id});
   return html`<article class="post"><button class="posthead" onClick=${open}><strong><${Icon} n="lift" s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>
-    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const s = topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${rec.includes(b.ex) ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
+    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const made = recordSet(b, w.records), s = made || topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${made ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind, assisted(b.ex)) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
     <${Swipe} ps=${w.photos || []} name=${workoutName(w)} open=${open}/>${w.note && html`<p class="cap">${w.note}</p>`}</article>`;
 }
 function DayHead({k}) {
@@ -82,8 +89,8 @@ function Me() {
   const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
+    <${Pending}/><${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
     <${Hero}/><${Summary} t=${dayTotals(day)}/>
-    ${fresh && html`<button class="more blue" onClick=${() => openSheet('plan')}>${plan.status === 'working' ? 'Finding ideas' : plan.status === 'failed' ? "Ideas didn't load. Open to retry" : `See your last ${plan.result.ideas.length} ideas`}</button>`}
+    ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;
 }
