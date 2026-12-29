@@ -86,7 +86,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  // ---- coach: made-up exercises are dropped, joined ones share a letter
  const k=app(old);k.run("for(const n of['Bench Press (Barbell)','Dumbbell Row'])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)))");k.run("planRoutines({goal:'x'})");await tick();const ex=(name,o={})=>({name,sets:3,reps_low:8,reps_high:12,rest_seconds:90,superset_with_next:false,note:'',...o});
  k.g.r=JSON.stringify({content:[{type:'text',text:JSON.stringify({summary:'S',days:[{name:'A',exercises:[ex('bench press (barbell)',{superset_with_next:true}),ex('Dumbbell Row'),ex('Moon Press')]}]})}]});k.run(`onApi('${k.calls.at(-1)[0]}',200,r)`);await tick();const dp=J(k.run('draftPlan'));A.equal(dp.status,'done');A.deepEqual(dp.days[0].blocks.map(b=>[b.ex,b.ss]),[['Bench Press (Barbell)','A'],['Dumbbell Row','A']]);
- k.run("askData('how much bench?')");await tick();A.match(k.calls.at(-1)[1].body.messages[0].content[0].text,/Bench Press \(Barbell\),Chest/);k.run("reviewWorkout('h')");await tick();A.match(JSON.stringify(k.calls.at(-1)[1].body.messages),/80 kg × 12/);
+ k.run("askData('how much bench?')");await tick();A.match(k.calls.at(-1)[1].body.messages[0].content[0].text,/Bench Press \(Barbell\) \(Chest[^\n]*\n {2}\d{4}-\d\d-\d\d: [^\n]*×/);k.run("reviewWorkout('h')");await tick();A.match(JSON.stringify(k.calls.at(-1)[1].body.messages),/80 kg × 12/);
 
  // ---- backup round trip, and the Excel file
  a.run("saveRoutines([{id:'r1',name:'Push',blocks:[]}]);addExercise({name:'My Press',muscle:'Chest',equip:'Machine',kind:'w'});exportAll();exportXlsx()");const z=app();z.g.t=a.g.out;z.run('restore(t)');

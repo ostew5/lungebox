@@ -22,7 +22,7 @@ function tables(from = '', to = '', parts = null) {
     c('weight_kg', 'num', 'Exact morning weight'), c('body_fat_pct', 'num', 'Body fat'), c('sleep_hours', 'num', 'Sleep the night before'), c('energy_1_5', 'int', 'Self-rated, 5 is best'), c('soreness_1_5', 'int', 'Self-rated, 5 is most sore')],
   every.map(k => { const d = loadDay(k), m = d.meals.filter(x => x.items && x.items.length), b = body.days[k] || {}, ws = lifts.filter(w => dayKey(new Date(w.start)) === k), g = shownGoals(k);
     return [k, keyDate(k).toLocaleDateString('en-AU', {weekday: 'short'}), m.length, ...N.map(n => sumOf(m.flatMap(x => x.items), n.k)), ...N.slice(0, 5).map(n => g[n.k] || null), g.change || null, m.length ? m[0].time : null, m.length ? m[m.length - 1].time : null, creatineOf(d) || null,
-      ws.length, ws.length ? ws.reduce((s, w) => s + Math.round((w.end - w.start) / 60000), 0) : null, ws.some(hasSets) ? round(ws.reduce((s, w) => s + volume(w), 0)) : null, ws.some(hasSets) ? ws.reduce((s, w) => s + flatSets(w).filter(x => !x.warm).length, 0) : null,
+      ws.length, ws.length ? ws.reduce((s, w) => s + sessionMinutes(w), 0) : null, ws.some(hasSets) ? round(ws.reduce((s, w) => s + volume(w), 0)) : null, ws.some(hasSets) ? ws.reduce((s, w) => s + flatSets(w).filter(x => !x.warm).length, 0) : null,
       b.approx ? null : b.kg, b.fat && b.fat.pct, b.sleep, b.energy, b.soreness]; }));
   const each = keys.flatMap(k => loadDay(k).meals.filter(m => m.items && m.items.length).map(m => ({k, m})));
   const meals = sheet('Meals', 'One row per logged meal.', [c('meal_id', 'text', 'Joins to Foods', 16), c('date', 'date', 'Day eaten', 12), c('time', 'time', 'Time eaten'), c('name', 'text', 'Title', 34), c('description', 'text', 'What was eaten', 46), ...N.map(n => c(n.k, 'num', `${n.name} in the meal`)),
@@ -33,7 +33,7 @@ function tables(from = '', to = '', parts = null) {
   each.flatMap(({k, m}) => m.items.map(i => [m.id, k, m.time, i.name, i.basis, i.quantity, ...N.map(n => (i.per_basis[n.k] === null || i.per_basis[n.k] === undefined ? null : round(i.per_basis[n.k] * i.quantity))), src[i.source] || i.source, i.source_detail || '', i.link ? i.link.url : '', i.confidence || '', i.edited ? 'yes' : 'no'])));
   const workouts = sheet('Workouts', 'One row per workout, with what was eaten before it.', [c('workout_id', 'text', 'Joins to Sets', 16), c('date', 'date', 'Day', 12), c('start', 'datetime', 'Start', 17), c('minutes', 'int', 'Length'), c('title', 'text', 'Name', 26), c('gym', 'text', 'Where, if set', 18), c('from', 'text', 'lungebox, hevy, import or phone'), c('hard_sets', 'int', 'Working sets'), c('volume_kg', 'num', 'Weight times reps'), c('records', 'int', 'Personal records set'),
     c('vs_usual_pct', 'num', 'Best efforts compared with the last three goes at the same exercises'), c('carbs_4h_before_g', 'num', 'Carbs in the 4 hours before'), c('kcal_4h_before', 'num', 'Energy in the 4 hours before'), c('kcal_24h_before', 'num', 'Energy in the 24 hours before'), c('hours_since_meal', 'num', 'Since the last meal of 100 kcal or more'), c('note', 'text', 'Your note', 36)],
-  lifts.map(w => { const x = log[w.id] || {}, f = x.fuel || {}, on = hasSets(w); return [w.id, dayKey(new Date(w.start)), w.start, Math.round((w.end - w.start) / 60000), w.title || w.type, gymName(w.gym), w.from === 'forkcast' ? 'lungebox' : w.from, on ? flatSets(w).filter(s => !s.warm).length : null, on ? round(volume(w)) : null, w.records ? w.records.length : null, x.perf === null || x.perf === undefined ? null : round(x.perf * 100), round(f.carbs4), round(f.kcal4, 0), round(f.kcal24, 0), round(f.since), w.note || '']; }));
+  lifts.map(w => { const x = log[w.id] || {}, f = x.fuel || {}, on = hasSets(w); return [w.id, dayKey(new Date(w.start)), w.start, sessionMinutes(w), w.title || w.type, gymName(w.gym), w.from === 'forkcast' ? 'lungebox' : w.from, on ? flatSets(w).filter(s => !s.warm).length : null, on ? round(volume(w)) : null, w.records ? w.records.length : null, x.perf === null || x.perf === undefined ? null : round(x.perf * 100), round(f.carbs4), round(f.kcal4, 0), round(f.kcal24, 0), round(f.since), w.note || '']; }));
   const sets = sheet('Sets', 'One row per set.', [c('workout_id', 'text', 'Joins to Workouts', 16), c('date', 'date', 'Day', 12), c('exercise', 'text', 'Exercise', 34), c('muscle', 'text', 'Main muscle', 13), c('equipment', 'text', 'Equipment', 13), c('exercise_order', 'int', 'Position in the workout'), c('set_number', 'int', 'Position in the exercise'), c('set_type', 'text', 'normal, warmup, drop or failure'), c('weight_kg', 'num', 'Load. Blank for bodyweight. On assisted exercises, the help given'), c('reps', 'int', 'Repetitions'), c('rpe', 'num', 'Effort out of 10'), c('seconds', 'int', 'Time'), c('distance_km', 'num', 'Distance'), c('est_1rm_kg', 'num', 'Estimated one-rep max (Epley), sets of 1 to 15 reps'), c('superset', 'text', 'Same letter = done together'), c('reps_left', 'int', 'How many more you said you could have done. 12 means 12 or more'), c('suggested_kg', 'num', 'Weight the strength model suggested for this set'), c('suggested_reps', 'int', 'Reps it expected at that weight')],
   lifts.flatMap(w => blocksOf(w).flatMap((b, i) => { const e = findExercise(b.ex); return b.sets.map((s, j) => [w.id, dayKey(new Date(w.start)), b.ex, e.muscle, e.equip, i + 1, j + 1, s.type, s.kg, s.reps, s.rpe, s.secs, s.km, s.type === 'warmup' || assisted(b.ex) ? null : round(e1rm(s.kg, s.reps)) || null, b.ss || '', s.left, s.sug ? s.sug.kg : null, s.sug ? s.sug.reps : null]); })));
   const kit = gear.list, feel = Object.fromEntries(kit.map(g => [g.name, modelled(g) ? machineFeel(g) : null])), pc = v => round(v * 100);
@@ -67,15 +67,111 @@ const unformula = v => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !(v.t
 const csvCell = v => (v === null || v === undefined ? '' : /[",\n\r]/.test(unformula(v)) ? `"${unformula(v).replace(/"/g, '""')}"` : unformula(v));
 /** Every table as its own CSV, in one zip. */
 const csvZip = list => zipFiles(Object.fromEntries(list.map(s => [`${s.name}.csv`, [s.cols.map(c => c.h), ...s.rows.map(r => r.map((v, i) => (s.cols[i].t === 'datetime' && v ? `${dayKey(new Date(v))} ${hhmm(new Date(v))}` : v)))].map(r => r.map(csvCell).join(',')).join('\n')])));
-/** The same tables as compact text for Claude: recent weeks, without ids, links or notes on every row. */
-function snapshot(daysBack = 42) {
-  const skip = {Days: [], Meals: ['meal_id', 'read_by', 'photos', 'repeat', 'description'], Workouts: ['workout_id', 'from'], Sets: ['workout_id', 'equipment', 'exercise_order', 'superset'], Equipment: ['added', 'brand', 'model'], Strength: [], Body: []}, all = tables(shift(today(), -daysBack));
-  const p = profile || {}, out = [`Today is ${today()} ${hhmm(new Date())}. The tables cover the last ${daysBack} days. Today is not finished.`, `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals})}`];
-  for (const s of all) if (skip[s.name] && s.rows.length) {
-    const keep = s.cols.map((c, i) => i).filter(i => !skip[s.name].includes(s.cols[i].h) && s.rows.some(r => r[i] !== null && r[i] !== undefined && r[i] !== ''));
-    out.push(`\n${s.name}: ${s.about}\n${keep.map(i => s.cols[i].h).join(',')}\n${s.rows.slice(-600).map(r => keep.map(i => csvCell(s.cols[i].t === 'datetime' && r[i] ? hhmm(new Date(r[i])) : r[i])).join(',')).join('\n')}`);
+/* ---------- the same tables, cut down to what a question needs ---------- */
+const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** Words in a question that point at muscles. */
+const BODY_WORDS = {chest: ['Chest'], back: ['Lats', 'Upper back', 'Lower back'], legs: ['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves'], shoulder: ['Shoulders'], arm: ['Biceps', 'Triceps'], bicep: ['Biceps'], tricep: ['Triceps'], core: ['Core'], ab: ['Core'], glute: ['Glutes'], quad: ['Quads'], hamstring: ['Hamstrings'], calf: ['Calves'], calve: ['Calves']};
+/** Words too common in exercise names to say which one is meant. */
+const COMMON_WORDS = new Set(['press', 'curl', 'row', 'raise', 'extension', 'fly', 'pull', 'push', 'up', 'down', 'machine', 'barbell', 'dumbbell', 'cable', 'bodyweight', 'single', 'leg', 'seated', 'standing', 'incline', 'decline', 'lying', 'back', 'chest', 'triceps', 'bicep', 'calf', 'hip', 'plate', 'training', 'match', 'over', 'bent', 'straight', 'arm', 'rear', 'front', 'side', 'lateral', 'walk', 'jump']);
+/** How far back a question reaches and which days, exercises and muscles it names. exercises = every name it could mean. */
+function askedAbout(question, exercises = []) {
+  const q = String(question || '').toLowerCase(), t = today(), now = keyDate(t), ago = k => Math.round((now - keyDate(k)) / 86400000), words = new Set(wordsOf(q));
+  let back = 0, m;
+  if (/all[ -]time|\bever\b|since (i )?(started|began)|whole history/.test(q)) back = 3650;
+  else if (/(this|last|past) year|12 months|since last year/.test(q)) back = 366;
+  else if ((m = new RegExp(`since (${MONTH_NAMES.join('|')})`).exec(q))) { const n = MONTH_NAMES.indexOf(m[1]); back = ago(dayKey(new Date(now.getFullYear() - (n > now.getMonth() ? 1 : 0), n, 1))); }
+  else if ((m = /(?:last|past) (\d+|couple of|few|two|three|four|six|) ?(day|week|month|fortnight)/.exec(q))) back = (+m[1] || {'couple of': 2, two: 2, few: 3, three: 3, four: 4, six: 6}[m[1]] || 1) * {day: 1, week: 7, fortnight: 14, month: 31}[m[2]];
+  else if (/this month/.test(q)) back = 31;
+  else if (/\b(this|my|the) week\b|fortnight|today|yesterday/.test(q)) back = 14;
+  const named = new Set();
+  ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].forEach((d, i) => { if (new RegExp(`\\b${d}`).test(q)) named.add(shift(t, -((now.getDay() - i + 7) % 7))); });
+  if (/\btoday\b|\btonight\b/.test(q)) named.add(t);
+  if (/yesterday/.test(q)) named.add(shift(t, -1));
+  for (const x of q.match(/\d{4}-\d\d-\d\d/g) || []) named.add(x);
+  if (/\b(this|my|the|last|past) week\b/.test(q)) for (let n = 0; n < 8; n++) named.add(shift(t, -n));
+  const hits = exercises.filter(e => { const base = wordsOf(e.replace(/\(.*?\)|,.*$/g, ' ')); return base.length && (base.every(w => words.has(w)) || base.some(w => !COMMON_WORDS.has(w) && words.has(w))); });
+  const muscles = new Set([...words].flatMap(w => BODY_WORDS[w] || []).concat(q.includes('arms') ? BODY_WORDS.arm : []));
+  const food = /\b(eat|eating|ate|food|meals?|diet|protein|calories?|kcal|energy|carbs?|fats?|fibre|sugar|sodium|salt|fuel\w*|breakfast|lunch|dinner|snacks?|cut|bulk|deficit|surplus)\b/.test(q);
+  const training = hits.length > 0 || muscles.size > 0 || /\b(train\w*|lift\w*|gym|workouts?|sessions?|exercises?|stall\w*|progress\w*|strength|stronger|reps?|sets|load|recover\w*|muscles?|pbs?|prs?|record|push|pull|volume)\b/.test(q);
+  const weighed = /\b(body ?fat|weigh\w*|lean|waist|measure\w*|sleep|sore\w*|tired)\b|my weight/.test(q);
+  // Nothing in particular named, so a bit of everything.
+  const general = !food && !training && !weighed;
+  return {days: Math.min(3650, back || 42), named: new Set([...named].filter(k => k <= t)), exercises: hits, muscles, food: food || general, training: training || general, weighed: weighed || general, fine: /fibre|sugar|sodium|salt|saturated/.test(q)};
+}
+const setShort = s => `${s.type === 'warmup' ? 'warm-up ' : ''}${s.kg ? `${s.kg}×` : ''}${s.reps ?? [s.km ? `${s.km} km` : '', s.secs ? `${s.secs} s` : ''].filter(Boolean).join(' in ')}${s.rpe ? ` RPE ${s.rpe}` : s.left !== undefined && s.left !== null ? ` (${s.left} left)` : ''}`;
+/** The smallest weight jump: the equipment's, or a finer one you've really made. */
+function weightStep(name) {
+  const g = findExercise(name).gear;
+  if (!g || !['w', 'b'].includes(g.kind)) return 0;
+  const kgs = [...new Set(tracked().flatMap(w => blocksOf(w).filter(b => b.ex === name).flatMap(b => b.sets.filter(s => s.type !== 'warmup' && s.kg > 0).map(s => s.kg))))].sort((a, b) => a - b);
+  return Math.min(g.step || usualStep(g.equip), ...kgs.slice(1).map((v, i) => Math.round((v - kgs[i]) * 100) / 100).filter(v => v >= 1));
+}
+/** "target 5-8 reps, weight step 2.5 kg", or '' for anything not lifted. */
+function targetWords(name) {
+  const e = findExercise(name);
+  if (e.kind !== 'w' && e.kind !== 'b') return '';
+  const r = rangeFor(name), step = weightStep(name);
+  return `target ${r.lo}-${r.hi} reps${step ? `, weight step ${step} kg` : ''}`;
+}
+/** Runs of dates as "a to b", so long gaps stay short. */
+const dayRuns = keys => keys.reduce((r, k) => { const last = r[r.length - 1]; if (last && shift(last[1], 1) === k) last[1] = k; else r.push([k, k]); return r; }, []).map(([a, b]) => (a === b ? a : `${a} to ${b}`)).join(', ');
+const csvTable = (title, head, rows) => {
+  const keep = head.map((h, i) => i).filter(i => rows.some(r => r[i] !== null && r[i] !== undefined && r[i] !== ''));
+  return rows.length ? `\n${title}\n${keep.map(i => head[i]).join(',')}\n${rows.map(r => keep.map(i => csvCell(r[i])).join(',')).join('\n')}` : '';
+};
+/** What Claude is sent with a question: full rows for what it names, short summaries for the rest, as far back as it asks. */
+function snapshot(question = '') {
+  const lifts = tracked(), names = [...new Set([...lifts.flatMap(w => blocksOf(w).map(b => b.ex)), ...gear.list.map(g => g.name)])];
+  const a = askedAbout(question, names), t = today(), from = shift(t, -a.days), all = tables(from, '', null), of = n => all.find(s => s.name === n);
+  const col = (sheet, h) => sheet.cols.findIndex(c => c.h === h), pick = (sheet, hs, rows) => rows.map(r => hs.map(h => r[col(sheet, h)]));
+  const days = of('Days'), meals = of('Meals'), at = k => dayKey(new Date(k.start)), mine = lifts.filter(w => at(w) >= from);
+  const logged = new Set(days.rows.filter(r => r[col(days, 'meals_logged')] || r[col(days, 'workouts')] || body.days[r[0]] || loadDay(r[0]).meals.length).map(r => r[0]));
+  const everything = [...allDays().filter(k => isLogged(loadDay(k))), ...Object.keys(body.days), ...training.list.map(at)].sort(), first = everything[0] || t;
+  const start = first > from ? first : from, span = []; for (let k = start; k <= t; k = shift(k, 1)) span.push(k);
+  const gaps = span.filter(k => !logged.has(k)), p = profile || {};
+  const out = [`${todayLine()} The time is ${hhmm(new Date())}, so today is not finished.${looksAhead(question) ? `\n${comingDays()}` : ''}`,
+    `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals})}`,
+    `The tables cover ${start} to ${t}. ${first < from ? 'There are older records, not sent.' : `Nothing was recorded before ${first}.`}${gaps.length ? `\nNothing logged at all (unknown, not rest days): ${dayRuns(gaps)}.` : ''}`];
+  // Days, or weeks once that would run to pages.
+  const nutrients = !a.food ? ['energy_kcal', 'protein_g'] : NUTRIENTS.slice(0, a.fine ? NUTRIENTS.length : 5).map(n => n.k);
+  const varies = h => new Set(days.rows.map(r => r[col(days, h)]).filter(v => v !== null)).size > 1;
+  const dayCols = ['date', 'weekday', 'meals_logged', ...nutrients, ...['goal_energy_kcal', 'goal_protein_g'].filter(varies), 'workouts', 'training_minutes', ...(a.training ? ['hard_sets', 'training_volume_kg'] : []), 'weight_kg', 'body_fat_pct', 'sleep_hours', 'energy_1_5', 'soreness_1_5'];
+  const long = a.days > 62, wanted = days.rows.filter(r => logged.has(r[0]) && (!long || a.named.has(r[0])));
+  if (long) {
+    const weeks = {};
+    for (const r of days.rows.filter(r => logged.has(r[0]))) { const d = keyDate(r[0]); (weeks[shift(r[0], -((d.getDay() + 6) % 7))] = weeks[shift(r[0], -((d.getDay() + 6) % 7))] || []).push(r); }
+    const mean = (rows, h) => { const v = rows.map(r => r[col(days, h)]).filter(x => x !== null && x !== undefined); return v.length ? round(v.reduce((x, y) => x + y, 0) / v.length) : null; }, total = (rows, h) => rows.reduce((s, r) => s + (r[col(days, h)] || 0), 0);
+    out.push(csvTable('Weeks (by Monday). Food averages are over days with meals.', ['week', 'days_with_food', 'avg_kcal', 'avg_protein_g', 'workouts', 'hard_sets', 'avg_weight_kg', 'avg_sleep_hours'],
+      Object.entries(weeks).map(([k, rows]) => { const fed = rows.filter(r => r[col(days, 'meals_logged')]); return [k, fed.length, mean(fed, 'energy_kcal'), mean(fed, 'protein_g'), total(rows, 'workouts'), total(rows, 'hard_sets'), mean(rows, 'weight_kg'), mean(rows, 'sleep_hours')]; })));
   }
-  return out.join('\n');
+  if (wanted.length) out.push(csvTable('Days', dayCols, pick(days, dayCols, wanted)));
+  // Meals: the named days, or the last week when food is the question.
+  const mealDays = a.named.size ? a.named : new Set(a.food ? span.slice(-7) : []), mealCols = ['date', 'time', 'name', ...NUTRIENTS.slice(0, a.fine ? NUTRIENTS.length : 4).map(n => n.k), 'note'];
+  if (a.food) out.push(csvTable('Meals', mealCols, pick(meals, mealCols, meals.rows.filter(r => mealDays.has(r[col(meals, 'date')])))));
+  // Workouts and exercises.
+  if (a.training) {
+    const shown = mine.filter((w, i) => a.named.has(at(w)) || (!a.exercises.length && i >= mine.length - 12));
+    out.push(csvTable('Workouts', ['date', 'start', 'minutes', 'title', 'records', 'note'], shown.map(w => [at(w), hhmm(new Date(w.start)), sessionMinutes(w), w.title || w.type, w.records ? w.records.length : null, w.note || ''])));
+  }
+  const by = {};
+  for (const w of mine) for (const b of blocksOf(w)) if (b.sets.length) (by[b.ex] = by[b.ex] || []).push({date: at(w), sets: b.sets, note: b.note});
+  const best = x => { const work = x.sets.filter(s => s.type !== 'warmup'), help = work.length ? work : x.sets; return setShort(help.reduce((m, s) => (!m || (s.kg || 0) > (m.kg || 0) || ((s.kg || 0) === (m.kg || 0) && (s.reps || s.secs || 0) > (m.reps || m.secs || 0)) ? s : m), null)); };
+  const lines = Object.entries(by).map(([ex, list]) => {
+    const e = findExercise(ex), full = a.exercises.includes(ex), some = full ? list.slice(-150) : list.filter(x => a.named.has(x.date));
+    if (!a.training && !some.length) return '';
+    const head = `${ex} (${[e.muscle, e.kind === 'b' ? 'bodyweight, kg is added' : '', targetWords(ex)].filter(Boolean).join('; ')}): ${list.length} ${list.length === 1 ? 'session' : 'sessions'} ${list[0].date}${list.length > 1 ? ` to ${list[list.length - 1].date}, top set ${best(list[0])} then ${best(list[list.length - 1])}` : `, top set ${best(list[0])}`}`;
+    return [head, ...some.map(x => `  ${x.date}: ${x.sets.map(setShort).join(', ')}${x.note ? ` (note: ${x.note})` : ''}`)].join('\n');
+  }).filter(Boolean);
+  if (lines.length) out.push(`\nExercises (sets are kg×reps)\n${lines.join('\n')}`);
+  const unused = gear.list.filter(g => !by[g.name]).map(g => g.name);
+  if (a.training && !a.exercises.length && unused.length) out.push(`Added but not used in this time: ${unused.join('; ')}.`);
+  const muscles = a.muscles.size ? a.muscles : new Set(a.exercises.map(x => findExercise(x).muscle)), history = a.training ? strengthHistory().filter(x => dayKey(new Date(x.t)) >= from) : [];
+  const levels = {};
+  for (const x of history) for (const m of x.by) if (!muscles.size || muscles.has(m.muscle)) (levels[m.muscle] = levels[m.muscle] || []).push(Math.round(m.index));
+  if (Object.keys(levels).length) out.push(`\nStrength index, first to latest (100 = a typical beginner your size): ${Object.entries(levels).map(([m, v]) => `${m} ${v[0]} to ${v[v.length - 1]}`).join(', ')}`);
+  const check = of('Body'), tape = check.cols.map(c => c.h).filter(h => /_cm$|body_fat/.test(h) && h !== 'height_cm');
+  if (a.weighed) out.push(csvTable('Body measurements', ['date', ...tape, 'note'], pick(check, ['date', ...tape, 'note'], check.rows).filter(r => r.slice(1).some(v => v !== null && v !== undefined && v !== ''))));
+  return out.filter(Boolean).join('\n');
 }
 
 /* ---------- jobs that use it ---------- */
@@ -84,23 +180,33 @@ const saveAsks = list => { asks = {list: list.slice(-20)}; Native.write('asks', 
 async function askData(q) {
   const id = uid(), put = o => saveAsks(asks.list.map(a => (a.id === id ? {...a, ...o} : a)));
   saveAsks([...asks.list, {id, q, at: Date.now(), status: 'working'}]);
-  try { put({...(await answerQuestion(q, snapshot() + (avoidText() ? `\n\nI don't eat: ${avoidText()}` : ''), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
+  try { put({...(await answerQuestion(q, snapshot(q) + (avoidText() ? `\n\nI don't eat: ${avoidText()}` : ''), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
 }
 async function reviewWorkout(id) {
   const w = training.list.find(x => x.id === id), k = dayKey(new Date(w.start)), names = new Set(blocksOf(w).map(b => b.ex)), x = trainingLog().find(l => l.w.id === id);
-  const lines = v => blocksOf(v).filter(b => names.has(b.ex)).map(b => `${b.ex}: ${b.sets.map(s => `${s.type === 'warmup' ? 'warm-up ' : ''}${setText(s, findExercise(b.ex).kind, assisted(b.ex))}${s.rpe ? ` RPE ${s.rpe}` : s.left !== undefined && s.left !== null ? ` (${s.left}${s.left >= 12 ? ' or more' : ''} reps left)` : ''}`).join(', ')}${b.note ? ` (note: ${b.note})` : ''}`);
+  const loaded = (s, kind, help) => (kind === 'b' && s.kg && !help ? `+${kgText(s.kg)} added to bodyweight × ${s.reps} reps` : setText(s, kind, help));
+  const lines = v => blocksOf(v).filter(b => names.has(b.ex)).map(b => `${b.ex}: ${b.sets.map(s => `${s.type === 'warmup' ? 'warm-up ' : ''}${loaded(s, findExercise(b.ex).kind, assisted(b.ex))}${s.rpe ? ` RPE ${s.rpe}` : s.left !== undefined && s.left !== null ? ` (${s.left}${s.left >= 12 ? ' or more' : ''} reps left)` : ''}`).join(', ')}${b.note ? ` (note: ${b.note})` : ''}`);
   editSaved(id, c => { c.review = {status: 'working'}; });
   try {
     const past = training.list.filter(v => v.start < w.start && blocksOf(v).some(b => names.has(b.ex))).slice(-5).map(v => ({date: dayKey(new Date(v.start)), sets: lines(v)}));
-    const r = await reviewSession({date: k, title: w.title, minutes: Math.round((w.end - w.start) / 60000), sets: lines(w), note: w.note || ''}, past, {food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: aimOf(settings.aim).words}, review1().model, sendTo(review1()));
+    const r = await reviewSession({date: namedDay(keyDate(k)), title: w.title, minutes: sessionMinutes(w), sets: lines(w), note: w.note || ''}, past, {targets: Object.fromEntries([...names].map(n => [n, targetWords(n)]).filter(x => x[1])), food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: aimOf(settings.aim).words}, review1().model, sendTo(review1()));
     editSaved(id, c => { c.review = {...r, status: 'done'}; });
   } catch (e) { editSaved(id, c => { c.review = {status: 'failed', error: e.message}; }); }
 }
 let draftPlan = null; // routines Claude suggested, until they're saved or dismissed
+/** What a plan can be built from: each machine once, the most used of its twins, and the muscles none of them train. */
+function routineKit(list) {
+  const kinds = {}, same = [];
+  for (const e of list) { const key = e.gear && e.gear.type ? e.gear.type : e.name; (kinds[key] = kinds[key] || []).push(e); }
+  const names = Object.values(kinds).map(x => { const top = [...x].sort((a, b) => ((b.used || {}).n || 0) - ((a.used || {}).n || 0))[0]; if (x.length > 1) same.push(top.name); return top.name; });
+  const trained = new Set(list.flatMap(e => [e.muscle, ...(e.more || [])]));
+  return {names, same, missing: trained.has('Full body') ? [] : PLAN_MUSCLES.filter(m => !trained.has(m))};
+}
 async function planRoutines(ask) {
   draftPlan = {status: 'working', ask}; redraw();
   const recent = [...new Set(tracked().slice(-20).flatMap(w => blocksOf(w).map(b => b.ex)))], context = {sex: (profile || {}).sex, age: (profile || {}).age, weight_kg: (profile || {}).weight, aim: aimOf(settings.aim).words, exercises_done_recently: recent};
-  try { draftPlan = {...(await buildRoutines(ask, context, allExercises().map(e => e.name), review1().model, sendTo(review1()))), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
+  const kit = routineKit(allExercises());
+  try { draftPlan = {...(await buildRoutines(ask, context, kit.names, review1().model, sendTo(review1()), kit)), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
   redraw();
 }
 training.list.filter(w => (w.review || {}).status === 'working').forEach(w => editSaved(w.id, c => { c.review = {status: 'failed', error: 'Interrupted before it finished.'}; }));

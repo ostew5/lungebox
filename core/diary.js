@@ -159,12 +159,16 @@ function startPlan(q) {
 /** Food preferences: the ones offered as buttons, then whatever was typed. A preference, not an allergy check. */
 const DIETS = [['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['nopork', 'No pork'], ['nodairy', 'No dairy'], ['nogluten', 'No gluten'], ['nonuts', 'No nuts']];
 const avoidText = () => [...DIETS.filter(([id]) => (settings.diet || []).includes(id)).map(x => x[1]), settings.avoid].filter(Boolean).join(', ');
-/** The day a request for ideas is about: tomorrow or a weekday named in the note, otherwise today. */
+/** The day a request for ideas is about: tomorrow or a weekday named in the note, otherwise today. A day that only names the
+ *  event ("Saturday match") gives way to the day actually asked about ("what on Friday?"). */
 function ideaDay(note) {
-  const t = today(), text = String(note || '').toLowerCase();
+  const t = today(), text = String(note || '').toLowerCase(), D = '(sunday|monday|tuesday|wednesday|thursday|friday|saturday)', E = "(?:'s)? (?:football |soccer |netball |footy )?(?:match|game|race|comp)";
+  const on = d => shift(t, (['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(d) - keyDate(t).getDay() + 7) % 7);
+  const asked = new RegExp(`(last )?\\b${D}\\b(?!${E})`).exec(text.replace(new RegExp(`(match|game|race|comp) (on )?${D}`, 'g'), '$1'));
+  if (asked && !asked[1]) return on(asked[2]);
   if (/\btomorrow\b/.test(text)) return shift(t, 1);
-  const m = /(last )?\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(text);
-  return !m || m[1] ? t : shift(t, (['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(m[2]) - keyDate(t).getDay() + 7) % 7);
+  const m = new RegExp(`(last )?\\b${D}\\b`).exec(text);
+  return !m || m[1] ? t : on(m[2]);
 }
 const goalsOn = k => { const log = (settings.goalLog || []).filter(x => x.date <= k); return log.length ? log[log.length - 1].goals : (settings.goalLog || []).length ? settings.goalLog[0].goals : settings.goals; };
 /** What the last few days ask of this one. */
@@ -184,7 +188,7 @@ function todayStatus() {
     eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
 }
 /** Another day has no pace to be on: it gets that day's goals. */
-const planStatus = k => (k > today() ? {planning_for_another_day: keyDate(k).toLocaleDateString('en-AU', {weekday: 'long'}), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
+const planStatus = k => (k > today() ? {planning_for_another_day: namedDay(keyDate(k)), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
 async function runPlan() {
   const id = plan.id, pick = rapid();
   savePlan({...plan, status: 'working', error: ''});
@@ -263,9 +267,9 @@ let training = readJson('workouts', {list: []}), healthNote = '';
 const saveTraining = list => { training = {...training, list}; Native.write('workouts', JSON.stringify(training)); redraw(); };
 const isActive = () => !!active;
 /** One line per exercise, for Claude: "Bench Press (Barbell): 3 sets, best 80 kg x 8". */
-const briefSets = w => blocksOf(w).map(b => { const help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
-  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${t.kg} kg ${help ? 'of help ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}` : ''}`; });
-const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: Math.round((w.end - w.start) / 60000), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
+const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
+  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}` : ''}`; });
+const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: sessionMinutes(w), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
 const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
 let found = {}; // body numbers the phone knows, offered during setup
 window.onHealth = (status, json) => {

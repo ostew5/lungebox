@@ -1,5 +1,6 @@
 'use strict';
 if (typeof GROUPS === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {GROUPS: require('./strength.js').GROUPS});
+if (typeof todayLine === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {todayLine: require('./nutrition.js').todayLine});
 /* Exercise pictures from a small description. A description names one of the movements below plus the load, grip and bench.
    The same description always gives the same picture: every joint is worked out here, none by the AI.
 
@@ -360,7 +361,7 @@ ${Object.entries(MOVES).map(([k, m]) => `${k}: ${m.about}`).join('\n')}
 
 Loads:
 ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
-  messages: [{role: 'user', content: [{type: 'text', text: JSON.stringify({exercise: name, equipment, main_muscle: muscle, other_muscles: others})}]}], output_config: {format: {type: 'json_schema', schema: MOVE_SCHEMA()}}}, send);
+  messages: [{role: 'user', content: [{type: 'text', text: `${todayLine()}\n` + JSON.stringify({exercise: name, equipment, main_muscle: muscle, other_muscles: others})}]}], output_config: {format: {type: 'json_schema', schema: MOVE_SCHEMA()}}}, send);
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
