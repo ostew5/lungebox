@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: for t in connectors logic logic2 core more carry train gym; do node test/$t.js; done
+      - run: for t in connectors logic logic2 core more carry train gym reps; do node test/$t.js; done
         env: {TZ: Australia/Brisbane}
 
   website:

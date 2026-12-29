@@ -21,6 +21,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       exercises.js        the exercise library
       workout.js training.js   sets, records, supersets, Hevy import, food against performance
       strength.js         the strength model: suggests weights, learns each machine and its muscles
+      reps.js             training goals with their research, and a model that learns your rep ranges
+      next.js             what to do next in a session
       gear.js             what a machine or typed exercise is, and which muscles it starts on
       place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
@@ -72,6 +74,8 @@ The app was called Servings, then Forkcast. The Android package is still `app.se
 ## The strength model
 
 `core/strength.js` is one Bayesian state-space model with no AI and no randomness, so the same workouts always give the same answer. Each set is evidence about what you could lift once, split into the strength of 15 muscles, the kind of exercise, the particular machine, and the day (sleep, energy, soreness, earlier sets). A Kalman filter updates it after every set. EM refits which muscles each machine uses, and a new map is only kept if it would have predicted your sets better.
+
+`core/reps.js` is a second, smaller model for rep ranges. Each exercise has its own estimate that starts at the goal's range, moves fast for a few sessions, then settles. Two odd sessions in a row wake it up again. It also sorts exercises into heavier and lighter styles when they clearly differ.
 
 AI does two small jobs: reading a machine's sticker (or placing an exercise the library doesn't have), and naming the columns of an unknown app's export. Matching, muscle shares, conversion and suggestions are all plain code.
 

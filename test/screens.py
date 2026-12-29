@@ -139,6 +139,15 @@ async def main():
     assert (await J(v,'gear'))['gyms'][0]['spot']; assert await v.is_visible('text=At Goodlife'); await machine(); assert await v.input_value('#gg')=='Goodlife' and not await v.is_visible('text=Use my location')
     await v.fill('#gg',''); await v.wait_for_timeout(50); assert await v.input_value('#gg')==''
 
+    # ---- training goal, rep ranges and what next
+    o=await page(F,'train'); await o.evaluate("()=>{for(const n of ['Shoulder Press (Machine Plates)','Lateral Raise (Dumbbell)','Lat Pulldown (Cable)','Leg Press (Machine)'])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));if(active)discardWorkout();startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)')]});go({sheets:[]});openSheet('live')}"); await o.wait_for_timeout(80)
+    assert await o.is_visible('.rr >> text=/reps/'); await shot(o,'rp1',900); await o.click('.rr button >> nth=0'); await o.wait_for_timeout(50); assert await o.is_visible('text=/Within what the research/'); await o.click('.sheet >> nth=-1 >> .pill >> text="4 to 6"'); await o.click('[aria-label="Lower from"]'); await o.wait_for_timeout(50); assert await o.is_visible('text=Not the best fit for your goal'); await shot(o,'rp2',1500); await o.click('text=Use it anyway'); await o.wait_for_timeout(80); assert (await J(o,'gear'))['list'][0]['range']['lo']==3; assert await o.is_visible('text=Not the best fit for your goal')
+    await o.evaluate("setRange('Bench Press (Barbell)',null)"); await o.fill('[aria-label^="Weight, set"] >> nth=-1','110'); await o.press('[aria-label^="Weight, set"] >> nth=-1','Tab'); await o.wait_for_timeout(80); assert await o.is_visible('.rr.off'); await shot(o,'rp3',900)
+    await o.click('text=What should I do next?'); await o.click('.pill >> text="45 min"'); await o.wait_for_timeout(50); await shot(o,'rp4',1200); await o.click('.sheet >> nth=-1 >> .btn.main'); await o.wait_for_timeout(50); assert len((await J(o,'active'))['blocks'])>=3
+    await o.evaluate("openSheet('traingoal')"); await o.click('.goalc >> text=Get stronger'); await o.wait_for_timeout(50); assert (await J(o,'settings'))['trainGoal']=='strength'; await shot(o,'rp5',1300)
+    await o.set_viewport_size(dict(width=320,height=640))
+    for q in("'live'","'next'","'traingoal'","'reps',{name:'Bench Press (Barbell)',bi:0}","'exercise',{name:'Bench Press (Barbell)'}","'wsettings'"): await o.evaluate(f"go({{sheets:[]}});openSheet({q})"); await o.wait_for_timeout(60); await fit2(o,q)
+
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
     async def fits(x,n):
