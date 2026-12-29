@@ -23,13 +23,13 @@ def until(f, why, secs=30):
         if x: return x
         time.sleep(1)
     shot('stuck'); print(sh('dumpsys activity activities | grep -E "Resumed|mFocused" ')); raise SystemExit(f'Never happened: {why}')
-def find(text):
+def find(text, low=2140):
     sh('uiautomator dump /sdcard/u.xml'); x = html.unescape(sh('cat /sdcard/u.xml').replace('&quot;', ''))
     for m in re.finditer(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
         a, b, c, d = map(int, m.groups())
-        if d - b > 30 and c > a and b > 60 and d < 2140: return [a, b, c, d]  # a page lists what is scrolled out of sight too
-def tap(text, secs=20):
-    a, b, c, d = until(lambda: find(text), f'"{text}" on screen', secs); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); time.sleep(1.5)
+        if d - b > 30 and c > a and b > 60 and d < low: return [a, b, c, d]  # a page lists what is scrolled out of sight too
+def tap(text, secs=20, low=2140):
+    a, b, c, d = until(lambda: find(text, low), f'"{text}" on screen', secs); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); time.sleep(1.5)
 def put(name, o):
     p = out / 'put.json'; p.write_text(json.dumps(o)); adb('push', str(p), '/data/local/tmp/put.json'); sh(f'mkdir -p {DATA} && cp /data/local/tmp/put.json {DATA}/{name}.json && chown -R $(stat -c %U:%G /data/data/{PKG}) /data/data/{PKG}/files', True)
 glowing = lambda: 'GlowActivity' in sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')
@@ -40,7 +40,8 @@ food = lambda n, k, p: dict(id=n, time='08:00', note='', photos=[], status='done
 put('settings', dict(goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain'))
 put(day, dict(date=day, meals=[food('Weet-Bix with Milk', 420, 24), food('Chicken Wrap', 1200, 60)]))
 one = lambda **k: dict(dict(type='normal', kg=77.5, reps=8, secs=None, km=None, rpe=None), **k)
-put('active', dict(id='w', start=ms - 900000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=ms + 60000, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[one(done=ms - 200000), one(done=ms), one(), one()])]))
+live = lambda ms, rest: put('active', dict(id='w', start=ms - 900000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=ms + rest, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[one(done=ms - 200000), one(done=ms), one(), one()])]))
+live(ms, 60000); put('routines', dict(list=[dict(id='p', name='Push', blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', sets=[dict(type='normal', kg=77.5, reps=8)] * 3)])]))
 adb('logcat', '-c')
 sh(f'am start -W -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); shot('1-me'); alive('opens')
 until(lambda: 'Bench Press' in sh('dumpsys notification --noredact'), 'the workout notification'); alive('workout service runs')
@@ -57,7 +58,12 @@ for name in ("Today's food", 'Workout', 'Weight and creatine'):
         for _ in range(14):
             if find('Add the ' + name): break
             sh('input swipe 300 1500 300 600 300'); time.sleep(1)
-    tap('Add the ' + name); shot('5-add'); tap('Add to home screen') if find('Add to home screen') else tap('Add automatically'); time.sleep(2)
+    tap('Add the ' + name); shot('5-add'); tap('Add to home screen', low=2400); time.sleep(2)
 sh('input keyevent 3'); time.sleep(3); shot('6-home'); sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('7-home'); alive('widgets draw')
 got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.count('Widgets$') >= 3, got[-1500:]
+# the same widgets in the middle of a workout, and its button working with the app closed
+sh(f'am force-stop {PKG}'); live(int(sh('date +%s')) * 1000, 90000); sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); sh('input keyevent 3'); time.sleep(2); shot('8-workout')
+before = sh('dumpsys notification --noredact'); assert 'Set 3 of 4' in before
+if not find('Did it'): sh('input swipe 100 1200 900 1200 200'); time.sleep(2)
+tap('Did it'); time.sleep(2); shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
 print('phone ok')
