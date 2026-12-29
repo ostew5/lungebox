@@ -42,14 +42,14 @@ async def main():
     raw=await g.evaluate("""async()=>{const d=await dbReady;const o={};for(const s of['data','vault'])o[s]=await new Promise(r=>{const q=d.transaction(s).objectStore(s).getAll();q.onsuccess=()=>r(q.result)});let ex='no';try{await crypto.subtle.exportKey('raw',await secret());ex='yes'}catch(e){}
       return {ls:JSON.stringify(localStorage),data:JSON.stringify(o.data),v:o.vault.map(x=>x.data?new TextDecoder('latin1').decode(x.data):'').join(''),ex}}"""); assert 'sk-ant' not in raw['ls']+raw['data']+raw['v'] and raw['ex']=='no'
     # back button closes a sheet, stays in the app
-    await g.click('.meal >> text=Weet-Bix Stack'); await g.wait_for_selector('.sheet'); await g.go_back(); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count() and g.url==U
-    await g.click('.meal >> text=Weet-Bix Stack'); await g.click('.sheet [aria-label=Back]'); await g.wait_for_timeout(150); assert not await g.locator('.sheet').count(); assert not await g.evaluate('!!(history.state&&history.state.sheet)')
+    await g.click('.posthead >> text=Weet-Bix Stack'); await g.wait_for_selector('.sheet'); await g.go_back(); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count() and g.url==U
+    await g.click('.posthead >> text=Weet-Bix Stack'); await g.click('.sheet [aria-label=Back]'); await g.wait_for_timeout(150); assert not await g.locator('.sheet').count(); assert not await g.evaluate('!!(history.state&&history.state.sheet)')
     # ideas
-    await g.click('text=What should I eat? >> visible=true'); await g.wait_for_timeout(200); assert await g.inner_text('#clog')=='Ask'; await g.click('#clog'); await g.wait_for_selector('.sheet >> text=Egg Scramble'); await g.click('text=I ate this'); await g.wait_for_selector('#ctag >> text=Egg Scramble'); assert await g.is_enabled('#clog'); await g.screenshot(path='test/w4.png'); await g.click('#clog'); await g.wait_for_selector('.meal >> text=Egg Scramble')
+    await g.click('[data-tab=camera]'); await g.click('#mask'); await g.wait_for_timeout(200); assert await g.inner_text('#clog')=='Ask'; await g.click('#clog'); await g.wait_for_selector('.sheet >> text=Egg Scramble'); await g.click('text=I ate this'); await g.wait_for_selector('#ctag >> text=Egg Scramble'); assert await g.is_enabled('#clog'); await g.screenshot(path='test/w4.png'); await g.click('#clog'); await g.wait_for_selector('.posthead >> text=Egg Scramble')
     # offline reload: opens on camera, diary kept, photos still show
-    srv.shutdown(); srv.server_close(); await g.reload(); await until(g,"document.querySelector('#video').videoWidth>0"); await g.click('[data-tab=feed]'); await g.wait_for_selector('text=Egg Scramble'); await g.wait_for_timeout(500); a=await pics(); assert a and all(a),a; await g.screenshot(path='test/w3.png'); print('offline ok')
+    srv.shutdown(); srv.server_close(); await g.reload(); await until(g,"document.querySelector('#video').videoWidth>0"); await g.click('[data-tab=me]'); await g.wait_for_selector('text=Egg Scramble'); await g.wait_for_timeout(500); a=await pics(); assert a and all(a),a; await g.screenshot(path='test/w3.png'); print('offline ok')
     # second tab sees changes
-    k=await c.new_page(); hook(k); await k.goto(U+'?open=diary'); await k.wait_for_selector('.creatine'); await k.click('.creatine'); await k.wait_for_timeout(100); await g.click('[data-tab=diary]'); assert await g.is_visible('text=5 g taken'); await k.close()
+    k=await c.new_page(); hook(k); await k.goto(U+'?open=diary'); await k.wait_for_selector('.creatine'); await k.click('.creatine'); await k.wait_for_timeout(100); await g.click('[data-tab=me]'); assert await g.is_visible('text=5 g taken'); await k.close()
     await g.click('.morning'); await g.fill('#kg','81.2'); await g.click('text=Save check-in'); await g.wait_for_timeout(100); assert await g.is_visible('text=81.2 kg')
     # export, wipe, restore
     await g.click('[aria-label=Settings]')
@@ -69,7 +69,7 @@ async def main():
     await g.click('[data-tab=train]'); await g.click('text=Start an empty workout'); await g.click('text=Add exercises'); await g.click('text=Type an exercise'); await g.fill('[aria-label=Exercise]','incline db press'); await g.click('.sheet >> nth=-1 >> .ex >> nth=0'); await g.click('.sheet >> nth=-1 >> .btn.main'); await g.click('text=Add 1 exercise'); await g.wait_for_timeout(100); await g.reload(); await g.wait_for_selector('.live .block'); await g.click('text=Discard workout'); await g.click('text=Tap again to confirm')
     for w,hh in((320,568),(384,780),(1024,1366)):
       await g.set_viewport_size(dict(width=w,height=hh))
-      for t in('diary','train','feed','stats','camera'): await g.click(f'[data-tab={t}]'); await g.wait_for_timeout(60); assert await g.evaluate('document.documentElement.scrollWidth')<=w,(w,t)
+      for t in('me','train','camera'): await g.click(f'[data-tab={t}]'); await g.wait_for_timeout(60); assert await g.evaluate('document.documentElement.scrollWidth')<=w,(w,t)
     # installable
     cdp=await c2.new_cdp_session(q); m=await cdp.send('Page.getAppManifest'); print('manifest errors',m['errors']); print('install',(await cdp.send('Page.getInstallabilityErrors')))
     print('errors',E); print('crash',await g.evaluate('Native.crash()'))

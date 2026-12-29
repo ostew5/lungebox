@@ -105,7 +105,7 @@ async function busy(fn) { draft.saving++; refresh(); try { await fn(); } catch (
 
 /* ---------- capture screen ---------- */
 const draft = {photos: [], saving: 0, ask: false, tag: ''};
-let stream = null, starting = false;
+let stream = null, starting = false, front = false;
 function refresh() {
   const ok = !draft.saving && (draft.ask || draft.tag || draft.photos.length || $('cnote').value.trim());
   $('clog').disabled = !ok;
@@ -137,11 +137,12 @@ async function startCamera() {
   if (!navigator.mediaDevices) return camMessage("This browser can't open the camera here.\n\nUse the photo button or type what you ate.");
   starting = true;
   try {
-    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 2560}, height: {ideal: 1920}}});
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: front ? 'user' : 'environment'}, width: {ideal: 2560}, height: {ideal: 1920}}});
     if (tab !== 'camera' || document.hidden) s.getTracks().forEach(t => t.stop());
     else {
       stream = s;
       $('video').srcObject = s;
+      $('video').classList.toggle('me', front);
       camMessage(null);
       const t = s.getVideoTracks()[0], caps = t.getCapabilities ? t.getCapabilities() : {};
       $('torch').hidden = !caps.torch;
@@ -159,6 +160,8 @@ function stopCamera() { if (stream) stream.getTracks().forEach(t => { t.onended 
 $('cammsg').onclick = startCamera;
 $('mfood').onclick = () => setMode(false);
 $('mask').onclick = () => setMode(true);
+$('mrep').onclick = () => { show('me'); if (booted) onAgain(); };
+$('flip').onclick = () => { front = !front; stopCamera(); startCamera(); };
 $('cnote').oninput = refresh;
 $('torch').onclick = async () => {
   const on = $('torch').getAttribute('aria-pressed') !== 'true';
@@ -187,8 +190,9 @@ $('clog').onclick = () => {
   $('thumbs').textContent = '';
   $('cnote').value = '';
   setTag();
+  front = false;
   setMode(false);
-  show('diary');
+  show('me');
   if (booted) onQueue();
   // Ask the browser not to clear the diary when space runs low. It decides, usually yes once installed.
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
@@ -248,7 +252,7 @@ window.Native = {
   setKey: (id, k, origin) => { if (k) keys.add(id); else keys.delete(id); keySaved = storeKey(id, k.trim(), origin).catch(() => { keys.delete(id); toast("Couldn't save the key"); redraw(); }); return true; },
   country: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('Australia/') ? 'AU' : new Intl.Locale(navigator.language).region || ''; } catch (e) { return ''; } },
   takeQueue: () => { const q = JSON.stringify(readQueue()); localStorage.removeItem('servings.queue'); return q; },
-  tab: () => (tab === 'camera' ? 'diary' : tab),
+  tab: () => (tab === 'camera' ? 'me' : tab),
   go: show,
   ask: () => { setMode(true); show('camera'); },
   locate: () => {
@@ -277,7 +281,7 @@ window.Native = {
 };
 $('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.onImport) onImport(await f.text()); };
 
-/* ---------- start: camera first, diary behind it ---------- */
+/* ---------- start: camera first, the rest behind it ---------- */
 setMode(false);
 const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(`Couldn't load ${src}`)); document.body.append(s); });
 /** Photos are served from storage by the service worker, so it has to be in charge before any are shown. */
@@ -293,7 +297,8 @@ async function worker() {
     names.forEach((n, i) => { mem[n] = values[i]; });
     vault.forEach(k => { if (k === 'key') keys.add('anthropic'); else if (k.startsWith('key:')) keys.add(k.slice(4)); });
     const want = new URLSearchParams(location.search).get('open');
-    show(['diary', 'train', 'feed', 'stats'].includes(want) ? want : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'diary');
+    const old = {diary: 'me', feed: 'me', stats: 'me'}, to = old[want] || want;  // home screen shortcuts from before the tabs were joined
+    show(['me', 'train', 'camera'].includes(to) ? to : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'me');
     ids.forEach(i => have.add(i));
     await worker().catch(crashed);
     for (const s of __SCRIPTS__) await load(s);

@@ -1,17 +1,11 @@
 'use strict';
-/* The body, front and back. Each shape is one side, on a grid with the middle of the body at x = 0, and is drawn twice. */
-const BODY_BASE = 'M0,25L5,25C6,32 14,35 21,36C32,35 37,45 37,60C39,72 38,78 38,84C42,95 42,105 42,115C44,122 41,129 38,129C34,128 33,121 33,115C29,103 26,92 25,78L23,62C21,75 20,85 22,97C28,112 28,132 23,153C26,165 25,185 20,204C24,210 23,215 17,215L10,214C9,209 11,206 11,203C8,190 7,175 9,158C7,145 3,128 0,112Z';
-const DELT = 'M21,38.5C30,37 36,45 35.5,57C31,56 27,51 24.5,46Z', FOREARM = 'M28,85C31,87 34,87 36.5,85C40,95 40.5,105 39.5,114L34.5,114C31,104 28.5,95 28,85Z';
-const BODY_SIDES = [
-  ['Front', {Traps: ['M5.5,29C8,33.5 13,36 19,37.5L6,39Z'], Shoulders: [DELT], Chest: ['M1,41.5C8,38.5 16,39 22,43.5C25,50 24,57 20,61C13,64 5,63 1,59.5Z'], Biceps: ['M26.5,54C30,58 33,59 35.5,59.5C37.5,68 36.5,77 34,83L28.5,82.5C26,76 25.5,64 26.5,54Z'], Forearms: [FOREARM],
-    Core: ['M1,63C4,65 7,65.5 10,65.5C11,80 10,94 6,104L1,106Z', 'M12,65.5C15,65 18,64 20.5,62.5C19,75 18.5,85 20.5,95L9,103.5C12,92 13,79 12,65.5Z'], Quads: ['M21,98C26,112 26.5,131 21.5,152C18,156 13,155 11,151C9.5,138 8.5,122 11,107Z'], Adductors: ['M1.5,110L9,107.5C7,120 7.5,132 8.5,142C4,134 2,122 1.5,110Z']}],
-  ['Back', {Traps: ['M1,26L4.5,27.5C7,33.5 14,36 20,37.5L12.5,45C9,54 5,62 1,68Z'], Shoulders: [DELT], 'Upper back': ['M14,46L23,43C24.5,49 24.5,54 23,58C18,60.5 12,61.5 6.5,60.5C10,55 12,51 14,46Z'], Triceps: ['M26.5,54C30,58 33,59 35.5,59.5C38,69 37,78 34.5,83L28.5,82.5C25.5,74 25.5,63 26.5,54Z'], Forearms: [FOREARM],
-    Lats: ['M5.5,63C12,64 18,63 22.5,60.5C22.5,70 21,79 18.5,87C12,84 7,75 5.5,63Z'], 'Lower back': ['M1,71L4,66.5C6,77 11,85 18,89.5L19,96C12,96 6,98 1,101Z'], Glutes: ['M1,104C7,98.5 16,98 21.5,99.5C26,108 25.5,117 21,121C14,125 5,123.5 1,118Z'], Hamstrings: ['M3.5,124.5C11,127.5 19,126.5 24.5,121C25.5,134 24.5,146 21.5,156L11.5,156C7.5,146 5,136 3.5,124.5Z'], Calves: ['M10.5,162C14,159 20,159.5 22.5,163C25.5,174 22.5,187 19,196L13,196C9.5,186 7.5,174 10.5,162Z']}]];
+/* The body, front and back, coloured by muscle. The drawing itself is in body-art.js. */
 /** level(muscle) is 0 to 1, or null for no colour. One blue, darker to brighter. */
-const muscleFill = v => (v === null || v === undefined || v <= 0 ? '#48484a' : `rgb(${[[24, 120], [66, 200], [112, 255]].map(([a, b]) => Math.round(a + (b - a) * Math.min(1, v))).join()})`);
-function BodyMap({level, on, pick, label}) {
-  return html`<div class="bodies" role="group" aria-label=${label}>${BODY_SIDES.map(([side, shapes]) => html`<figure key=${side}><svg viewBox="-46 0 92 218"><g style="stroke:none"><ellipse cx="0" cy="13" rx="8.5" ry="11.5" style="fill:#2c2c2e"/>${[1, -1].map(f => html`<g transform=${`scale(${f} 1)`}><path d=${BODY_BASE} style="fill:#2c2c2e"/></g>`)}</g>
-    ${Object.entries(shapes).map(([m, ds]) => html`<g key=${m} class=${pick ? 'tap' : ''} role=${pick ? 'button' : undefined} aria-label=${pick ? `${m}, ${side.toLowerCase()}` : undefined} aria-pressed=${pick ? on === m : undefined} onClick=${pick ? () => pick(on === m ? null : m) : undefined} style=${`fill:${muscleFill(level(m))};stroke:${on === m ? '#fff' : '#1c1c1e'};stroke-width:${on === m ? 1.6 : 0.9}`}>${[1, -1].map(f => ds.map(d => html`<path transform=${`scale(${f} 1)`} d=${d}/>`))}</g>`)}</svg><figcaption>${side}</figcaption></figure>`)}</div>`;
+const muscleFill = v => (v === null || v === undefined || v <= 0 ? '#58585c' : `rgb(${[[24, 120], [66, 200], [112, 255]].map(([a, b]) => Math.round(a + (b - a) * Math.min(1, v))).join()})`);
+/** small leaves out the captions and taps, for a preview. */
+function BodyMap({level, on, pick, label, small}) {
+  return html`<div class=${'bodies ' + (small ? 'small' : '')} role=${small ? 'img' : 'group'} aria-label=${label}>${BODY_ART.map(([side, box, base, rest, by]) => html`<figure key=${side}><svg viewBox=${box}><g style="stroke:none"><path d=${base} style="fill:#2c2c2e"/><path d=${rest.join('')} style="fill:#3a3a3c"/></g>
+    ${Object.entries(by).map(([m, ds]) => html`<g key=${m} class=${pick ? 'tap' : ''} role=${pick ? 'button' : undefined} aria-label=${pick ? `${m}, ${side.toLowerCase()}` : undefined} aria-pressed=${pick ? on === m : undefined} onClick=${pick ? () => pick(on === m ? null : m) : undefined} style=${`fill:${muscleFill(level(m))};stroke:${on === m ? '#fff' : 'none'};stroke-width:7`}>${ds.map(d => html`<path d=${d}/>`)}</g>`)}</svg>${!small && html`<figcaption>${side}</figcaption>`}</figure>`)}</div>`;
 }
 
 const MUSCLE_VIEWS = [['sets', 'Sets'], ['last', 'Last trained'], ['strength', 'Strength']];
@@ -22,10 +16,11 @@ function muscleFacts(now) {
   for (const x of h) for (const m of x.by) { if (!(m.muscle in first)) first[m.muscle] = m.index; latest[m.muscle] = m.index; }
   return {workouts: h.length, by: Object.fromEntries(GROUPS.map(m => [m, {sets: week[m] || 0, usual: (before[m] || 0) / 4, days: last[m] ? Math.round((keyDate(dayKey(new Date(now))) - keyDate(dayKey(new Date(last[m])))) / D) : null, up: m in first ? latest[m] / first[m] - 1 : null}]))};
 }
+const setLevel = x => (x.sets ? 0.12 + 0.88 * x.sets / 10 : null);
 const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`), upText = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, setsText = v => plural(+v.toFixed(1), 'set');
 function MuscleView() {
   const [view, setView] = useState('sets'), [on, setOn] = useState(null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), few = view === 'strength' && workouts < 4, most = Math.max(0.02, ...Object.values(by).map(x => x.up || 0)), sc = brain().score;
-  const level = m => { const x = by[m]; return few ? null : view === 'sets' ? (x.sets ? 0.12 + 0.88 * x.sets / 10 : null) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : x.up === null ? null : Math.max(0.1, x.up / most); };
+  const level = m => { const x = by[m]; return few ? null : view === 'sets' ? setLevel(x) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : x.up === null ? null : Math.max(0.1, x.up / most); };
   const text = m => { const x = by[m]; return view === 'sets' ? `${+x.sets.toFixed(1)}, usually ${+x.usual.toFixed(1)}` : view === 'last' ? agoText(x.days) : x.up === null ? (x.days === null ? 'No sets yet' : 'No weighted sets') : upText(x.up); };
   const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : x.up === null ? -9 : x.up; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
   const order = [...GROUPS].sort((a, b) => rank(b) - rank(a)), idle = order.filter(m => by[m].days === null), shown = all ? order : order.filter(m => by[m].days !== null);

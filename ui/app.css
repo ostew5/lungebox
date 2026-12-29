@@ -42,11 +42,6 @@ h2{font-size:19px;font-weight:600;margin:28px 0 12px}
 .chart .col i{width:70%;max-width:30px;min-height:3px;border-radius:5px;background:#48484a}
 .chart .sel{color:var(--ink)}.chart .sel i{background:var(--blue)}
 .goal{position:absolute;left:0;right:0;border-top:1.5px dashed #6e6e73;pointer-events:none}
-.meal{padding:18px 0;border-top:8px solid var(--card);margin:0 -16px;padding-inline:16px;display:block;width:calc(100% + 32px);text-align:left}
-.mealtop{display:flex;gap:12px;align-items:center}
-.mealtop>div{flex:1;min-width:0}
-.mealtop strong{font-weight:600;font-size:18px;display:block;overflow-wrap:anywhere}
-.mealtop small{color:var(--grey);font-size:14px}
 .thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--card);flex:none}
 .note{margin-top:8px;color:var(--grey);overflow-wrap:anywhere}
 .fail{margin-top:10px;color:var(--bad);overflow-wrap:anywhere}
@@ -63,7 +58,6 @@ h2{font-size:19px;font-weight:600;margin:28px 0 12px}
 .pick{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.72);border-radius:18px;padding:0 14px;min-height:36px;display:inline-flex;align-items:center;font-size:14px}
 span.pick{color:#7cc0ff}
 .dictate{position:relative}.dictate .text{padding-right:60px}.dictate .round{position:absolute;right:8px;bottom:8px;background:var(--raise)}
-.post{margin:0 -16px;border-bottom:8px solid var(--card);padding:16px 0}
 .posthead{display:block;width:100%;text-align:left;padding:0 16px 14px}
 .posthead strong{display:block;font-size:19px;font-weight:600;overflow-wrap:anywhere}.posthead small{color:var(--grey);font-size:14px}
 .swipe{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}.swipe::-webkit-scrollbar{display:none}
@@ -96,7 +90,7 @@ textarea.text{min-height:84px;resize:none}
 a{color:var(--blue)}
 pre{white-space:pre-wrap;font-size:11px;overflow-wrap:anywhere;max-height:200px;overflow:auto;user-select:text}
 .ask{display:flex;align-items:center;justify-content:center;gap:10px}
-.creatine{display:flex;align-items:center;gap:14px;width:100%;margin-top:12px;text-align:left}.creatine .l{flex:1}.creatine small{display:block;color:var(--grey);font-size:14px}
+.creatine .l{flex:1}.creatine small{display:block;color:var(--grey);font-size:14px}
 .tick{width:32px;height:32px;border-radius:50%;border:2px solid #6e6e73;display:grid;place-items:center;flex:none}.tick.on{background:var(--good);border-color:var(--good);color:#000}
 .photos.small img{height:96px;width:96px}
 ul{margin:12px 0;padding-left:20px}
@@ -151,7 +145,6 @@ h3{font-size:16px;font-weight:600}
 .h2row{display:flex;align-items:baseline;justify-content:space-between}.h2row button{min-height:44px;padding:0 4px}
 .routine{display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:12px 16px}.routine .l{flex:1;min-width:0;text-align:left}.routine b{font-weight:600}.routine small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--grey);font-size:14px}.pill:disabled{opacity:.4}
 .rec{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px 16px}.rec b{font-weight:600}.rec small{display:block;color:var(--grey);font-size:14px}
-.thumb.lift{display:grid;place-items:center;color:var(--blue)}
 .livebar{position:fixed;left:8px;right:8px;bottom:calc(var(--nav,0px) + 8px);max-width:624px;margin:auto;z-index:1;display:flex;align-items:center;gap:12px;background:#0f3a63;border-radius:14px;padding:10px 16px;text-align:left;min-height:56px;box-shadow:0 0 0 4px rgba(0,0,0,.6)}.livebar span{flex:1;min-width:0}.livebar b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.livebar small{color:#b9d4ee;font-size:14px}.livebar em{font-style:normal;font-weight:600}
 main:has(~.livebar){padding-bottom:96px}
 .wt{width:100%;font-size:22px;font-weight:600;padding:6px 0;margin:4px 0 10px}.live main{padding-bottom:120px}
@@ -190,3 +183,10 @@ main:has(~.livebar){padding-bottom:96px}
 .rr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 10px;font-size:14px}.rr button{color:var(--blue);min-height:36px;font-weight:600}.rr.off{background:rgba(255,159,10,.12);border-radius:12px;margin:0 16px 10px;padding:10px 14px;justify-content:space-between}.rr.off p{flex:1;min-width:150px}
 .goalc button{display:flex;align-items:center;width:100%;text-align:left}.goalc button span{flex:1}.goalc small{display:block;color:var(--grey)}.warnc{margin-top:12px;border-left:3px solid var(--warn)}.warnc p{margin-top:4px}.hint a{color:var(--blue)}
 .nx{padding:10px 0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.tile{position:relative;text-align:left;min-height:104px;padding:14px 16px;display:flex;flex-direction:column;overflow:hidden}.tile small{color:var(--grey);font-size:14px}.tile b{font-size:20px;font-weight:600;margin-top:auto;line-height:1.2}.tile b .grey{font-weight:500;font-size:16px}.tile>span{font-size:14px;line-height:1.3}
+.bodies.small{position:absolute;right:10px;top:12px;bottom:12px;gap:2px}.bodies.small figure{flex:none}.bodies.small svg{height:80px;width:41px}
+.creatine{display:flex;align-items:center;gap:14px;width:calc(100% + 32px);margin:10px -16px -16px;padding:12px 16px;text-align:left;border-top:1px solid var(--line)}
+.post{margin:0 -16px;border-bottom:0;padding:16px 0 18px}.post+.post{border-top:1px solid var(--line)}.post .spin{margin-left:auto}.post .fatask{margin:0;padding:0 16px 16px}
+.dayhead{border-top:8px solid var(--card);margin:18px -16px 0;padding:16px 16px 0}.dayhead .pill{min-height:40px}
+.dropit{position:fixed;right:16px;top:12px;z-index:1;width:auto}.dropit .btn{width:auto;min-height:44px;border-radius:22px;padding:0 18px}
+.sheet .again{flex-direction:column;overflow:visible;margin:0;padding:0}.sheet .again button{width:100%}

@@ -13,21 +13,19 @@ const doneSets = w => blocksOf(w).reduce((n, b) => n + b.sets.filter(s => s.type
 const lifted = w => `${Math.round(settings.lb ? volume(w) * 2.20462 : volume(w)).toLocaleString()} ${liftUnit()}`;
 const workoutLine = w => [`${Math.round((w.end - w.start) / 60000)} min`, hasSets(w) && plural(doneSets(w), 'set'), volume(w) > 0 && lifted(w)].filter(Boolean).join(', ');
 const workoutName = w => w.title || w.type.replace(/_/g, ' ');
-const WorkoutRow = ({w}) => html`<button class="meal" onClick=${() => openSheet('workout', {id: w.id})}><div class="mealtop"><span class="thumb lift"><${Icon} n="lift" s=${26}/></span><div><strong>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small></div></div></button>`;
 
 /* ---------- train tab ---------- */
 function Train() {
-  const recent = [...training.list].reverse().slice(0, 5), week = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length;
+  const week = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length;
   const start = r => { startWorkout(r); openLive(); };
   return html`<main><div class="top"><h1>Train<small>${week ? `${plural(week, 'workout')} in the last 7 days` : 'Nothing in the last 7 days'}</small></h1></div>
     <button class="btn main" style="margin-top:12px" onClick=${() => (active ? openLive() : start(null))}>${!active ? 'Start an empty workout' : active.editing ? 'Go back to your edit' : 'Resume workout'}</button>
     <${WaitingGear}/><button class="card rec" style="margin-top:14px" onClick=${() => openSheet('exercises')}><b>My equipment</b><small>${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Empty. Add machines and exercises as you use them'}</small></button>
-    <button class="card rec" style="margin-top:10px" onClick=${() => openSheet('muscles')}><b>Muscles</b><small>See what you've trained lately</small></button>
     <div class="h2row"><h2>Routines</h2><button class="blue" onClick=${() => openSheet('routine')}>New</button></div>
     ${routines.list.map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
     ${!routines.list.length && html`<p class="grey">A routine is a workout you repeat. Build your own, save one after a workout, or have one made for you.</p>`}
     <button class="btn ask" style="margin-top:12px" onClick=${() => openSheet('coach')}><${Icon} n="spark" s=${20}/>Make me a plan</button>
-    ${recent.length > 0 && html`<h2>Recent workouts</h2>${recent.map(w => html`<button class="card rec" key=${w.id} onClick=${() => openSheet('workout', {id: w.id})}><b>${workoutName(w)}</b><small>${dayName(dayKey(new Date(w.start)))}, ${workoutLine(w)}</small></button>`)}`}</main>`;
+    ${training.list.length > 0 && html`<button class="btn" onClick=${() => { go({feed: 'train'}); Native.go('me'); }}>See past workouts</button>`}</main>`;
 }
 
 /* ---------- live workout ---------- */
@@ -153,6 +151,7 @@ function Workout({s: {id, fresh}}) {
   return html`<${Sheet} title=${workoutName(w)}><p class="grey" style="margin-top:4px">${when(w.start)}${w.gym && gymName(w.gym) ? ` at ${gymName(w.gym)}` : ''}${w.from === 'hevy' ? ', from Hevy' : w.from === 'import' ? `, from ${w.app || 'another app'}` : w.from === 'phone' ? ', from Health Connect' : ''}</p>
     ${fresh && html`<p class="lead" style="margin:12px 0 0">${(w.records || []).length ? `Nice work. New records on ${plural(Object.keys(rec).length, 'exercise')}.` : 'Nice work. Saved.'}</p>`}
     <div class="card total three"><div class="stat"><small>Time</small>${Math.round((w.end - w.start) / 60000)} min</div>${blocks.length > 0 && html`<div class="stat"><small>Sets</small>${doneSets(w)}</div><div class="stat"><small>Volume</small>${lifted(w)}</div>`}</div>
+    ${(w.photos || []).length > 0 ? html`<div class="photos">${w.photos.map((p, i) => html`<figure key=${p}><img src=${`photo/${p}`} alt=${`Photo ${i + 1} from this workout`} onClick=${() => openSheet('photo', {p, drop: () => dropWorkoutPhoto(id, p)})}/></figure>`)}</div><button class="more blue" onClick=${() => snapWorkout(w)}>Add another photo</button>` : html`<button class=${'btn snap ' + (fresh ? 'main' : '')} style="margin-top:14px" onClick=${() => snapWorkout(w)}><${Icon} n="camera" s=${20}/>${fresh ? 'Take a photo to finish' : 'Add a photo'}</button>`}
     ${w.note && html`<p style="margin-top:14px">${w.note}</p>`}
     ${blocks.map(b => { const kind = findExercise(b.ex).kind; let n = 0; return html`<div class="card item"><button class="blue exl" onClick=${() => openSheet('exercise', {name: b.ex})}>${b.ex}</button>${(b.ss || b.note) && html`<p class="why">${[b.ss && `Superset ${b.ss}`, b.note].filter(Boolean).join('. ')}</p>`}
       ${b.sets.map(s => html`<p class="ds"><span>${TYPE_MARK[s.type] || ++n}</span>${setText(s, kind)}${s.rpe ? html`<em>RPE ${s.rpe}</em>` : s.left !== undefined && s.left !== null ? html`<em>${s.left}${s.left >= 12 ? '+' : ''} left</em>` : ''}</p>`)}

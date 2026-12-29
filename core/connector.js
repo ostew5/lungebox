@@ -5,7 +5,8 @@
    The platform calls back into the app with:
      onApi(id, status, body)   an answer to Native.api. If status is 0, body is 'nokey', 'offline', 'timeout' or a message
      onQueue()                 something was captured, collect it with takeQueue
-     onTab(name)               the person switched to diary, train, feed or stats
+     onTab(name)               the person switched to me or train. Eat is the platform's own capture screen, which it calls camera
+     onAgain()                 the person asked, on the capture screen, to repeat an earlier meal
      onBack()                  back was pressed. Returns true if a sheet was closed (sheetOpen() says if one is)
      onResumeApp()             the app came back to the front
      onLogged()                a set was logged outside the app, collect it with takeLogged

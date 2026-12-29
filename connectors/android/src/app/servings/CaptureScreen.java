@@ -29,6 +29,8 @@ final class CaptureScreen extends LinearLayout {
         void gallery();
         void dictate();
         void torch(boolean on);
+        void face(boolean front);
+        void again();
         void log(ArrayList<String> photos, String note, boolean ask, String tag);
         void removed(String id);
         void askCamera();
@@ -51,7 +53,7 @@ final class CaptureScreen extends LinearLayout {
     String tagHint, tagButton;
     private final LinearLayout tagRow;
     String tag;
-    private boolean torchOn, ask;
+    private boolean torchOn, front, ask;
     private int saving;
 
     CaptureScreen(Context c, Typeface medium, Typeface semi, Actions a) {
@@ -66,15 +68,18 @@ final class CaptureScreen extends LinearLayout {
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
         food = pill("Log food", false);
-        fridge = pill("What should I eat?", true);
+        fridge = pill("What to eat", true);
         top.addView(food, new LayoutParams(-2, dp(44)));
         LayoutParams gap = new LayoutParams(-2, dp(44));
         gap.leftMargin = dp(8);
         top.addView(fridge, gap);
-        top.addView(new View(c), new LayoutParams(0, 1, 1));
-        torch = icon(R.drawable.ic_torch, "Torch");
-        torch.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { setTorch(!torchOn); actions.torch(torchOn); } });
-        top.addView(torch, new LayoutParams(dp(48), dp(48)));
+        TextView repeat = pill("Repeat", false);
+        repeat.setBackground(round(CARD, 22));
+        repeat.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.again(); } });
+        LayoutParams gap2 = new LayoutParams(-2, dp(44));
+        gap2.leftMargin = dp(8);
+        top.addView(repeat, gap2);
+        top.setMinimumHeight(dp(48));
         addView(top);
 
         frame = new FrameLayout(c);
@@ -92,10 +97,23 @@ final class CaptureScreen extends LinearLayout {
         message.setVisibility(GONE);
         message.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.askCamera(); } });
         frame.addView(message, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout tools = new LinearLayout(c);
+        tools.setOrientation(VERTICAL);
+        ImageView flip = icon(R.drawable.ic_flip, "Switch camera");
+        flip.setBackground(round(0x73000000, 24));
+        flip.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { setFront(!front); } });
+        tools.addView(flip, new LayoutParams(dp(48), dp(48)));
+        torch = icon(R.drawable.ic_torch, "Torch");
+        torch.setBackground(round(0x73000000, 24));
+        torch.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { setTorch(!torchOn); actions.torch(torchOn); } });
+        tools.addView(torch, margin(new LayoutParams(dp(48), dp(48)), 8));
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        corner.setMargins(0, dp(8), dp(8), 0);
         blink = new View(c);
         blink.setBackgroundColor(Color.WHITE);
         blink.setAlpha(0);
         frame.addView(blink, new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(tools, corner);
         // Fill the frame with the 3:4 portrait preview, cropping the overflow, so it never looks stretched.
         frame.addOnLayoutChangeListener(new OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int b, int a1, int a2, int a3, int a4) {
@@ -133,7 +151,7 @@ final class CaptureScreen extends LinearLayout {
         tagRow.addView(words, new LayoutParams(0, -2, 1));
         TextView drop = text("\u2715", 18, Color.WHITE, medium);
         drop.setGravity(Gravity.CENTER);
-        drop.setContentDescription("Don't use this suggestion");
+        drop.setContentDescription("Cancel this");
         drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { compose(null, null, null, null, null); } });
         tagRow.addView(drop, new LayoutParams(dp(48), dp(44)));
         tagRow.setVisibility(GONE);
@@ -193,6 +211,7 @@ final class CaptureScreen extends LinearLayout {
             boolean a = ask;
             String t = tag;
             compose(null, null, null, null, null);
+            setFront(false);
             actions.log(p, n, a, t);
         } });
         row.addView(log, new FrameLayout.LayoutParams(-2, dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
@@ -232,6 +251,13 @@ final class CaptureScreen extends LinearLayout {
         note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : "How much? e.g. I ate 3 servings");
         log.setText(ask ? "Ask" : tag != null ? tagButton : "Log it");
         refresh();
+    }
+
+    private void setFront(boolean on) {
+        front = on;
+        setTorch(false);
+        torch.setVisibility(on ? GONE : VISIBLE);
+        actions.face(on);
     }
 
     void setTorch(boolean on) { torchOn = on; torch.setColorFilter(on ? BLUE : Color.WHITE); }

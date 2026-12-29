@@ -55,7 +55,7 @@ function mergeWorkouts(old, more) {
     const i = out.findIndex(x => x.id === w.id || overlap(x, w));
     // Best copy wins: logged here, then Hevy, then the phone's bare times.
     const rank = x => (x.from === 'forkcast' ? 2 : hasSets(x) ? 1 : 0);
-    if (i < 0) out.push(w); else if (rank(w) >= rank(out[i])) out[i] = w;
+    if (i < 0) out.push(w); else if (rank(w) >= rank(out[i])) out[i] = {...w, ...((out[i].photos || []).length ? {photos: [...new Set([...out[i].photos, ...(w.photos || [])])]} : {})};
   }
   return out.sort((a, b) => a.start - b.start);
 }

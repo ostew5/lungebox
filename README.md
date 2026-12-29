@@ -30,7 +30,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       coach.js            routines, workout reviews and questions
       diary.js            saved data, settings, the live workout, jobs, backup
       data.js xlsx.js     every table in one place, and the Excel file made from it
-    ui/                   the shared screens and styles
+    ui/                   the shared screens and styles. Three tabs: Train, Eat (each platform's own camera screen) and Me (ui-me.js)
+      body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, files, dictation (Java)
     connectors/web/       browser camera, storage, offline support
     build.py              builds dist/web/ and dist/Lungebox.apk
