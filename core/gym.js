@@ -181,6 +181,7 @@ const repsWith = (b, kg) => { const a = adviceFor(b), g = gearOf(b.ex); return a
 /** Plain reason for the suggestion. */
 function adviceWhy(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
+  if (b.sets.some((s, i) => asksLeft(b, i))) return 'Answer below to fine-tune this.';
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other equipment, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
   const days = Math.round((active.start - lastTime(tracked(), g.name).w.start) / 86400000);

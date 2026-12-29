@@ -27,7 +27,7 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  // ---- suggestions: careful first, then your own sets take over within the session
  a.run("saveProfile({sex:'m',weight:80,height:180,age:24});saveActive({...active,blocks:[newBlock('Leg Extension (Machine)')]})");
  const adv=()=>J(a.run('adviceFor(active.blocks[0])')),one=adv();A(one.kg>=10&&one.kg<=30&&one.kg%5===0,JSON.stringify(one));A.equal(one.before,0);
- a.run('logSet(0,0)');A.equal(a.run('asksLeft(active.blocks[0],0)'),true);A.deepEqual(J(a.run('active.blocks[0].sets[0].sug.kg')),one.kg);a.run('setSet(0,0,{left:12})');A.equal(a.run('asksLeft(active.blocks[0],0)'),false);
+ a.run('logSet(0,0)');{const q=adv();A(q.kg<=one.kg+5&&q.reps>=7,'one unanswered set is no reason for a big jump: '+JSON.stringify(q))}A.equal(a.run('asksLeft(active.blocks[0],0)'),true);A.deepEqual(J(a.run('active.blocks[0].sets[0].sug.kg')),one.kg);a.run('setSet(0,0,{left:12})');A.equal(a.run('asksLeft(active.blocks[0],0)'),false);
  const two=adv();A(two.kg>one.kg,'an easy set moves the next one up');a.run('logSet(0,1);setSet(0,1,{left:5});logSet(0,2);setSet(0,2,{left:2})');A(adv().sd<one.sd/2,'three sets set the factor');
  const w=JSON.parse(a.g.wo);A(w);const id=a.run('finishWorkout(false)');await tick(50);A.equal(a.run('tracked().length'),1);A.equal(JSON.parse(a.F.workouts).list.at(-1).blocks[0].sets[1].left,5);
  // the same kind of machine at another gym starts from what this one taught
