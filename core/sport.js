@@ -36,7 +36,7 @@ function setTimes(id, start, mins) {
 /* ---------- fuel follows training ---------- */
 const sportList = k => sessionsOn(k).filter(w => w.sport).map(w => ({kind: w.sport.kind, effort: w.sport.effort, mins: minutesOf(w), title: w.title}));
 /** Extra energy for a day with a hard session, logged or planned: {kcal, what}. */
-const fuelFor = k => (settings.fuel === false ? {kcal: 0, what: ''} : fuelBoost(sportList(k), {...profile, weight: kgNow()}, settings.aim));
+const fuelFor = k => (settings.fuel === false ? {kcal: 0, what: ''} : fuelBoost(sportList(k), {...profile, weight: kgNow()}, settings.aim, goalsOn(k).energy_kcal));
 /** The goals of that day with its training on top, before any carry-over. */
 function fuelledGoals(k) {
   const g = goalsOn(k), {kcal} = g.energy_kcal ? fuelFor(k) : {kcal: 0};

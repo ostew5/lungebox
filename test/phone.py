@@ -54,10 +54,10 @@ sh('wm dismiss-keyguard'); time.sleep(1); sh(f'am force-stop {PKG}'); put('activ
 sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8);
 for name in ("Today's food", 'Workout', 'Weight and creatine'):
     if not find('Add the ' + name):
-        if find('Settings') and not find('Your data'): tap('Settings')
-        for _ in range(14):
+        sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); tap('Settings')  # from the top each time, however far the last one scrolled
+        for _ in range(24):  # a slow drag doesn't fling, so a button can't be carried past between looks
             if find('Add the ' + name): break
-            sh('input swipe 300 1500 300 600 300'); time.sleep(1)
+            sh('input swipe 300 1500 300 900 1200'); time.sleep(1)
     tap('Add the ' + name); shot('5-add'); tap('Add to home screen', low=2400); time.sleep(2)
 sh('input keyevent 3'); time.sleep(3); shot('6-home'); sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('7-home'); alive('widgets draw')
 got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.count('Widgets$') >= 3, got[-1500:]

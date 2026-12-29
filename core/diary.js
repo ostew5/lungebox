@@ -170,7 +170,7 @@ const goalsOn = k => { const log = (settings.goalLog || []).filter(x => x.date <
 /** What the last few days ask of this one. */
 function carryFor(k) {
   if (!settings.carry) return {kcal: 0, from: []};
-  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: dayTotals(d).energy_kcal, goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), train: trainedKcal(p)}; });
+  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: dayTotals(d).energy_kcal, goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), train: Math.max(0, trainedKcal(p) - fuelFor(p).kcal)}; });
   return carryOver(past, fuelledGoals(k).energy_kcal, {aim: settings.aim, hard: hardOn(k)});
 }
 /** That day's goals after any carry-over. */
