@@ -243,11 +243,11 @@ function trainingLog() {
 
 /* ---------- about you ---------- */
 let profile = readJson('profile', null);
-function saveProfile(p, weighed = true) {
+function saveProfile(p) {
   profile = p;
   Native.write('profile', JSON.stringify(p));
   // An exact weight is a weigh-in. An approximate one would spoil the trend.
-  if (weighed && !p.approx && settings.weight && okWeight(p.weight) && !weights()[today()]) editBody(today(), {kg: p.weight, approx: false});
+  if (!p.approx && settings.weight && okWeight(p.weight) && !weights()[today()]) editBody(today(), {kg: p.weight, approx: false});
   redraw();
 }
 

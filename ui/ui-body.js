@@ -109,7 +109,7 @@ function BodyPart() {
 /* ---------- setup: goals from your body, day and training ---------- */
 function Setup() {
   const old = profile || {}, [step, setStep] = useState(0);
-  const [p, setP] = useState({sex: '', age: '', height: '', weight: '', day: 'mix', sessions: 3, approx: true, aim: settings.aim, ...old, fat: null, method: old.fat ? old.fat.method : '', pct: old.fat ? old.fat.pct : '', neck: '', waist: '', hip: '', ...(lastBody('tape') || {v: {}}).v, look: null});
+  const [p, setP] = useState({sex: '', age: '', height: '', weight: '', day: 'mix', sessions: 3, approx: true, ...old, aim: settings.aim, ...(!old.approx && lastBody('kg') ? {weight: lastBody('kg').v} : {}), fat: null, method: old.fat ? old.fat.method : '', pct: old.fat ? old.fat.pct : '', neck: '', waist: '', hip: '', ...(lastBody('tape') || {v: {}}).v, look: null});
   const set = o => setP({...p, ...o});
   // Approximate mode shows a starting value before it is touched, so use what is on screen.
   const near = {age: [p.age, 25, 5], height: [p.height, 175, 5], weight: [p.weight, 75, 5]}, val = k => { const [v, start, by] = near[k]; return p.approx ? (v === '' ? start : Math.round(v / by) * by) : v; };

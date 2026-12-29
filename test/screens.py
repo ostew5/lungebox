@@ -150,7 +150,9 @@ async def main():
 
     # ---- aims: chosen in setup, changed in settings, with goals to match
     w=await page({},'diary',key='false'); assert await w.is_visible('text=Gain muscle and lose weight'); await w.click('text=Gain muscle and lose weight'); await shot(w,'am1',1000); await w.click('text=Next'); await w.click('text=Male >> nth=0'); await w.click('text=Next'); await w.click('text=Next'); await w.click('text=Next'); await w.wait_for_timeout(50); assert await w.is_visible('text=/regular lifting/'); await shot(w,'am2',1500); await w.click('text=Use these goals'); await w.wait_for_timeout(80); one=(await J(w,'settings')); assert one['aim']=='recomp' and one['goals']['protein_g']>=160
-    await w.evaluate("openSheet('settings')"); await w.click('.pill >> text="Lose weight"'); await w.wait_for_timeout(50); assert await w.is_visible('text=/Starting point for this aim/'); await shot(w,'am3',1500); await w.click('text=Use these goals'); await w.wait_for_timeout(80); two=(await J(w,'settings')); assert two['goals']['energy_kcal']<one['goals']['energy_kcal'] and two['aim']=='lose'; assert not await w.is_visible('text=/Starting point for this aim/')
+    await w.evaluate("openSheet('settings')"); assert await w.is_visible('text=Gain muscle and lose weight'); await w.click('text=Work out my goals'); assert await w.locator('.sheet >> nth=-1 >> text=Your aim').count(); await w.click('.sheet >> nth=-1 >> text="Lose weight"')
+    for _ in range(4): await w.click('.sheet >> nth=-1 >> text=Next')
+    await w.click('text=Use these goals'); await w.wait_for_timeout(80); two=(await J(w,'settings')); assert two['goals']['energy_kcal']<one['goals']['energy_kcal'] and two['aim']=='lose'
     for a in('gain','recomp','lose','same'): await w.evaluate(f"go({{sheets:[]}});saveSettings({{aim:'{a}'}});Native.go('stats')"); await w.wait_for_timeout(50)
 
     # ---- nothing overflows, on any tab or sheet, at a narrow width
