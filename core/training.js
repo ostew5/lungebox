@@ -5,12 +5,19 @@ if (typeof require !== 'undefined' && typeof flatSets === 'undefined') Object.as
 const HOUR = 3600000;
 
 function parseCsv(text, sep = ',') {
-  const rows = [], s = text.replace(/^\uFEFF/, '');
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < s.length; i++) {
+  const rows = [], s = text.replace(/^\uFEFF/, ''), ends = c => c === undefined || c === sep || c === '\n' || c === '\r';
+  let row = [], cell = '', q = false, open = 0;
+  for (let i = 0; i < s.length || q; i++) {
     const c = s[i];
-    if (q) { if (c !== '"') cell += c; else if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-    else if (c === '"') q = true;
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (c !== undefined && c !== '"') cell += c;
+      // A quote that never closes properly must not swallow the lines after it: that line is the broken one.
+      else if (!ends(s[i + 1]) || c === undefined) {
+        q = false;
+        if (/[\r\n]/.test(cell)) { const nl = open + s.slice(open).search(/[\r\n]/); cell = s.slice(open + 1, nl); i = nl - 1; }
+      } else q = false;
+    } else if (c === '"') { q = true; open = i; }
     else if (c === sep) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.length > 1 || row[0]) rows.push(row); row = []; }
     else cell += c;
@@ -20,31 +27,54 @@ function parseCsv(text, sep = ',') {
   return rows;
 }
 const MONTHS = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
-/** "28 Dec 2026, 18:05", "Dec 28, 2026, 6:05 PM" or ISO, read as local time. */
-function hevyTime(s) {
-  let m = /^(\d{1,2}) ([a-z]{3})[a-z]*\.? (\d{4}),? +(\d{1,2}):(\d\d)/i.exec(s), h, mi, d, mo, y;
-  if (m) [, d, mo, y, h, mi] = m;
-  else if ((m = /^([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4}),? +(\d{1,2}):(\d\d) ?(am|pm)?/i.exec(s))) { [, mo, d, y, h, mi] = m; if (m[6]) h = h % 12 + (/pm/i.test(m[6]) ? 12 : 0); }
-  if (!m) { m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/.exec(s); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : NaN; }
-  mo = MONTHS.indexOf(mo.toLowerCase());
-  return mo < 0 ? NaN : new Date(+y, mo, +d, +h, +mi).getTime();
+/** Which way round 03/04/2027 is, from the whole column: a part over 12 settles it, otherwise the phone's locale.
+ *  {dayFirst, ambiguous}, or null when no date is written that way. */
+function dateOrder(values, locale) {
+  const parts = values.map(v => /^\s*(\d{1,2})[-/.](\d{1,2})[-/.](?:\d{4}|\d\d)\b/.exec(v || '')).filter(Boolean);
+  if (!parts.length) return null;
+  if (parts.some(m => +m[1] > 12)) return {dayFirst: true, ambiguous: false};
+  if (parts.some(m => +m[2] > 12)) return {dayFirst: false, ambiguous: false};
+  // Nobody writes month.day.year, so dots settle it too.
+  if (parts.some(m => m[0].includes('.'))) return {dayFirst: true, ambiguous: false};
+  let dayFirst = true;
+  try { dayFirst = new Intl.DateTimeFormat(locale, {year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(new Date(2000, 10, 25)).find(p => p.type === 'day' || p.type === 'month').type === 'day'; } catch (e) { /* no locale data: day first */ }
+  return {dayFirst, ambiguous: true};
 }
-/** Workouts from Hevy's "Export workouts" file, or null if it isn't one. */
-function parseHevy(text) {
+/** "28 Dec 2026, 18:05", "Dec 28, 2026, 6:05 PM", "28/12/2026 18:05" or ISO, read as local time. */
+function hevyTime(s, dayFirst) {
+  const at = (y, mo, d, h, mi) => { const x = new Date(+y < 100 ? 2000 + +y : +y, mo, +d, +h, +mi); return mo >= 0 && mo < 12 && x.getDate() === +d ? x.getTime() : NaN; };
+  const clock = (h, ap) => (ap ? h % 12 + (/pm/i.test(ap) ? 12 : 0) : +h);
+  let m;
+  if ((m = /^(\d{1,2}) ([a-z]{3})[a-z]*\.? (\d{4}),? +(\d{1,2}):(\d\d)/i.exec(s))) return at(m[3], MONTHS.indexOf(m[2].toLowerCase()), m[1], m[4], m[5]);
+  if ((m = /^([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4}),? +(\d{1,2}):(\d\d) ?(am|pm)?/i.exec(s))) return at(m[3], MONTHS.indexOf(m[1].toLowerCase()), m[2], clock(m[4], m[6]), m[5]);
+  if ((m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)/.exec(s))) return at(m[1], m[2] - 1, m[3], m[4], m[5]);
+  if (!(m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d\d)(?:,? +(\d{1,2}):(\d\d)(?::\d\d)? ?(am|pm)?)?$/i.exec(s))) return NaN;
+  const dmy = +m[1] > 12 || (dayFirst && +m[2] <= 12);
+  return at(m[3], (dmy ? +m[2] : +m[1]) - 1, dmy ? m[1] : m[2], m[4] ? clock(m[4], m[6]) : 12, m[5] || 0);
+}
+/** Workouts from Hevy's "Export workouts" file, or null if it isn't one. dayFirst overrides how 03/04 dates are read. */
+function parseHevy(text, dayFirst) {
   const rows = parseCsv(text), head = (rows.shift() || []).map(h => h.trim().toLowerCase()), at = n => head.indexOf(n);
   const [T, S, E, X, R, K] = ['title', 'start_time', 'end_time', 'exercise_title', 'reps', 'set_type'].map(at), kg = at('weight_kg'), lb = at('weight_lbs');
   if (S < 0 || X < 0 || R < 0 || (kg < 0 && lb < 0)) return null;
-  const by = {}, num = v => (v === undefined || v.trim() === '' || !isFinite(+v) ? null : +v);
+  const by = {}, num = v => (v === undefined || v.trim() === '' || !(Number.isFinite(+v) && +v >= 0) ? null : +v), order = dateOrder(rows.map(r => r[S]));
+  if (dayFirst === undefined) dayFirst = !!order && order.dayFirst;
   let unread = 0;
   for (const r of rows) {
-    const start = hevyTime((r[S] || '').trim()), end = hevyTime((r[E] || '').trim());
-    if (!isFinite(start)) { unread++; continue; }
-    const w = by[start] || (by[start] = {id: 'hevy-' + start, start, end: end > start ? end : start + HOUR, title: r[T] || 'Workout', type: 'strength', from: 'hevy', sets: []});
-    const load = kg >= 0 ? num(r[kg]) : num(r[lb]) === null ? null : num(r[lb]) * 0.45359237;
-    w.sets.push({ex: r[X], kg: load === null ? null : Math.round(load * 100) / 100, reps: num(r[R]), warm: /warm/i.test(r[K] || ''), type: /warm/i.test(r[K] || '') ? 'warmup' : /drop/i.test(r[K] || '') ? 'drop' : /fail/i.test(r[K] || '') ? 'failure' : 'normal',
-      rpe: num(r[at('rpe')]), secs: num(r[at('duration_seconds')]), km: num(r[at('distance_km')]) ?? (num(r[at('distance_miles')]) === null ? null : num(r[at('distance_miles')]) * 1.609344)});
+    const start = hevyTime((r[S] || '').trim(), dayFirst), end = hevyTime((r[E] || '').trim(), dayFirst), ex = named(r[X]);
+    let reps = num(r[R]), secs = num(r[at('duration_seconds')]), km = num(r[at('distance_km')]) ?? (num(r[at('distance_miles')]) === null ? null : num(r[at('distance_miles')]) * 1.609344);
+    if (reps > 1000) reps = null;
+    // A 0 next to a real number is just an empty column. A 0 on its own is a set that was missed.
+    if (secs > 0 || km > 0) { reps = reps || null; secs = secs || null; km = km || null; } else if (reps !== null) secs = km = null;
+    if (!isFinite(start) || !ex || (reps === null && secs === null && km === null)) { unread++; continue; }
+    const w = by[start] || (by[start] = {id: 'hevy-' + start, start, end: end > start ? end : start + HOUR, title: named(r[T]) || 'Workout', type: 'strength', from: 'hevy', sets: []});
+    let load = kg >= 0 ? num(r[kg]) : num(r[lb]) === null ? null : num(r[lb]) * 0.45359237;
+    if (load > 2000) load = null;
+    const rpe = num(r[at('rpe')]);
+    w.sets.push({ex, kg: load === null ? null : Math.round(load * 100) / 100, reps: reps === null ? null : Math.round(reps), warm: /warm/i.test(r[K] || ''), type: /warm/i.test(r[K] || '') ? 'warmup' : /drop/i.test(r[K] || '') ? 'drop' : /fail/i.test(r[K] || '') ? 'failure' : 'normal',
+      rpe: rpe >= 1 && rpe <= 10 ? rpe : null, secs, km});
   }
-  return {list: Object.values(by).sort((a, b) => a.start - b.start), unread};
+  return {list: Object.values(by).sort((a, b) => a.start - b.start), unread, order};
 }
 
 const overlap = (a, b) => Math.abs(a.start - b.start) < HOUR / 2 || (a.start < b.end && b.start < a.end);
@@ -128,4 +158,4 @@ function foodLinks(pairs) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = {parseCsv, hevyTime, parseHevy, mergeWorkouts, volume, performance, fuel, foodLinks, NEED};
+if (typeof module !== 'undefined') module.exports = {parseCsv, dateOrder, hevyTime, parseHevy, mergeWorkouts, volume, performance, fuel, foodLinks, NEED};

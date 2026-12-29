@@ -5,10 +5,12 @@
 const round = (v, p = 1) => (v === null || v === undefined || !isFinite(v) ? null : Math.round(v * 10 ** p) / 10 ** p);
 
 /** A total is unknown, not zero, when no food in it has a number. */
-const sumOf = (items, k) => { const v = items.filter(i => i.per_basis[k] !== null && i.per_basis[k] !== undefined); return v.length ? round(v.reduce((t, i) => t + i.per_basis[k] * i.quantity, 0)) : null; };
+const sumOf = (items, k) => { const v = items.filter(i => i.per_basis && i.per_basis[k] !== null && i.per_basis[k] !== undefined); return v.length ? round(v.reduce((t, i) => t + i.per_basis[k] * i.quantity, 0)) : null; };
 const EXPORTS = {food: ['Meals', 'Foods', 'Goals'], training: ['Workouts', 'Sets', 'Equipment', 'Muscle maps'], body: ['Body'], strength: ['Strength']};
 /** Which part of the export a column of Days or Workouts belongs to. */
 const partOf = (sheet, h) => (sheet === 'Days' ? (/^(date|weekday)$/.test(h) ? '' : /^(workouts|training_|hard_sets|goal_training)/.test(h) ? 'training' : /^(weight_kg|body_fat|sleep|energy_1|soreness)/.test(h) ? 'body' : 'food') : sheet === 'Workouts' && /carbs_|kcal_|since_meal/.test(h) ? 'food' : '');
+/** A last guard on every cell: blank rather than a number that can't be, or anything that isn't a value. Only changes against usual can be below 0. */
+const cleanCell = (v, h) => (v === undefined || (typeof v === 'object' && v !== null) || (typeof v === 'number' && (!Number.isFinite(v) || (v < 0 && h !== 'goal_change_kcal' && h !== 'vs_usual_pct'))) ? null : v);
 /** from, to: first and last day to include, or '' for no limit. parts: which of EXPORTS to include, or null for all. */
 function tables(from = '', to = '', parts = null) {
   const keys = allDays().filter(k => k >= from), N = NUTRIENTS, log = Object.fromEntries(trainingLog().map(x => [x.w.id, x])), lifts = training.list.filter(w => isDone(w) && dayKey(new Date(w.start)) >= from); // planned sessions haven't happened
@@ -52,7 +54,7 @@ function tables(from = '', to = '', parts = null) {
   const wanted = s => !parts || s.name === 'Days' || parts.some(p => EXPORTS[p].includes(s.name));
   const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, goalSheet].filter(wanted).map(s => {
     const d = s.cols.findIndex(x => x.h === 'date'), keep = s.cols.map((x, i) => i).filter(i => { const p = partOf(s.name, s.cols[i].h); return !parts || !p || parts.includes(p); });
-    return {...s, cols: keep.map(i => s.cols[i]), rows: s.rows.filter(r => !to || d < 0 || r[d] <= to).map(r => keep.map(i => r[i]))};
+    return {...s, cols: keep.map(i => s.cols[i]), rows: s.rows.filter(r => !to || d < 0 || r[d] <= to).map(r => keep.map(i => cleanCell(r[i], s.cols[i].h)))};
   });
   const p = profile || {};
   const about = {name: 'About', cols: [c('item', 'text', '', 26), c('detail', 'text', '', 110)], rows: [['Exported', `${today()} ${hhmm(new Date())}, times are local (${Intl.DateTimeFormat().resolvedOptions().timeZone})`], ['Units', 'kg, cm, km, kcal, grams, and milligrams for sodium'], ['Blank cells', 'Not recorded. Never zero'],
@@ -67,7 +69,7 @@ const cycled = () => Object.values(body.days).some(d => d.period || d.cycleDay);
 /** Cycle notes go to AI only while tracking is on, and only with a question about training or energy. */
 const asksCycle = q => !!settings.cycle && /train|energy|tired|fatigue|workout|session|match|perform|strength|cycle|period|recover|sleep/i.test(q || '');
 /** Text a spreadsheet would run as a formula gets a leading apostrophe. Numbers are left alone. */
-const unformula = v => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !(v.trim() && isFinite(Number(v))) ? `'${v}` : String(v));
+const unformula = v => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) && !(v.trim() && isFinite(Number(v))) ? `'${v}` : typeof v === 'object' ? JSON.stringify(v) : String(v));
 const csvCell = v => (v === null || v === undefined ? '' : /[",\n\r]/.test(unformula(v)) ? `"${unformula(v).replace(/"/g, '""')}"` : unformula(v));
 /** Every table as its own CSV, in one zip. */
 const csvZip = list => zipFiles(Object.fromEntries(list.map(s => [`${s.name}.csv`, [s.cols.map(c => c.h), ...s.rows.map(r => r.map((v, i) => (s.cols[i].t === 'datetime' && v ? `${dayKey(new Date(v))} ${hhmm(new Date(v))}` : v)))].map(r => r.map(csvCell).join(',')).join('\n')])));
@@ -93,7 +95,7 @@ function askedAbout(question, exercises = []) {
   if (/yesterday/.test(q)) named.add(shift(t, -1));
   for (const x of q.match(/\d{4}-\d\d-\d\d/g) || []) named.add(x);
   if (/\b(this|my|the|last|past) week\b/.test(q)) for (let n = 0; n < 8; n++) named.add(shift(t, -n));
-  const hits = exercises.filter(e => { const base = wordsOf(e.replace(/\(.*?\)|,.*$/g, ' ')); return base.length && (base.every(w => words.has(w)) || base.some(w => !COMMON_WORDS.has(w) && words.has(w))); });
+  const hits = exercises.filter(e => { if (typeof e !== 'string') return false; const base = wordsOf(e.replace(/\(.*?\)|,.*$/g, ' ')); return base.length && (base.every(w => words.has(w)) || base.some(w => !COMMON_WORDS.has(w) && words.has(w))); });
   const muscles = new Set([...words].flatMap(w => BODY_WORDS[w] || []).concat(q.includes('arms') ? BODY_WORDS.arm : []));
   const food = /\b(eat|eating|ate|food|meals?|diet|protein|calories?|kcal|energy|carbs?|fats?|fibre|sugar|sodium|salt|fuel\w*|breakfast|lunch|dinner|snacks?|cut|bulk|deficit|surplus)\b/.test(q);
   const training = hits.length > 0 || muscles.size > 0 || /\b(train\w*|lift\w*|gym|workouts?|sessions?|exercises?|stall\w*|progress\w*|strength|stronger|reps?|sets|load|recover\w*|muscles?|pbs?|prs?|record|push|pull|volume)\b/.test(q);

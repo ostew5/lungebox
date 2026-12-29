@@ -10,6 +10,17 @@ if (!gear) {
   gear = {since: active ? active.start : Date.now(), gyms: [], gym: null, list: [], pending: []};
   Native.write('gear', JSON.stringify(gear));
 }
+/** Saved data as it should have been: an older version could save an exercise called "undefined" from a damaged file. Written back only when something changes. */
+function tidySaved() {
+  const list = l => (Array.isArray(l) ? l : []), write = (name, was, now) => { if (JSON.stringify(was) !== JSON.stringify(now)) Native.write(name, JSON.stringify(now)); return now; };
+  const names = l => list(l).filter(x => isObj(x) && named(x.name)).map(x => ({...x, name: named(x.name)}));
+  training = write('workouts', training, {...training, list: tidyWorkouts(training.list)});
+  routines = write('routines', routines, {...routines, list: list(routines.list).filter(isObj).map(r => ({r, t: tidyShape(r)})).filter(({r, t}) => t.blocks && (t.blocks.length || !list(r.blocks).length)).map(x => x.t)});
+  custom = write('exercises', custom, {...custom, list: names(custom.list)});
+  if (active) active = write('active', active, isObj(active) && Number.isFinite(active.start) ? {...tidyShape(active), blocks: tidyShape(active).blocks || []} : null);
+  gear = write('gear', gear, {...gear, gyms: list(gear.gyms).filter(isObj), list: names(gear.list), pending: list(gear.pending).filter(isObj)});
+}
+tidySaved();
 const saveGear = c => { gear = {...gear, ...c}; Native.write('gear', JSON.stringify(gear)); redraw(); };
 const gearOf = name => gear.list.find(g => g.name === name) || null;
 const gymName = id => (gear.gyms.find(g => g.id === id) || {}).name || '';
@@ -111,7 +122,9 @@ const setIncoming = o => { incoming = o; redraw(); };
 function startImport(text) {
   if (/^\s*\{/.test(text)) { try { if (Array.isArray(JSON.parse(text).days)) return false; } catch (e) { /* not a backup */ } }
   const hevy = /^\s*[{[]/.test(text) ? null : parseHevy(text);
-  if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy});
+  const redo = dayFirst => setIncoming({status: 'ready', app: 'Hevy', ...parseHevy(text, dayFirst), dayFirst, redo});
+  if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy, dayFirst: !!hevy.order && hevy.order.dayFirst, redo});
+  else if (hevy && hevy.unread) setIncoming({status: 'failed', error: `None of the rows could be read: each needs an exercise name, a date and a number. ${hevy.unread} left out.`});
   else readOther(text);
   return true;
 }
@@ -122,7 +135,12 @@ async function readOther(text) {
   setIncoming({status: 'working'});
   try { const map = await mapColumns(table, rapid().model, sendTo(rapid())); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
 }
-function finishRead(table, map, unit) { const r = convertRows(table, map, unit); setIncoming(r.list.length ? {status: 'ready', app: map.app, ...r} : {status: 'failed', error: "None of the rows had a date and exercise that could be read."}); }
+function finishRead(table, map, unit, dayFirst) {
+  const order = dateOrder(table.rows.map(r => r[table.head.indexOf(map.date)]));
+  if (dayFirst === undefined && order) dayFirst = order.dayFirst;
+  const r = convertRows(table, dayFirst === undefined ? map : {...map, day_first: dayFirst}, unit);
+  setIncoming(r.list.length ? {status: 'ready', app: map.app, ...r, order, dayFirst, redo: d => finishRead(table, map, unit, d)} : {status: 'failed', error: "None of the rows had a date and exercise that could be read."});
+}
 /** Workouts with sets that are only in the feed, such as an earlier import. */
 const feedOnly = () => { const t = new Set(tracked()); return training.list.filter(w => hasSets(w) && !t.has(w)); };
 const useFeed = () => setIncoming({status: 'ready', app: '', list: feedOnly(), unread: 0, here: true});

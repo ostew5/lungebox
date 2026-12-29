@@ -3,6 +3,33 @@
    block = {id, ex, note, rest (seconds, 0 = off), ss (superset letter or ''), lo, hi (rep range), sets: [set]}
    set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent} */
 const SET_TYPES = [['normal', 'Normal'], ['warmup', 'Warm-up'], ['drop', 'Drop set'], ['failure', 'To failure']];
+/** A name as safe text: control characters from a damaged file are dropped. Empty when there is no real name. */
+const named = v => { const n = typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[\u0000-\u001f\u007f-\u009f\ufffd]+/g, ' ').trim() : ''; return n === 'undefined' || n === 'null' ? '' : n; };
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A stored number, or null if it is anything but a number from 0 up. */
+const storedNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+function tidySet(s) {
+  const out = {...s};
+  for (const k of ['kg', 'reps', 'secs', 'km', 'rpe', 'done', 'left']) if (out[k] !== undefined && out[k] !== null && storedNum(out[k]) === null) out[k] = null;
+  if (out.rpe !== undefined && out.rpe !== null && !(out.rpe >= 1 && out.rpe <= 10)) out.rpe = null;
+  return out;
+}
+/** A saved workout or routine with nothing in it that can break a screen. Sets and blocks without an exercise name go. */
+function tidyShape(w) {
+  const out = {...w};
+  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined && out[k] !== null && typeof out[k] !== 'string') out[k] = String(named(out[k]));
+  if (w.sets !== undefined) out.sets = (Array.isArray(w.sets) ? w.sets : []).filter(s => isObj(s) && named(s.ex)).map(s => ({...tidySet(s), ex: named(s.ex)}));
+  if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(b => ({...b, ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
+  return out;
+}
+/** Saved workouts as they should have been. An import with no set left is dropped altogether. */
+function tidyWorkouts(list) {
+  return (Array.isArray(list) ? list : []).filter(w => isObj(w) && w.id && Number.isFinite(w.start)).map(w => {
+    const t = tidyShape(w);
+    if (!Number.isFinite(t.end)) t.end = t.start;
+    return (t.from === 'hevy' || t.from === 'import') && (t.sets || []).length === 0 && (w.sets || []).length > 0 ? null : t;
+  }).filter(Boolean);
+}
 const newSet = (type = 'normal') => ({type, kg: null, reps: null, rpe: null, secs: null, km: null});
 
 /** Imported workouts hold a flat list of sets, so group them the way the tracker shows them. */
@@ -194,4 +221,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

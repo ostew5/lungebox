@@ -7,13 +7,32 @@ const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: tr
   rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
+/** Goals that are real numbers above 0. */
+const tidyGoals = g => Object.fromEntries(Object.entries(isObj(g) ? g : {}).filter(([, v]) => storedNum(v) > 0));
+settings.goals = tidyGoals(settings.goals);
 const pad = n => String(n).padStart(2, '0');
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const keyDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const shift = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
 const today = () => dayKey(new Date());
 const cache = {};
-const loadDay = k => cache[k] || (cache[k] = readJson(k, {date: k, meals: []}));
+const loadDay = k => cache[k] || (cache[k] = tidyDay(k, readJson(k, {date: k, meals: []})));
+/** A day made safe to read: only meals and foods, and every number a real one from 0 up. */
+function tidyDay(k, d) {
+  if (!isObj(d)) return {date: k, meals: []};
+  d.meals = (Array.isArray(d.meals) ? d.meals : []).filter(isObj);
+  for (const m of d.meals) {
+    if (typeof m.time !== 'string' || !/^\d\d?:\d\d/.test(m.time)) m.time = '12:00';
+    if (!Array.isArray(m.photos)) m.photos = [];
+    if (!m.items) continue;
+    m.items = (Array.isArray(m.items) ? m.items : []).filter(isObj);
+    for (const i of m.items) {
+      if (storedNum(i.quantity) === null) i.quantity = 0;
+      i.per_basis = Object.fromEntries(Object.entries(isObj(i.per_basis) ? i.per_basis : {}).map(([n, v]) => [n, storedNum(v)]));
+    }
+  }
+  return d;
+}
 const isDay = k => /^\d{4}-\d\d-\d\d$/.test(k);
 const allDays = () => JSON.parse(Native.list()).filter(isDay).sort();
 /** Photos with the meal shot first. Entries from version 1 have no cover, so they use their first photo. */
@@ -316,7 +335,19 @@ function migrateBody() {
   if (Object.keys(days).length) Native.write('body', JSON.stringify(b));
   return b;
 }
-let body = readJson('body', null) || migrateBody();
+/** Check-ins with anything that isn't a number from 0 up left out. */
+function tidyBody(b) {
+  const days = {}, numbers = o => Object.fromEntries(Object.entries(o).filter(([, v]) => storedNum(v) !== null));
+  for (const [k, d] of Object.entries(isObj(b) && isObj(b.days) ? b.days : {})) if (isObj(d)) {
+    const out = {...d};
+    for (const x of ['kg', 'height', 'sleep', 'energy', 'soreness', 'cycleDay']) if (x in out && storedNum(out[x]) === null) delete out[x];
+    if ('fat' in out && !(isObj(out.fat) && storedNum(out.fat.pct) !== null)) delete out.fat;
+    if ('tape' in out) out.tape = numbers(isObj(out.tape) ? out.tape : {});
+    days[k] = out;
+  }
+  return {days, skip: isObj(b) && isObj(b.skip) ? b.skip : {}};
+}
+let body = tidyBody(readJson('body', null) || migrateBody());
 const okWeight = v => typeof v === 'number' && v >= 30 && v <= 300;
 /** Exact weigh-ins only: approximate ones are kept but never used for a trend. */
 const weights = () => Object.fromEntries(Object.entries(body.days).filter(([, d]) => d.kg && !d.approx).map(([k, d]) => [k, d.kg]));
@@ -518,7 +549,7 @@ const exportXlsx = () => Native.exportFile(`lungebox-${today()}.xlsx`, 'applicat
 const validItem = i => i && typeof i.quantity === 'number' && i.per_basis && typeof i.per_basis === 'object';
 const webLink = l => !!l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url);
 /** A meal from a file: foods get a name, and only web links are kept. */
-const tidyMeal = m => ({...m, ...(m.items ? {items: m.items.map(({link, ...i}) => ({...i, name: i.name || 'Food', ...(webLink(link) ? {link} : {})}))} : {}),
+const tidyMeal = m => ({...m, photos: Array.isArray(m.photos) ? m.photos : [], ...(m.items ? {items: m.items.map(({link, ...i}) => ({...i, name: i.name || 'Food', ...(webLink(link) ? {link} : {})}))} : {}),
   ...(m.story ? {story: {...m.story, links: (Array.isArray(m.story.links) ? m.story.links : []).filter(webLink), queries: m.story.queries || [], photos_show: m.story.photos_show || []}} : {})});
 const goalEntry = x => !!x && isDay(x.date) && !!x.goals && typeof x.goals === 'object';
 /** Nothing logged, built or set here yet. What the phone's health app shares doesn't count. */
@@ -555,24 +586,24 @@ function restore(text) {
     if (!d || !isDay(d.date) || !Array.isArray(d.meals)) continue;
     const have = new Set(loadDay(d.date).meals.map(m => m.id));
     const fresh = d.meals.filter(m => m && m.id && !have.has(m.id) && /^\d\d:\d\d$/.test(m.time) && (!m.items || (Array.isArray(m.items) && m.items.every(validItem))))
-      .map(m => ({...tidyMeal(m), note: m.note || '', photos: (m.photos || []).filter(p => Native.hasPhoto(p)), status: m.items ? 'done' : 'failed'}));
+      .map(m => ({...tidyMeal(m), note: m.note || '', photos: tidyMeal(m).photos.filter(p => Native.hasPhoto(p)), status: m.items ? 'done' : 'failed'}));
     if (d.creatine > 0 && !creatineOf(loadDay(d.date))) { editDay(d.date, x => { x.creatine = d.creatine; }); creatine++; }
     if (fresh.length) { editDay(d.date, x => x.meals.push(...fresh)); added += fresh.length; }
   }
   let kilos = 0;
   const bodyDays = data.body && data.body.days ? data.body.days : Object.fromEntries(Object.entries(data.weight || {}).map(([k, kg]) => [k, {kg}]));
   for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { editBody(k, v); kilos++; }
-  const fresh = (now, more) => (Array.isArray(more) ? more.filter(x => x && x.name && !now.some(y => (x.id ? y.id === x.id : y.name === x.name))) : []);
+  const fresh = (now, more) => (Array.isArray(more) ? more.filter(x => x && named(x.name) && !now.some(y => (x.id ? y.id === x.id : y.name === x.name))) : []);
   if (data.gear && Array.isArray(data.gear.list)) {
     const g = data.gear, more = fresh(gear.list, g.list).filter(x => x.start && x.kind && !gearOf(x.name)).map(x => ({...x, photo: x.photo && Native.hasPhoto(x.photo) ? x.photo : null}));
     saveGear({since: Math.min(gear.since, g.since || gear.since), gyms: [...gear.gyms, ...fresh(gear.gyms, g.gyms)], list: [...gear.list, ...more]});
   }
   // Routines from before the equipment list name exercises you haven't added, so they stay out.
-  if (data.gear && fresh(routines.list, data.routines).length) saveRoutines([...routines.list, ...fresh(routines.list, data.routines)]);
+  if (data.gear && fresh(routines.list, data.routines).length) saveRoutines([...routines.list, ...fresh(routines.list, data.routines).map(tidyShape)]);
   fresh(custom.list, data.exercises).forEach(addExercise);
   const okWorkout = w => w && w.id && isFinite(w.start) && isFinite(w.end);
-  const here = new Set(training.list.map(w => w.id)), more = (Array.isArray(data.workouts) ? data.workouts : []).filter(w => okWorkout(w) && !here.has(w.id));
-  if (more.length) { saveTraining(mergeWorkouts(training.list, more.map(w => (Array.isArray(w.photos) ? {...w, photos: w.photos.filter(p => Native.hasPhoto(p))} : w)))); relearn(); }
+  const here = new Set(training.list.map(w => w.id)), more = (Array.isArray(data.workouts) ? data.workouts : []).filter(w => okWorkout(w) && !here.has(w.id)), tidy = tidyWorkouts(more);
+  if (tidy.length) { saveTraining(mergeWorkouts(training.list, tidy.map(w => (Array.isArray(w.photos) ? {...w, photos: w.photos.filter(p => Native.hasPhoto(p))} : w)))); relearn(); }
   const from = data.settings && typeof data.settings === 'object' ? data.settings : {};
   if (blank) restoreSettings({...from, ...(data.goals && !from.goals ? {goals: data.goals} : {})});
   else olderGoals = restoreGoals(Array.isArray(from.goalLog) ? from.goalLog : []);
