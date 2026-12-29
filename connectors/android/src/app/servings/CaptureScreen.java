@@ -34,6 +34,8 @@ final class CaptureScreen extends LinearLayout {
         void log(ArrayList<String> photos, String note, boolean ask, String tag);
         void removed(String id);
         void askCamera();
+        void typed(String text);
+        void find(String text, String pick, ArrayList<String> photos, boolean ask);
     }
 
     static final int CARD = 0xFF1C1C1E, BLUE = 0xFF0088FF, GREY = 0xFF98989F;
@@ -53,7 +55,8 @@ final class CaptureScreen extends LinearLayout {
     String tagHint, tagButton;
     private final LinearLayout tagRow;
     String tag;
-    private boolean torchOn, front, ask;
+    private boolean torchOn, front, ask, ai = true;
+    private final LinearLayout found;
     private int saving;
 
     CaptureScreen(Context c, Typeface medium, Typeface semi, Actions a) {
@@ -157,6 +160,13 @@ final class CaptureScreen extends LinearLayout {
         tagRow.setVisibility(GONE);
         addView(tagRow, margin(new LayoutParams(-1, -2), 10));
 
+        // Foods and meals matching what's been typed.
+        found = new LinearLayout(c);
+        found.setOrientation(VERTICAL);
+        found.setBackground(round(CARD, 12));
+        found.setVisibility(GONE);
+        addView(found, margin(new LayoutParams(-1, -2), 10));
+
         note = new EditText(c);
         note.setId(R.id.note);
         note.setTypeface(medium);
@@ -170,12 +180,19 @@ final class CaptureScreen extends LinearLayout {
         note.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable s) { refresh(); }
+            @Override public void afterTextChanged(Editable s) {
+                refresh();
+                if (ask || tag != null) clearFound();
+                else actions.typed(s.toString());
+            }
         });
         LinearLayout noteRow = new LinearLayout(c);
         noteRow.setBackground(round(CARD, 12));
         noteRow.setGravity(Gravity.CENTER_VERTICAL);
         noteRow.addView(note, new LayoutParams(0, -2, 1));
+        ImageView search = icon(R.drawable.ic_search, "Search the food list");
+        search.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { find(""); } });
+        noteRow.addView(search, new LayoutParams(dp(50), dp(50)));
         ImageView mic = icon(R.drawable.ic_mic, "Dictate a note");
         mic.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.dictate(); } });
         noteRow.addView(mic, new LayoutParams(dp(50), dp(50)));
@@ -202,16 +219,12 @@ final class CaptureScreen extends LinearLayout {
         log.setGravity(Gravity.CENTER);
         log.setPadding(dp(20), 0, dp(20), 0);
         log.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            if (!ai && tag == null) { find(""); return; }
             ArrayList<String> p = new ArrayList<String>(photos);
             String n = note.getText().toString().trim();
-            photos.clear();
-            thumbs.removeAllViews();
-            note.setText("");
-            refresh();
             boolean a = ask;
             String t = tag;
-            compose(null, null, null, null, null);
-            setFront(false);
+            used();
             actions.log(p, n, a, t);
         } });
         row.addView(log, new FrameLayout.LayoutParams(-2, dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
@@ -229,6 +242,54 @@ final class CaptureScreen extends LinearLayout {
     }
 
     boolean asking() { return ask; }
+
+    /** Is there an AI service to read what's captured? Without one the button opens the food list. */
+    void assist(boolean on) {
+        if (ai == on) return;
+        ai = on;
+        setMode(ask);
+    }
+
+    private void find(String pick) {
+        actions.find(note.getText().toString().trim(), pick, ask ? new ArrayList<String>() : new ArrayList<String>(photos), ask);
+    }
+
+    /** Clears the note and photos, once they've been logged. */
+    void used() {
+        photos.clear();
+        thumbs.removeAllViews();
+        note.setText("");
+        compose(null, null, null, null, null);
+        setFront(false);
+    }
+
+    private void clearFound() {
+        found.removeAllViews();
+        found.setVisibility(GONE);
+    }
+
+    void matches(org.json.JSONArray list) {
+        clearFound();
+        if (ask || tag != null) return;
+        for (int i = 0; i < list.length(); i++) {
+            final org.json.JSONObject m = list.optJSONObject(i);
+            if (m == null) continue;
+            LinearLayout row = new LinearLayout(getContext());
+            row.setOrientation(VERTICAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(48));
+            row.setPadding(dp(16), dp(4), dp(16), dp(4));
+            TextView name = text(m.optString("name"), 15, Color.WHITE, semi), sub = text(m.optString("sub"), 13, GREY, medium);
+            name.setSingleLine();
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            sub.setSingleLine();
+            row.addView(name);
+            row.addView(sub);
+            row.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { find(m.optString("id")); } });
+            found.addView(row, new LayoutParams(-1, -2));
+        }
+        found.setVisibility(found.getChildCount() == 0 ? GONE : VISIBLE);
+    }
 
     /** Logging food, or photographing the fridge to ask what to eat. */
     void compose(String title, String detail, String t, String hint, String button) {
@@ -248,8 +309,9 @@ final class CaptureScreen extends LinearLayout {
         fridge.setBackground(round(ask ? 0xFF0078E0 : CARD, 22));
         food.setSelected(!ask);
         fridge.setSelected(ask);
-        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : "How much? e.g. I ate 3 servings");
-        log.setText(ask ? "Ask" : tag != null ? tagButton : "Log it");
+        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : ai ? "How much? e.g. I ate 3 servings" : "What did you eat?");
+        log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : "Find food");
+        if (ask || tag != null) clearFound();
         refresh();
     }
 
@@ -300,7 +362,8 @@ final class CaptureScreen extends LinearLayout {
 
     private void refresh() {
         if (log == null) return;
-        boolean ok = saving == 0 && (ask || tag != null || !photos.isEmpty() || note.getText().toString().trim().length() > 0);
+        // Without an AI service the button opens the food list, so it always has somewhere to go.
+        boolean ok = saving == 0 && ((!ai && !ask) || ask || tag != null || !photos.isEmpty() || note.getText().toString().trim().length() > 0);
         strip.setVisibility(photos.isEmpty() ? GONE : VISIBLE);
         log.setEnabled(ok);
         log.setTextColor(ok ? Color.WHITE : 0xFF6E6E73);

@@ -103,6 +103,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         root.setBackgroundColor(Color.BLACK);
         stage = new FrameLayout(this);
         capture = new CaptureScreen(this, medium, semi, this);
+        capture.assist(vault.any()); // a first guess: the app says for sure once it has loaded
         stage.addView(capture, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         nav = buildNav(medium);
@@ -432,6 +433,17 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         js("window.onQueue&&onQueue()");
     }
 
+    @Override public void typed(String text) {
+        loadWeb();
+        js("window.onTyped&&onTyped(" + JSONObject.quote(text) + ")");
+    }
+
+    /** Over to the food list. The note and photos stay on the capture screen until something is saved from it. */
+    @Override public void find(String text, String pick, ArrayList<String> photos, boolean ask) {
+        show("me");
+        later("window.onFind&&onFind(" + JSONObject.quote(text) + "," + JSONObject.quote(pick) + "," + JSONObject.quote(new JSONArray(photos).toString()) + "," + ask + ")");
+    }
+
     private Bitmap thumb(String id) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -704,6 +716,20 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                 if (mayLocate()) look();
                 else requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}, PLACE);
             } });
+        }
+
+        @JavascriptInterface public void assist(final boolean on) {
+            runOnUiThread(new Runnable() { @Override public void run() { capture.assist(on); } });
+        }
+
+        @JavascriptInterface public void matches(final String json) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try { capture.matches(new JSONArray(json)); } catch (org.json.JSONException e) { /* nothing to offer */ }
+            } });
+        }
+
+        @JavascriptInterface public void used() {
+            runOnUiThread(new Runnable() { @Override public void run() { capture.used(); } });
         }
 
         @JavascriptInterface public String country() { return java.util.Locale.getDefault().getCountry(); }

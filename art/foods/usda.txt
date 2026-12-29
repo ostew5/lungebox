@@ -1,0 +1,553 @@
+# name | USDA SR28 food number | portions as label=grams;... | other words to search by. See build.py.
+Egg, raw|1123|egg=50;large egg=60|eggs chook
+Egg, boiled|1129|egg=50;large egg=60|eggs hard soft
+Egg, fried|1128|egg=46;2 eggs=92|eggs
+Egg, scrambled|1132|egg=61;2 eggs=122|eggs
+Egg, poached|1131|egg=50;2 eggs=100|eggs
+Omelette, plain|1130|2 egg omelette=120|omelet eggs
+Egg white|1124|white=33;cup=243|eggs whites
+Egg yolk|1125|yolk=17|
+Milk, full cream|1077|cup=258;glass=300;dash=30|whole milk
+Milk, reduced fat (2%)|1079|cup=258;glass=300;dash=30|lite light
+Milk, low fat (1%)|1082|cup=258;glass=300;dash=30|lite light
+Milk, skim|1085|cup=258;glass=300;dash=30|no fat
+Milk, chocolate|1102|carton=312;cup=264|flavoured
+Milk, powder full cream|1212|tbsp=10;cup=128|dried
+Milk, powder skim|1091|tbsp=8;cup=68|dried
+Milk, condensed sweetened|1095|tbsp=25;cup=306|
+Milk, evaporated|1214|cup=270;tbsp=21|
+Buttermilk|1088|cup=258|
+Goat milk|1106|cup=258|goats
+Soy milk|16120|cup=256;glass=300|soya
+Almond milk|14091|cup=256;glass=300|
+Rice milk|14639|cup=256;glass=300|
+Coconut milk, canned|12118|half cup=120;can=400;tbsp=20|cream curry
+Coconut water|12119|cup=250|
+Cream, thickened|1053|tbsp=20;cup=250|pure whipping
+Cream, light|1050|tbsp=20;cup=250|pouring coffee
+Sour cream|1056|tbsp=24;cup=240|
+Sour cream, light|1055|tbsp=24;cup=240|lite
+Whipped cream, canned|1054|serve=15|squirty
+Yoghurt, plain|1116|tub=170;cup=250;tbsp=20|yogurt
+Yoghurt, plain low fat|1117|tub=170;cup=250|yogurt lite
+Yoghurt, Greek full fat|1293|tub=170;cup=260;tbsp=20|yogurt natural
+Yoghurt, Greek low fat|1287|tub=170;cup=260|yogurt
+Yoghurt, Greek no fat|1256|tub=170;cup=260|yogurt skyr high protein
+Yoghurt, fruit|1121|tub=170;cup=250|yogurt flavoured
+Yoghurt, vanilla|1119|tub=170;cup=250|yogurt
+Cheese, cheddar|1009|slice=21;30 g piece=30;cup grated=113|tasty block
+Cheese, cheddar reduced fat|1260|slice=21;cup grated=113|light tasty
+Cheese, processed slice|1042|slice=21|singles burger
+Cheese, mozzarella|1026|30 g=30;cup grated=112|pizza
+Cheese, parmesan|1032|tbsp=7;quarter cup=25|
+Cheese, fetta|1019|30 g=30;cup crumbled=150|feta
+Cheese, ricotta|1036|half cup=124;tbsp=25|
+Cheese, cottage|1012|half cup=105;cup=225|
+Cheese, cottage low fat|1015|half cup=113;cup=226|
+Cream cheese|1017|tbsp=20;30 g=30|philadelphia philly
+Cheese, brie|1006|30 g=30|
+Cheese, camembert|1007|30 g=30|
+Cheese, blue|1004|30 g=30|
+Cheese, swiss|1040|slice=21;30 g=30|
+Cheese, goat soft|1159|30 g=30|chevre
+Butter|1001|tsp=5;tbsp=19;pat=5|salted
+Butter, unsalted|1145|tsp=5;tbsp=19|
+Margarine|4692|tsp=5;tbsp=19|spread marg
+Margarine, reduced fat|4613|tsp=5;tbsp=19|light spread
+Olive oil|4053|tsp=4.6;tbsp=18.4|extra virgin evoo
+Vegetable oil|4044|tsp=4.6;tbsp=18.4|cooking
+Canola oil|4582|tsp=4.6;tbsp=18.4|cooking rapeseed
+Sunflower oil|4506|tsp=4.6;tbsp=18.4|
+Coconut oil|4047|tsp=4.6;tbsp=18.4|
+Sesame oil|4058|tsp=4.6;tbsp=18.4|
+Peanut oil|4042|tsp=4.6;tbsp=18.4|
+Ghee|1003|tsp=4.6;tbsp=18.4|clarified butter
+Lard or dripping|4002|tbsp=18|
+Mayonnaise|4025|tsp=5;tbsp=20|mayo whole egg
+Mayonnaise, light|4641|tbsp=20|mayo lite
+French dressing|4120|tbsp=20|
+Italian dressing|4114|tbsp=20|
+Caesar dressing|43015|tbsp=20|
+Ranch dressing|4639|tbsp=20|
+Balsamic vinegar|2069|tbsp=20|
+Vinegar|2053|tbsp=20|white
+Chicken breast, raw|5062|small breast=150;breast=200;100 g=100|fillet chook
+Chicken breast, cooked|5064|small breast=120;breast=170;cup chopped=140|grilled baked fillet chook
+Chicken breast, fried|5063|breast=170|pan fried chook
+Chicken breast with skin, roasted|5060|half breast=195|chook
+Chicken thigh, raw|5096|thigh=115|fillet chook
+Chicken thigh, cooked|5098|thigh=85;2 thighs=170|grilled fillet chook
+Chicken thigh with skin, roasted|5094|thigh=115|chook
+Chicken drumstick, roasted|5069|drumstick=75;2 drumsticks=150|leg chook
+Chicken wing, roasted|5103|wing=35;6 wings=210|chook
+Roast chicken, meat and skin|5009|quarter chicken=200;cup=140|bbq rotisserie charcoal chook
+Chicken mince, cooked|5333|half cup=100;cup=200|minced ground
+Chicken, canned|5277|small can=95|tinned chook
+Chicken liver, cooked|5028|liver=45|
+Turkey breast, roasted|5220|100 g=100;slice=30|
+Turkey mince, cooked|5306|half cup=100;patty=85|
+Turkey, sliced deli|7081|slice=20;3 slices=60|lunch meat
+Duck, roasted|5142|100 g=100|
+Beef mince regular, raw|23572|100 g=100;500 g pack=500|ground hamburger
+Beef mince regular, cooked|23575|half cup=90;cup=180|ground
+Beef mince lean, raw|23562|100 g=100;500 g pack=500|ground premium heart smart
+Beef mince lean, cooked|23565|half cup=90;cup=180|ground premium
+Beef mince extra lean, raw|23557|100 g=100;500 g pack=500|ground premium
+Beef mince extra lean, cooked|23560|half cup=90;cup=180|ground
+Beef patty, cooked|23574|patty=85;2 patties=170|burger rissole
+Rump steak, cooked|13932|small steak=150;steak=220|sirloin beef grilled
+Rump steak, raw|13931|steak=250;100 g=100|sirloin beef
+Lean steak, cooked|23629|steak=200;100 g=100|beef trimmed
+Scotch fillet, cooked|13096|steak=220;100 g=100|ribeye rib eye steak
+Eye fillet, cooked|13921|steak=180;100 g=100|tenderloin filet mignon
+Porterhouse steak, cooked|13912|steak=220;100 g=100|sirloin new york strip
+T-bone steak, cooked|13908|steak=280;100 g=100|
+Beef roast, cooked|13880|slice=60;100 g=100|
+Beef brisket, cooked|13804|100 g=100|slow cooked
+Beef stewing steak, cooked|13812|100 g=100;cup=140|chuck casserole gravy
+Beef ribs, cooked|13829|100 g=100|
+Corned beef|13347|slice=40;100 g=100|silverside
+Liver, beef, cooked|13327|slice=80|
+Lamb chop, cooked|17024|chop=65;2 chops=130|loin
+Lamb cutlet, cooked|17030|cutlet=50;3 cutlets=150|rack
+Lamb roast, cooked|17014|slice=40;100 g=100|leg
+Lamb mince, cooked|17225|half cup=100|ground
+Lamb shank, cooked|17229|shank=200|
+Veal schnitzel, cooked|17096|schnitzel=150|crumbed
+Pork chop, cooked|10046|chop=110|
+Pork loin, roasted|10027|slice=40;100 g=100|lean
+Pork roast with fat, cooked|10071|100 g=100|crackling shoulder pulled
+Pork belly, raw|10005|100 g=100|
+Pork mince, cooked|10220|half cup=100|ground
+Pork ribs, cooked|10089|rib=50;100 g=100|spare
+Bacon, raw|10123|rasher=30|short cut
+Bacon, cooked|10862|rasher=12;2 rashers=24|fried
+Short bacon, grilled|10998|rasher=28;2 rashers=56|back bacon eye
+Ham|7029|slice=20;3 slices=60|deli leg
+Ham, lean|42128|slice=20;3 slices=60|deli
+Salami|7072|slice=10;4 slices=40|
+Pepperoni|7057|slice=6;10 slices=60|
+Devon or luncheon meat|7008|slice=25|fritz polony strasburg
+Chorizo|7019|link=60;100 g=100|
+Sausage, beef, cooked|7954|sausage=70;2 sausages=140|snag banger bbq
+Sausage, pork, cooked|7064|thin sausage=45;sausage=70;2 sausages=140|snag banger
+Frankfurt|7022|frankfurt=50|hot dog
+Venison, cooked|17165|100 g=100|roo kangaroo game
+Rabbit, cooked|17178|100 g=100|
+Salmon, raw|15236|fillet=150;100 g=100|
+Salmon, cooked|15237|fillet=125;large fillet=180|grilled baked
+Smoked salmon|15077|slice=25;50 g=50|
+Salmon, canned|15260|small can=75;can=150|tinned
+Tuna in water|15121|small can=70;can=125;185 g can=140|tinned springwater brine
+Tuna in oil|15119|small can=70;can=125|tinned
+Tuna steak, cooked|15221|steak=150|
+Sardines, canned|15088|can=90;sardine=12|tinned
+Barramundi, cooked|15092|fillet=150|barra sea bass
+Snapper, cooked|15102|fillet=170|
+White fish, cooked|15192|fillet=150|hoki cod basa flathead whiting
+White fish, raw|15268|fillet=180|hoki cod
+Basa, cooked|15235|fillet=140|dory catfish
+Trout, cooked|15241|fillet=125|
+Mackerel, cooked|15047|fillet=100|
+Anchovies|15002|fillet=4;can=45|
+Fish fingers|15027|finger=28;4 fingers=112|sticks
+Fish, battered or crumbed fried|36033|piece=120|
+Prawns, cooked|15271|prawn=10;6 prawns=60;cup=145|shrimp
+Prawns, raw|15270|prawn=14;100 g=100|shrimp green
+Crab, cooked|15140|cup=135;100 g=100|
+Crab sticks|15138|stick=20;3 sticks=60|seafood extender surimi
+Lobster, cooked|15148|tail=150|crayfish
+Mussels, cooked|15165|mussel=10;cup=150|
+Oysters, raw|15171|oyster=20;6 oysters=120|
+Scallops, cooked|90240|scallop=20;5 scallops=100|
+Squid, fried|15176|cup=150;100 g=100|calamari
+Squid, raw|15175|100 g=100|calamari
+Tofu, firm|16426|100 g=100;half block=150|bean curd
+Tofu, soft|16127|100 g=100;cup=248|silken bean curd
+Tempeh|16114|100 g=100|
+White bread|18069|slice=35;2 slices=70;thick slice=45|toast sandwich
+White toast|18070|slice=33;2 slices=66|bread
+Wholemeal bread|18075|slice=38;2 slices=76|brown toast wholewheat
+Multigrain bread|28397|slice=40;2 slices=80|seeded grain toast
+Rye bread|18060|slice=40;2 slices=80|
+Sourdough bread|18029|slice=50;2 slices=100|vienna french stick baguette toast
+Raisin toast|18048|slice=30;2 slices=60|fruit bread
+Bread roll, white|18342|roll=60;small roll=35|bun dinner
+Bread roll, wholemeal|18348|roll=60|bun
+Hamburger bun|18350|bun=60|hot dog roll
+Turkish or Italian bread|18033|slice=50;roll=110|focaccia ciabatta
+Pita bread|18041|large pocket=60;small=30|lebanese flatbread
+Flatbread wrap|18364|wrap=64;large wrap=75|tortilla mountain bread
+Corn tortilla|18363|tortilla=26;2=52|
+Naan|28307|piece=90|indian
+Roti or chapati|28306|piece=45|indian
+Paratha|28286|piece=80|indian roti
+Bagel|18001|bagel=100|
+Croissant|18239|croissant=57;large=80|
+English muffin|18258|muffin=57|
+Pancake|18293|pancake=38;3=115|pikelet
+Waffle|18367|waffle=75|
+Muffin, blueberry|18274|muffin=110;mini=30|cake
+Muffin, chocolate|18277|muffin=110|
+Scone|18016|scone=60|damper
+Banana bread|18019|slice=80|cake
+Garlic bread|18963|slice=30;3 slices=90|
+Croutons|18243|handful=15|
+Breadcrumbs|18079|cup=108;tbsp=10|
+Cracker, water|18229|4 crackers=14|savoury biscuits jatz ritz
+Cracker, wholegrain|18235|4 crackers=18|vita-weat
+Crispbread, rye|18226|2 slices=22|ryvita
+Rice crackers|19051|10 crackers=18|sakata
+Rice cakes|19816|cake=9;2=18|corn thins
+Saltine crackers|18228|5 crackers=15|salada
+Sweet biscuit, plain|18155|2 biscuits=20|cookie
+Chocolate chip biscuit|18159|biscuit=16;2=32|cookie
+Cream-filled biscuit|18166|biscuit=12;2=24|cookie oreo
+Shortbread|18192|finger=16;2=32|
+Oat biscuit|18178|biscuit=20;2=40|anzac cookie
+Chocolate cake|18101|slice=95|
+Sponge cake|18133|slice=60|
+Fruit cake|18110|slice=60|christmas
+Carrot cake|18092|slice=90|
+Cheesecake|18147|slice=110|
+Cupcake with icing|18127|cupcake=60|
+Doughnut, glazed|18255|doughnut=65|donut
+Doughnut, cinnamon|18250|doughnut=50|donut
+Danish pastry|18246|pastry=90|
+Apple pie|18301|slice=125|
+Brownie|18151|piece=55|slice
+Puff pastry, baked|18211|sheet=170;100 g=100|
+Shortcrust pastry, baked|18335|100 g=100|
+Rolled oats, dry|20038|half cup=45;cup=90|porridge oatmeal quick
+Porridge, made with water|8121|bowl=260;cup=250|oatmeal
+Cornflakes|8020|cup=30;bowl=45|corn flakes cereal
+Rice bubbles|8065|cup=28;bowl=42|puffed rice krispies cereal
+Bran flakes|8029|cup=40|sultana cereal
+Bran cereal, high fibre|8001|half cup=40|all-bran
+Sultana bran|8060|cup=55|cereal fruit
+Muesli, toasted|8037|half cup=55;cup=110|granola
+Muesli, natural|8286|half cup=45;cup=90|cereal bircher
+Puffed wheat|8157|cup=12|
+Chocolate cereal|8014|cup=40|coco pops
+Honey oat cereal|8013|cup=28|cheerios loops
+Wheat bran|20077|tbsp=5;quarter cup=15|
+Wheat germ|20078|tbsp=8|
+White rice, cooked|20045|cup=165;half cup=80|steamed jasmine
+White rice, raw|20044|quarter cup=50;cup=200|uncooked
+Brown rice, cooked|20037|cup=200;half cup=100|
+Basmati rice, cooked|20047|cup=170|
+Sushi rice, cooked|20453|cup=190|sticky short grain
+Wild rice, cooked|20089|cup=165|
+Pasta, cooked|20121|cup=140;bowl=220|spaghetti penne fettuccine macaroni
+Pasta, dry|20120|serve=80;100 g=100|spaghetti uncooked
+Wholemeal pasta, cooked|20125|cup=140;bowl=220|spaghetti wholewheat
+Egg noodles, cooked|20110|cup=160|
+Rice noodles, cooked|20134|cup=175|vermicelli pad
+Instant noodles, dry|6583|packet=85|2 minute ramen maggi
+Udon or soba noodles, cooked|20115|cup=115|
+Couscous, cooked|20029|cup=160|
+Quinoa, cooked|20137|cup=185;half cup=90|
+Quinoa, raw|20035|quarter cup=45|
+Barley, cooked|20006|cup=155|
+Bulgur, cooked|20013|cup=180|cracked wheat tabbouleh
+Polenta, cooked|20022|quarter cup dry=40|dry polenta
+Plain flour|20081|tbsp=12;cup=150|
+Wholemeal flour|20080|tbsp=12;cup=150|
+Cornflour|20027|tbsp=12|corn starch
+Ravioli, cheese, cooked|20094|cup=140|fresh
+Apple|9003|medium=180;small=130|
+Banana|9040|medium=120;small=90;large=150|
+Orange|9200|orange=160|
+Mandarin|9218|mandarin=90;2=180|tangerine
+Pear|9252|medium=180|
+Peach|9236|medium=150|
+Nectarine|9191|medium=140|
+Plum|9279|plum=70;2=140|
+Apricot|9021|apricot=35;3=105|
+Cherries|9070|cup=150;10=80|
+Grapes|9132|cup=160;small bunch=100|
+Strawberries|9316|cup=150;5=60;punnet=250|
+Blueberries|9050|cup=148;punnet=125|
+Raspberries|9302|cup=123;punnet=125|
+Blackberries|9042|cup=144|
+Kiwi fruit|9148|kiwi=75;2=150|
+Mango|9176|mango=300;cup=165|
+Pineapple|9266|cup=165;slice=85|
+Watermelon|9326|cup=155;wedge=280|
+Rockmelon|9181|cup=160;wedge=100|cantaloupe
+Honeydew melon|9184|cup=170|
+Papaya|9226|cup=145|pawpaw
+Passionfruit|9232|fruit=18;3=54|
+Lemon|9150|lemon=60|
+Lime|9159|lime=45|
+Grapefruit|9111|half=125|
+Figs, fresh|9089|fig=50|
+Pomegranate|9286|half cup=87|
+Lychees|9164|10=100|
+Custard apple|9086|100 g=100|
+Avocado|9037|half=75;whole=150;quarter=38|avo
+Sultanas|9297|small box=40;tbsp=14|raisins
+Raisins|9298|small box=40;tbsp=14|
+Dates|9087|date=8;5=40|
+Dates, medjool|9421|date=24;3=72|
+Dried apricots|9032|5=35;half cup=65|
+Prunes|9291|3=30;half cup=85|
+Dried figs|9094|2=40|
+Dried cranberries|9079|small handful=30|craisins
+Canned peaches in juice|9238|cup=250;half cup=125|tinned
+Canned pineapple in juice|9354|cup=250;slice=50|tinned
+Canned mixed fruit in juice|9097|cup=250;tub=125|tinned fruit salad
+Canned pears in juice|9254|half cup=125|tinned
+Stewed apple|9019|half cup=125|apple sauce puree
+Olives|9193|5 olives=20|black
+Green olives|9195|5 olives=20|
+Potato, raw|11352|medium=170|
+Potato, boiled|11365|medium=150;cup=155|
+Potato, baked|11674|medium=170;large=300|jacket
+Mashed potato|11371|cup=210;half cup=105|mash
+Roast potato|11403|piece=50;cup=150|
+Sweet potato, raw|11507|medium=200|kumara
+Sweet potato, baked|11508|medium=150;cup mashed=200|kumara roast
+Pumpkin, raw|11422|cup cubed=116|butternut
+Pumpkin, cooked|11423|cup=245;piece=80|roast
+Butternut pumpkin, roasted|11486|cup=205|
+Carrot, raw|11124|medium=70;cup grated=110|
+Carrot, cooked|11125|cup=155|
+Broccoli, raw|11090|cup=90|
+Broccoli, cooked|11091|cup=155;3 florets=75|steamed
+Cauliflower, raw|11135|cup=107|
+Cauliflower, cooked|11136|cup=125|
+Green beans, cooked|11053|cup=125|
+Peas, cooked|11313|half cup=80;cup=160|frozen
+Corn kernels, cooked|11179|half cup=82;cup=165|
+Corn on the cob|11168|cob=100|
+Corn, canned|11172|half cup=82;small can=125|tinned
+Mixed vegetables, cooked|11584|cup=180|frozen veg
+Spinach, raw|11457|cup=30;handful=30|
+Spinach, cooked|11458|cup=180|
+Silverbeet, cooked|11148|cup=175|chard
+Kale, raw|11233|cup=20|
+Lettuce, iceberg|11252|cup=57;leaf=15|salad
+Lettuce, cos|11251|cup=47|romaine salad
+Mixed salad leaves|11253|cup=36;handful=30|salad
+Rocket|11959|cup=20|arugula
+Tomato|11529|medium=120;slice=20|
+Cherry tomatoes|11529|5=85;cup=150|
+Tomatoes, canned|11531|can=400;cup=240|tinned diced
+Tomato paste|11546|tbsp=20|
+Cucumber|11205|cup=104;half=150|
+Capsicum, red|11821|capsicum=150;half=75;cup=150|pepper bell
+Capsicum, green|11333|capsicum=150;half=75|pepper bell
+Onion|11282|medium=110;half=55|brown red
+Onion, cooked|11283|cup=210|fried
+Spring onion|11291|stalk=15;cup=100|shallot scallion
+Garlic|11215|clove=3;3 cloves=9|
+Ginger|11216|tsp=2;tbsp=6|
+Mushrooms, raw|11260|cup=70;3=54|
+Mushrooms, cooked|11261|cup=156|fried
+Zucchini, raw|11477|medium=200|courgette
+Zucchini, cooked|11478|cup=180|
+Eggplant, cooked|11210|cup=99|aubergine
+Cabbage, raw|11109|cup=90|slaw
+Cabbage, cooked|11110|cup=150|
+Red cabbage, raw|11112|cup=90|
+Bok choy, cooked|11117|cup=170|asian greens
+Brussels sprouts, cooked|11099|cup=155|
+Asparagus, cooked|11012|5 spears=75|
+Celery|11143|stalk=40;cup=100|
+Beetroot, canned|11084|slice=25;3 slices=75|beets
+Beetroot, cooked|11081|cup=170|beets
+Leek, cooked|11247|leek=125|
+Radish|11429|5=25|
+Snow peas|11300|cup=65|sugar snap
+Bean sprouts|11043|cup=104|
+Parsnip, cooked|11299|cup=155|
+Turnip or swede, cooked|11436|cup=170|
+Fennel, raw|11957|cup=87|
+Herbs, fresh parsley|11297|tbsp=4|
+Coriander, fresh|11165|tbsp=1;cup=16|cilantro
+Chilli, fresh|11819|chilli=15|
+Jalapeno|11979|pepper=14|
+Pickled gherkin|11937|gherkin=35;slice=8|pickle
+Sun-dried tomatoes|11956|3 pieces=10;tbsp=7|
+Coleslaw|21127|half cup=60;cup=120|salad
+Potato salad|11414|half cup=125;cup=250|
+Seaweed, nori|11446|sheet=3|
+Edamame|11212|half cup=75|soy beans
+Baked beans|16006|small can=130;half cup=130;cup=260|tinned
+Kidney beans, canned|16145|half cup=90;can=240|tinned
+Black beans, cooked|16015|half cup=90;cup=180|
+White beans, cooked|16050|half cup=90|cannellini
+Chickpeas, canned|16358|half cup=80;can=240|garbanzo tinned
+Chickpeas, cooked|16057|half cup=82;cup=165|garbanzo
+Lentils, cooked|16070|half cup=100;cup=200|dhal dal
+Lentils, raw|16069|quarter cup=50|
+Split peas, cooked|16086|cup=195|
+Broad beans, cooked|16053|half cup=85|fava
+Soybeans, cooked|16109|half cup=86|
+Hummus|16158|tbsp=25;quarter cup=60|dip
+Falafel|16138|falafel=17;4 falafels=68|
+Pinto beans, canned|16146|half cup=120|
+Refried beans|16103|half cup=120|mexican
+Vege burger patty|16147|patty=70|vegan plant
+Vegan sausage|16107|link=45;2=90|vegetarian plant
+Almonds|12061|handful=30;10 almonds=12|
+Almonds, roasted|12063|handful=30|
+Cashews, roasted salted|12585|handful=30;10 cashews=16|
+Cashews, raw|12087|handful=30|
+Walnuts|12155|handful=30;5 halves=10|
+Pecans|12142|handful=30|
+Macadamias|12131|handful=30|
+Pistachios|12151|handful=30|
+Hazelnuts|12120|handful=30|
+Brazil nuts|12078|nut=5;3=15|
+Pine nuts|12147|tbsp=10|
+Peanuts, roasted salted|16090|handful=30;cup=146|
+Peanuts, raw|16087|handful=30|
+Mixed nuts|12635|handful=30;cup=137|
+Trail mix|19059|handful=40;cup=150|scroggin
+Peanut butter|16098|tsp=8;tbsp=24|spread
+Almond butter|12195|tbsp=24|spread
+Tahini|12166|tbsp=20|
+Sunflower seeds|12036|tbsp=12;handful=30|
+Pumpkin seeds|12014|tbsp=12;handful=30|pepitas
+Chia seeds|12006|tbsp=14;tsp=5|
+Linseeds|12220|tbsp=13|flaxseed
+Sesame seeds|12023|tbsp=12|
+Coconut, desiccated|12108|tbsp=6;cup=85|shredded
+Potato chips|19411|small packet=25;handful=20;share pack 45 g=45|crisps smiths
+Corn chips|19056|handful=30|nachos doritos
+Cheese puffs|19008|small packet=25|twisties cheezels
+Pretzels|19047|handful=30|
+Popcorn, air popped|19034|cup=8;3 cups=24|
+Popcorn, buttered|25014|cup=11;bag=85|microwave movie
+Muesli bar|19015|bar=30|snack
+Muesli bar, chewy choc chip|19024|bar=35|chewy
+Fruit and nut bar|19406|bar=35|
+Protein bar|25017|bar=60|
+Fruit snack roll|19014|roll=21|roll-up leather
+Beef jerky|19002|small pack=35;30 g=30|biltong
+Pork crackling|19041|30 g=30|
+Milk chocolate|19120|2 squares=10;row=25;bar 50 g=50|cadbury
+Dark chocolate|19904|2 squares=20;row=30|
+White chocolate|19087|row=25|
+Chocolate bar with caramel and nougat|19135|bar=53;fun size=17|mars
+Peanut chocolate bar|19155|bar=53;fun size=17|snickers
+Caramel wafer chocolate bar|19160|bar=50|twix
+Wafer chocolate bar|19109|4 fingers=42|kitkat
+Chocolate coated peanuts|19126|handful=30|m&m
+Candy coated chocolates|19141|packet=45|smarties m&m
+Jelly lollies|19106|5 lollies=30|gummy snakes sweets candy
+Hard lollies|19107|3 lollies=18|candy sweets
+Marshmallows|19116|marshmallow=7;5=35|
+Caramels|19074|3=30|toffee
+Licorice|19112|30 g=30|
+Ice cream, vanilla|19095|scoop=66;cup=132;2 scoops=132|
+Ice cream, chocolate|19270|scoop=66;2 scoops=132|
+Ice cream, premium|19089|scoop=75;half cup=107|
+Frozen yoghurt|42187|cup=174;scoop=70|yogurt froyo
+Sorbet|19097|scoop=75|sherbet gelato
+Ice block|19283|block=75|icy pole
+Chocolate coated ice cream|1300|stick=85|magnum
+Jelly|19173|cup=140;half cup=135|jello
+Custard|19201|half cup=130;cup=260|pudding
+Chocolate pudding|19183|tub=110|
+Rice pudding|19193|cup=220|creamed rice
+Honey|19296|tsp=7;tbsp=28|
+White sugar|19335|tsp=4;tbsp=16;cup=220|
+Brown sugar|19334|tsp=4;tbsp=16|
+Maple syrup|19353|tbsp=26|
+Golden syrup|19350|tbsp=27|treacle
+Jam|19297|tsp=10;tbsp=27|spread conserve strawberry
+Marmalade|19303|tbsp=27|
+Chocolate hazelnut spread|19125|tsp=10;tbsp=25|nutella
+Vegemite|43406|tsp=6;thin spread=3|marmite promite
+Chocolate sauce|19348|tbsp=25|topping
+Cocoa powder|19165|tbsp=7|
+Malted chocolate drink powder|14317|tbsp=10;3 tsp=20|milo ovaltine
+Drinking chocolate powder|14192|3 tsp=20|hot chocolate
+Water|14411|glass=250;bottle=600|
+Coffee, black|14209|cup=250;mug=350|long black espresso
+Espresso|14210|shot=30;double=60|short black
+Instant coffee powder|14214|tsp=2|
+Tea, black|14355|cup=250;mug=350|
+Green tea|14278|cup=250|
+Orange juice|9206|cup=260;glass=300|oj
+Orange juice, bottled|9209|cup=260;bottle=350|oj
+Apple juice|9016|cup=260;glass=300;popper=250|
+Cranberry juice|14242|cup=260|
+Tomato juice|11540|cup=250|
+Cola|14148|can=390;375 ml can=390;bottle 600=624|coke pepsi soft drink
+Cola, diet|14416|can=375;bottle=600|coke zero sugar free pepsi max
+Lemonade|14144|can=385;glass=250|sprite soft drink
+Ginger ale|14136|can=385|soft drink
+Orange soft drink|14150|can=390|fanta
+Tonic water|14155|glass=200|
+Soda water|14121|can=375|sparkling mineral
+Energy drink|14154|can=260;500 ml=530|red bull v monster
+Energy drink, sugar free|14061|can=260|
+Sports drink|14460|bottle=600;cup=250|powerade gatorade
+Iced tea, lemon|14199|bottle=500;glass=250|
+Cordial, made up|14269|glass=250|squash
+Whey protein powder|14066|scoop=30;2 scoops=60|shake wpi wpc
+Whey protein isolate|14058|scoop=30;2 scoops=60|wpi shake
+Soy protein powder|14067|scoop=30|vegan shake
+Beer|14003|stubby=375;pot=285;schooner=425;pint=570|lager ale
+Beer, light|14006|stubby=375;schooner=425|mid strength
+Red wine|14096|glass=150|
+White wine|14106|glass=150|sparkling champagne
+Spirits (vodka, gin, rum, whisky)|14037|shot=30;double=60|
+Liqueur|14414|shot=30|baileys kahlua
+Tomato soup|6559|bowl=300;cup=250|
+Chicken noodle soup|6419|bowl=300;cup=250|
+Vegetable soup|6468|bowl=300;cup=250|
+Minestrone|6440|bowl=300|
+Chicken stock|6172|cup=250|broth
+Tomato sauce|11935|tbsp=20;squeeze=15|ketchup
+Barbecue sauce|6150|tbsp=20|bbq
+Soy sauce|16123|tsp=6;tbsp=20|
+Mustard|2046|tsp=5;tbsp=20|
+Pasta sauce, tomato|6931|half cup=130;jar=500|marinara napolitana
+Alfredo sauce|6960|half cup=120|carbonara cream
+Pesto|6626|tbsp=20|basil
+Salsa|6164|tbsp=18;quarter cup=65|dip
+Gravy|6116|quarter cup=60|
+Worcestershire sauce|6971|tsp=6|
+Fish sauce|6179|tsp=6;tbsp=20|
+Oyster sauce|6176|tbsp=20|
+Cheeseburger|21089|burger=110|mcdonalds hamburger
+Hamburger, takeaway|21202|burger=220|burger with the lot
+Double cheeseburger|21093|burger=200|
+Big burger, two patties|21114|burger=250|big mac
+Chicken burger|21102|burger=185|sandwich schnitzel
+Fish burger|21106|burger=140|filet
+Hot chips|21138|small=80;medium=115;large=155|fries french takeaway
+Potato wedges|11410|serve=150|
+Hash brown|21026|hash brown=55|
+Onion rings|21130|serve=80|
+Fried chicken pieces|21469|piece=160|kfc
+Fried chicken drumstick|21470|drumstick=75|kfc
+Chicken nuggets|21401|nugget=16;6 nuggets=96;tender=40|
+Pizza, cheese|21224|slice=100;2 slices=200|margherita
+Pizza, pepperoni|22903|slice=100;2 slices=200|
+Pizza, meat and vegetable|21226|slice=110;2 slices=220|supreme takeaway
+Hot dog|21118|hot dog=100|
+Taco|21487|taco=80;2 tacos=160|mexican
+Burrito, beef and bean|21063|burrito=230|mexican
+Nachos|21080|serve=250|mexican
+Fried rice|36602|cup=140;serve=300|chinese takeaway
+Sweet and sour pork|36622|cup=160;serve=300|chinese
+Sweet and sour chicken|36621|cup=160;serve=300|chinese
+Beef and broccoli stir fry|36603|cup=200;serve=350|chinese
+Kung pao chicken|36619|cup=160;serve=300|chinese satay
+Lemon chicken|36629|serve=250|chinese
+Chow mein|36623|serve=350|chinese noodles
+Vegetable spring roll|36601|roll=90;mini=35|
+Macaroni cheese|32005|cup=200|mac
+Lamb mince, raw|17353|100 g=100;500 g pack=500|ground
+Chicken mince, raw|5332|100 g=100;500 g pack=500|ground
+Pork mince, raw|10219|100 g=100;500 g pack=500|ground
+Chocolate coated biscuit|18174|biscuit=18;2=36|tim tam cookie
+Icing sugar|19336|tbsp=10;cup=125|powdered
+Miso paste|16112|tbsp=20|
+Gouda or edam|1022|slice=21;30 g=30|cheese

@@ -26,33 +26,47 @@ function Radar({rows, prev, names, frac}) {
 }
 function Trend({keys, n, goal}) {
   const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k]}; });
-  const full = data.filter(d => d.on && d.k !== today()), avg = full.length ? full.reduce((s, d) => s + d.v, 0) / full.length : null;
-  const max = Math.max(goal ? goal * 1.15 : 0, ...data.map(d => d.v), 1), sel = data.find(d => d.k === ui.pick);
+  const full = data.filter(d => d.k !== today() && fullDay(loadDay(d.k), goalsOn(d.k).energy_kcal)), avg = full.length ? full.reduce((s, d) => s + d.v, 0) / full.length : null;
+  const z = goal ? goalRange(n.k, goal) : null, line = z ? z.lo || z.hi : 0; // where on target starts, or a limit's ceiling
+  const max = Math.max(line * 1.15, ...data.map(d => d.v), 1), sel = data.find(d => d.k === ui.pick);
   const label = d => `${dayName(d.k)}${d.k === today() ? ' so far' : ''}`;
-  return html`<p class="read">${sel ? html`<b>${sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average on ${full.length} logged ${full.length === 1 ? 'day' : 'days'}</span>`}</p>
-    <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>${goal > 0 && html`<div class="goal" style=${`bottom:${goal / max * 100}%`}/>`}
+  return html`<p class="read">${sel ? html`<b>${sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${plural(full.length, 'full day')}</span>`}</p>
+    <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>${z && html`<div class="goal" style=${`bottom:${line / max * 100}%`}/>`}
       ${data.map(d => html`<button key=${d.k} aria-label=${`${label(d)}, ${d.on ? amount(n, d.v) : 'not logged'}`} aria-pressed=${d.k === ui.pick} onClick=${() => go({pick: ui.pick === d.k ? null : d.k})}>
         <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/></button>`)}</div>
     <div class="xs">${keys.length > 7 ? html`<span>${dayName(keys[0])}</span><span>${dayName(keys[keys.length - 1])}</span>` : keys.map(k => html`<span>${keyDate(k).toLocaleDateString(undefined, {weekday: 'short'})}</span>`)}</div>
-    ${goal > 0 && html`<p class="hint">Dashed line: ${amount(n, goal)} goal. Tap a bar for that day.</p>`}`;
+    ${z && html`<p class="hint">Dashed line: ${z.lo ? 'where on target starts' : 'the limit'}. On target is ${rangeText(n, z)}. Tap a bar for that day.</p>`}`;
 }
 
-/** One list of goals doubles as the picker for the detail under it, so each number shows once. */
+/** The page in one sentence: calories and protein, against what counts as on target. */
+function foodSentence(rows, live, days) {
+  const at = k => { const r = rows.find(r => r.n.k === k); return r && {n: r.n, have: r.avg, p: standing(r.avg, goalRange(k, r.goal))}; }, cal = at('energy_kcal'), pro = at('protein_g');
+  const gap = (x, what) => (x.p.state === 'in' ? `${what} on target` : x.p.state === 'togo' ? `${amount(x.n, x.p.by)} of ${what} ${live ? 'to go' : 'short'}` : `${amount(x.n, x.p.by)} of ${what} over`);
+  const parts = [cal && gap(cal, 'energy'), pro && gap(pro, 'protein')].filter(Boolean);
+  if (!parts.length) return '';
+  return live ? `So far today: ${parts.join(' and ')}.` : `On average over ${plural(days, 'full day')}: ${parts.join(' and ')}.`;
+}
+/** Simple bars first. One list of goals doubles as the picker for the detail under it, so each number shows once. */
 function FoodPart() {
-  const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(isLogged);
-  const days = live ? [loadDay(T)] : get(span(y, len)), prev = live ? [] : track(get(span(shift(y, -len), len)), settings), frac = live ? dayFraction(now, settings.start, settings.end) : null;
-  const rows = track(days, live ? {...settings, goals: dayGoals(T)} : settings, frac), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k), out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()));
+  const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(d => fullDay(d, goalsOn(d.date).energy_kcal));
+  const days = live ? [loadDay(T)] : get(span(y, len)), prev = live ? [] : track(get(span(shift(y, -len), len)), settings), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : settings.goals;
+  const rows = track(days, {...settings, goals}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => standing(dayTotals(d)[r.n.k], goalRange(r.n.k, r.goal)).state === 'in').length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
+  const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => (r.once ? amount(r.n, r.goal) : rangeText(r.n, goalRange(r.n.k, r.goal))));
   const ks = span(T, live ? 7 : len), took = ks.map(k => creatineOf(loadDay(k)) > 0), run = streak(T, k => shift(k, -1), k => creatineOf(loadDay(k)) > 0), t = live ? dayTotals(days[0]) : null;
   const value = x => { const r = rows.find(r => r.n.k === x.k), v = r ? r.avg : live ? t[x.k] : days.reduce((s, d) => s + dayTotals(d)[x.k], 0) / (days.length || 1); return {r, v}; };
+  const line = foodSentence(rows, live, days.length);
+  const row = x => { const {r, v} = value(x), on = x.k === n.k, z = r && goalRange(x.k, r.goal), p = z && standing(v, z), tone = p && (p.state === 'in' ? 'good' : p.state === 'over' && x.kind !== 'flex' ? 'warn' : 'grey');
+    return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${amount(x, v)}${z ? `, aim ${rangeText(x, z)}` : ''}</small>${z && html`<${Bar} have=${v} goal=${z.lo || z.hi} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${standingText(x, p)}${!live && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
-    ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} full days logged. Today isn't counted until it's over.</p>`}
-    ${!live && !has ? html`<div class="card empty"><p class="grey">Nothing logged in the last ${len} full days. Check back after your first full day.</p></div>` : html`
-    <section class="card">${rows.length >= 3 ? html`<${Radar} rows=${rows} prev=${prev} frac=${frac} names=${[live ? 'Eaten so far' : `Last ${len} days`, `The ${len} days before`]}/><p class="hint">Outside the solid ring is over the goal. It's a log scale, so rings bunch up further out and lines bend. Orange marks where that matters.</p>`
-      : html`<p class="grey">Set at least three goals to see them on a chart.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button>`}</section>
+    ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${FULL_DAY}</p>`}
+    ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>` : html`
+    ${line && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
+    ${!rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}
+    <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight bars">${NUTRIENTS.map(row)}</div>
     ${out.length > 0 && html`<h2>What stands out</h2><div class="card">${out.map((x, i) => html`<p style=${i ? 'margin-top:10px' : ''}>${x}</p>`)}</div>`}
-    <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight">${NUTRIENTS.map(x => { const {r, v} = value(x), on = x.k === n.k; return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${amount(x, v)}${r ? `, ${{target: 'aim for', flex: 'around', reach: 'at least', limit: 'max'}[x.kind]} ${amount(x, r.goal)}` : ''}</small></span>${r && html`<span style="text-align:right">${Math.round(r.pct * 100)}%${!live && html`<small>on track ${r.hits} of ${r.days}</small>`}</span>`}</button>`; })}</div>
     <h2>${n.name}${live ? ' this week' : ''}</h2><div class="card"><${Trend} keys=${ks} n=${n} goal=${settings.goals[n.k] || 0}/>
       ${top.length > 0 && html`<h3 style="margin:18px 0 12px">${live ? "Today's biggest sources" : 'Biggest sources'}</h3><${HBars} rows=${top.map(x => ({name: x.name, v: x.v, text: `${Math.round(x.share * 100)}%`}))}/>`}</div>
+    ${rows.length >= 3 && html`<h2>All goals at once</h2><section class="card"><p class="hint" style="margin-top:0">Each spoke is one goal and the white ring is 100% of it. Rings bunch up further out, so one big number doesn't flatten the rest.</p><${Radar} rows=${rows} prev=${prev} frac=${frac} names=${[live ? 'Eaten so far' : `Last ${len} days`, `The ${len} days before`]}/></section>`}
     ${settings.creatine > 0 && html`<h2>Creatine</h2><div class="card"><p class="read"><b>${took.filter(Boolean).length} of ${ks.length} days</b> <span class="grey">${run > 1 ? `${run} in a row` : ''}</span></p>
       <div class="cal">${ks.map((k, i) => html`<span class=${took[i] ? 'on' : ''} role="img" aria-label=${`${dayName(k)}, ${took[i] ? 'taken' : 'not taken'}`}>${keyDate(k).getDate()}</span>`)}</div></div>`}`}`;
 }

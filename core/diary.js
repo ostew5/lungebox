@@ -21,7 +21,7 @@ const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let redraw = () => {}, showPlan = () => {}, showWorkout = () => {};
+let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {};
 /** Goals are kept with the date they changed, so past days can be judged against the goals of the time. */
 const saveSettings = p => {
   if (p.goals) p = {...p, goalLog: [...((settings.goalLog || []).length || !Object.values(settings.goals).some(Boolean) || !allDays().length || allDays()[0] >= today() ? settings.goalLog || [] : [{date: allDays()[0], goals: settings.goals}]).filter(x => x.date !== today()), {date: today(), goals: p.goals}]};
@@ -114,11 +114,14 @@ const asSuggested = i => ({status: 'done', error: '', name: i.title, description
 const eatIdea = n => { const idea = plan.result.ideas[n]; Native.compose(idea.title, idea.portions.join(', '), JSON.stringify({idea, n, plan: plan.id}), 'Anything different? Add photos too if you like', 'Log it'); };
 window.onQueue = () => {
   for (const q of JSON.parse(Native.takeQueue())) {
+    if (q.ask && !aiReady()) { q.photos.forEach(p => Native.deletePhoto(p)); showFind({ask: true}); continue; }
     if (q.ask) { startPlan(q); continue; }
     const from = q.tag ? JSON.parse(q.tag) : null;
     if (from && from.gear) { gearCaptured(q, from); continue; }
     if (from && from.creatine) { const k = dayKey(new Date(q.at)); if (!creatineOf(loadDay(k))) editDay(k, d => { d.creatine = settings.creatine; }); continue; }
     if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
+    // With nothing to read it, an entry would only fail. What was typed goes to the food list instead.
+    if (!from && !aiReady()) { showFind({q: q.note, photos: q.photos}); continue; }
     const at = new Date(q.at), k = dayKey(at), id = uid(), idea = from && from.idea, meal = {id, time: hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
     // A suggestion eaten exactly as written already has its numbers, so there's nothing to ask.
@@ -174,7 +177,7 @@ function toggleCreatine() {
 
 /* ---------- log it again ---------- */
 /** Meals worth offering again: eaten often, recently, or around this time of day. */
-function repeats(now = new Date()) {
+function repeats(now = new Date(), most = 8) {
   const mins = now.getHours() * 60 + now.getMinutes(), by = {};
   for (const k of allDays().slice(-45)) for (const m of loadDay(k).meals) {
     if (m.status !== 'done' || !m.items || !m.items.length) continue;
@@ -182,7 +185,7 @@ function repeats(now = new Date()) {
     e.n++; e.near = Math.max(e.near, 1 - Math.min(180, Math.abs(minutes(m.time) - mins)) / 180); e.day = k; e.meal = m;
   }
   const t = dayNo(today());
-  return Object.values(by).map(e => ({...e, rank: Math.min(e.n, 6) + e.near * 3 - (t - dayNo(e.day)) / 10})).sort((a, b) => b.rank - a.rank).slice(0, 8);
+  return Object.values(by).map(e => ({...e, rank: Math.min(e.n, 6) + e.near * 3 - (t - dayNo(e.day)) / 10})).sort((a, b) => b.rank - a.rank).slice(0, most);
 }
 /** Copies a meal to now. No photo to take and no request to Claude. Returns the new id. */
 function logAgain(m) {
@@ -413,7 +416,7 @@ const dropWorkoutPhoto = (id, p) => { editSaved(id, w => { w.photos = (w.photos 
 const removeWorkout = id => { ((training.list.find(w => w.id === id) || {}).photos || []).forEach(p => Native.deletePhoto(p)); training = {...training, hidden: [...(training.hidden || []), id]}; saveTraining(training.list.filter(w => w.id !== id)); relearn(); };
 
 function weightStatus() {
-  const t = today(), since = settings.goalSince, trend = weightTrend(weights(), t, since), logged = [...Array(14)].map((_, i) => loadDay(shift(t, -1 - i))).filter(d => isLogged(d) && (!since || d.date >= since));
+  const t = today(), since = settings.goalSince, trend = weightTrend(weights(), t, since), logged = [...Array(14)].map((_, i) => loadDay(shift(t, -1 - i))).filter(d => fullDay(d, goalsOn(d.date).energy_kcal) && (!since || d.date >= since));
   const eaten = logged.length ? logged.reduce((s, d) => s + dayTotals(d).energy_kcal, 0) / logged.length : 0;
   // Creatine holds water in muscle, so the first month of taking it can look like fast gain.
   const doses = allDays().filter(k => creatineOf(loadDay(k)) > 0), creatineNew = doses.length > 0 && dayNo(t) - dayNo(doses[0]) < 28;

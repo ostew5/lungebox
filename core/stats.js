@@ -60,11 +60,11 @@ function streak(today, prev, taken) {
 }
 
 /** Up to three plain findings, only where there is enough data to say so. */
-function findings(days, rows, fmt, weekend) {
+function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal)) {
   const out = [], avg = (ds, k) => ds.reduce((s, d) => s + dayTotals(d)[k], 0) / ds.length;
   if (days.length < 3) return out;
   const firm = rows.filter(r => r.n.kind !== 'flex'), worst = [...firm].sort((a, b) => a.score - b.score)[0], best = [...firm].sort((a, b) => b.score - a.score)[0];
-  if (worst && worst.score < 0.9) out.push(`${worst.n.name} is furthest off track, averaging ${fmt(worst.n, worst.avg)} against a goal of ${fmt(worst.n, worst.goal)}.`);
+  if (worst && worst.score < 0.9) out.push(`${worst.n.name} is furthest off track, averaging ${fmt(worst.n, worst.avg)} against a goal of ${aim(worst)}.`);
   if (best && best !== worst && best.hits / best.days >= 0.7) out.push(`${best.n.name} was on track ${best.hits} of ${best.days} days.`);
   const we = days.filter(d => weekend(d.date)), wd = days.filter(d => !weekend(d.date));
   if (we.length >= 2 && wd.length >= 2) for (const n of NUTRIENTS.slice(0, 2)) {

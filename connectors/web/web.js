@@ -104,13 +104,43 @@ async function addPhoto(src, w, h) {
 async function busy(fn) { draft.saving++; refresh(); try { await fn(); } catch (e) { toast(e && e.name === 'QuotaExceededError' ? 'This browser is out of storage' : "Couldn't save that photo"); } draft.saving--; refresh(); }
 
 /* ---------- capture screen ---------- */
-const draft = {photos: [], saving: 0, ask: false, tag: ''};
+const draft = {photos: [], saving: 0, ask: false, tag: '', ai: true};
 let stream = null, starting = false, front = false;
 function refresh() {
-  const ok = !draft.saving && (draft.ask || draft.tag || draft.photos.length || $('cnote').value.trim());
+  // Without an AI service the button opens the food list, so it always has somewhere to go.
+  const ok = !draft.saving && (finds() || draft.ask || draft.tag || draft.photos.length || $('cnote').value.trim());
   $('clog').disabled = !ok;
   $('shutter').disabled = !!draft.saving || !stream;
   $('thumbs').hidden = !draft.photos.length;
+}
+/** Logging food with no AI service to read it. */
+const finds = () => !draft.ai && !draft.ask && !draft.tag;
+function showMatches(list) {
+  $('matches').textContent = '';
+  for (const m of list) {
+    const b = document.createElement('button'), name = document.createElement('b'), sub = document.createElement('small');
+    name.textContent = m.name; sub.textContent = m.sub;
+    b.append(name, sub);
+    b.onclick = () => find(m.id);
+    $('matches').append(b);
+  }
+  $('matches').hidden = !list.length;
+}
+const typed = () => { if (booted) { if (draft.ask || draft.tag) showMatches([]); else onTyped($('cnote').value); } };
+/** Over to the food list. The note and photos stay here until something is saved from it. */
+function find(pick) {
+  const text = $('cnote').value.trim(), photos = JSON.stringify(draft.ask ? [] : draft.photos), ask = draft.ask;
+  show('me');
+  onFind(text, pick, photos, ask);
+}
+function clearCapture() {
+  draft.photos = [];
+  $('thumbs').textContent = '';
+  $('cnote').value = '';
+  showMatches([]);
+  setTag();
+  front = false;
+  setMode(false);
 }
 /** A suggestion being logged, shown above the note. */
 function setTag(title, detail, tag, hint, button) {
@@ -127,8 +157,9 @@ function setMode(ask) {
   draft.ask = ask;
   $('mfood').classList.toggle('on', !ask); $('mask').classList.toggle('on', ask);
   $('mfood').setAttribute('aria-pressed', !ask); $('mask').setAttribute('aria-pressed', ask);
-  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : 'How much? e.g. I ate 3 servings';
-  $('clog').textContent = ask ? 'Ask' : draft.tag ? draft.button : 'Log it';
+  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : draft.ai ? 'How much? e.g. I ate 3 servings' : 'What did you eat?';
+  $('clog').textContent = ask ? 'Ask' : draft.tag ? draft.button : draft.ai ? 'Log it' : 'Find food';
+  if (ask || draft.tag) showMatches([]);
   refresh();
 }
 function camMessage(s) { $('cammsg').hidden = !s; $('cammsg').textContent = s || ''; }
@@ -162,7 +193,8 @@ $('mfood').onclick = () => setMode(false);
 $('mask').onclick = () => setMode(true);
 $('mrep').onclick = () => { show('me'); if (booted) onAgain(); };
 $('flip').onclick = () => { front = !front; stopCamera(); startCamera(); };
-$('cnote').oninput = refresh;
+$('cnote').oninput = () => { refresh(); typed(); };
+$('cfind').onclick = () => { if (booted) find(''); };
 $('torch').onclick = async () => {
   const on = $('torch').getAttribute('aria-pressed') !== 'true';
   try { await stream.getVideoTracks()[0].applyConstraints({advanced: [{torch: on}]}); $('torch').setAttribute('aria-pressed', on); } catch (e) { toast("Couldn't switch the torch"); }
@@ -189,15 +221,11 @@ addEventListener('dragleave', e => { if (!e.relatedTarget) $('dropping').hidden 
 addEventListener('drop', e => { if (!holdsFiles(e)) return; e.preventDefault(); $('dropping').hidden = true; const p = pictures(e.dataTransfer); if (p.length) takeFiles(p); else toast('Only photos can be dropped here'); });
 addEventListener('paste', e => { const p = pictures(e.clipboardData); if (p.length) { e.preventDefault(); takeFiles(p); } });
 $('clog').onclick = () => {
+  if (booted && !draft.ai && !draft.tag) return find('');
   const q = readQueue();
   q.push({photos: draft.photos, note: $('cnote').value.trim(), ask: draft.ask, at: Date.now(), ...(draft.tag ? {tag: draft.tag} : {})});
   try { localStorage.setItem('servings.queue', JSON.stringify(q)); } catch (e) { return toast("Couldn't save that entry"); }
-  draft.photos = [];
-  $('thumbs').textContent = '';
-  $('cnote').value = '';
-  setTag();
-  front = false;
-  setMode(false);
+  clearCapture();
   show('me');
   if (booted) onQueue();
   // Ask the browser not to clear the diary when space runs low. It decides, usually yes once installed.
@@ -220,7 +248,7 @@ function dictate(done, button) {
   rec.start();
 }
 $('cmic').hidden = !Speech;
-$('cmic').onclick = () => dictate(t => { const o = $('cnote').value.trim(); $('cnote').value = o ? `${o} ${t}` : t; refresh(); }, $('cmic'));
+$('cmic').onclick = () => dictate(t => { const o = $('cnote').value.trim(); $('cnote').value = o ? `${o} ${t}` : t; refresh(); typed(); }, $('cmic'));
 
 /* ---------- tabs and the back button ---------- */
 function show(name) {
@@ -257,6 +285,9 @@ window.Native = {
   list: () => JSON.stringify(Object.keys(mem).sort()),
   hasKey: id => keys.has(id),
   setKey: (id, k, origin) => { if (k) keys.add(id); else keys.delete(id); keySaved = storeKey(id, k.trim(), origin).catch(() => { keys.delete(id); toast("Couldn't save the key"); redraw(); }); return true; },
+  assist: on => { if (on !== draft.ai) { draft.ai = on; setMode(draft.ask); } },
+  matches: json => showMatches(JSON.parse(json)),
+  used: () => clearCapture(),
   country: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('Australia/') ? 'AU' : new Intl.Locale(navigator.language).region || ''; } catch (e) { return ''; } },
   takeQueue: () => { const q = JSON.stringify(readQueue()); localStorage.removeItem('servings.queue'); return q; },
   tab: () => (tab === 'camera' ? 'me' : tab),
@@ -299,6 +330,7 @@ async function worker() {
     const [names, values, ids, vault] = await Promise.all([tx('data', 'readonly', s => s.getAllKeys()), tx('data', 'readonly', s => s.getAll()), tx('photos', 'readonly', s => s.getAllKeys()), tx('vault', 'readonly', s => s.getAllKeys())]);
     names.forEach((n, i) => { mem[n] = values[i]; });
     vault.forEach(k => { if (k === 'key') keys.add('anthropic'); else if (k.startsWith('key:')) keys.add(k.slice(4)); });
+    Native.assist(keys.size > 0); // a first guess: the app says for sure once it has loaded
     const want = new URLSearchParams(location.search).get('open');
     const old = {diary: 'me', feed: 'me', stats: 'me'}, to = old[want] || want;  // home screen shortcuts from before the tabs were joined
     show(['me', 'train', 'camera', 'export'].includes(to) ? to : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'me');

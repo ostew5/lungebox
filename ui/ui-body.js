@@ -71,7 +71,7 @@ function adviceText({trend, eaten, advice}) {
     wait: `Weigh in a few times a week. The trend needs ${[trend.needCount && `${trend.needCount} more ${trend.needCount === 1 ? 'weigh-in' : 'weigh-ins'}`, trend.needDays && `${trend.needDays} more ${trend.needDays === 1 ? 'day' : 'days'}`].filter(Boolean).join(' over ')}.`,
     good: `Right on track. You're aiming for ${aim}, so keep your calories where they are.${settings.aim === 'recomp' ? " Muscle up and fat down can cancel out on the scale, so check your waist and your lifts too." : ''}`,
     slow: `${low} ${aim}. Set a calorie goal and it can suggest a change.`, fast: `${high} ${aim}.`,
-    log: `Outside your aim of ${aim}, but only ${advice.days} of the last 14 days are logged. Log a few more before changing anything.`,
+    log: `Outside your aim of ${aim}, but only ${advice.days} of the last 14 days are logged in full. Log a few more before changing anything.`,
     eat: `${low} ${aim}, and you're averaging ${kc(eaten)}, under your ${kc(settings.goals.energy_kcal || 0)} goal. Try reaching that first.`,
     over: `${high} ${aim}. You're averaging ${kc(eaten)}, over your goal, so try sticking closer to it first.`,
     raise: losing ? `${low} ${aim}, even though you're eating to your goal. Eating a little more helps keep your muscle.` : `${low} ${aim}, even though you're reaching your calories. A small increase should help.`,
@@ -108,7 +108,7 @@ function BodyPart() {
 
 /* ---------- you: everything about you on one page, saved as you change it ---------- */
 function GoalList({plan}) {
-  return html`<div class="card tight" style="margin-top:12px">${NUTRIENTS.slice(1).filter(x => plan.goals[x.k]).map(x => html`<div class="f"><span class="l">${x.name}<small>${{protein_g: `Anywhere from ${plan.protein[0]} to ${plan.protein[1]} g works`, carbs_g: 'Flexible, fills the rest', fat_g: 'About 28% of calories', fibre_g: 'Australian target. Build up gradually', saturated_fat_g: 'Under 10% of calories', sodium_mg: 'Australian target'}[x.k]}</small></span>${settings.goals[x.k] && Math.round(settings.goals[x.k]) !== plan.goals[x.k] ? html`<span class="grey">${amount(x, settings.goals[x.k])} →</span>` : ''}<b style="font-weight:600">${amount(x, plan.goals[x.k])}</b></div>`)}</div>
+  return html`<div class="card tight" style="margin-top:12px">${NUTRIENTS.slice(1).filter(x => plan.goals[x.k]).map(x => html`<div class="f"><span class="l">${x.name}<small>${{protein_g: `On target from ${amount(x, rangeOf(x.k, plan.goals[x.k], (lastBody('kg') || {}).v || (profile || {}).weight).lo)}`, carbs_g: 'Flexible, fills the rest', fat_g: 'About 28% of calories', fibre_g: 'Australian target. Build up gradually', saturated_fat_g: 'Under 10% of calories', sodium_mg: 'Australian target'}[x.k]}</small></span>${settings.goals[x.k] && Math.round(settings.goals[x.k]) !== plan.goals[x.k] ? html`<span class="grey">${amount(x, settings.goals[x.k])} →</span>` : ''}<b style="font-weight:600">${amount(x, plan.goals[x.k])}</b></div>`)}</div>
         <p class="hint">${plan.usesLean ? 'Based on your lean mass (Cunningham formula), your day and your training.' : 'Based on your size and age (Mifflin-St Jeor formula), your day and your training.'} It's a starting point. After two weeks of weigh-ins, your own trend is better than any formula.</p>
         <p class="hint">If you're pregnant, have a kidney condition or diabetes, or have had an eating disorder, talk to your doctor or a dietitian before using these.</p>`;
 }
