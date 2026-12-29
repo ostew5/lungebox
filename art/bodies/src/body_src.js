@@ -1,0 +1,339 @@
+'use strict';
+/* Lungebox anatomical bodies. A classic script, no libraries. Load it, then
+
+   const b = await LungeBody.create(canvas, {body: 'male', palette: 'app'});   null if the device has no WebGL
+     more options: shadow: false; both: false loads the second body only when setBody first asks for it; preserve: true keeps the picture for screenshots
+   b.setBody('female')                    'male' or 'female'
+   b.setPalette('natural')                'app', 'natural', or an object with any of the keys in LungeBody.PALETTES
+   b.setLevels({Chest: 1, Triceps: 0.4})  0 to 1 per group, anything left out is 0. An array of 15 in GROUPS order works too
+   b.setPulse(['Chest'], 0.6)             mixes those groups towards white by 0 to 1, separate from their level. Cheap to call every frame
+   b.setPose(J, opts)                     J is what solvePose(spec, t) in core/moves.js returns. Give LungeBody.hands(spec) as opts so the hands
+                                          hold the equipment. All opts are listed at solve() below
+   b.setGear(gearShapes(spec, J))         draws that equipment in the same scene; null removes it. Call it after setPose with the same J. One draw call
+   b.setSplit(v)                          0 whole, 1 split into a front view (left) and a back view (right) of the same pose. The halves move apart along the
+                                          screen's x axis; at 1 their centres are 2 x LungeBody.SPLIT = 0.96 m apart, so a relaxed pair is about 1.85 m wide and 1.8 m
+                                          tall. Both keep standing where setCamera's target puts the whole body. Gear is hidden while v > 0
+   b.setCamera({az, el, dist, target, fov})   degrees and metres, az/el as in MOVES[..].view. az turns the body, also both halves while split. fov is vertical
+   b.setSize(null)                        null (default): the body is scaled so its legs match the pose's, use this with gear. 1: its own true height
+   b.resize(w, h, ratio)                  canvas pixels = w x h x ratio. resize() alone reads the canvas's CSS size and the screen's ratio, at most 2; resize(ratio) caps it lower
+   b.draw()                               body, gear, floor shadow: 3 draw calls at most, 4 while split
+   b.pick(x, y)                           the group under a point (0..1 across and down), or null
+   b.palm(1), b.palm(-1)                  middle of the left / right grip, in the pose's metres
+   b.destroy()
+   LungeBody.poses.relaxed(t), .point(t, amount, toward), .thumbsUp(..), .flex(t, amount), .wave(t, amount)
+                                          ready poses for setPose. t is seconds, amount 0..1 blends in from relaxed
+   Geometry is unpacked once and pictures are decoded once however many canvases there are. Needs WebGL1 and createImageBitmap; nothing is fetched, so it runs under
+   default-src 'self' with connect-src 'none'. */
+(function (root) {
+const DATA = /*DATA*/null;
+const GROUPS = ['Chest', 'Shoulders', 'Triceps', 'Lats', 'Upper back', 'Traps', 'Biceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Lower back', 'Core'];
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+/* dark/light: the muscle, in its creases and on its belly. tendon: pale parts. dim/lit: a trained group at a low and at full level. */
+const PALETTES = {
+  app: {bg: '#1c1c1e', dark: '#33363d', light: '#767b86', tendon: '#b4b8bf', dim: '#1f4a7c', lit: '#0a8cff', rim: '#7f9cc4', sky: '#dfe6f2', ground: '#4a4c55', rimPower: 0.42, gloss: 0.3, shadow: 0.45, cut: '#46546c', steel: '#9a9da6', pad: '#2c2e34', rubber: '#1d1e22'},
+  natural: {bg: '#f3f1ee', dark: '#761a0b', light: '#dd5b35', tendon: '#f1e7d2', dim: '#5a62a8', lit: '#1476ff', rim: '#ffd9c4', sky: '#fff8f2', ground: '#a87868', rimPower: 0.22, gloss: 0.34, shadow: 0.3, cut: '#f0c9b4', steel: '#a9adb5', pad: '#4a4d55', rubber: '#33353b'},
+};
+// ---------- small maths: vectors, quaternions [x, y, z, w]
+const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(a[0], a[1], a[2]), mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], mix = (a, b, t) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * t);
+const unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, off = (v, ax) => add(v, ax, -dot(v, ax)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const qrot = (q, v) => { const t = mul(cross(q, v), 2); return add(add(v, t, q[3]), cross(q, t)); }, qaxis = (ax, r) => { const s = Math.sin(r / 2); return [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(r / 2)]; }, qinv = q => [-q[0], -q[1], -q[2], q[3]];
+function qslerp(a, b, t) { let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], s = 1; if (d < 0) { d = -d; s = -1; } let u = 1 - t, v = t; if (d < 0.9995) { const o = Math.acos(d), k = Math.sin(o); u = Math.sin(u * o) / k; v = Math.sin(v * o) / k; } const r = a.map((x, i) => x * u + b[i] * v * s), l = Math.hypot(...r); return r.map(x => x / l); }
+/** Shortest turn that takes direction a to direction b. */
+function qarc(a, b) { const d = dot(a, b); if (d < -0.9999) return qaxis(unit(cross(Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], a)), Math.PI); const c = cross(a, b), q = [c[0], c[1], c[2], 1 + d], l = Math.hypot(...q); return q.map(x => x / l); }
+/** The turn that takes axis a (with side direction p) to axis b (with side direction q). */
+function qframe(a, p, b, q) { const s = qarc(a, b), u = unit(off(qrot(s, unit(off(p, a))), b)), v = unit(off(q, b)); return qmul(qaxis(b, Math.atan2(dot(cross(u, v), b), dot(u, v))), s); }
+function bend(a, b, l1, l2, pole) { const d = sub(b, a), ax = unit(d), n = clamp(len(d), Math.abs(l1 - l2) * 1.02 + 0.01, (l1 + l2) * 0.9995), x = (l1 * l1 - l2 * l2 + n * n) / (2 * n), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let q = off(pole, ax); if (len(q) < 1e-4) q = off([0.01, 0.02, 1], ax); return {mid: add(add(a, ax, x), unit(q), y), end: add(a, ax, n)}; }
+
+// ---------- data
+const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return a; };
+let shared = null;
+/** Unpacks the half body once and mirrors it. */
+function unpack() {
+  if (shared) return shared;
+  const n = DATA.verts, B = DATA.bones, I16 = s => new Int16Array(bytes(s).buffer), swap = B.map(b => { const e = b.slice(-1), o = e === 'L' ? 'R' : e === 'R' ? 'L' : ''; const j = o ? B.indexOf(b.slice(0, -1) + o) : -1; return j < 0 ? B.indexOf(b) : j; });
+  const f = new Uint16Array(bytes(DATA.index).buffer), index = new Uint16Array(f.length * 2); index.set(f); for (let i = 0; i < f.length; i += 3) { index[f.length + i] = f[i] + n; index[f.length + i + 1] = f[i + 2] + n; index[f.length + i + 2] = f[i + 1] + n; }
+  const uv0 = new Uint16Array(bytes(DATA.uv).buffer), uv = new Uint16Array(n * 4); uv.set(uv0); uv.set(uv0, n * 2);
+  const bi = bytes(DATA.bone), bone = new Uint8Array(n * 8), bw = bytes(DATA.weight), weight = new Uint8Array(n * 8); bone.set(bi); weight.set(bw); weight.set(bw, n * 4); for (let i = 0; i < n * 4; i++) bone[n * 4 + i] = swap[bi[i]];
+  const out = {n: n * 2, tris: index.length / 3, index, uv, bone, weight, swap, bodies: {}};
+  for (const k of ['male', 'female']) {
+    const d = DATA[k], q = I16(d.pos), m = new Int8Array(bytes(d.normal).buffer), P = new Float32Array(n * 6), N = new Float32Array(n * 6), T = new Float32Array(n * 8);
+    for (let i = 0; i < n; i++) { const l = Math.hypot(m[i * 3], m[i * 3 + 1], m[i * 3 + 2]); for (let c = 0; c < 3; c++) { P[i * 3 + c] = q[i * 3 + c] / 32767 * d.scale; N[i * 3 + c] = m[i * 3 + c] / l; } }
+    const t = new Float64Array(n * 3);
+    for (let i = 0; i < f.length; i += 3) { const a = f[i], b = f[i + 1], c = f[i + 2], v1 = uv0[b * 2 + 1] - uv0[a * 2 + 1], v2 = uv0[c * 2 + 1] - uv0[a * 2 + 1]; for (let x = 0; x < 3; x++) { const g = (P[b * 3 + x] - P[a * 3 + x]) * v2 - (P[c * 3 + x] - P[a * 3 + x]) * v1; t[a * 3 + x] += g; t[b * 3 + x] += g; t[c * 3 + x] += g; } }
+    for (let i = 0; i < n; i++) { const N1 = [N[i * 3], N[i * 3 + 1], N[i * 3 + 2]], u = unit(off([t[i * 3], t[i * 3 + 1], t[i * 3 + 2]], N1)); for (let x = 0; x < 3; x++) { const s = x ? 1 : -1; T[i * 4 + x] = u[x]; T[(n + i) * 4 + x] = u[x] * s; P[(n + i) * 3 + x] = P[i * 3 + x] * s; N[(n + i) * 3 + x] = N[i * 3 + x] * s; } T[i * 4 + 3] = 1; T[(n + i) * 4 + 3] = -1; }
+    out.bodies[k] = {P, N, T, J: d.joints, height: d.height};
+  }
+  return (shared = out);
+}
+// ---------- pose
+/** What the pose code needs to know about one body: joints at rest, limb lengths, rest directions of limbs and hands. */
+function rig(name) {
+  const B = DATA.bones, J = DATA[name].joints, at = k => J[B.indexOf(k)], r = {B, J, at, parent: DATA.parent, side: {}, id: k => B.indexOf(k)};
+  for (const [x, s] of [[1, 'L'], [-1, 'R']]) {
+    const f = v => [v[0] * x, v[1], v[2]], H = DATA[name].hand, sh = at('uarm' + s), el = at('fore' + s), wr = at('hand' + s), hip = at('thigh' + s), kn = at('shin' + s), an = at('foot' + s), a1 = unit(sub(el, sh)), a2 = unit(sub(wr, el)), l1 = unit(sub(kn, hip)), l2 = unit(sub(an, kn));
+    const across = unit(sub(at('grip1' + s), at('index1' + s))), reach = unit(sub(mix(at('grip1' + s), at('index1' + s), 0.5), wr)), palm = unit(off(f(H.palm), reach));
+    r.side[s] = {x, s, sh, el, wr, hip, kn, an, a1, a2, l1, l2, A1: len(sub(el, sh)), A2: len(sub(wr, el)), L1: len(sub(kn, hip)), L2: len(sub(an, kn)), an1: unit(cross(a1, a2)), ln: unit(cross(unit(sub(an, hip)), [0, 0, -1])), index: unit(sub(at('index3' + s), at('index1' + s))), across, reach, palm, foot: unit(f([0.028, -0.036, 0.146]))};
+  }
+  return r;
+}
+const GRIP = 0.082, DEEP = 0.03, SPLIT = 0.48; // from the wrist to the middle of a closed hand, how far off the palm a bar sits, how far each half moves
+/** Turns a solved pose into one rotation (quaternion) and one position per bone. J is solvePose's result: positions in metres, body facing +z.
+ *  The torso, hands and feet go where J says. Limbs that are longer or shorter than J's are eased by a few percent along their length, so hands still meet the bar
+ *  and feet stay planted. The body is scaled so its legs match J's legs; the scale comes back as k.
+ *  opts: hands 'over' | 'under' | 'in' (palms as on a bar from above, from below, or facing each other) | 'rest'; grip 0..1 how closed the fists are;
+ *        left / right: {hands, grip, index, thumb, palm: [x, y, z], reach: [x, y, z]} for one hand (index 0 = straight, thumb 1 = up); look: [x, y, z] where the face points, lookAmount 0..1; tilt: head to one side, radians;
+ *        axis: direction of the bar in the hand, or a function (forearm direction, side) that returns it; flat: true lays an open hand down at J.hand;
+ *        point: 1 aims the straight index finger, not the whole hand, along the arm;
+ *        free: true keeps the arm's angles instead of the hand's place. */
+function solve(R, J, opts = {}) {
+  const n = R.B.length, Q = new Array(n), H = new Array(n), S = J.side, k = (len(sub(S[0].knee, S[0].hip)) + len(sub(S[0].foot, S[0].knee))) / (R.side.L.L1 + R.side.L.L2), sc = v => mul(v, 1 / k), basis = (up, fw) => qframe([0, 1, 0], [0, 0, 1], unit(up), fw);
+  const put = (b, q, h) => { const i = R.id(b); Q[i] = q; H[i] = h || add(H[R.parent[i]], qrot(Q[R.parent[i]], sub(R.J[i], R.J[R.parent[i]]))); };
+  const qh = basis(J.lowUp, J.low), qc = basis(J.up, J.front), mid = mul(add(R.side.L.hip, R.side.R.hip), 0.5), hipMid = sc(mul(add(S[0].hip, S[1].hip), 0.5));
+  put('hips', qh, add(hipMid, qrot(qh, sub(R.at('hips'), mid)))); put('spine1', qslerp(qh, qc, 0.5)); put('chest', qc);
+  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0]), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), 0.6 * lv); }
+  if (opts.tilt) hq = qmul(hq, qaxis([0, 0, 1], opts.tilt));
+  put('neck', qslerp(qc, hq, 0.45)); put('head', hq);
+  for (const j of S) {
+    const s = j.x > 0 ? 'L' : 'R', D = R.side[s], o = {...opts, ...(j.x > 0 ? opts.left : opts.right)}, x = j.x;
+    // shoulder girdle: rises as the arm goes up, slides forward as it reaches forward
+    const aim = unit(sub(J.free || o.free ? j.elbow : j.hand, j.sh)), rise = dot(sub(j.sh, J.neck), J.up) + 0.045, phi = Math.acos(clamp(-dot(aim, unit(J.up)), -1, 1)), lift = clamp((phi - 0.82) * 0.24, -0.1, 0.5) + rise * 4.2, pro = clamp(dot(aim, J.front), -1, 1) * 0.2 * Math.sin(phi);
+    put('clav' + s, qmul(qc, qmul(qaxis([0, 0, 1], lift * x), qaxis([0, 1, 0], -pro * x))));
+    const sh = add(H[R.id('clav' + s)], qrot(Q[R.id('clav' + s)], sub(D.sh, R.at('clav' + s)))), J1 = len(sub(j.elbow, j.sh)) / k, J2 = len(sub(j.hand, j.elbow)) / k;
+    const mode = o.hands || 'rest', palmAt = d => { // which way the palm faces when the hand points along d
+      if (o.palm) return o.palm; if (mode === 'rest') return null; const want = mode === 'in' ? [-x, 0, 0] : mul(cross([1, 0, 0], d), mode === 'under' ? -1 : 1), a = o.axis ? (typeof o.axis === 'function' ? o.axis(u2 || d, x) : o.axis) : null;
+      let c = a ? cross(a, d) : want; if (a && dot(c, want) < 0) c = mul(c, -1); c = off(c, d); return len(c) < 0.2 ? null : unit(c); };
+    let el, wr, u1, u2, pole = off(sub(j.elbow, j.sh), unit(sub(j.hand, j.sh))); if (len(pole) < 0.03) pole = j.el || pole;
+    if (J.free || o.free) { u1 = unit(sub(j.elbow, j.sh)); u2 = unit(sub(j.hand, j.elbow)); el = add(sh, u1, D.A1); wr = add(el, u2, D.A2); }
+    else {
+      const gr = o.flat ? 0 : GRIP, ks = clamp((J1 + J2 - gr) / (D.A1 + D.A2), 0.86, 1.1), l2 = D.A2 * ks; let to = sc(j.hand); u2 = unit(sub(j.hand, j.elbow));
+      for (let i = 0; i < 3; i++) { const r = o.reach ? unit(o.reach) : u2, pl = o.flat || mode === 'rest' ? null : palmAt(r), t = pl ? add(sc(j.hand), pl, -DEEP) : to, a = o.reach ? bend(sh, add(t, r, -gr), D.A1 * ks, l2, pole) : bend(sh, t, D.A1 * ks, l2 + gr, pole); el = a.mid; u1 = unit(sub(el, sh)); u2 = unit(sub(a.end, el)); wr = add(el, u2, l2); if (!pl) break; }
+    }
+    let c = cross(u1, u2); if (len(c) < 0.05) c = cross(u1, mul(unit(off(pole, u1)), -1)); c = unit(c);
+    const qa = qframe(D.a1, D.an1, u1, c), qf = qframe(D.a2, D.an1, u2, c), swing = qmul(qarc(unit(qrot(Q[R.id('clav' + s)], D.a1)), u1), Q[R.id('clav' + s)]), lenA = len(sub(el, sh));
+    put('uarm' + s, qslerp(swing, qa, 0.5), sh); put('uarmT' + s, qa, add(sh, u1, lenA * len(sub(R.at('uarmT' + s), D.sh)) / D.A1)); put('fore' + s, qf, el);
+    // hand
+    const reach = o.reach ? unit(o.reach) : u2, pl = palmAt(reach);
+    const hd0 = o.point ? unit(mix(D.reach, D.index, o.point)) : D.reach, qw = pl ? qframe(hd0, D.palm, reach, pl) : qmul(qarc(qrot(qf, D.reach), reach), qf), wlen = len(sub(wr, el));
+    const tw = qmul(qinv(qf), qmul(qarc(reach, u2), qw)); put('foreT' + s, qmul(qf, qslerp([0, 0, 0, 1], tw, 0.6)), add(el, u2, wlen * len(sub(R.at('foreT' + s), D.el)) / D.A2)); put('hand' + s, qw, wr);
+    // fingers curl about the line across the knuckles
+    const g = o.grip === undefined ? 0.25 : o.grip, ix = o.index === undefined ? g : o.index, th = o.thumb || 0, ax = D.across, cs = dot(cross(ax, D.reach), D.palm) > 0 ? 1 : -1, C = [1.38, 1.62, 0.85], curl = (b, amt) => { for (let i = 0; i < 3; i++) { const p = R.parent[R.id(b + (i + 1) + s)]; put(b + (i + 1) + s, qmul(Q[p], qaxis(ax, C[i] * amt * cs))); } };
+    curl('grip', g); curl('index', ix);
+    const t0 = unit(sub(R.at('thumb2' + s), R.at('thumb1' + s))), tf = unit(cross(t0, D.palm)), fold = Math.max(0, g - 0.25) * (1 - th), hd = qw;
+    let q1 = qmul(qaxis(D.reach, 1.42 * fold * x), qaxis(tf, -0.52 * fold)); if (th) { const up = unit(mix(mul(D.across, -1), D.reach, 0.18)); q1 = qslerp(q1, qarc(t0, up), th * 0.9); }
+    put('thumb1' + s, qmul(hd, q1)); const bendT = qaxis(tf, 0.55 * fold); put('thumb2' + s, qmul(Q[R.id('thumb1' + s)], th ? qslerp(bendT, [0, 0, 0, 1], th) : bendT)); put('thumb3' + s, qmul(Q[R.id('thumb2' + s)], th ? qaxis(tf, -0.12 * th) : qaxis(tf, 0.7 * fold)));
+    // leg
+    const hip = add(H[0], qrot(qh, sub(D.hip, R.at('hips')))), kj = off(sub(j.knee, j.hip), unit(sub(j.foot, j.hip))), kp = len(kj) > 0.02 ? add(unit(kj), unit(j.k), 0.05) : j.k, L = bend(hip, sc(j.foot), D.L1, D.L2, kp), v1 = unit(sub(L.mid, hip)), v2 = unit(sub(L.end, L.mid)), ln = unit(cross(unit(sub(L.end, hip)), mul(unit(off(kp, unit(sub(L.end, hip)))), -1)));
+    const qt = qframe(D.l1, D.ln, v1, ln), qs = qframe(D.l2, D.ln, v2, ln), sw = qmul(qarc(unit(qrot(qh, D.l1)), v1), qh), lt = len(sub(R.at('thighT' + s), D.hip)) / D.L1;
+    put('thigh' + s, qslerp(sw, qt, 0.5), hip); put('thighT' + s, qt, add(hip, v1, D.L1 * lt)); put('shin' + s, qs, L.mid);
+    const td = unit(sub(j.toe, j.foot)), planted = (1 - ease(0.05, 0.22, j.toe[1])) * (1 - ease(0.7, 0.92, Math.abs(td[1]))), hint = unit(add(mul(v2, -(1 - planted)), [0, 1, 0], planted + 0.01)), qft = qframe(D.foot, [0, 1, 0], td, hint);
+    put('foot' + s, qft, L.end); const flat = planted * clamp(Math.asin(clamp(-td[1], -1, 1)) - Math.asin(-D.foot[1]), 0, 1.0); put('toes' + s, qmul(qaxis(unit(cross([0, 1, 0], [td[0], 0, td[2]])), -flat), qft));
+  }
+  return {Q, H, k};
+}
+/** How the hands hold what gearShapes draws for this exercise. Give the result to setPose as opts. */
+function hands(spec) {
+  const m = spec.movement, L = spec.load || 'none', X = [1, 0, 0], Y = [0, 1, 0.01], Z = [0, 0, 1], curl = /^(curl|preacher_curl)$/.test(m), under = curl || spec.grip === 'narrow' && /^(pull_up|pulldown)$/.test(m), way = under ? 'under' : 'over', bar = {hands: way, axis: X, grip: 1}, inn = {hands: 'in', grip: 1}, open = {hands: 'rest', grip: 0.3}, floor = {flat: true, palm: [0, -1, 0], reach: [0, 0, 1], grip: 0.05};
+  if (m === 'push_up') return floor; if (m === 'bench_dip') return {...floor, reach: [0, -0.25, 1], grip: 0.3};
+  if (L === 'dumbbells') { const o = {grip: 1, hands: 'over', axis: f => (spec.palms_in || Math.abs(f[1]) > 0.96 && /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(m) ? Z : X)}; if (spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(m)) o.hands = 'in'; else o.hands = way; return m === 'one_arm_row' ? {left: {...o, hands: 'in', axis: spec.palms_in ? Z : X}, right: floor} : o; }
+  if (m === 'one_arm_row') return {left: inn, right: floor};
+  if ((L === 'barbell' || L === 'smith') && /^(calf_raise|lunge|rear_foot_split_squat)$/.test(m)) return open;
+  if (L === 'barbell' || L === 'smith' || L === 'cable_bar' || L === 'kettlebell') return bar;
+  if (L === 'cable_rope') return {hands: 'in', grip: 1}; if (L === 'dumbbell') return {hands: 'in', axis: Y, grip: 0.8};
+  if (L === 'handles') return {hands: 'in', grip: 1, axis: f => (Math.abs(f[1]) > 0.8 ? X : Y), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
+  if (/^(pull_up|dead_hang|hanging_|inverted_row|ab_wheel|glute_kickback)/.test(m)) return bar; if (m === 'dip') return {...inn, axis: Z};
+  if (/^(leg_|lying_leg|seated_leg|hip_a|hack|squat|good_morning|machine_crunch|plank|front_squat)/.test(m)) return {hands: /^(squat|good_morning)$/.test(m) ? 'over' : 'in', grip: 0.75};
+  return open;
+}
+/** Rotation and position per bone, packed as dual quaternions for the shader. */
+function pack(R, p, out) {
+  for (let i = 0; i < R.B.length; i++) { let q = p.Q[i]; const a = R.parent[i]; if (a >= 0) { const r = [out[a * 8], out[a * 8 + 1], out[a * 8 + 2], out[a * 8 + 3]]; if (q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3] < 0) q = q.map(v => -v); } const t = sub(p.H[i], qrot(q, R.J[i])), d = qmul([t[0] / 2, t[1] / 2, t[2] / 2, 0], q); out.set(q, i * 8); out.set(d, i * 8 + 4); }
+  return out;
+}
+// ---------- ready poses, in the same form solvePose returns
+const LIMB = {thigh: 0.44, shin: 0.43, hip: 0.09, sh: 0.198};
+/** arm: {up: direction of the upper arm, fore: direction of the forearm} for a body facing +z, x outwards. hip: pelvis tilt, shift: weight to one side. */
+function standing(o) {
+  const a = o.lean || 0, up = unit([o.tilt || 0, Math.cos(a), Math.sin(a)]), front = unit(off([o.turn || 0, 0, 1], up)), lowUp = unit([o.hip || 0, 1, 0]), p = [o.shift || 0, 0.962 - (o.drop || 0), 0], mid = add(p, lowUp, 0.22), neck = add(mid, up, 0.28), J = {p, mid, neck, up, front, low: unit(off([(o.turn || 0) * 0.4, 0, 1], lowUp)), lowUp, side: [], free: true}, X = cross(up, front), Xl = cross(lowUp, J.low);
+  for (const x of [1, -1]) {
+    const f = x > 0 ? [0.120, 0.08, -0.01] : [-0.150, 0.08, 0.035], hip = add(add(p, Xl, LIMB.hip * x), lowUp, -0.02), arm = x > 0 ? o.left : o.right, sh = add(add(neck, X, LIMB.sh * x), up, -0.045 + (arm.rise || 0)), w = v => unit(add(add(mul(X, v[0] * x), up, v[1]), front, v[2])), elbow = add(sh, w(arm.up), 0.29), hand = add(elbow, arm.aim ? unit(mix(w(arm.fore), arm.aim, arm.aimed)) : w(arm.fore), 0.3), leg = bend(hip, f, LIMB.thigh, LIMB.shin, [0.16 * x, 0, 1]);
+    J.side.push({x, sh, elbow, hand, el: [0.2 * x, 0, -1], hip, knee: leg.mid, foot: leg.end, toe: add(leg.end, [0.045 * x, -0.036, 0.135]), k: [0.16 * x, 0, 1]});
+  }
+  return J;
+}
+const HANG = {up: [0.31, -1, -0.03], fore: [0.2, -1, 0.3], rise: 0}, mixArm = (a, b, t) => ({up: mix(unit(a.up), unit(b.up), t), fore: mix(unit(a.fore), unit(b.fore), t), rise: (a.rise || 0) * (1 - t) + (b.rise || 0) * t});
+const REST = x => ({hands: 'rest', palm: [-0.93 * x, 0.05, -0.32], grip: 0.27, index: 0.2, thumb: 0}), mixHand = (x, b, t) => { const a = REST(x), u = clamp(t, 0, 1), n = k => a[k] + ((b[k] === undefined ? a[k] : b[k]) - a[k]) * u; return {hands: 'rest', palm: mix(a.palm, b.palm || a.palm, u), grip: n('grip'), index: a.index + ((b.index === undefined ? b.grip === undefined ? a.index : b.grip : b.index) - a.index) * u, thumb: n('thumb'), point: (b.point || 0) * u}; };
+/** The arm swings a little past its mark and settles. */
+const land = v => { const t = clamp(v, 0, 1), u = t - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; }, breath = t => 0.003 * Math.sin(t * 1.5);
+/** Proud, easy stand: chest up, weight on the left leg, so that hip rides higher and the shoulders tip the other way. */
+const BASE = {shift: 0.016, hip: -0.045, lean: -0.03, tilt: 0.022, turn: 0, drop: 0.003};
+const emote = (t, amount, body, arms, holds, cam, tilt) => { const a = ease(0, 1, amount), s = land(amount), r = breath(t), b = {}; for (const k in BASE) { const to = body[k] === undefined ? BASE[k] : body[k]; b[k] = BASE[k] + (to - BASE[k]) * (k === 'drop' ? a : s); } const J = standing({...b, lean: b.lean + r, left: {...mixArm(HANG, arms[0] || HANG, s), rise: r + ((arms[0] || HANG).rise || 0) * a}, right: {...mixArm(HANG, arms[1] || HANG, s), rise: r + ((arms[1] || HANG).rise || 0) * a, aim: (arms[1] || HANG).aim, aimed: a}}); return {J, opts: {left: mixHand(1, holds[0] || {}, a), right: mixHand(-1, holds[1] || {}, a), look: cam, lookAmount: 0.8 + 0.2 * a, tilt: tilt * s}}; };
+const poses = {
+  relaxed: (t = 0) => emote(t, 0, {}, [], [], [0, 0, 1], 0),
+  /** Points at the viewer: toward is the direction from the body to the camera. */
+  point: (t = 0, amount = 1, toward = [0, 0, 1]) => { const jab = Math.max(0, Math.sin(t * 4.2)) ** 3 * 0.05, d = unit(toward); return emote(t, amount, {shift: -0.02, hip: 0.05, turn: 0.30, lean: 0.13, tilt: -0.05, drop: 0.012}, [{up: [0.62, -1, -0.28], fore: [-0.55, -0.75, 0.5]}, {up: [0.42, -0.10 + jab, 1], fore: [0, 0, 1], aim: unit([d[0] + 0.06, d[1] + 0.07 + jab, d[2]]), rise: 0.012}], [{palm: [-0.5, 0.2, -0.8], grip: 0.6}, {palm: [0.85, -0.5, 0], grip: 1.05, index: 0, thumb: 0, point: 1}], d, -0.16); },
+  thumbsUp: (t = 0, amount = 1, toward = [0, 0, 1]) => { const bob = Math.sin(t * 4.5) * 0.035; return emote(t, amount, {shift: 0.024, hip: -0.06, turn: 0.1, lean: -0.03, tilt: 0.03, drop: 0.005}, [{up: [0.33, -1, -0.1], fore: [0.12, -1, 0.35]}, {up: [0.4, -0.92, 0.42], fore: [-0.02, 0.5 + bob, 1]}], [{}, {palm: [1, 0, 0.12], grip: 0.97, thumb: 1}], unit(toward), 0.15); },
+  /** Front double biceps with a chest lift, the arms squeezing slowly. */
+  flex: (t = 0, amount = 1, toward = [0, 0, 1]) => { const q = 0.5 + 0.5 * Math.sin(t * 3.4), arm = {up: [1, 0.13 + 0.05 * q, 0.10], fore: [-0.30 - 0.16 * q, 1, 0.06], rise: 0.006 + 0.006 * q}, h = x => ({palm: [-1 * x, -0.15, 0.1], grip: 1}); return emote(t, amount, {lean: -0.075 - 0.015 * q, shift: 0.012, hip: -0.03, tilt: 0}, [arm, arm], [h(1), h(-1)], unit(add(toward, [0, 0.06, 0])), 0.05); },
+  /** A relaxed wave of the right hand. */
+  wave: (t = 0, amount = 1, toward = [0, 0, 1]) => { const w = Math.sin(t * 6.2); return emote(t, amount, {shift: 0.02, hip: -0.05, tilt: 0.03, turn: 0.04}, [HANG, {up: [0.78, -0.42 + 0.03 * w, 0.42], fore: [0.16 + 0.30 * w, 1, 0.24]}], [{}, {palm: [0.1, 0, 1], grip: 0.06, index: 0.03}], unit(toward), 0.12 + 0.02 * w); },
+};
+// ---------- shaders
+const BONES = 45;
+const VERT = `attribute float aC;uniform vec4 spin;uniform vec3 slide;varying float vC;
+attribute vec3 aP,aN;attribute vec4 aT;attribute vec2 aU;attribute vec4 aB,aW;
+uniform vec4 dq[${BONES * 2}];uniform mat4 VP;uniform float K;
+varying vec3 vN,vT,vB,vP;varying vec2 vU;
+vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+void main(){
+  // dual quaternion skinning: joints keep their volume when they bend and twist
+  int a=int(aB.x)*2,b=int(aB.y)*2,c=int(aB.z)*2,d=int(aB.w)*2;vec4 q0=dq[a],q1=dq[b],q2=dq[c],q3=dq[d];
+  float w1=aW.y*(dot(q0,q1)<0.?-1.:1.),w2=aW.z*(dot(q0,q2)<0.?-1.:1.),w3=aW.w*(dot(q0,q3)<0.?-1.:1.);
+  vec4 r=q0*aW.x+q1*w1+q2*w2+q3*w3,e=dq[a+1]*aW.x+dq[b+1]*w1+dq[c+1]*w2+dq[d+1]*w3;float l=1./length(r);r*=l;e*=l;
+  vec3 p=rot(r,aP)+2.*(r.w*e.xyz-e.w*r.xyz+cross(r.xyz,e.xyz));
+  vN=rot(r,aN);vT=rot(r,aT.xyz);vB=cross(vN,vT)*aT.w;vP=p*K;vU=aU;vC=aC;
+#ifdef SPLIT
+  vec3 o=vec3(spin.z,0.,spin.w);vP-=o;
+#define SP(v) v=vec3(spin.x*v.x+spin.y*v.z,v.y,spin.x*v.z-spin.y*v.x)
+  SP(vP);SP(vN);SP(vT);SP(vB);vP+=o+slide;
+#endif
+  gl_Position=VP*vec4(vP,1.);}`;
+const FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap;uniform vec3 cut;varying float vC;
+void main(){
+#ifdef SPLIT
+  // looking through the cut at the inside of the far surface: painting it one flat colour closes the half exactly
+  if(vC*side<-lap)discard;if(!gl_FrontFacing){gl_FragColor=vec4(cut,1.);return;}
+#endif
+  vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=m.xy*2.-1.;vec3 n0=normalize(vN);
+  vec3 n=normalize(normalize(vT)*t.x+normalize(vB)*t.y+n0*sqrt(max(.04,1.-dot(t,t)))),v=normalize(eye-vP);
+  float shade=m.z,tone=m.w,meat=1.-smoothstep(.35,.8,tone),nv=max(dot(n,v),0.);
+  // colour: crease to belly, then towards tendon; trained groups replace the muscle colour only
+  float body=smoothstep(.2,.9,shade);vec3 c=mix(cD,cL,body);
+  float on=smoothstep(.0,.12,lp.r)*meat;vec3 lit=mix(cA,cB,smoothstep(.1,1.,lp.r));lit=mix(lit*.34,lit*1.12,body);c=mix(c,lit,on);
+  c=mix(c,cT*min(.55+.5*shade,.04+2.3*shade),smoothstep(.05,1.,tone));c=mix(c,vec3(1.),pulse*lp.g*meat*(.35+.65*body)*.75);
+  // light: soft wrap key, sky and ground fill, occlusion, broad sheen, rim
+  float d=dot(n,L),w=max((d+.28)/1.28,0.);w*=w*.35+.65;float occ=.35+.65*shade;
+  vec3 fill=mix(cG,cS,n.y*.5+.5);vec3 h=normalize(L+v);float nh=max(dot(n,h),0.);
+  float sp=(pow(nh,16.)*.45+pow(nh,56.)*.55*(.5+tone))*kn.y*max(d+.1,0.)*shade;float rim=pow(1.-nv,3.2)*kn.x*(.45+.55*smoothstep(-.4,.7,n.y))*smoothstep(.2,.9,shade);
+  vec3 o=c*(cS*w*1.18+fill*.40*occ)+c*c*max(0.,.32-abs(d))*.35+sp*cS+rim*cR;
+  gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`;
+const QUAD = 'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
+const JOIN = 'precision mediump float;varying vec2 u;uniform sampler2D a,b,c,d;void main(){gl_FragColor=vec4(texture2D(a,u).r,texture2D(b,u).r,texture2D(c,u).r,texture2D(d,u).r);}';
+// group ids to levels, softened over a 3x3 neighbourhood
+const LEVEL = `precision highp float;varying vec2 u;uniform sampler2D ids,val;vec2 g(float x,float y){float i=floor(texture2D(ids,u+vec2(x,y)/1024.).r*255./16.+.5);return texture2D(val,vec2((i+.5)/16.,.5)).ra;}
+void main(){vec2 s=g(0.,0.)*.25+(g(1.,0.)+g(-1.,0.)+g(0.,1.)+g(0.,-1.))*.125+(g(1.,1.)+g(-1.,1.)+g(1.,-1.)+g(-1.,-1.))*.0625;gl_FragColor=vec4(s,0.,1.);}`;
+const PICK = 'precision highp float;varying vec2 vU;varying float vC;uniform float side,lap;uniform sampler2D ids,map;void main(){\n#ifdef SPLIT\nif(vC*side<-lap)discard;\n#endif\ngl_FragColor=vec4(texture2D(ids,vU).r,texture2D(map,vU).a,1.,1.);}';
+const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;void main(){g=box.xy+p*box.zw;gl_Position=VP*vec4(g.x,0.,g.y,1.);}';
+const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
+
+const GEAR_V = 'attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;varying vec3 vN,vP;varying float vK;void main(){vP=aP*K;vN=aN.xyz;vK=aN.w;gl_Position=VP*vec4(vP,1.);}';
+const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);vec3 c=vK<.5?c0:vK<1.5?c1:c2;float m=vK<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
+  float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`;
+/** Turns gearShapes' list into one triangle list: rods as round-ended cylinders, discs with a softened edge, boxes with rounded edges. */
+const CIRCLE = n => Array.from({length: n + 1}, (_, i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)]), C10 = CIRCLE(12), C28 = CIRCLE(36);
+const BOX = (() => { const o = [], T = [-1, -0.999, 0.999, 1]; for (let f = 0; f < 6; f++) { const a = f >> 1, s = f & 1 ? 1 : -1, b = (a + 1) % 3, c = (a + 2) % 3; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => { const p = [0, 0, 0], n = [0, 0, 0]; p[a] = s; p[b] = u < 2 ? -1 : 1; p[c] = v < 2 ? -1 : 1; n[a] = s; n[b] = u === 0 ? -1 : u === 3 ? 1 : 0; n[c] = v === 0 ? -1 : v === 3 ? 1 : 0; const l = Math.hypot(...n); return {p, n: n.map(x => x / l)}; }), t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) o.push(q[k]); } } return o; })();
+function gearMesh(list) {
+  const o = [], v = (p, n, c) => o.push(p[0], p[1], p[2], n[0], n[1], n[2], c), lathe = (a, ax, prof, ring, c) => { // prof: [distance along ax, radius, normal along, normal out]
+    const u = unit(cross(ax, Math.abs(ax[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), w = cross(ax, u), at = (p, r) => { const d = add(mul(u, r[0]), w, r[1]); return [add(add(a, ax, p[0]), d, p[1]), add(mul(ax, p[2]), d, p[3])]; };
+    for (let i = 0; i < prof.length - 1; i++) for (let j = 0; j < ring.length - 1; j++) { const A = at(prof[i], ring[j]), B = at(prof[i + 1], ring[j]), C = at(prof[i + 1], ring[j + 1]), D = at(prof[i], ring[j + 1]); for (const q of [A, C, B, A, D, C]) v(q[0], q[1], c); } };
+  const cap = (z, r, s) => [0, 1, 2, 3].map(i => { const g = i / 3 * Math.PI / 2; return s < 0 ? [z - r * Math.cos(g), r * Math.sin(g), -Math.cos(g), Math.sin(g)] : [z + r * Math.sin(g), r * Math.cos(g), Math.sin(g), Math.cos(g)]; });
+  for (const g of list) {
+    if (g.t === 'rod') { const d = sub(g.b, g.a), l = len(d), r = g.r; lathe(g.a, l > 1e-6 ? mul(d, 1 / l) : [0, 1, 0], [...cap(0, r, -1), ...cap(l, r, 1)], r > 0.05 ? C28 : C10, g.c); }
+    else if (g.t === 'disc') { const e = Math.min(0.007, g.w * 0.6), w = g.w, r = g.r, k = 0.7071; lathe(g.a, unit(g.b), [[-w, 0, -1, 0], [-w, r - e, -1, 0], [-w, r - e, -k, k], [-w + e, r, -k, k], [-w + e, r, 0, 1], [w - e, r, 0, 1], [w - e, r, k, k], [w, r - e, k, k], [w, r - e, 1, 0], [w, 0, 1, 0]], C28, g.c); }
+    else { const s = Math.sin(g.r), k = Math.cos(g.r), h = g.b, e = Math.min(0.018, h[0] * 0.6, h[1] * 0.6, h[2] * 0.6), R = q => [q[0], k * q[1] - s * q[2], s * q[1] + k * q[2]]; for (const q of BOX) v(add(g.a, R([0, 1, 2].map(i => q.p[i] * (h[i] - e) + q.n[i] * e))), R(q.n), g.c); }
+  }
+  return new Float32Array(o);
+}
+/** Decoded pictures are shared between canvases and dropped a while after the last one asked. */
+const pics = new Map(); let sweep = 0;
+function picture(key, s) {
+  if (!pics.has(key)) { const by = bytes(s); pics.set(key, createImageBitmap(new Blob([by], {type: by[0] === 0x89 ? 'image/png' : 'image/webp'}), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'})); }
+  clearTimeout(sweep); sweep = setTimeout(() => { for (const p of pics.values()) p.then(im => im.close && im.close(), () => 0); pics.clear(); }, 20000); return pics.get(key);
+}
+/** How far each point of the skin lies in front of (+) or behind (-) the plane that parts front from back when the body stands relaxed. */
+function coronal(g, U, r) {
+  const p = solve(r, ...(q => [q.J, q.opts])(poses.relaxed(0))), n = U.n, out = new Float32Array(n), F = r.B.map((b, i) => qrot(qinv(p.Q[i]), [0, 0, 1])), A = r.J.map((h, i) => { const b = r.B[i], s = b.slice(-1); return /^toes/.test(b) ? r.at('foot' + s) : /^(index|grip)/.test(b) ? r.at('hand' + s) : h; });
+  r.B.forEach((b, i) => { const s = b.slice(-1), D = r.side[s]; if (!D) { if (b === 'head') A[i] = add(A[i], [0, 0, 1], -0.012); return; } const ax = /^uarm/.test(b) ? D.a1 : /^fore/.test(b) ? D.a2 : /^thigh/.test(b) ? D.l1 : /^shin/.test(b) ? D.l2 : /^(hand|index|grip)/.test(b) ? D.reach : null; if (ax) F[i] = unit(off(F[i], ax)); });
+  const whole = r.B.map(b => /^(hand|thumb|index|grip|foot|toes)/.test(b)); // hands and feet stay whole and go with both halves
+  for (let v = 0; v < n; v++) { let c = 0; for (let k = 0; k < 4; k++) { const w = U.weight[v * 4 + k]; if (!w) continue; const i = U.bone[v * 4 + k]; if (whole[i]) continue; const a = A[i], f = F[i]; c += w * ((g.P[v * 3] - a[0]) * f[0] + (g.P[v * 3 + 1] - a[1]) * f[1] + (g.P[v * 3 + 2] - a[2]) * f[2]); } out[v] = c / 255; }
+  return out;
+}
+
+async function create(canvas, opt = {}) {
+  const gl = canvas.getContext('webgl', {antialias: true, alpha: false, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
+  const U = unpack(), prog = (v, f, attrs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const c = {}; return {p, u: n => (n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)))}; };
+  const ATT = ['aP', 'aN', 'aT', 'aU', 'aB', 'aW', 'aC'], CUT = '#define SPLIT\n', main = prog(VERT, FRAG, ATT), pickP = prog(VERT, PICK, ATT), lazy = {}, join = prog(QUAD, JOIN, ['p']), level = prog(QUAD, LEVEL, ['p']), shadowP = prog(SH_V, SH_F, ['p']), gearP = prog(GEAR_V, GEAR_F, ['aP', 'aN']);
+  const buf = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; }, B = {uv: buf(U.uv), bone: buf(U.bone), weight: buf(U.weight), quad: buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), index: buf(U.index, gl.ELEMENT_ARRAY_BUFFER)}, geo = {};
+  const tex = (min, mag) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+  const target = s => { const t = tex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return {t, f, s}; };
+  const load = async (k, s) => { const im = await picture(k, s); const t = tex(gl.NEAREST, gl.NEAREST); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); return t; };
+  const bind = (p, list) => list.forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(p.u(n), i); });
+  const only = n => { for (let i = 0; i < 7; i++) i < n ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i); };
+  const quad = (p, tg, list) => { gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, tg.f); gl.viewport(0, 0, tg.s, tg.s); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); bind(p, list); only(1); gl.bindBuffer(gl.ARRAY_BUFFER, B.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tg.t); gl.generateMipmap(gl.TEXTURE_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
+  const [shade, tone, ids] = await Promise.all([load('shade', DATA.shade), load('tone', DATA.tone), load('ids', DATA.ids)]), maps = {}, rigs = {}, lev = target(512), valT = tex(gl.NEAREST, gl.NEAREST), vals = new Uint8Array(32), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+  const st = {body: opt.body || 'male', pal: null, cam: null, dq: new Float32Array(BONES * 8), dirty: true, pulse: 0, pose: null, shadow: opt.shadow !== false, k: 1, split: 0, gear: 0, gearBuf: null};
+  async function need(b) {
+    if (maps[b]) return; const g = U.bodies[b], [x, y] = await Promise.all([load(b + 'x', DATA[b].nx), load(b + 'y', DATA[b].ny)]), m = target(1024); quad(join, m, [['a', x], ['b', y], ['c', shade], ['d', tone]]); gl.deleteTexture(x); gl.deleteTexture(y);
+    if (aniso) { gl.bindTexture(gl.TEXTURE_2D, m.t); gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); }
+    rigs[b] = rig(b); g.C = g.C || coronal(g, U, rigs[b]); geo[b] = {P: buf(g.P), N: buf(g.N), T: buf(g.T), C: buf(g.C)}; maps[b] = m;
+  }
+  await need(st.body); if (opt.both !== false) await need(st.body === 'male' ? 'female' : 'male');
+  const api = {gl, GROUPS, tris: U.tris, verts: U.n,
+    async setBody(b) { await need(b); st.body = b; if (st.last) api.setPose(...st.last); return api; },
+    setPalette(p) { const q = typeof p === 'string' ? PALETTES[p] : {...PALETTES.app, ...p}; st.pal = {}; for (const k in q) st.pal[k] = typeof q[k] === 'string' ? hex(q[k]) : q[k]; return api; },
+    setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
+    setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
+    setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
+    setSplit(v) { st.split = clamp(+v || 0, 0, 1); return api; },
+    setGear(list) { st.gear = 0; if (list && list.length) { const m = gearMesh(list); st.gearBuf = st.gearBuf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.bufferData(gl.ARRAY_BUFFER, m, gl.DYNAMIC_DRAW); st.gear = m.length / 7; } return api; },
+    /** null: the body is scaled so it fits the pose's metres (use this with gear). A number: that scale instead, 1 is the body's own height. */
+    setSize(s) { st.size = s; if (st.pose) st.k = s || st.pose.k; return api; },
+    setCamera(c) { st.cam = {az: 0, el: 4, dist: 6, target: [0, 0.92, 0], fov: 20, ...c}; return api; },
+    setShadow(v) { st.shadow = v; return api; },
+    palm(x) { const r = rigs[st.body], s = x > 0 ? 'L' : 'R', i = r.id('hand' + s); return mul(add(st.pose.H[i], qrot(st.pose.Q[i], r.side[s].reach), GRIP), st.k); },
+    resize(a, b, c) { const own = b === undefined, ratio = (own ? a : c) || Math.min(root.devicePixelRatio || 1, 2), w = Math.round((own ? canvas.clientWidth : a) * ratio), h = Math.round((own ? canvas.clientHeight : b) * ratio); if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; } return api; },
+    draw() { frame(canvas.width, canvas.height, false); return api; },
+    pick(x, y) { const f = pickT || (pickT = pickTarget()); gl.bindFramebuffer(gl.FRAMEBUFFER, f); const w = canvas.width, h = canvas.height, o = new Uint8Array(4); frame(w, h, true, -Math.round(x * w), -Math.round((1 - y) * h)); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return o[2] ? GROUPS[Math.round(o[0] / 16) - 1] || null : null; },
+    destroy() { const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); }};
+  let pickT = null;
+  function pickTarget() { const t = tex(gl.NEAREST, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(), d = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1, 1); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); return f; }
+  function view(w, h) {
+    const c = st.cam, a = c.az * Math.PI / 180, e = c.el * Math.PI / 180, F = [-Math.sin(a) * Math.cos(e), -Math.sin(e), -Math.cos(a) * Math.cos(e)], X = [Math.cos(a), 0, -Math.sin(a)], Y = cross(X, F), E = add(c.target, F, -c.dist), f = 1 / Math.tan(c.fov * Math.PI / 360), n = Math.max(0.1, c.dist - 2.5), z = c.dist + 3, A = (z + n) / (n - z), D = 2 * z * n / (n - z), s = c.shift || [0, 0], r = f * h / w, k = v => [X[0] * v[0] + X[1] * v[1] + X[2] * v[2]];
+    const M = new Float32Array(16), t = [-dot(X, E), -dot(Y, E), dot(F, E)]; for (let i = 0; i < 4; i++) { const x = i < 3 ? X[i] : t[0], y = i < 3 ? Y[i] : t[1], q = i < 3 ? -F[i] : t[2]; M[i * 4] = x * r - q * s[0]; M[i * 4 + 1] = y * f - q * s[1]; M[i * 4 + 2] = q * A + (i === 3 ? D : 0); M[i * 4 + 3] = -q; }
+    return {M, E, X, Y, F};
+  }
+  function frame(w, h, pick, ox = 0, oy = 0) {
+    const P = st.pal, V = view(w, h), cut = st.split > 0.0005, key = pick ? 'pick' : 'main', p = cut ? lazy[key] || (lazy[key] = prog(CUT + VERT, CUT + (pick ? PICK : FRAG), ATT)) : pick ? pickP : main, L = unit(add(add(mul(V.X, -0.5), V.Y, 0.62), V.F, -0.72)), r = rigs[st.body], at = b => mul(st.pose.H[r.id(b)], st.k);
+    if (!pick && st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, valT); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 16, 1, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, vals); quad(level, lev, [['ids', ids], ['val', valT]]); st.dirty = false; }
+    gl.viewport(ox, oy, w, h); if (pick) gl.clearColor(0, 0, 0, 0); else gl.clearColor(...P.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // one part, or two halves: how far each has turned and moved
+    const hip = at('hips'), far = SPLIT * ease(0, 0.8, st.split), turn = Math.PI * ease(0.42, 1, st.split), parts = cut ? [{s: 1, c: 1, n: 0, d: mul(V.X, -far)}, {s: -1, c: Math.cos(turn), n: Math.sin(turn), d: mul(V.X, far)}] : [{s: 0, c: 1, n: 0, d: [0, 0, 0]}];
+    if (!pick && st.shadow && st.cam.el > 0.5) { // soft contact shadow on the floor
+      const q = shadowP; gl.useProgram(q.p); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); only(1); gl.bindBuffer(gl.ARRAY_BUFFER, B.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.uniformMatrix4fv(q.u('VP'), false, V.M);
+      for (const m of parts) { const g = v => { const x = v[0] - hip[0], z = v[2] - hip[2]; return [hip[0] + m.c * x + m.n * z + m.d[0], v[1], hip[2] + m.c * z - m.n * x + m.d[2]]; }, a = g(at('toesL')), b = g(at('toesR')), c = g(hip), lo = v => 0.10 + Math.max(0, v[1] - 0.05) * 0.6; gl.uniform4f(q.u('box'), c[0], c[2], 1.6, 1.6); gl.uniform4f(q.u('f1'), a[0], a[2], lo(a), lo(a) * 1.4); gl.uniform4f(q.u('f2'), b[0], b[2], lo(b), lo(b) * 1.4); gl.uniform4f(q.u('bd'), (a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3, 0.38, 0.34); gl.uniform1f(q.u('s'), P.shadow / Math.sqrt(parts.length)); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+      gl.disable(gl.BLEND);
+    }
+    gl.enable(gl.DEPTH_TEST);
+    const lights = q => { const m3 = (n, c) => gl.uniform3fv(q.u(n), c.map(v => v * v)); gl.uniform3fv(q.u('eye'), V.E); gl.uniform3fv(q.u('L'), L); m3('cS', P.sky); m3('cG', P.ground); m3('cR', P.rim); return m3; };
+    if (!pick && st.gear && !cut) {
+      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
+    }
+    gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = geo[st.body];
+    [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 1, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
+    if (pick) bind(p, [['ids', ids], ['map', maps[st.body].t]]);
+    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
+    for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
+      gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
+  }
+  api.setPalette(opt.palette || 'app').setCamera({}).setLevels({}).setPose(poses.relaxed(0)); return api;
+}
+root.LungeBody = {create, GROUPS, PALETTES, poses, solve, rig, hands, SPLIT};
+if (typeof module !== 'undefined') module.exports = root.LungeBody;
+})(typeof window !== 'undefined' ? window : globalThis);

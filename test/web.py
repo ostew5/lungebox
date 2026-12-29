@@ -26,7 +26,7 @@ async def main():
     await c.route('https://api.anthropic.com/**',api)
     g=await c.new_page(); E=[]
     def hook(g): g.on('pageerror',lambda e:E.append('page '+str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' else None)
-    hook(g); await g.goto(U); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('.sheet .lk >> nth=0'); await g.click('.choice >> text=Anthropic >> nth=0')
+    hook(g); await g.goto(U); await g.click('text=I understand'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('text=Models and services'); await g.click('.choice >> text=Anthropic >> nth=0')
     await g.fill('input[type=password]','sk-ant-secret123'); await g.click('text=Connect'); await g.wait_for_selector('text=Key saved')
     # each sheet is one step back
     await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==2; await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==1; await g.go_back(); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count() and g.url==U
@@ -57,9 +57,9 @@ async def main():
     f=await (await d.value).path(); x=json.load(open(f)); assert len(x['days'])==1 and x['body']['days'] and 'sk-ant' not in json.dumps(x); shutil.copy(f,'/tmp/e.json')
     c2=await b.new_context(service_workers='allow'); 
     s2=http.server.ThreadingHTTPServer(('127.0.0.1',8766),functools.partial(H,directory=W)); threading.Thread(target=s2.serve_forever,daemon=True).start()
-    q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=Skip'); await q.wait_for_selector('text=Add an AI service'); await q.set_input_files('#fjson','/tmp/e.json'); await q.wait_for_selector('text=Restored 2 entries and 1 check-in')
+    q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=I understand'); await q.click('text=Skip'); await q.wait_for_selector('text=Add an AI service'); await q.set_input_files('#fjson','/tmp/e.json'); await q.wait_for_selector('text=Restored 2 entries and 1 check-in')
     # camera refused
-    c3=await b.new_context(); r=await c3.new_page(); await r.goto('http://127.0.0.1:8766/servings/'); await r.click('text=Skip'); await r.evaluate("()=>{navigator.mediaDevices.getUserMedia=()=>Promise.reject(Object.assign(new Error('x'),{name:'NotAllowedError'}))}"); await r.click('[data-tab=camera]'); await r.wait_for_selector('text=Camera access is off')
+    c3=await b.new_context(); r=await c3.new_page(); await r.goto('http://127.0.0.1:8766/servings/'); await r.click('text=I understand'); await r.click('text=Skip'); await r.evaluate("()=>{navigator.mediaDevices.getUserMedia=()=>Promise.reject(Object.assign(new Error('x'),{name:'NotAllowedError'}))}"); await r.click('[data-tab=camera]'); await r.wait_for_selector('text=Camera access is off')
     async with g.expect_download() as d: await g.click('text=Export to Excel')
     import openpyxl; wb=openpyxl.load_workbook(open(await (await d.value).path(),'rb')); assert 'Foods' in wb.sheetnames and wb['Foods'].max_row>=3
     # a 1.x key, saved before services existed, still works, and a key is never sent to another address

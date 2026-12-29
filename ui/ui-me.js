@@ -6,13 +6,18 @@ const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)}
 const Tile = ({to, name, big, small, tone, children}) => html`<button class="card tile" onClick=${() => openSheet(to)}><small>${name}</small>${children || html`<b>${big}</b><span class=${tone || 'grey'}>${small}</span>`}</button>`;
 function Tiles() {
   const T = today(), week = span(shift(T, -1), 7).map(loadDay).filter(isLogged), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, d) => s + dayTotals(d).energy_kcal, 0) / week.length : null;
-  const n = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length, by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length;
+  const n = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length;
   const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
   return html`<div class="tiles">
     <${Tile} to="food" name="Food" big=${avg === null ? 'No days yet' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a full day' : `a day this week${goal && Math.abs(avg - goal) > goal * 0.1 ? `, ${avg > goal ? 'over' : 'under'}` : ''}`}/>
     <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
-    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/>
-    <${Tile} to="muscles" name="Muscles"><b class="tm">${hit}<span class="grey"> of ${GROUPS.length}</span></b><span class="grey">this week</span><${BodyMap} small level=${m => setLevel(by[m])} label=${`${hit} of ${GROUPS.length} muscles trained this week`}/><//></div>`;
+    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
+}
+
+/** The figure at the top of Me, coloured by the week's training. */
+function Hero() {
+  const by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length, levels = Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0])), label = `${hit} of ${GROUPS.length} muscles trained this week`;
+  return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
 }
 
 /* ---------- the timeline ---------- */
@@ -73,7 +78,7 @@ function Me() {
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
     <${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
-    <${Summary} t=${dayTotals(day)} frac=${frac}/>
+    <${Hero}/><${Summary} t=${dayTotals(day)} frac=${frac}/>
     ${fresh && html`<button class="more blue" onClick=${() => openSheet('plan')}>${plan.status === 'working' ? 'Finding ideas' : plan.status === 'failed' ? "Ideas didn't load. Open to retry" : `See your last ${plan.result.ideas.length} ideas`}</button>`}
     <${Tiles}/><${Timeline}/></main>`;
 }

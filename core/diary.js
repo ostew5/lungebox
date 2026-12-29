@@ -3,7 +3,7 @@
    No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
-const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
+const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
   rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};

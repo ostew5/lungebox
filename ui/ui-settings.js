@@ -9,11 +9,9 @@ function Settings() {
   };
   const shown = n => { const v = settings.goals[n.k]; return v ? String(Math.round(n.k === 'energy_kcal' && settings.kj ? v * 4.184 : v)) : ''; };
   return html`<${Sheet} title="Settings">
+    <div class="card tight" style="margin-top:4px"><button class="f lk" onClick=${() => openSheet('you')}><span class="l">You<small>${p && p.age ? [`${p.age}`, `${p.height} cm`, kg ? kilos(kg.v) : `${p.weight} kg`, fat && `${fat.v.pct}% body fat`, aimOf(settings.aim).name.toLowerCase()].filter(Boolean).join(', ') : 'Your size, aim and training, to suggest goals'}</small></span><${Icon} n="next" s=${18}/></button></div>
     <h2>AI</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('ai')}><span class="l">Models and services<small class=${aiReady() ? '' : 'warn'}>${!aiReady() ? connected(a.id) ? 'Pick a model' : 'Add an API key to read photos' : samePick(a, b) ? pickName(a) : `${pickName(a)} for photos, ${pickName(b)} for reviews`}</small></span><${Icon} n="next" s=${18}/></button>
       <${Check} id="ws" name="Search the web when there's no label" about=${canSearch ? 'Each search costs a little extra' : `${endpointOf(a.id).name || 'This service'} can't search the web`} on=${settings.search && canSearch} set=${search => saveSettings({search})}/></div>
-    <h2>My goals</h2>
-    <div class="card">${p && p.age ? html`<p><b style="font-weight:600">${aimOf(settings.aim).name}</b></p><p class="grey">${[kg ? kilos(kg.v) : `${p.approx ? 'About ' : ''}${p.weight} kg`, `${p.height} cm`, fat && `${fat.v.method === 'look' ? 'roughly ' : ''}${fat.v.pct}% body fat`].filter(Boolean).join(', ')}</p><p class="hint">${aimOf(settings.aim).hint}</p>` : html`<p>From your aim, size, day and training.</p>`}
-      <button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('setup')}>Work out my goals</button></div>
     <h2>Daily goals</h2>
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
       <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>`)}</div>
@@ -36,7 +34,8 @@ function Settings() {
     <h2>Your data</h2><button class="btn main" onClick=${exportXlsx}>Export to Excel</button><p class="hint" style="margin-bottom:14px">Every meal, food, set and check-in in one workbook, laid out so Claude or any other AI can analyse it straight away.</p>
     <button class="btn" style="margin-bottom:10px" onClick=${() => openSheet('export')}>Choose what to export</button><button class="btn" onClick=${exportAll}>Make a backup</button><button class="btn" onClick=${() => Native.restore()}>Restore a backup or import from Hevy</button><p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p><p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}
-    <p class="hint" style="margin-top:28px">Lungebox ${window.APP_VERSION || ''}</p><//>`;
+    <div class="card tight" style="margin-top:28px"><button class="f lk" onClick=${() => openSheet('facts')}><span class="l">Safety and accuracy</span><${Icon} n="next" s=${18}/></button></div>
+    <p class="hint">Lungebox ${window.APP_VERSION || ''}</p><//>`;
 }
 
 /* ---------- AI services ---------- */
@@ -103,4 +102,19 @@ function Service({s: {id, type}}) {
     ${has && saved && html`<h2>Use it for</h2><div class="card tight">${Object.entries(MODEL_KINDS).map(([k, [name]]) => { const p = k === 'rapid' ? rapid() : review1(), ours = works(p) && p.id === id; return html`<button class="f lk" key=${k} onClick=${() => openSheet('model', {job: k, id})}><span class="l">${name}<small class=${ours ? 'good' : ''}>${ours ? `Using ${pickName(p)}` : works(p) ? `${pickName(p)} from ${endpointOf(p.id).name} now` : 'Pick a model'}</small></span><${Icon} n="next" s=${18}/></button>`; })}</div>
       ${!e.search && html`<p class="hint">This service can't search the web, so with it as the rapid model, foods without a label are estimated.</p>`}`}
     ${e.custom && saved && html`<div style="margin-top:14px"><${Sure} text="Delete this service" act=${() => { removeEndpoint(id); closeSheet(); }}/></div>`}<//>`;
+}
+
+/* ---------- good to know: shown once before anything else, and kept in Settings ---------- */
+const NOTICE = 1; // raise it only if what people agree to really changes, as everyone is asked again
+const FACTS = [
+  ['It\'s a guide, not medical advice', 'Lungebox isn\'t a medical device. It doesn\'t diagnose, treat or prevent anything. If you\'re pregnant, under 18, unwell, or have an injury, a health condition or a history of an eating disorder, check with a doctor or dietitian before following its goals.'],
+  ['You decide the weight', 'Suggested weights are estimates from your own logs. They can\'t see your form, sleep or injuries. Warm up, use a spotter or safeties, go lighter if unsure, and stop if you feel pain, dizziness or chest pain.'],
+  ['Food numbers can be wrong', 'Photo estimates can be well off, so check anything that matters. Never use Lungebox to check for allergens. Read the packet.'],
+  ['AI makes mistakes', 'Reviews, plans, ideas and answers are written by AI. Photos, notes and the numbers they need are sent to the AI service you connect. Everything else stays on this device.'],
+];
+const Facts = () => FACTS.map(([t, x]) => html`<div class="card" key=${t} style="margin-top:10px"><b class="sb">${t}</b><p class="grey" style="margin-top:4px">${x}</p></div>`);
+function GoodToKnow() {
+  if (settings.notice === NOTICE) return html`<${Sheet} title="Safety and accuracy"><${Facts}/><p class="hint">In an emergency in Australia, call 000.</p><//>`;
+  return html`<div class="sheet"><main><div class="top"><h1 style="font-size:24px">Before you start</h1></div><${Facts}/>
+    <button class="btn main" style="margin-top:18px" onClick=${() => { saveSettings({notice: NOTICE}); closeSheet(); }}>I understand</button><p class="hint" style="text-align:center">You can read this again in Settings.</p></main></div>`;
 }

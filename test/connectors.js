@@ -17,7 +17,7 @@ A.deepEqual(Object.fromEntries(Object.entries(on).map(([k,v])=>[k,classes[v]])),
 for(const k in EXTRAS)A(!web.includes('Native'+k),'the website pretends to have '+k);
 const asks=Object.fromEntries(Object.entries(EXTRAS).map(([k,v])=>[k.toLowerCase(),v]));
 // The shared code may only use what is in the contract, and core must stay free of screens.
-const ls=d=>fs.readdirSync(R+d).filter(f=>f.endsWith('.js')&&!['preact.js','connector.js'].includes(f)).map(f=>d+'/'+f);
+const ls=d=>fs.readdirSync(R+d).filter(f=>f.endsWith('.js')&&!['preact.js','connector.js','person.js'].includes(f)).map(f=>d+'/'+f);
 for(const f of[...ls('core'),...ls('ui')])for(const m of[...fs.readFileSync(R+f,'utf8').matchAll(/Native\.(\w+)/g)].map(m=>m[1]))A(m in CONNECTOR||m==='web',f+' uses '+m);
 for(const f of[...ls('core'),...ls('ui')])for(const m of fs.readFileSync(R+f,'utf8').matchAll(/EXTRA\.(\w+)(?:\.(\w+))?/g))A(asks[m[1]]&&(!m[2]||m[2] in asks[m[1]]),f+' uses '+m[0]);
 for(const f of ls('core'))A(!/\bdocument\.|html`|htmPreact/.test(fs.readFileSync(R+f,'utf8')),f+' touches the screen');

@@ -22,7 +22,7 @@ function Week() {
 function Summary({t, frac}) {
   const g = dayGoals(today()), move = carryFor(today()), R = n => goalRange(n.k, g[n.k]), [cal, ...rest] = NUTRIENTS, macros = rest.slice(0, 3);
   const pc = g.energy_kcal && pace(cal.kind, t.energy_kcal, g.energy_kcal, frac);
-  if (!Object.values(g).some(Boolean)) return html`<section class="card"><div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span></div><button class="more blue" onClick=${() => openSheet('setup')}>Set goals to see your pace</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
+  if (!Object.values(g).some(Boolean)) return html`<section class="card"><div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span></div><button class="more blue" onClick=${() => openSheet('you')}>Set goals to see your pace</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
   return html`<section class="card" aria-label="Nutrition today">
     <div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${g.energy_kcal ? `/ ${energy(g.energy_kcal)} ` : ''}${energyUnit()}</span>${pc && html`<span class=${'st ' + pc.tone}>${say(cal, pc)}</span>`}</div>
     ${pc && html`<${Bar} have=${t.energy_kcal} goal=${g.energy_kcal} frac=${frac} p=${pc}/>`}
@@ -68,6 +68,7 @@ function Review({s: {k}}) {
       <h2>Macros</h2><div class="card">${v.macros.map((m, i) => html`<div style=${i ? 'margin-top:14px' : ''}><b style="font-weight:600">${m.name}</b><p class="grey">${m.comment}</p></div>`)}</div>
       ${v.went_well.length > 0 && html`<h2>What went well</h2><ul>${v.went_well.map(x => html`<li>${x}</li>`)}</ul>`}
       ${v.could_change.length > 0 && html`<h2>For next time</h2><ul>${v.could_change.map(x => html`<li>${x}</li>`)}</ul>`}
+      <${ByAi} more="General information, not dietary or medical advice."/>
       <button class="btn main" style="margin-top:20px" disabled=${busy} onClick=${() => review(k)}>${busy ? 'Reviewing' : 'Review again'}</button>
       ${next && html`<button class="btn" disabled=${busy} onClick=${() => review(k, next)}>Review with ${pickName(next)} instead</button>`}`}<//>`;
 }
@@ -101,7 +102,7 @@ function Plan() {
       : html`<p class="lead" style="margin-bottom:6px">${r.summary}</p><p class="grey" style="margin-bottom:14px">Pick one. They are sized for right now, not the whole day.</p>${r.problem && html`<p class="hint warn">${r.problem}</p>`}
         ${r.ideas.map((i, n) => html`<${Idea} key=${n} i=${i} n=${n}/>`)}
         ${r.foods_seen.length > 0 && html`<h2>Spotted in your photos</h2><p class="grey">${r.foods_seen.join(', ')}</p>`}
-        <p class="hint">Numbers are estimates. ${settings.avoid ? `Avoiding: ${settings.avoid}. Still check packets yourself.` : 'Add allergies or foods you avoid in Settings.'}</p>
+        <p class="hint">Written by AI, so it can be wrong. Numbers are estimates. ${settings.avoid ? `Avoiding: ${settings.avoid}. It can miss allergens, so always read the packet.` : 'Add allergies or foods you avoid in Settings.'}</p>
         <button class="btn" style="margin-top:14px" onClick=${() => Native.ask()}>Ask again with new photos</button>`}<//>`;
 }
 

@@ -17,7 +17,7 @@ const DOWN = [0, -1, -0.35], BACK = {h: [0.1, 0.0, -0.09], el: [0.25, -1, -0.1]}
 
 const MOVES = {
   // pressing
-  bench_press: {about: 'lying press for chest or triceps, any bench angle', base: POSE_LIE, el: [1, -0.55, -0.5], s: {h: [0.12, -0.1, 0.1]}, e: {h: [0.1, 0, 0.57]}, bench: 'flat', view: [40, 22]},
+  bench_press: {about: 'lying press for chest or triceps, any bench angle', base: POSE_LIE, el: [1, -0.55, -0.5], s: {h: [0.12, -0.1, 0.17]}, e: {h: [0.1, 0, 0.59]}, bench: 'flat', view: [40, 22]},
   machine_chest_press: {about: 'seated chest press machine', base: POSE_SIT, el: [1, -0.3, -0.5], s: {h: [0.12, -0.14, 0.1]}, e: {h: [0.04, -0.1, 0.56]}, bench: 'chair', view: [55, 12]},
   chest_fly: {about: 'lying dumbbell fly', base: POSE_LIE, el: [1, -0.1, -0.5], s: {h: [0.5, -0.04, 0.12]}, e: {h: [-0.1, 0, 0.56]}, bench: 'flat', view: [25, 28]},
   seated_fly: {about: 'pec deck or seated fly machine', base: POSE_SIT, el: [1, 0, -0.6], s: {h: [0.5, -0.05, 0.15]}, e: {h: [-0.13, -0.05, 0.54]}, bench: 'chair', view: [35, 14]},
