@@ -48,7 +48,7 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  has(q.text,new RegExp(today),/Coming days:/,new RegExp(`${weekday(3)} ${key(3)}`),/listed once: Chest Press \(Machine\)\./,/Nothing on this list trains:[^\n]*Core[^\n]*/,/Match Saturday/);
  A.equal(q.text.match(/^Chest Press \(Machine\)/gm).length,1);lacks(q.text,/Chest Press \(Machine\) 2/);has(q.system,/weekday in each day's name/,...SAFE);
  await answer(kit,{summary:'s',gaps:'',days:[{name:'A',exercises:[{name:'Leg Press (Machine)',sets:3,reps_low:8,reps_high:12}]}]});
- has(kit.run('draftPlan.gaps'),/Nothing in your equipment trains.*core/);
+ has(kit.run('draftPlan.gaps'),/Nothing in My exercises trains.*core/);
 
  // ---- a session review: targets, weight steps, added weight and real minutes
  const w=app({settings:a.F.settings});w.run("addGear({name:'Split Squat',equip:'Bodyweight',kind:'b',main:['Quads'],help:[]});addGear({name:'Football Training',equip:'Other',kind:'t',main:['Quads'],help:[]});gear.since=0");
