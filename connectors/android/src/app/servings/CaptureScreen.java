@@ -32,11 +32,11 @@ final class CaptureScreen extends LinearLayout {
         void face(boolean front);
         void again();
         void resume();
-        void log(ArrayList<String> photos, String note, boolean ask, String tag);
+        void log(ArrayList<String> photos, String note, boolean ask, String tag, int ago);
         void removed(String id);
         void askCamera();
         void typed(String text);
-        void find(String text, String pick, ArrayList<String> photos, boolean ask);
+        void find(String text, String pick, ArrayList<String> photos, boolean ask, int ago);
         void cancel();
     }
 
@@ -203,6 +203,18 @@ final class CaptureScreen extends LinearLayout {
         LinearLayout noteRow = new LinearLayout(c);
         noteRow.setBackground(round(CARD, 12));
         noteRow.setGravity(Gravity.CENTER_VERTICAL);
+        day = text("", 14, GREY, medium);
+        day.setGravity(Gravity.CENTER);
+        day.setPadding(dp(12), 0, dp(4), 0);
+        day.setSingleLine();
+        day.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
+            CharSequence[] days = new CharSequence[7];
+            for (int i = 0; i < 7; i++) days[i] = dayName(i);
+            new android.app.AlertDialog.Builder(getContext()).setTitle("Day eaten").setItems(days, new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int which) { setDay(which); } }).show();
+        } });
+        setDay(0);
+        noteRow.addView(day, new LayoutParams(-2, dp(50)));
         noteRow.addView(note, new LayoutParams(0, -2, 1));
         search = icon(R.drawable.ic_search, "Search the food list");
         search.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { find(""); } });
@@ -238,8 +250,9 @@ final class CaptureScreen extends LinearLayout {
             String n = note.getText().toString().trim();
             boolean a = ask;
             String t = tag;
+            int d = ago;
             used();
-            actions.log(p, n, a, t);
+            actions.log(p, n, a, t, d);
         } });
         row.addView(log, new FrameLayout.LayoutParams(-2, dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
         addView(row, margin(new LayoutParams(-1, dp(76)), 10));
@@ -256,6 +269,21 @@ final class CaptureScreen extends LinearLayout {
     }
 
     boolean asking() { return ask; }
+
+    /** How many days ago it was eaten. Today unless chosen. */
+    private int ago;
+    private TextView day;
+    private static String dayName(int ago) {
+        if (ago < 2) return ago == 0 ? "Today" : "Yesterday";
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.add(java.util.Calendar.DATE, -ago);
+        return new java.text.SimpleDateFormat("EEEE", java.util.Locale.ENGLISH).format(c.getTime());
+    }
+    private void setDay(int n) {
+        ago = n;
+        day.setText(dayName(n) + " \u25be");
+        day.setContentDescription("Day eaten, " + dayName(n));
+    }
 
     private TextView going;
     private long restUntil;
@@ -283,7 +311,7 @@ final class CaptureScreen extends LinearLayout {
     }
 
     private void find(String pick) {
-        actions.find(note.getText().toString().trim(), pick, ask ? new ArrayList<String>() : new ArrayList<String>(photos), ask);
+        actions.find(note.getText().toString().trim(), pick, ask ? new ArrayList<String>() : new ArrayList<String>(photos), ask, ago);
     }
 
     /** Clears the note and photos, once they've been logged. */
@@ -291,6 +319,7 @@ final class CaptureScreen extends LinearLayout {
         photos.clear();
         thumbs.removeAllViews();
         note.setText("");
+        setDay(0);
         compose(null, null, null, null, null);
         setFront(false);
     }
@@ -357,6 +386,7 @@ final class CaptureScreen extends LinearLayout {
         food.setSelected(!ask);
         fridge.setSelected(ask);
         note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : ai ? "How much? e.g. I ate 3 servings" : "What did you eat?");
+        day.setVisibility(ask || tag != null ? GONE : VISIBLE);
         log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : "Find food");
         if (ask || tag != null) clearFound();
         refresh();

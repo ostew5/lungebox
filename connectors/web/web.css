@@ -18,7 +18,7 @@ body{padding-top:env(safe-area-inset-top)}
 #blink{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#blink.go{animation:b .18s}@keyframes b{from{opacity:.7}}
 #thumbs{display:flex;gap:8px;overflow-x:auto;flex:none}#thumbs button{flex:none}#thumbs img{width:60px;height:60px;object-fit:cover;border-radius:8px;display:block}
 .cnote{display:flex;align-items:center;background:var(--card);border-radius:12px;flex:none}
-#cnote{flex:1;min-width:0;padding:13px 4px 13px 16px;resize:none;outline:0;max-height:96px;field-sizing:content}
+#cday{flex:none;min-height:44px;max-width:112px;padding:0 0 0 12px;background:transparent;border:0;color:var(--grey);font:inherit;font-size:14px}#cday option{background:var(--card)}#cnote{flex:1;min-width:0;padding:13px 4px 13px 16px;resize:none;outline:0;max-height:96px;field-sizing:content}
 .crow{display:flex;align-items:center;justify-content:space-between;flex:none;height:76px;position:relative}
 .crow .round{width:48px;height:48px}
 #shutter{position:absolute;left:50%;top:2px;margin-left:-36px;width:72px;height:72px;border-radius:50%;background:#fff;border:5px solid #6e6e73}#shutter:disabled{opacity:.4}

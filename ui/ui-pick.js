@@ -14,14 +14,18 @@ function quickMatches(text) {
 /** Choosing how much of one food: one of its portions, or a weight. */
 function Portion({f, add}) {
   const start = usualItem(f), was = /^(.*) \(/.exec(start.basis), [label, setLabel] = useState(was ? was[1] : ''), [count, setCount] = useState(was ? start.quantity : 1), [g, setG] = useState(String(was ? f.portions[0].g : Math.round(start.quantity * 100)));
-  const [typed, setTyped] = useState(null), [sure, setSure] = useState(null);
-  const portion = f.portions.find(p => p.label === label), read = portion ? readAmount('servings', typed ?? count) : readAmount('grams', g), item = read.error ? null : portion ? foodItem(f, portion, read.value) : foodItem(f, {g: read.value}), step = v => { setTyped(null); setCount(Math.max(0.5, Math.min(10000, v))); };
+  const [sure, setSure] = useState(null);
+  // Counted in the food's own units, so "2 chops" starts at 2 and goes up by one chop. The box's text is the one source of the amount.
+  const portion = f.portions.find(p => p.label === label), of = p => (p && unitOf({basis: `${p.label} (${p.g} g)`})) || {n: 1}, per = of(portion).n, by = per > 1 ? 1 : 0.5;
+  const [text, setText] = useState(String(+(count * per).toFixed(2))), units = readAmount('servings', text);
+  const read = portion ? (units.error ? units : {value: units.value / per, ask: units.ask}) : readAmount('grams', g), item = read.error ? null : portion ? foodItem(f, portion, read.value) : foodItem(f, {g: read.value});
+  const step = d => setText(String(Math.max(by, Math.min(10000, +((units.value || 0) + d).toFixed(2))))), pick = id => { setLabel(id); setText(String(of(f.portions.find(p => p.label === id)).n)); };
   const ask = read.ask && sure !== read.ask ? read.ask : '';
-  return html`<div class="portion"><${Pills} items=${[...f.portions.map(p => [p.label, p.label]), ['', 'Grams']]} on=${label} pick=${setLabel}/>
-    ${portion ? html`<div class="step"><button aria-label="Less" onClick=${() => step(count - 0.5)}>−</button><input inputmode="decimal" aria-label="How many" key=${count} defaultValue=${String(count)} onInput=${e => { const r = readAmount('servings', e.target.value); if (r.error) setTyped(e.target.value); else { setTyped(null); setCount(r.value); } }}/><button aria-label="More" onClick=${() => step(count + 0.5)}>+</button><span>× ${portion.label} (${portion.g} g)</span></div>`
+  return html`<div class="portion"><${Pills} items=${[...f.portions.map(p => [p.label, p.label]), ['', 'Grams']]} on=${label} pick=${pick}/>
+    ${portion ? html`<div class="step"><button aria-label="Less" onClick=${() => step(-by)}>−</button><input inputmode="decimal" aria-label="How many" value=${text} onInput=${e => setText(e.target.value)}/><button aria-label="More" onClick=${() => step(by)}>+</button><span>${unitOf(foodItem(f, portion)) ? amountOf(foodItem(f, portion, units.error ? 1 : read.value)).unit : `× ${portion.label} (${portion.g} g)`}</span></div>`
       : html`<div class="f"><label for="pg">Weight</label><input id="pg" inputmode="decimal" value=${g} onInput=${e => setG(e.target.value)}/><em>g or mL</em></div>`}
     <button class="btn main" disabled=${!item} onClick=${() => (ask ? setSure(read.ask) : add(item))}>${item ? `Add, ${energy(itemKcal(item))} ${energyUnit()}` : 'Add'}</button>
-    ${read.error && (portion ? typed !== null : g.trim()) ? html`<p class="fail" role="alert">${read.error}</p>` : ''}${read.ask && html`<p class="hint warn" role="alert">${ask ? `${ask} Tap Add again if it is.` : 'Tap Add again to add it.'}</p>`}</div>`;
+    ${read.error && (portion ? text.trim() : g.trim()) ? html`<p class="fail" role="alert">${read.error}</p>` : ''}${read.ask && html`<p class="hint warn" role="alert">${ask ? `${ask} Tap Add again if it is.` : 'Tap Add again to add it.'}</p>`}</div>`;
 }
 
 function TypedFood({name, add}) {
@@ -45,6 +49,8 @@ function Find({s}) {
   const meal0 = s.pick && s.pick.startsWith('m:') && repeats(new Date(), Infinity).map(x => x.meal).find(m => m.name === s.pick.slice(2)), food0 = s.pick && s.pick.startsWith('f:') && findFood(s.pick.slice(2));
   const key = draftKey(s.k, s.id), [draft] = useState(() => drafts()[key]);
   const [q, setQ] = useState(s.q && !s.pick ? s.q : ''), [basket, setBasket] = useState(() => (meal0 ? addItems(draft ? draft.items : [], meal0.items) : draft ? draft.items : [])), [open, setOpen] = useState(food0 ? food0.name : null), [typing, setTyping] = useState(false), box = useRef(null);
+  // The day it was eaten: the one asked for, or named in what was typed.
+  const [day, setDay] = useState(() => s.day || dayOfNote(s.q, today()) || today());
   const [from, setFrom] = useState(draft ? (meal0 ? null : draft.from || null) : meal0 || null);
   useEffect(() => { if (!s.q && !s.pick && box.current) box.current.focus(); }, []);
   const used = usedFoods(), counts = Object.fromEntries(Object.entries(used).map(([k, v]) => [k, v.n])), asked = q.trim();
@@ -57,22 +63,25 @@ function Find({s}) {
   const add = item => { setBasket(b => addItems(b, [item])); setFrom(null); setTyping(false); };
   const addMeal = m => { setFrom(basket.length ? null : m); setBasket(b => addItems(b, m.items)); };
   const save = () => {
-    const name = from ? from.name : entryName(basket), id = saveFoods(basket, {k: s.k, id: s.id, photos, from});
+    const name = from ? from.name : entryName(basket), id = saveFoods(basket, {k: s.id ? s.k : day, id: s.id, photos, from});
     saveDraft(key, null);
     Native.used();
     if (s.id) return closeSheet();
     go({tab: 'me', sheets: [], undo: {id, name}});
+    if (day !== today()) notice(`Added to ${dayWord(day)}`);
   };
   return html`<${Sheet} title=${s.id ? 'Add to this entry' : 'Log food'} back=${s.eat ? backOut : undefined} foot=${basket.length > 0 && html`<button class="btn main save" onClick=${save}>Save, ${energy(total.energy_kcal)} ${energyUnit()}</button>`}>
     ${s.ask && html`<p class="hint">Food ideas need an AI service. You can still add what you eat here.</p>`}
     ${!aiReady() && html`<p class="hint">With an AI service added, a photo or a sentence is read for you. <button class="blue inline" onClick=${() => openSheet('settings')}>Add one</button></p>`}
     ${photos.length > 0 && html`<div class="photos small">${photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
+    ${!s.id && html`<div class="card tight" style="margin-bottom:10px"><div class="f"><label for="fd">Day eaten</label><input id="fd" class="when" type="date" max=${today()} value=${day} onChange=${e => e.target.value && e.target.value <= today() && setDay(e.target.value)}/></div></div>`}
     <input ref=${box} class="text find" type="search" aria-label="Search foods" placeholder=${basket.length ? 'Add another food' : 'Search foods, e.g. spaghetti'} value=${q} onInput=${e => { setQ(e.target.value); setOpen(null); }}/>
     ${meals.length > 0 && !tapped && html`<h2>Your meals</h2><div class="card tight found">${meals.map(m => html`<div class="f" key=${m.name}><button class="l" onClick=${() => addMeal(m)}>${m.name}<small>${mealLine(m)}</small></button><button class="round plus" aria-label=${`Add ${m.name}`} onClick=${() => addMeal(m)}><${Icon} n="plus" s=${22}/></button></div>`)}</div>`}
     ${found.length > 0 && html`<h2>${asked ? 'Foods' : 'Common foods'}</h2><div class="card tight found">${found.map(f => { const u = usualItem(f, used), on = open === f.name, had = basket.filter(i => i.name === f.name); return html`<div key=${f.name}><div class="f"><button class="l" aria-expanded=${on} onClick=${() => setOpen(on ? null : f.name)}>${f.name}<small class=${had.length ? 'added' : ''}>${had.length ? `Added: ${had.map(itemLine).join('; ')}` : itemLine(u)}</small></button>${!on && html`<button class="round plus" aria-label=${`Add ${f.name}`} onClick=${() => add(u)}><${Icon} n="plus" s=${22}/></button>`}</div>${on && html`<${Portion} f=${f} add=${add}/>`}</div>`; })}</div>`}
     ${asked && !found.length && html`<p class="grey" style="margin-top:14px">No food by that name. Try fewer words, or enter the calories yourself.</p>`}
     ${typing ? html`<h2>Enter it yourself</h2><${TypedFood} name=${asked} add=${add}/>` : html`<button class="btn" style="margin-top:12px" onClick=${() => setTyping(true)}>Enter calories myself</button>`}
-    ${basket.length > 0 && html`<h2>Added</h2><div class="card basket" role="status">${basket.map((i, n) => html`<div class="f" key=${`${i.name}${n}`}><span class="l">${i.name}<small>${itemLine(i)}</small></span><button class="round" aria-label=${`Remove ${i.name}`} onClick=${() => { setBasket(basket.filter((x, j) => j !== n)); setFrom(null); }}><${Icon} n="close" s=${18}/></button></div>`)}
+    ${basket.length > 0 && html`<h2>Added</h2><div class="card basket" role="status">${basket.map((i, n) => html`<div key=${`${i.name}${n}`}><div class="f"><span class="l">${i.name}<small>${itemLine(i)}</small></span><button class="round" aria-label=${`Remove ${i.name}`} onClick=${() => { setBasket(basket.filter((x, j) => j !== n)); setFrom(null); }}><${Icon} n="close" s=${18}/></button></div>
+      <${Amount} i=${i} set=${quantity => { setBasket(basket.map((x, j) => (j === n ? {...x, quantity} : x))); setFrom(null); }}/></div>`)}
       <p class="sum"><b>${energy(total.energy_kcal)} ${energyUnit()}</b> <span class="grey">${grams(total.protein_g)} g protein, ${grams(total.carbs_g)} g carbs, ${grams(total.fat_g)} g fat</span></p><button class="blue inline" onClick=${() => { setBasket([]); setFrom(null); }}>Clear these</button></div>`}
     <p class="hint">Food list numbers are from USDA food data. They're typical values, so a brand or a recipe may differ.</p><//>`;
 }

@@ -131,10 +131,20 @@ const typed = () => { if (booted) { if (draft.ask || draft.tag) showMatches([]);
 function find(pick) {
   const text = $('cnote').value.trim(), photos = JSON.stringify(draft.ask ? [] : draft.photos), ask = draft.ask;
   show('me');
-  onFind(text, pick, photos, ask);
+  onFind(text, pick, photos, ask, +$('cday').value);
 }
+/** The days something can be logged for: today and the six before. */
+function fillDays() {
+  const was = $('cday').value;
+  $('cday').textContent = '';
+  for (let n = 0; n < 7; n++) { const d = new Date(); d.setDate(d.getDate() - n); $('cday').add(new Option(n === 0 ? 'Today' : n === 1 ? 'Yesterday' : d.toLocaleDateString('en-AU', {weekday: 'long'}), n)); }
+  $('cday').value = was || '0';
+}
+fillDays();
+$('cday').onfocus = fillDays;
 function clearCapture() {
   draft.photos = [];
+  $('cday').value = '0';
   $('thumbs').textContent = '';
   $('cnote').value = '';
   setAside(null);
@@ -171,6 +181,7 @@ $('ctag').querySelector('button').onclick = () => { if (aside) return cancelAsid
 function setMode(ask) {
   if (ask) setTag();
   draft.ask = ask;
+  $('cday').hidden = ask || !!draft.tag;
   $('mfood').classList.toggle('on', !ask); $('mask').classList.toggle('on', ask);
   $('mfood').setAttribute('aria-pressed', !ask); $('mask').setAttribute('aria-pressed', ask);
   $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : draft.ai ? 'How much? e.g. I ate 3 servings' : 'What did you eat?';
@@ -238,7 +249,7 @@ addEventListener('paste', e => { const p = pictures(e.clipboardData); if (p.leng
 $('clog').onclick = () => {
   if (booted && !draft.ai && !draft.tag) return find('');
   const q = readQueue();
-  q.push({photos: draft.photos, note: $('cnote').value.trim(), ask: draft.ask, at: Date.now(), ...(draft.tag ? {tag: draft.tag} : {})});
+  q.push({photos: draft.photos, note: $('cnote').value.trim(), ask: draft.ask, at: Date.now(), ago: +$('cday').value, ...(draft.tag ? {tag: draft.tag} : {})});
   try { localStorage.setItem('servings.queue', JSON.stringify(q)); } catch (e) { return toast("Couldn't save that entry"); }
   clearCapture();
   show('me');

@@ -56,6 +56,12 @@ def main(path):
             short = sum(g for _, g in parts) - sum(g for _, g in known)
             v.append(None if short > 0.25 * sum(g for _, g in parts) else sum(x * g for x, g in known) / weight)
         add(name, 0, v, sum(n[1] * g for n, g in got) / weight, portions, words)
+    # Each figure is rounded on its own, so sugar can edge past the carbs it's part of, and saturated fat past the fat. Held to the whole.
+    for food in foods:
+        v = food[2]
+        for part, whole in ((5, 2), (6, 3)):
+            if v[part] is not None:
+                v[part] = min(v[part], v[whole])
     wrong = []
     for name, number, v, alcohol, *_ in foods:
         kcal, p, c, f, fibre = v[0], v[1], v[2], v[3], v[4] or 0

@@ -28,6 +28,9 @@ const DAYS = [{id: 'sit', name: 'Mostly sitting', about: 'Desk, study, driving',
 const to = (v, step) => Math.round(v / step) * step;
 const profileOk = p => !!p && p.age >= 18 && p.age <= 100 && p.height >= 120 && p.height <= 230 && p.weight >= 35 && p.weight <= 300;
 
+/* Protein when losing weight: 1.6 g per kg of a reference weight (your own, capped at a BMI of 27). Morton et al. 2018, Br J Sports Med 52:376, found little
+   more muscle past about 1.6 g per kg in lifters; some who are lean and well trained may use up to 2.2. It was 2.2, about 190 g for a 101 kg beginner, which
+   few normal eaters reach. */
 /* What you're after. rate = weekly weight change to look for, as a share of body weight. protein = grams per kg: the goal, and the range that works.
    Recomposition (muscle up, fat down) rests on a 10-week trial from 2026 (30 trained lifters, about 250 kcal under maintenance or right at it, 2.5 g/kg protein)
    and a 2026 review (modest deficit, 1.6 to 2.4 g/kg, works best for people new to lifting or with more fat to lose).
@@ -37,7 +40,7 @@ const AIMS = [
     hint: 'Aims for 0.25 to 0.5% of your weight a week. Faster than that tends to add fat, not extra muscle.'},
   {id: 'recomp', name: 'Gain muscle and lose weight', about: 'About 10% under what you burn, with high protein and regular lifting. Works best if you\'re new to lifting or have fat to lose', words: 'gain muscle and lose fat at the same time (body recomposition): a small deficit, high protein, lifting', rate: [-0.005, 0.001], protein: [2.2, 1.6, 2.4],
     hint: 'Your weight should hold steady or drift down slowly. The scale can miss progress here, so watch your waist and your lifts too.'},
-  {id: 'lose', name: 'Lose weight', about: 'About 20% under what you burn, with high protein to protect muscle', words: 'lose weight steadily while keeping muscle: moderate deficit, high protein', rate: [-0.01, -0.003], protein: [2.2, 1.8, 2.7],
+  {id: 'lose', name: 'Lose weight', about: 'About 20% under what you burn, with high protein to protect muscle', words: 'lose weight steadily while keeping muscle: moderate deficit, high protein', rate: [-0.01, -0.003], protein: [1.6, 1.6, 2.2],
     hint: 'Aims to lose 0.3 to 1% of your weight a week. Faster than that costs more muscle.'},
   {id: 'same', name: 'Stay the same weight', about: 'Eat about what you burn', words: 'stay the same weight', rate: [-0.002, 0.002], protein: [1.8, 1.6, 2.2], hint: 'Aims to keep your weekly average steady.'},
 ];
@@ -116,9 +119,23 @@ function startingGoals(p) {
   // Carbs come out of fat first, down to 20% of calories, never out of extra calories.
   const fat = to(Math.max(kcal * 0.2, Math.min(kcal * 0.28, kcal - protein * 4 - carbsLeast * 4)) / 9, 5);
   const give = p.approx ? 0.15 : 0.1;
-  return {maintain: to(maintain, 50), low: to(kcal * (1 - give), 50), high: to(kcal * (1 + give), 50), usesLean: !!lean, held,
+  /* The least this person should be eating, whatever their aim: what they use at rest (never under LEAST, unless that's above what they burn), and for
+     someone who plays sport, energy availability of 30 kcal per kg of lean mass (IOC, see above), fading in the same way as the check does. */
+  const atRest = Math.min(floor, Math.max(to(maintain, 50), up(rest)));
+  return {floor: Math.max(atRest, to(Math.min(maintain, atRest + check * Math.max(0, available(30) - atRest)), 50)), rest: to(rest, 50), reference: Math.round(base), maintain: to(maintain, 50), low: to(kcal * (1 - give), 50), high: to(kcal * (1 + give), 50), usesLean: !!lean, held,
     protein: [to(base * aim.protein[1], 5), to(base * aim.protein[2], 5)],
     goals: {energy_kcal: kcal, protein_g: protein, carbs_g: to((kcal - protein * 4 - fat * 9) / 4, 5), fat_g: fat, fibre_g: {m: 38, f: 28}[p.sex] || 30, saturated_fat_g: Math.floor(kcal * 0.1 / 9), sodium_mg: 2000}};
 }
 
-if (typeof module !== 'undefined') module.exports = {SPORT_KINDS, EFFORTS, sessionLoad, netKcal, sportKcal, leanKg, trainingPerDay, fuelBoost, AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk, restEnergy, tooLight, LEAST};
+/** The calorie floor for this person. Without enough to work it out, 1,200: less than that is rarely right for an adult without medical care. */
+const calorieFloor = p => (startingGoals(p) || {floor: 1200}).floor;
+/** Carbs and fat moved so the macros add up to the calories, in the same proportion to each other as before. Protein stays. Already within 5%: left alone. */
+function fitMacros(goals, kcal) {
+  const {protein_g: p = 0, carbs_g: c, fat_g: f} = goals;
+  if (!kcal || !c || !f || Math.abs(p * 4 + c * 4 + f * 9 - kcal) <= kcal * 0.02) return {...goals, energy_kcal: kcal};
+  // Fat keeps between a fifth and two fifths of the calories while protein leaves room for it.
+  const left = Math.max(0, kcal - p * 4), fat = Math.round(Math.min(left, Math.max(kcal * 0.2, Math.min(kcal * 0.4, left * f * 9 / (c * 4 + f * 9)))) / 9);
+  return {...goals, energy_kcal: kcal, fat_g: fat, carbs_g: Math.max(0, Math.round((left - fat * 9) / 4))};
+}
+
+if (typeof module !== 'undefined') module.exports = {calorieFloor, fitMacros, SPORT_KINDS, EFFORTS, sessionLoad, netKcal, sportKcal, leanKg, trainingPerDay, fuelBoost, AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk, restEnergy, tooLight, LEAST};

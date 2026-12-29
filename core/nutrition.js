@@ -18,6 +18,20 @@ const num = d => ({type: 'number', description: d});
 const maybe = d => ({type: ['number', 'null'], description: d});
 const obj = p => ({type: 'object', properties: p, required: Object.keys(p), additionalProperties: false});
 
+/** The day a note says the food was eaten, or '' for none. "yesterday", "last night" or a weekday, taken as the latest one gone by (today's own name is today).
+ *  Food named for another day ("yesterday's leftovers", "before Saturday's match") doesn't count. made = the day the note was written. */
+function dayOfNote(note, made) {
+  const t = String(note || '').toLowerCase(), D = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
+  const at = n => { const [y, m, d] = made.split('-').map(Number), x = new Date(y, m - 1, d - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  if (/\b(yesterday|last night)\b(?!['’]s)/.test(t) && !/\b(from|since) (yesterday|last night)\b/.test(t)) return at(1);
+  const m = new RegExp(`(\\b(?:before|for|until|till|next|this coming|from|since) )?\\b(last )?(${D})\\b(?!['’]s| (?:match|game|race|training|comp))`).exec(t);
+  if (!m || m[1]) return '';
+  const [y, mo, d] = made.split('-').map(Number), back = (new Date(y, mo - 1, d).getDay() - D.split('|').indexOf(m[3]) + 7) % 7;
+  return at(back || (m[2] ? 7 : 0));
+}
+/** When in that day, going by the meal named. '' if none is. */
+const timeOfNote = note => { const m = /\b(breakfast|lunch|dinner|last night)\b/i.exec(note || ''); return m ? {breakfast: '07:30', lunch: '12:30', dinner: '19:00', 'last night': '19:00'}[m[1].toLowerCase()] : ''; };
+
 /* ---------- in every request ---------- */
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const namedDay = d => `${d.toLocaleDateString('en-AU', {weekday: 'long'})} ${isoDay(d)}`;
@@ -130,8 +144,9 @@ async function analyse(meal, opts, send) {
 /** Things that can't be true of real food. Works on saved items too, so old misreads show up. */
 function faults(item) {
   const b = item.per_basis, out = [], macros = b.protein_g * 4 + b.carbs_g * 4 + b.fat_g * 9;
-  if (b.sugar_g > b.carbs_g + 0.5) out.push('sugar is higher than carbs, but sugar is part of carbs');
-  if (b.saturated_fat_g > b.fat_g + 0.5) out.push('saturated fat is higher than total fat');
+  // Databases round each figure on its own, so a part can come out a touch over its whole (full cream milk: 5 g sugar, 4.8 g carbs).
+  if (b.sugar_g > b.carbs_g * 1.05 + 0.5) out.push('sugar is higher than carbs, but sugar is part of carbs');
+  if (b.saturated_fat_g > b.fat_g * 1.05 + 0.5) out.push('saturated fat is higher than total fat');
   // Wide limits: alcohol and sweeteners shift this honestly. It is here to catch kJ read as kcal and the reverse.
   if (macros > 20 && (b.energy_kcal < macros * 0.55 || b.energy_kcal > macros * 3)) out.push("calories don't match the protein, carbs and fat");
   return out;
@@ -399,4 +414,4 @@ const ideaItem = i => ({name: i.title, count_seen: null, how_worked_out: (i.port
   per_basis: {energy_kcal: i.energy_kcal, protein_g: i.protein_g, carbs_g: i.carbs_g, fat_g: i.fat_g, fibre_g: i.fibre_g, sugar_g: null, saturated_fat_g: null, sodium_mg: null},
   source: 'estimate', source_detail: 'Based on the suggested portions', confidence: 'medium'});
 
-if (typeof module !== 'undefined') module.exports = {todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};
+if (typeof module !== 'undefined') module.exports = {dayOfNote, timeOfNote, todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};

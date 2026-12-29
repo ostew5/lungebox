@@ -10,10 +10,10 @@ Egg, poached|1131|143|12.5|0.7|9.5|0|0.4|3.1|297|egg=50;2 eggs=100|eggs
 Omelette, plain|1130|154|10.6|0.6|11.7|0|0.3|3.3|155|2 egg omelette=120|omelet eggs
 Egg white|1124|52|10.9|0.7|0.2|0|0.7|0|166|white=33;cup=243|eggs whites
 Egg yolk|1125|322|15.9|3.6|26.5|0|0.6|9.6|48|yolk=17|
-Milk, full cream|1077|61|3.1|4.8|3.2|0|5|1.9|43|cup=258;glass=300;dash=30|whole milk
-Milk, reduced fat (2%)|1079|50|3.3|4.8|2|0|5.1|1.3|47|cup=258;glass=300;dash=30|lite light
-Milk, low fat (1%)|1082|42|3.4|5|1|0|5.2|0.6|44|cup=258;glass=300;dash=30|lite light
-Milk, skim|1085|34|3.4|5|0.1|0|5.1|0.1|42|cup=258;glass=300;dash=30|no fat
+Milk, full cream|1077|61|3.1|4.8|3.2|0|4.8|1.9|43|cup=258;glass=300;dash=30|whole milk
+Milk, reduced fat (2%)|1079|50|3.3|4.8|2|0|4.8|1.3|47|cup=258;glass=300;dash=30|lite light
+Milk, low fat (1%)|1082|42|3.4|5|1|0|5|0.6|44|cup=258;glass=300;dash=30|lite light
+Milk, skim|1085|34|3.4|5|0.1|0|5|0.1|42|cup=258;glass=300;dash=30|no fat
 Milk, chocolate|1102|83|3.2|10.3|3.4|0.8|9.5|2.1|60|carton=312;cup=264|flavoured
 Milk, powder full cream|1212|496|26.3|38.4|26.7|0|38.4|16.7|371|tbsp=10;cup=128|dried
 Milk, powder skim|1091|362|36.2|52|0.8|0|52|0.5|535|tbsp=8;cup=68|dried
@@ -26,8 +26,8 @@ Almond milk|14091|15|0.6|0.6|1.1|0|0|0|71|cup=256;glass=300|
 Rice milk|14639|47|0.3|9.2|1|0.3|5.3|0|39|cup=256;glass=300|
 Coconut milk, canned|12118|197|2|2.8|21.3|||18.9|13|half cup=120;can=400;tbsp=20|cream curry
 Coconut water|12119|19|0.7|3.7|0.2|1.1|2.6|0.2|105|cup=250|
-Cream, thickened|1053|340|2.8|2.7|36.1|0|2.9|23|27|tbsp=20;cup=250|pure whipping
-Cream, light|1050|191|3|2.8|19.1|0|3.7|10.2|72|tbsp=20;cup=250|pouring coffee
+Cream, thickened|1053|340|2.8|2.7|36.1|0|2.7|23|27|tbsp=20;cup=250|pure whipping
+Cream, light|1050|191|3|2.8|19.1|0|2.8|10.2|72|tbsp=20;cup=250|pouring coffee
 Sour cream|1056|198|2.4|4.6|19.4|0|3.4|10.1|31|tbsp=24;cup=240|
 Sour cream, light|1055|135|2.9|4.3|12|0|0.2|7.5|89|tbsp=24;cup=240|lite
 Whipped cream, canned|1054|257|3.2|12.5|22.2|0|8|13.8|8|serve=15|squirty
@@ -68,7 +68,7 @@ Ghee|1003|876|0.3|0|99.5|0|0|61.9|2|tsp=4.6;tbsp=18.4|clarified butter
 Lard or dripping|4002|902|0|0|100|0|0|39.2|0|tbsp=18|
 Mayonnaise|4025|680|1|0.6|74.8|0|0.6|11.7|635|tsp=5;tbsp=20|mayo whole egg
 Mayonnaise, light|4641|238|0.4|9.2|22.2|0|3.6|3.4|827|tbsp=20|mayo lite
-French dressing|4120|457|0.8|15.6|44.8|0|15.9|5.6|836|tbsp=20|
+French dressing|4120|457|0.8|15.6|44.8|0|15.6|5.6|836|tbsp=20|
 Italian dressing|4114|240|0.4|12.1|21.1|0|10.8|2.9|993|tbsp=20|
 Caesar dressing|43015|542|2.2|3.3|57.9|0.5|2.8|8.8|1209|tbsp=20|
 Ranch dressing|4639|430|1.3|5.9|44.5|0|4.7|7|901|tbsp=20|
@@ -89,7 +89,7 @@ Chicken, canned|5277|165|21.8|0|8|0|0|2.2|503|small can=95|tinned chook
 Chicken liver, cooked|5028|167|24.5|0.9|6.5|0|0|2.1|76|liver=45|
 Turkey breast, roasted|5220|147|30.1|0|2.1|0|0|0.6|99|100 g=100;slice=30|
 Turkey mince, cooked|5306|203|27.4|0|10.4|0|0|2.7|78|half cup=100;patty=85|
-Turkey, sliced deli|7081|100|16.3|2.3|2.4|0|3.3|0.3|922|slice=20;3 slices=60|lunch meat
+Turkey, sliced deli|7081|100|16.3|2.3|2.4|0|2.3|0.3|922|slice=20;3 slices=60|lunch meat
 Duck, roasted|5142|201|23.5|0|11.2|0|0|4|65|100 g=100|
 Beef mince regular, raw|23572|254|17.2|0|20|0|0|7.6|66|100 g=100;500 g pack=500|ground hamburger
 Beef mince regular, cooked|23575|272|27|0|17.4|0|0|6.5|91|half cup=90;cup=180|ground
@@ -483,7 +483,7 @@ Tomato juice|11540|17|0.8|3.5|0.3|0.4|2.6|0|253|cup=250|
 Cola|14148|42|0|10.4|0.2|0|9.9|0|3|can=390;375 ml can=390;bottle 600=624|coke pepsi soft drink
 Cola, diet|14416|2|0.1|0.3|0|0|0|0|8|can=375;bottle=600|coke zero sugar free pepsi max
 Lemonade|14144|41|0.1|10.4|0|0|10.4|0|10|can=385;glass=250|sprite soft drink
-Ginger ale|14136|34|0|8.8|0|0|8.9|0|7|can=385|soft drink
+Ginger ale|14136|34|0|8.8|0|0|8.8|0|7|can=385|soft drink
 Orange soft drink|14150|48|0|12.3|0|0||0|12|can=390|fanta
 Tonic water|14155|34|0|8.8|0|0|8.8|0|12|glass=200|
 Soda water|14121|0|0|0|0|0|0|0|21|can=375|sparkling mineral
@@ -591,7 +591,7 @@ Chicken salad sandwich||190|14.4|15.7|7.5|2.4|2.2|1.4|225|sandwich=221|roll
 Egg and lettuce sandwich||242|9|19.5|14|1.1|2.9|2.9|308|sandwich=185|
 Tuna sandwich||183|12|17.2|7.5|2.5|2|1.3|314|sandwich=196|
 BLT sandwich||260|9.8|22.6|14.3|1.5|3.3|3.4|561|sandwich=170|bacon
-Vegemite toast||334|9.1|45.4|13.2|2.8|5.1|6.9|758|slice=41;2 slices=82|
+Vegemite toast||334|9.1|45.4|13.2|2.8|5.1|6.9|758|slice=41;2 slices=82|butter buttered
 Peanut butter toast||391|13.3|44|19.5|3.6|7.6|3.9|501|slice=49;2 slices=98|
 Avocado toast||198|6.2|22.5|10.2|6.5|2.2|1.6|303|slice=100;2 slices=200|smashed avo
 Chicken and salad wrap||193|12.1|15|9.1|1.5|2|2|277|wrap=260|
@@ -627,7 +627,7 @@ Tea with milk||8|0.4|0.8|0.4|0|0.6|0.2|8|cup=250;mug=350|white
 Hot chocolate||86|3.4|10.6|3.3|0.3|9.5|1.9|77|mug=270|cocoa
 Milk with chocolate malt||87|3.3|10.9|3.4|0.4|9.6|1.9|54|glass=270|milo
 Iced coffee||88|2.7|10.1|4.2|0.1|9.6|2.5|45|glass=333|
-Chai latte||62|2.2|8.3|2.3|0|8.4|1.3|31|regular=252;large=350|
+Chai latte||62|2.2|8.3|2.3|0|8.3|1.3|31|regular=252;large=350|
 Lamington||361|4.8|60.2|13.2|3.8|42.7|9.5|362|lamington=75|cake
 Anzac biscuit||509|7.2|66.6|25.3|5.2|32.8|17.3|131|biscuit=25;2 biscuits=50|cookie
 Pavlova with cream and fruit||235|3.2|38.1|8.6|0.9|36.6|5.4|41|slice=130|meringue dessert

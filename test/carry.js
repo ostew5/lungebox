@@ -18,3 +18,12 @@ A.deepEqual(C.standing(165,{lo:2600,hi:3000},2800),{state:'togo',by:2635});A.dee
 {const meal=(status,items)=>({time:'18:00',status,...(items?{items:[{quantity:1,per_basis:{energy_kcal:3000}}]}:{})}),done=meal('done',true);
  A.equal(C.looksWhole({complete:true,meals:[done,meal('working')]}),false);A.equal(C.fullDay({meals:[done,meal('working')]},2000),false);A.equal(C.fullDay({meals:[done,meal('failed')]},2000),false);A.equal(C.looksWhole({complete:true,meals:[done,meal('failed')]}),true);A.equal(C.fullDay({meals:[done]},2000),true);}
 console.log('carry ok');
+// ---- losing weight: a small gap isn't handed back, a real shortfall or a short hard day is
+{const l=(past,o={})=>C.carryOver(past,2550,{aim:'lose',...o}).kcal,y=(kcal,o)=>({...d(1,kcal),goal:2550,...o});
+ A.equal(l([y(1877)]),0,'26% under is what losing looks like');A.equal(l([y(1877,{hard:true})]),100);A.equal(l([y(1200)]),260);A.equal(C.carryOver([y(1877)],2550,{aim:'same'}).kcal,100);
+ A.equal(C.carryOver([{...d(1,442),goal:2740}],2400,{aim:'gain'}).kcal,240,'a very short day adds at most 10% to each of the next four');}
+// ---- never lowered to under the floor, and a goal under it is never "on target"
+A.equal(C.carryOver([d(1,4000)],2800,{floor:2700}).kcal,-100);A.equal(C.carryOver([d(1,4000)],900,{floor:1500}).kcal,0);
+{const z=C.rangeOf('energy_kcal',900,60,1500);A.equal(z.low,true);A.equal(C.standing(900,z,900).state,'low');A.equal(C.standing(1400,z,900).state,'low');A.equal(C.standing(300,z,900).state,'togo');A.equal(C.rangeOf('energy_kcal',2000,60,1500).low,undefined);}
+// ---- over several days, 8% under isn't "on target" for someone who isn't losing
+{const z=C.rangeOf('energy_kcal',2500);A.equal(C.standing(2300,C.averageRange(z,2500,'gain'),2500).state,'togo');A.equal(C.standing(2300,C.averageRange(z,2500,'lose'),2500).state,'in');}

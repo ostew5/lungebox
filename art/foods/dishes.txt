@@ -37,7 +37,7 @@ Chicken salad sandwich|18075:76,5064:70,4025:15,11252:20,11529:40|sandwich=221|r
 Egg and lettuce sandwich|18069:70,1129:80,4025:20,11252:15|sandwich=185|
 Tuna sandwich|18075:76,15121:70,4025:15,11252:15,11205:20|sandwich=196|
 BLT sandwich|18070:66,10862:30,11529:40,11252:20,4025:15|sandwich=170|bacon
-Vegemite toast|18070:33,1001:5,43406:3|slice=41;2 slices=82|
+Vegemite toast|18070:33,1001:5,43406:3|slice=41;2 slices=82|butter buttered
 Peanut butter toast|18070:33,16098:16|slice=49;2 slices=98|
 Avocado toast|18075:40,9037:60,9150:3,2047:0.3 @100|slice=100;2 slices=200|smashed avo
 Chicken and salad wrap|18364:70,5064:80,11252:30,11529:40,11124:20,4025:20|wrap=260|

@@ -36,10 +36,11 @@ window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'li
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
 showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
+added = k => notice(`Added to ${dayWord(k)}`);
 showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
 showFind = o => { go({tab: 'me', sheets: [{...o, eat: true, kind: 'find', key: uid()}]}); };
 window.onTyped = text => Native.matches(JSON.stringify(quickMatches(text)));
-window.onFind = (text, pick, photos, ask) => showFind({q: text, pick, photos: JSON.parse(photos || '[]'), ask: !!ask});
+window.onFind = (text, pick, photos, ask, ago) => showFind({q: text, pick, photos: JSON.parse(photos || '[]'), ask: !!ask, ...(ago ? {day: shift(today(), -ago)} : {})});
 // Never over a workout in progress, and not again once it has been left.
 if (!active && !settings.setupDone && !profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];
 else if (active && ui.tab === 'train') ui.sheets = [{kind: 'live', key: uid()}];

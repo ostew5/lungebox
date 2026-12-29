@@ -96,3 +96,21 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
   const w=app({});w.g.t=JSON.stringify({days:[],workouts:[{id:'w1',start:1e12,end:1e12+1e6,sets:[]}]});A.equal(w.run('restore(t)'),'Restored 1 workout.');A.match(w.run('restore(t)'),/already here/);}
  console.log('more ok');
 })().catch(e=>{console.error(e);process.exit(1)});
+// ---- the calorie floor, macros that follow the calories, and protein someone can eat
+{const g={sex:'m',age:58,height:178,weight:101,day:'sit',sessions:2,aim:'lose'},r=B.startingGoals(g);
+ A.equal(r.goals.protein_g,135);A.equal(r.reference,86);A(r.floor>=B.restEnergy(g)-25&&r.floor<=r.goals.energy_kcal,JSON.stringify(r.floor));A.equal(B.calorieFloor(null),1200);
+ A(B.calorieFloor({sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,sport:4,sportMins:90})>=30*B.leanKg({sex:'f',weight:59,height:168}),'sport raises the floor to 30 kcal per kg of lean mass');
+ const sum=x=>x.protein_g*4+x.carbs_g*4+x.fat_g*9,from={energy_kcal:2400,protein_g:105,carbs_g:325,fat_g:75};
+ for(const kc of[900,1500,2000,3000]){const x=B.fitMacros(from,kc);A.equal(x.protein_g,105);A(Math.abs(sum(x)/kc-1)<=0.05,kc+' '+sum(x));}
+ A.deepEqual(B.fitMacros({energy_kcal:1,protein_g:100},2000),{energy_kcal:2000,protein_g:100});}
+// ---- how you're going
+{const S=require('../core/stats.js'),base={gym:0,sport:0,logged:0,fullDays:0,proteinDays:0,records:0,first:false,aim:'lose',trend:null,low:false,planned:false},say=o=>{const w=S.goingWords({...base,...o});A(w.length>=2&&w.length<=4,JSON.stringify(w));const t=w.join(' ');A(!/undefined|NaN|!|fail|miss|bad/i.test(t),t);return t;},tr=perWeek=>({ready:true,avg:100,perWeek});
+ A.match(say({gym:3,sport:1,logged:7,fullDays:7,proteinDays:6,records:2,trend:tr(-.6)}),/3 gym sessions and 1 sport session.*7 days.*range you're after.*2 records.*more of the same/);
+ A.match(say({}),/Nothing was logged.*log one day/);
+ A.match(say({aim:'gain',gym:3,logged:6,trend:tr(.35)}),/up about 0\.3 kg a week, which is in the range/);
+ A.match(say({gym:2,logged:5,trend:tr(-1.6)}),/faster than is wise.*add a small snack/);
+ A.match(say({first:true}),/just getting started/);A.doesNotMatch(say({first:true,logged:2}),/too early/);
+ A.match(say({logged:5,fullDays:2,trend:{ready:false}}),/too early to tell.*injured or resting/);
+ A.match(say({sport:2,logged:5}),/did 2 sport sessions.*got out and played/);
+ A.doesNotMatch(say({low:true,logged:7,gym:4,records:3}),/record|less/);}
+console.log('going ok');
