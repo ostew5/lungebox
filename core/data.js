@@ -94,3 +94,6 @@ async function planRoutines(ask) {
 }
 training.list.filter(w => (w.review || {}).status === 'working').forEach(w => editSaved(w.id, c => { c.review = {status: 'failed', error: 'Interrupted before it finished.'}; }));
 if (asks.list.some(a => a.status === 'working')) saveAsks(asks.list.map(a => (a.status === 'working' ? {...a, status: 'failed', error: 'Interrupted before it finished.'} : a)));
+// Last, because a workout in progress needs everything above to be loaded before it can suggest the next set.
+tellPlatform();
+onLogged();

@@ -41,6 +41,8 @@ const big=[];for(let k=0;k<200;k++)big.push({t:t0+k*D,items:[...Array(6)].map((_
  a.run(`startWorkout(null);saveActive({...active,blocks:[newBlock('${BP}')]});[0,1,2].forEach(i=>logSet(0,i))`);let p=J(a.run('planNext(45)'));const names=p.items.map(x=>x.name);A(names.length>=2&&names.length<=6,names.join());A(!names.includes(BP));A.deepEqual(p.focus,['push']);A(/Shoulder|Triceps/.test(names.join()));A(!/Squat|Leg/.test(names[0]));A(p.mins<=52,p.mins);A.deepEqual(J(a.run('planNext(45)')).items.map(x=>x.name),names,'same answer every time');
  A(J(a.run('planNext(15)')).items.length<names.length);a.run('addNext(planNext(45).items)');A.equal(a.run('active.blocks.length'),1+names.length);p=J(a.run('planNext(45)'));A.equal(p.finish.length,names.length);A(p.items.every(x=>!names.includes(x.name)));a.run('discardWorkout()');
  past(1,['Squat (Barbell)','Leg Extension (Machine)'],[80,40],10,8,4);a.run('startWorkout(null)');p=J(a.run('planNext(60)'));A(!/Squat|Leg Ext/.test(p.items.map(x=>x.name).join()),'legs were yesterday: '+p.items.map(x=>x.name));A.notDeepEqual(p.focus,['legs']);a.run('discardWorkout()');
+ // reopening the app in the middle of a workout
+ a.run(`startWorkout(null);saveActive({...active,blocks:[newBlock('${BP}')]});logSet(0,0)`);const re=app(a.F);A.equal(re.run('active.blocks.length'),1);A(re.run('adviceFor(active.blocks[0]).kg')>0);a.run('discardWorkout()');
  const e=app();e.run('startWorkout(null)');A.equal(J(e.run('planNext(60)')).items.length,0);
  for(const s of J(a.run('tables()')))for(const r of s.rows)A.equal(r.length,s.cols.length,s.name);
  console.log('reps ok');

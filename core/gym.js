@@ -265,5 +265,3 @@ function strengthHistory() {
   const L = layout(modelExercises(), learned.shares || {}), {steps} = run(L, S, true), met = new Set();
   return steps.map((st, k) => { st.used.forEach(u => L.row[u.ex].w.forEach((w, m) => { if (w > 0.1) met.add(m); })); return {t: S[k].t, by: [...met].sort((a, b) => a - b).map(m => ({muscle: GROUPS[m], index: Math.exp(st.x[m]) * 100, sd: Math.sqrt(st.P[m * L.n + m])}))}; });
 }
-tellPlatform();
-onLogged();
