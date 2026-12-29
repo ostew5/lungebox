@@ -20,8 +20,8 @@ function Settings({s = {}}) {
       <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>${n.k === 'energy_kcal' && lowGoal(settings.goals.energy_kcal) && html`<p class="hint warn" role="status" style="margin:0;padding:0 0 10px">${Math.round(settings.goals.energy_kcal).toLocaleString()} kcal (${Math.round(settings.goals.energy_kcal * 4.184).toLocaleString()} kJ) a day is very low. Check you typed it in ${energyUnit()}.</p>`}`)}</div>
     <div class="card tight" style="margin-top:12px"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button><${FuelCheck}/></div>
     <h2>Workouts</h2><${WorkoutSettings}/>
-    ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check in, then tick off creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => EXTRA.widgets.add(id)}>Add</button></div>`)}</div>`}
-    <h2>Morning check-in</h2>
+    ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => EXTRA.widgets.add(id)}>Add</button></div>`)}</div>`}
+    <h2>Check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Show it on Me" on=${settings.weight} set=${weight => saveSettings({weight})}/><${Check} id="cyc" name="Note my cycle" about="Adds period and cycle day to the check-in. Kept on this device, and only sent to your AI service when you ask about training or energy" on=${!!settings.cycle} set=${cycle => saveSettings({cycle})}/></div>
     <h2>Creatine</h2>
     <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0, creatineChosen: true})}/></div>
@@ -41,7 +41,7 @@ function Settings({s = {}}) {
 
 /* ---------- AI services ---------- */
 const FIRST = ['anthropic', 'openai', 'gemini', 'openrouter'];
-const MODEL_KINDS = {rapid: ['Rapid model', 'Food photos, food ideas and equipment. Pick something fast and cheap that can see photos.'], review: ['Review model', 'Day and workout reviews, plans and questions. Pick something smarter.']};
+const MODEL_KINDS = {rapid: ['Rapid model', 'Food photos, food ideas and machine photos. Pick something fast and cheap that can see photos.'], review: ['Review model', 'Day and workout reviews, plans and questions. Pick something smarter.']};
 const allServices = () => [...FIRST, ...Object.keys(settings.endpoints || {}).filter(x => !FIRST.includes(x))];
 function Ai() {
   const mine = allServices(), a = rapid(), b = review1();

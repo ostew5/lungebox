@@ -5,6 +5,16 @@ function nextRoutine() {
   const l = routines.list, did = [...training.list].reverse().find(w => w.routine && l.some(r => r.id === w.routine));
   return l.length ? l[did ? (l.findIndex(r => r.id === did.routine) + 1) % l.length : 0] : null;
 }
+/** What you'd most likely do today: the next routine, or else whichever repeated session you've gone longest without. {name, routine} or null. */
+function likelyNext() {
+  const r = nextRoutine();
+  if (r) return {name: r.name, routine: r};
+  const done = training.list.filter(w => isDone(w) && hasSets(w)).slice(-20), by = {};
+  // "Evening workout" is the app's own name for one, so two of them needn't be alike.
+  for (const w of done) if (w.title && !/^((morning|afternoon|evening) )?workout$/i.test(w.title)) (by[w.title] = by[w.title] || []).push(w);
+  const due = Object.values(by).filter(l => l.length > 1).map(l => l[l.length - 1]).sort((a, b) => a.start - b.start)[0], w = due || done[done.length - 1];
+  return w ? {name: due ? w.title : 'last workout', routine: {id: null, name: due ? w.title : defaultTitle(), blocks: toRoutine(blocksOf(w))}} : null;
+}
 function glance() {
   const T = today(), d = loadDay(T), t = dayTotals(d), g = dayGoals(T), b = body.days[T] || {}, last = lastBody('kg'), r = nextRoutine();
   return {date: T, kcal: Math.round(t.energy_kcal), kcalGoal: Math.round(g.energy_kcal || 0), protein: Math.round(t.protein_g), proteinGoal: Math.round(g.protein_g || 0),

@@ -21,7 +21,7 @@ function Sport({s}) {
   const start = d.start ?? Date.now() - (d.mins || 0) * 60000, ahead = start > Date.now(), ready = d.kind && d.effort && d.mins > 0;
   const phone = training.list.filter(w => w.from === 'phone' && dateText(w.start) === dateText(start));
   const save = () => { const id = saveSession({...d, id: s.id, start, name}), k = dateText(start), f = fuelFor(k); closeSheet(); notice(f.kcal && goalsOn(k).energy_kcal ? `Saved. +${energy(f.kcal)} ${energyUnit()} for ${f.what}` : ahead ? 'Saved as planned' : `Saved ${sportTitle(d.kind, name).toLowerCase()}`); };
-  return html`<${Sheet} title=${old ? 'Edit session' : 'Log sport or training'} foot=${html`<button class="btn main" disabled=${!ready} onClick=${save}>${ahead ? 'Save as planned' : 'Save'}</button>`}>
+  return html`<${Sheet} title=${old ? 'Edit session' : 'Log sport'} foot=${html`<button class="btn main" disabled=${!ready} onClick=${save}>${ahead ? 'Save as planned' : 'Save'}</button>`}>
     <h2 style="margin-top:8px">What</h2><${Pills} items=${SPORT_KINDS.map(k => [k.id, k.name])} on=${d.kind} pick=${kind => set({kind})}/>
     ${named && html`<input class="text" style="margin-top:12px" aria-label=${team ? 'Which sport' : 'Name'} placeholder=${team ? 'Which sport? e.g. Football' : 'Name (optional)'} value=${name} onInput=${e => set({name: e.target.value})}/>`}
     <h2>How long</h2><${Pills} items=${MINS.map(m => [m, `${m} min`])} on=${d.mins} pick=${mins => set({mins})}/>
@@ -35,10 +35,10 @@ function Sport({s}) {
 /** A gym session from earlier: when and how long first, then the usual tracker. */
 function LogPast() {
   const [d, setD] = useState({start: Date.now() - 86400000, mins: 60}), ok = d.mins > 0 && d.start + d.mins * 60000 <= Date.now();
-  return html`<${Sheet} title="Log a past workout" foot=${html`<button class="btn main" disabled=${!ok || !!active} onClick=${() => { startPast(d.start, d.mins); swapSheet('live'); }}>Add the exercises</button>`}>
+  return html`<${Sheet} title="Add past workout" foot=${html`<button class="btn main" disabled=${!ok || !!active} onClick=${() => { startPast(d.start, d.mins); swapSheet('live'); }}>Add the exercises</button>`}>
     <p class="grey" style="margin:4px 0 12px">Say when it was and how long it took, then add what you did.</p><${WhenFields} start=${d.start} mins=${d.mins} set=${(t, mins) => setD({start: t ?? d.start, mins})}/>
     ${active ? html`<p class="hint warn">Finish the workout you have open first.</p>` : !ok && d.mins > 0 && html`<p class="hint warn">That hasn't finished yet. Check the date and time.</p>`}
-    <button class="btn" style="margin-top:16px" onClick=${() => swapSheet('sport')}>It was sport or other training</button><//>`;
+    <button class="btn" style="margin-top:16px" onClick=${() => swapSheet('sport')}>Log sport</button><//>`;
 }
 /** Change when a finished workout was, and how long it took. */
 function Times({s: {id}}) {

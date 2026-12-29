@@ -18,6 +18,8 @@ const dayName = k => {
 const rangeText = (n, z) => (z.hi === null ? `${amount(n, z.lo)} or more` : z.lo ? `${n.k === 'energy_kcal' ? energy(z.lo) : grams(z.lo)} to ${amount(n, z.hi)}` : `up to ${amount(n, z.hi)}`);
 /** How far to go, or over, from that range. */
 const standingText = (n, p) => (p.state === 'togo' ? `${amount(n, p.by)} to go` : p.state === 'over' ? `${amount(n, p.by)} over` : n.kind === 'limit' ? 'Within the limit' : 'On target');
+/** "165 of 2,800 kcal": what you've had against the goal you see everywhere. */
+const ofText = (n, have, goal) => (n.k === 'energy_kcal' ? `${energy(have)} of ${energy(goal)} ${energyUnit()}` : `${grams(have)} of ${grams(goal)} ${n.unit}`);
 const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0).replace('.0', '')} h`);
 const perfText = v => (Math.abs(v) < 0.005 ? 'same as usual' : `${Math.round(Math.abs(v) * 1000) / 10}% ${v > 0 ? 'stronger' : 'weaker'}`);
 const SHORT = {energy_kcal: 'Calories', saturated_fat_g: 'Sat fat'};
@@ -41,12 +43,26 @@ const Icon = ({n, s = 24}) => html`<svg width=${s} height=${s} viewBox="0 0 24 2
 
 /* ---------- navigation: a tab, with sheets stacked on top ---------- */
 const ui = {tab: Native.tab(), sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
+let undoTimer = 0;
 /** Until the first screen is accepted it stays on top, whatever asks for another. */
 const mustAccept = () => settings.notice !== NOTICE;
-const go = p => { if (p.sheets && mustAccept()) p = {...p, sheets: [...p.sheets.filter(s => s.kind !== 'facts'), ui.sheets.find(s => s.kind === 'facts') || {kind: 'facts', key: uid()}]}; Object.assign(ui, p); redraw(); if (window.onNav) onNav(); if (p.tab) requestAnimationFrame(() => window.scrollTo(0, 0)); };
+const go = p => {
+  if (p.sheets && mustAccept()) p = {...p, sheets: [...p.sheets.filter(s => s.kind !== 'facts'), ui.sheets.find(s => s.kind === 'facts') || {kind: 'facts', key: uid()}]};
+  // "Logged, Undo" lasts a few seconds, or until you go somewhere else.
+  if (p.undo) { clearTimeout(undoTimer); undoTimer = setTimeout(() => go({undo: null}), 8000); }
+  else if (ui.undo && ((p.sheets && p.sheets.length) || (p.tab && p.tab !== ui.tab))) p = {...p, undo: null};
+  Object.assign(ui, p);
+  redraw();
+  // A screen opened from Eat keeps Eat lit, though it's drawn by the app.
+  Native.lit(ui.sheets.some(s => s.eat) ? 'camera' : ui.tab);
+  if (window.onNav) onNav();
+  if (p.tab) requestAnimationFrame(() => window.scrollTo(0, 0));
+};
 const sheetOpen = () => ui.sheets.length > 0;
 const openSheet = (kind, props = {}) => go({msg: '', sheets: [...ui.sheets, {...props, kind, key: uid()}]});
 const closeSheet = (n = 1) => go({sheets: ui.sheets.slice(0, -n)});
+/** Back from the top screen. One opened from Eat goes back to Eat. */
+const backOut = () => { const s = ui.sheets[ui.sheets.length - 1]; closeSheet(); if (s && s.eat && !sheetOpen()) Native.go('camera'); };
 /** Swaps the top sheet for another, so back doesn't return to a finished step. */
 const swapSheet = (kind, props = {}) => go({sheets: [...ui.sheets.slice(0, -1), {...props, kind, key: uid()}]});
 const openMeal = (k, id) => openSheet('meal', {k, id});
@@ -56,6 +72,9 @@ const Sheet = ({title, right, children, foot, back}) => html`<div class="sheet">
 /** Small menus slide up over what's behind them. */
 const Menu = ({title, children}) => html`<div class="sheet menu" onClick=${e => { if (e.target === e.currentTarget) closeSheet(); }}><div role="dialog" aria-label=${title}><h2>${title}</h2>${children}<button class="btn" onClick=${() => closeSheet()}>Close</button></div></div>`;
 function notice(msg) { go({msg}); clearTimeout(notice.t); notice.t = setTimeout(() => go({msg: ''}), 6000); }
+const shortDate = (t, long) => new Date(t).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', ...(long ? {year: '2-digit'} : {})});
+/** For charts whose days are counted from 1970 (see dayNo). */
+const dayDate = d => new Date(d * 86400000).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
 const Seg = ({name, items, on, pick}) => html`<div class="seg" role="group" aria-label=${name}>${items.map(([id, t]) => html`<button aria-pressed=${on === id} class=${on === id ? 'on' : ''} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
 const Pills = ({items, on, pick, style}) => html`<div class="pills" style=${style || ''}>${items.map(([id, t]) => html`<button class=${'pill ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
 const Check = ({id, name, about, on, set}) => html`<div class="f"><label for=${id}>${name}${about && html`<small>${about}</small>`}</label><input id=${id} type="checkbox" checked=${on} onChange=${e => set(e.target.checked)}/></div>`;
@@ -64,7 +83,8 @@ function Sure({text, act}) { const [s, setS] = useState(false); return html`<but
 const Working = ({text}) => html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">${text}</p></div>`;
 /** Under anything AI wrote. */
 const ByAi = ({more}) => html`<p class="hint">Written by AI, so it can be wrong.${more ? ` ${more}` : ''}</p>`;
-const NeedsAi = () => (aiReady() ? null : html`<button class="card need" onClick=${() => openSheet('settings')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>`);
+/** dismiss: on Me it can be put away for good. Settings still offers it. */
+const NeedsAi = ({dismiss}) => (aiReady() || (dismiss && settings.aiCardOff) ? null : html`<div class="needbox"><button class=${'card need' + (dismiss ? ' shuts' : '')} onClick=${() => openSheet('settings')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>${dismiss && html`<button class="dismiss" aria-label="Don't show this again" onClick=${() => saveSettings({aiCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`);
 const Choice = ({on, name, about, pick}) => html`<button class=${'choice ' + (on ? 'on' : '')} aria-pressed=${on} onClick=${pick}><b>${name}</b>${about && html`<small>${about}</small>`}</button>`;
 function Num({id, name, unit, v, set, approx, step, start, lo, hi}) {
   const bad = v !== '' && !(v >= lo && v <= hi);
@@ -78,14 +98,15 @@ const HBars = ({rows}) => { const max = Math.max(...rows.map(r => r.v), 1); retu
 function Line({rows, dots = [], fmt, label, date, W = 340}) {
   const [at, setAt] = useState(null);
   if (rows.length < 2) return null;
-  const all = [...rows, ...dots], H = 160, L = 40, t0 = Math.min(...all.map(r => r.t)), t1 = Math.max(...all.map(r => r.t)), vs = all.map(r => r.v), a = Math.min(...vs), b = Math.max(...vs), room = (b - a) * 0.12 || Math.max(1, b * 0.05), lo = Math.max(0, a - room), hi = b + room;
+  const all = [...rows, ...dots], H = 160, L = 40, under = date ? 20 : 0, t0 = Math.min(...all.map(r => r.t)), t1 = Math.max(...all.map(r => r.t)), vs = all.map(r => r.v), a = Math.min(...vs), b = Math.max(...vs), room = (b - a) * 0.12 || Math.max(1, b * 0.05), lo = Math.max(0, a - room), hi = b + room;
   const X = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - 12), Y = v => 10 + (hi - v) / (hi - lo) * (H - 20), s = at !== null && rows[at] ? rows[at] : null;
   const near = e => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W; setAt(rows.reduce((m, p, i) => (Math.abs(X(p.t) - x) < Math.abs(X(rows[m].t) - x) ? i : m), 0)); };
   return html`<p class="grey pt">${s ? html`<b>${fmt(s.v)}</b> ${s.label}` : WIDE.matches ? 'Click the chart for a day' : 'Tap the chart for a day'}</p>
-    <svg class="plot" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`${label}, from ${fmt(rows[0].v)} to ${fmt(rows[rows.length - 1].v)}`} onPointerDown=${near}>
-      ${[lo + (hi - lo) * 0.08, (lo + hi) / 2, hi - (hi - lo) * 0.08].map(v => html`<line x1=${L} x2=${W - 12} y1=${Y(v)} y2=${Y(v)} style="stroke:#3a3a3c;stroke-width:1"/><text class="v" x=${L - 6} y=${Y(v) + 4} text-anchor="end">${+v.toFixed(hi - lo < 10 ? 1 : 0)}</text>`)}
+    <svg class="plot" viewBox=${`0 0 ${W} ${H + under}`} role="img" aria-label=${`${label}, from ${fmt(rows[0].v)} to ${fmt(rows[rows.length - 1].v)}`} onPointerDown=${near}>
+      ${[lo + (hi - lo) * 0.08, (lo + hi) / 2, hi - (hi - lo) * 0.08].map(v => html`<line x1=${L} x2=${W - 12} y1=${Y(v)} y2=${Y(v)} style="stroke:#3a3a3c;stroke-width:1"/><text class="v" x=${L - 6} y=${Y(v) + 4} text-anchor="end">${(+v.toFixed(hi - lo < 10 ? 1 : 0)).toLocaleString('en-AU')}</text>`)}
       ${dots.map(d => html`<circle cx=${X(d.t)} cy=${Y(d.v)} r="3" style="fill:#7c7c82;stroke:none"/>`)}
       <polyline points=${rows.map(r => `${X(r.t).toFixed(1)},${Y(r.v).toFixed(1)}`).join(' ')} style="stroke:#0a8cff;stroke-width:2"/>
       ${!dots.length && rows.length < 40 && rows.map(r => html`<circle cx=${X(r.t)} cy=${Y(r.v)} r="4" style="fill:#0a8cff;stroke:#1c1c1e;stroke-width:2"/>`)}
-      ${s && html`<circle cx=${X(s.t)} cy=${Y(s.v)} r="6" style="fill:#fff;stroke:#0a8cff;stroke-width:3"/>`}</svg>${date && html`<div class="xs" style=${`padding-left:${L / W * 100}%`}>${[t0, (t0 + t1) / 2, t1].map(t => html`<span>${date(t)}</span>`)}</div>`}`;
+      ${s && html`<circle cx=${X(s.t)} cy=${Y(s.v)} r="6" style="fill:#fff;stroke:#0a8cff;stroke-width:3"/>`}
+      ${date && [[t0, 'start'], [(t0 + t1) / 2, 'middle'], [t1, 'end']].map(([t, anchor]) => html`<text class="v day" x=${X(t)} y=${H + 12} text-anchor=${anchor}>${date(t)}</text>`)}</svg>`;
 }

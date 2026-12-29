@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, rpeSaid: false, setupDone: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
+  rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 const pad = n => String(n).padStart(2, '0');
@@ -296,11 +296,12 @@ function trainingLog() {
 
 /* ---------- about you ---------- */
 let profile = readJson('profile', null);
-function saveProfile(p) {
+/** weighs: false when the weight in it is only the one already on record, so changing your age doesn't log a weigh-in. */
+function saveProfile(p, weighs = true) {
   profile = p;
   Native.write('profile', JSON.stringify(p));
   // An exact weight is a weigh-in. An approximate one would spoil the trend.
-  if (!p.approx && settings.weight && okWeight(p.weight) && !weights()[today()]) editBody(today(), {kg: p.weight, approx: false});
+  if (weighs && !p.approx && settings.weight && okWeight(p.weight) && !weights()[today()]) editBody(today(), {kg: p.weight, approx: false});
   redraw();
 }
 
@@ -365,7 +366,7 @@ function saveActive(a) {
 function startWorkout(routine) {
   if (active) return;
   saveActive({id: uid(), start: Date.now(), gym: gear.gym, title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
-    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
+    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.type === 'warmup' && s.kg > 0 ? warmupKg(b.ex, s.kg) : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
   if (settings.locate) locateGym();
 }
 /** A workout done earlier: you give the time and length, so it isn't timed by your typing. */
@@ -375,8 +376,13 @@ function startPast(start, mins) {
   saveActive({id: uid(), start, past: mins, gym: gear.gym, title: `${h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'} workout`, note: '', routine: null, last: Date.now(), restUntil: 0, blocks: []});
 }
 const defaultTitle = () => { const h = new Date().getHours(); return `${h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening'} workout`; };
+const warmupKg = (ex, kg) => { if (findExercise(ex).equip !== 'Barbell') return kg; const f = settings.lb ? 2.20462 : 1, w = loadable(kg * f, settings.lb); return Math.abs(w - kg * f) < 0.05 ? kg : Math.round(w / f * 1000) / 1000; };
+/** A warm-up needs about a minute, not the full rest. */
+const restAfter = (b, s) => (s.type === 'warmup' ? Math.min(restOf(b), 60) : restOf(b));
 /** Greyed-out numbers for a set: the model's suggestion if it has one, else last time's. */
 const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && s.type === 'normal' ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
+  // A warm-up copied from last time may be a weight the plates can't make.
+  if (s.type === 'warmup' && s.kg === null && h.kg > 0) h.kg = warmupKg(b.ex, h.kg);
   if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || a.reps), advice: a};
   // A routine's own time or reps come before last time's. For timed moves the planned number is seconds.
   if (kind === 't' || kind === 'd') return s.secs === null && s.target ? {...h, secs: s.target} : h;
@@ -388,11 +394,11 @@ function logSet(bi, si, at = Date.now()) {
   const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
-  const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restOf(b);
+  const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restAfter(b, b.sets[si]);
   saveActive({...active, blocks, last: at, restUntil: rest && at + rest * 1000 > Date.now() ? at + rest * 1000 : 0});
   return true;
 }
-const kgText = kg => (settings.lb ? `${Math.round(kg * 2.20462 * 10) / 10} lb` : `${Math.round(kg * 100) / 100} kg`);
+const kgText = kg => `${(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100).toLocaleString('en-AU', {maximumFractionDigits: 2})} ${settings.lb ? 'lb' : 'kg'}`;
 /** help: the number is assistance, not load. */
 const setText = (s, kind, help, side) => { const t = oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
 const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km ? `${s.km} km` : '', s.secs ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
@@ -405,7 +411,7 @@ function upcoming(max = 12) {
     const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
     Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
     const round = !b.ss || a.blocks.every(x => x.ss !== b.ss || x.sets.length <= at[1] || x.sets[at[1]].done);
-    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${at[1] + 1} of ${b.sets.length}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restOf(b) : 0});
+    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${setName(b.sets, at[1]).n} of ${setName(b.sets, at[1]).of}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restAfter(b, s) : 0});
   }
   return out;
 }
@@ -432,6 +438,19 @@ window.onLogged = () => {
     logSet(n[0], n[1], at);
   }
 };
+/** One line that says what a just finished workout meant. w is that workout, list every saved one. */
+function finishLine(w, list) {
+  const before = list.filter(x => x.id !== w.id && x.start < w.start && hasSets(x));
+  if (!before.length) return 'First one done.';
+  const records = new Set((w.records || []).map(r => r.ex)).size;
+  if (records) return `New records on ${records} ${records === 1 ? 'exercise' : 'exercises'}.`;
+  // Compared with the last of the same routine or name, or else the last time you did exactly these exercises.
+  const own = /^((morning|afternoon|evening) )?workout$/i, names = x => [...new Set(blocksOf(x).map(b => b.ex))].sort().join(), newest = test => [...before].reverse().find(test);
+  const same = newest(x => (w.routine && x.routine === w.routine) || (x.title === w.title && !own.test(w.title))), like = same || newest(x => names(x) === names(w)), diff = like && volume(like) > 0 && volume(w) > 0 ? Math.round(volume(w) - volume(like)) : null;
+  if (diff !== null) { const than = same && !own.test(w.title) ? `last ${w.title}` : 'last time'; return diff ? `${kgText(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than ${than}.` : `The same total as ${than}.`; }
+  const week = list.filter(x => x.start > w.start - 7 * 86400000 && x.start <= w.start).length;
+  return week > 1 ? `${week} workouts in the last 7 days.` : 'Your first workout in 7 days.';
+}
 /** Saves the workout. Returns its id, or null if no sets were ticked. */
 function finishWorkout(updateRoutine) {
   const blocks = finished(active);
@@ -563,7 +582,7 @@ function restore(text) {
   tellPlatform(); redraw();
   const count = (n, one, many = `${one}s`) => n > 0 && `${n} ${n === 1 ? one : many}`;
   const main = [count(added, 'entry', 'entries'), count(kilos, 'check-in')].filter(Boolean);
-  const also = [count(training.list.length - before.workouts, 'workout'), count(routines.list.length - before.routines, 'routine'), count(gear.list.length - before.gear, 'piece of equipment', 'pieces of equipment'), count(custom.list.length - before.exercises, 'older exercise'),
+  const also = [count(training.list.length - before.workouts, 'workout'), count(routines.list.length - before.routines, 'routine'), count(gear.list.length - before.gear, 'exercise in My exercises', 'exercises in My exercises'), count(custom.list.length - before.exercises, 'older exercise'),
     count(creatine, 'day of creatine', 'days of creatine'), JSON.stringify(settings) !== before.settings && (olderGoals ? 'your older goals' : 'your settings'), JSON.stringify(profile) !== before.profile && 'your profile'].filter(Boolean);
   if (!main.length && !also.length) return 'Everything in that file is already here.';
   return main.length ? `Restored ${listed(main)}.${also.length ? ` Also ${listed(also)}.` : ''}` : `Restored ${listed(also)}.`;

@@ -99,23 +99,23 @@ public final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.w_food);
         double goal = o.optDouble("kcalGoal", 0), had = o.optDouble("kcal", 0), pg = o.optDouble("proteinGoal", 0), p = o.optDouble("protein", 0), unit = o.optBoolean("kj") ? 4.184 : 1;
         String u = o.optBoolean("kj") ? " kJ" : " kcal";
-        double lo = o.optDouble("kcalLo", goal), hi = o.optDouble("kcalHi", goal), plo = o.optDouble("proteinLo", pg);
-        v.setTextViewText(R.id.big, goal <= 0 ? n(had * unit) + u : had > hi ? n((had - hi) * unit) + u + " over" : had < lo ? n((lo - had) * unit) + u + " to go" : "On target");
-        v.setTextViewText(R.id.kcal, n(had * unit) + (goal > 0 ? " of " + n(lo * unit) + " to " + n(hi * unit) : ""));
-        v.setTextViewText(R.id.protein, n(p) + (pg > 0 ? " of " + n(plo) + "+" : "") + " g");
-        v.setImageViewBitmap(R.id.kcalbar, bar(goal > 0 ? had / lo : 0, had > hi && goal > 0 ? 0xFFFF9F0A : 0xFF0A8CFF));
-        v.setImageViewBitmap(R.id.proteinbar, bar(pg > 0 ? p / plo : 0, 0xFF7CC4FF));
+        double lo = o.optDouble("kcalLo", goal), hi = o.optDouble("kcalHi", goal);
+        v.setTextViewText(R.id.big, goal <= 0 ? n(had * unit) + u : had > hi ? n((had - goal) * unit) + u + " over" : had < lo ? n((goal - had) * unit) + u + " to go" : "On target");
+        v.setTextViewText(R.id.kcal, n(had * unit) + (goal > 0 ? " of " + n(goal * unit) : ""));
+        v.setTextViewText(R.id.protein, n(p) + (pg > 0 ? " of " + n(pg) : "") + " g");
+        v.setImageViewBitmap(R.id.kcalbar, bar(goal > 0 ? had / goal : 0, had > hi && goal > 0 ? 0xFFFF9F0A : 0xFF0A8CFF));
+        v.setImageViewBitmap(R.id.proteinbar, bar(pg > 0 ? p / pg : 0, 0xFF7CC4FF));
         v.setOnClickPendingIntent(R.id.root, open(c, 1, "me", null));
         v.setOnClickPendingIntent(R.id.camera, open(c, 2, "camera", null));
         return v;
     }
-    /** A bar, full once on target. */
+    /** A bar, full at the goal. */
     private static Bitmap bar(double full, int color) {
         int w = 600, h = 42;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF3A3A3C);
+        p.setColor(0xFF48484A);
         c.drawRoundRect(0, 9, w, 33, 12, 12, p);
         p.setColor(color);
         float x = (float) (Math.min(1, Math.max(0, full)) * w);
@@ -151,7 +151,7 @@ public final class Widgets {
         String kg = o.optString("weight");
         v.setTextViewText(R.id.small, in ? "Weight today" : "Weight");
         v.setTextViewText(R.id.big, kg.isEmpty() ? "Not yet" : kg);
-        v.setTextViewText(R.id.main, !in ? "Check in" : took || !takes ? "Done" : "Took creatine");
+        v.setTextViewText(R.id.main, !in ? "Check-in" : took || !takes ? "Done" : "Took creatine");
         v.setInt(R.id.main, "setBackgroundResource", in && (took || !takes) ? R.drawable.w_quiet : R.drawable.w_blue);
         v.setViewVisibility(R.id.note, takes ? View.VISIBLE : View.GONE);
         v.setTextViewText(R.id.note, took ? "Creatine taken" : "Creatine not logged");

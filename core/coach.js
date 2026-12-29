@@ -49,7 +49,7 @@ ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${tod
     })};
   }).filter(d => d.blocks.length);
   if (!days.length) throw new Error('No usable routine came back. Try again with a bit more detail.');
-  return {summary: aiText(out.summary), gaps: missing.length ? aiText(out.gaps, `Nothing in your equipment trains ${missing.join(', ').toLowerCase()}.`) : '', days};
+  return {summary: aiText(out.summary), gaps: missing.length ? aiText(out.gaps, `Nothing in My exercises trains ${missing.join(', ').toLowerCase()}.`) : '', days};
 }
 
 const SESSION_SCHEMA = obj({

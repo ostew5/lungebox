@@ -1,6 +1,6 @@
 # Lungebox
 
-A food diary, workout tracker and morning check-in that share one set of data. It reads food from photos with the AI service you choose, using your own key. One codebase makes an Android app and a website you can install.
+A food diary, workout tracker and check-in that share one set of data. It reads food from photos with the AI service you choose, using your own key. One codebase makes an Android app and a website you can install.
 
 - **Website:** https://ostew5.github.io/lungebox/
 - **Android app:** download `Lungebox.apk` from [Releases](https://github.com/ostew5/lungebox/releases)

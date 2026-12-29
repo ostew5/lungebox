@@ -1,13 +1,14 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
   redraw = () => { tick(n => n + 1); tellGlance(); Native.assist(aiReady()); };
   useEffect(() => { tellGlance(); Native.assist(aiReady()); }, []);
-  useEffect(() => Native.tabBar(!mustAccept()));
+  // The first-run questions are one thing at a time, so the tabs wait for them too.
+  useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup')));
   useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
   useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
   return html`<${Tab}/>${WIDE.matches && sheetOpen() && html`<div class="shade" onClick=${() => closeSheet()}/>`}${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
@@ -17,7 +18,8 @@ function App() {
 window.onTab = tab => { const next = ui.after; ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
 /** A photo for a machine or a workout was called off. The camera is about to leave, so keep what was open. */
 window.onComposeCancel = () => { ui.after = ui.sheets; };
-window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', key: uid()}]});
+window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', eat: true, key: uid()}]});
+window.onCapture = () => { if (ui.undo) go({undo: null}); };
 window.onStart = what => {
   if (what === 'checkin') return go({tab: 'me', sheets: [{kind: 'checkin', k: today(), key: uid()}]});
   const r = routines.list.find(x => x.id === what);
@@ -25,14 +27,14 @@ window.onStart = what => {
   if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
 };
 // Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
-window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : closeSheet(); return true; };
+window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : backOut(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
 showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
 showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
-showFind = o => { go({tab: 'me', sheets: [{...o, kind: 'find', key: uid()}]}); };
+showFind = o => { go({tab: 'me', sheets: [{...o, eat: true, kind: 'find', key: uid()}]}); };
 window.onTyped = text => Native.matches(JSON.stringify(quickMatches(text)));
 window.onFind = (text, pick, photos, ask) => showFind({q: text, pick, photos: JSON.parse(photos || '[]'), ask: !!ask});
 // Never over a workout in progress, and not again once it has been left.

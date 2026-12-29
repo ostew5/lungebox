@@ -13,8 +13,8 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  a.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)'),newBlock('Plank')]})");
  A.deepEqual(J(a.run("active.blocks[0].sets.map(s=>s.type)")),['warmup','normal','normal']);const h=J(a.run('hintFor(active.blocks[0],1)'));A.equal(h.kg,80);A.equal(h.reps,12);
  A.deepEqual(J(a.run("suggest1(lastTime(training.list,'Bench Press (Barbell)'),{},findExercise('Bench Press (Barbell)'))")),{kg:82.5,reps:8,up:true});
- let w=JSON.parse(a.g.wo);A.equal(w.next.length,4);A.equal(w.next[0].set,'Warm-up 1 of 3');A.equal(w.next[1].plan,'80 kg × 12');A.equal(w.next[1].ok,true);A.equal(w.next[3].reps,false);A.equal(w.nudge,true);A.equal(w.minutes,3);
- A.equal(a.run('logSet(0,0)'),true);A.equal(a.run('active.blocks[0].sets[0].kg'),40);A(a.run('active.restUntil')>Date.now()+110e3);A.equal(JSON.parse(a.g.wo).next.length,3);
+ let w=JSON.parse(a.g.wo);A.equal(w.next.length,4);A.equal(w.next[0].set,'Warm-up 1 of 1');A.equal(w.next[1].set,'Set 1 of 2');A.equal(w.next[0].rest,60);A.equal(w.next[1].plan,'80 kg × 12');A.equal(w.next[1].ok,true);A.equal(w.next[3].reps,false);A.equal(w.nudge,true);A.equal(w.minutes,3);
+ A.equal(a.run('logSet(0,0)'),true);A.equal(a.run('active.blocks[0].sets[0].kg'),40);A(a.run('active.restUntil')>Date.now()+50e3&&a.run('active.restUntil')<=Date.now()+60e3,'a warm-up gets a minute');A.equal(JSON.parse(a.g.wo).next.length,3);
  // logged from the notification: as planned, with typed reps, with typed weight, and nonsense
  a.g.logs=[{at:Date.now()-60000,said:'82.5 x 9'},{at:Date.now(),said:'10'}];a.run('onLogged()');A.deepEqual(J(a.run('active.blocks[0].sets.slice(1).map(s=>[s.kg,s.reps])')),[[82.5,9],[82.5,10]]);
  a.g.logs=[{at:1,said:'what'}];a.run('onLogged()');A.equal(a.run('active.blocks[1].sets[0].done'),undefined);
@@ -147,7 +147,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   A.deepEqual(saved()[0].sets.map(s=>[s.kg,s.reps]),[[20,10],[50,6],[40,8]],'new weights are kept, unticked sets as they were');A.equal(saved()[0].note,'Seat 3');A.equal(saved()[0].id,'r0');
   // a swap, an added drop set and a one-off note, then keep it as it was
   const was=saved();start();r.run("saveActive({...active,blocks:active.blocks.map((b,i)=>i?b:{...b,ex:'Chest Press (Machine)',note:'bench taken',pin:'',sets:[...b.sets,newSet('drop')]})});setSet(0,1,{kg:60,reps:8});logSet(0,1)");
-  A.deepEqual(changes(),['Swapped Bench Press (Barbell) for Chest Press (Machine)','Chest Press (Machine): 4 sets, not 3']);r.run('finishWorkout(false)');A.deepEqual(saved(),was);A.equal(r.run("training.list.at(-1).blocks[0].note"),'bench taken');
+  A.deepEqual(changes(),['Swapped Bench Press (Barbell) for Chest Press (Machine)','Chest Press (Machine): 3 sets, not 2']);r.run('finishWorkout(false)');A.deepEqual(saved(),was);A.equal(r.run("training.list.at(-1).blocks[0].note"),'bench taken');
   start();r.run("saveActive({...active,blocks:[active.blocks[1],{...active.blocks[0],note:'today only'},newBlock('Plank')]});setSet(1,1,{kg:50,reps:8});logSet(1,1)");A.deepEqual(changes(),['Changed the order'],'an added exercise that was never done is left out');
   r.run('finishWorkout(true)');A.deepEqual(saved().map(b=>[b.ex,b.note,b.id]),[['Bicep Curl (Dumbbell)','','r1'],['Bench Press (Barbell)','Seat 3','r0']]);
   start();r.run("saveActive({...active,blocks:[active.blocks[0]]});setSet(0,0,{kg:10,reps:8});logSet(0,0)");A.deepEqual(changes(),['Removed Bench Press (Barbell)']);r.run('discardWorkout()');
@@ -162,5 +162,18 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  {const t=Date.now()-200*864e5,r=app({workouts:JSON.stringify({list:[{id:'o',start:t,end:t+36e5,title:'Pull',type:'strength',from:'forkcast',blocks:[{id:'b',ex:'Deadlift (Barbell)',note:'mixed grip',ss:'',sets:[{type:'normal',kg:100,reps:5},{type:'normal',kg:100,reps:5}]}]}]})});
   const sets=J(r.run("tables().find(s=>s.name==='Sets')")),n=sets.cols.findIndex(c=>c.h==='note');A.deepEqual(sets.rows.map(x=>x[n]),['mixed grip','']);
   A.match(r.run('snapshot()'),/Monthly bests over the whole history[^]*\d{4}-\d\d,Deadlift \(Barbell\),1,116\.7,1000/);}
+ // ---- one number, one name: set names as the table shows them, loadable weights, one best and latest max, commas
+ {const sets=['warmup','warmup','normal','drop','failure'].map(type=>({type}));A.deepEqual(sets.map((x,i)=>W.setName(sets,i).name),['warm-up 1','warm-up 2','set 1','drop set','set 2']);
+  A.equal(W.setName([{type:'warmup'},{type:'normal'}],0).name,'warm-up');A.equal(W.loadable(43.75),42.5);A.equal(W.loadable(12),20);A.equal(W.loadable(97,true),95);
+  A.equal(W.maxes([]),null);A.deepEqual(W.maxes([{e1rm:116.7},{e1rm:110.8}]),{best:116.7,latest:110.8});A.equal(W.countText([{type:'warmup'},{type:'normal'}]),'1 set, plus 1 warm-up');
+  const blocks=[{sets:[{done:1},{done:null}]},{sets:[{done:2},{done:null}]},{sets:[{done:null}]}];A.deepEqual(W.nextSet(blocks),[1,1],'stays with what you last logged');
+  blocks[1].sets[1].done=3;A.deepEqual(W.nextSet(blocks),[2,0],'then down');blocks[2].sets[0].done=4;A.deepEqual(W.nextSet(blocks),[0,1],'and back to what was skipped');}
+ // ---- the finish line, what to repeat, and a warm-up's shorter rest
+ {const t=Date.now(),day=864e5,w=(id,ago,title,kg,more={})=>({id,start:t-ago*day,end:t-ago*day+36e5,title,type:'strength',from:'forkcast',blocks:[{id:'b',ex:title==='Pull'?'Deadlift (Barbell)':'Bench Press (Barbell)',note:'',rest:120,ss:'',sets:[{type:'normal',kg,reps:5,done:1}]}],...more});
+  const list=[w('1',9,'Push',100),w('2',8,'Pull',150),w('3',5,'Push',110),w('4',4,'Pull',150),w('5',0,'Push',75)],r=app({workouts:JSON.stringify({list})}),line=(x,l=list)=>r.run(`finishLine(${JSON.stringify(x)},${JSON.stringify(l)})`);
+  A.equal(line(list[4]),'175 kg less than last Push.');A.equal(line(list[0],[list[0]]),'First one done.');A.equal(line({...list[4],records:[{ex:'Bench Press (Barbell)'}]}),'New records on 1 exercise.');
+  A.equal(r.run('likelyNext().name'),'Pull','Push was done today');A.equal(r.run('kgText(1234.5)'),'1,234.5 kg');
+  A.equal(r.run("warmupKg('Bench Press (Barbell)',43.75)"),42.5);A.equal(r.run("warmupKg('Bicep Curl (Dumbbell)',7)"),7);
+  A.equal(r.run("restAfter({rest:180},{type:'warmup'})"),60);A.equal(r.run("restAfter({rest:30},{type:'warmup'})"),30);A.equal(r.run("restAfter({rest:180},{type:'normal'})"),180);}
  fs.writeFileSync('/tmp/f.xlsx',Buffer.from(a.g.file,'base64'));console.log('train ok');
 })().catch(e=>{console.error(e);process.exit(1)});
