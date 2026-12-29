@@ -9,12 +9,8 @@
      onAgain()                 the person asked, on the capture screen, to repeat an earlier meal
      onBack()                  back was pressed. Returns true if a sheet was closed (sheetOpen() says if one is)
      onResumeApp()             the app came back to the front
-     onLogged()                a set was logged outside the app, collect it with takeLogged
-     onWorkoutOpen()           the person tapped the workout notification
-     onStart(what)             a widget asked to start something: a routine's id, or 'checkin'
      onDictate(text)           dictated words, when a screen asked for them
      onImport(text)            contents of a file picked after restore()
-     onHealth(status, json)    after healthAsk (json null) or healthRead (json with workouts, weights, fat, height, or error)
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
    It also serves photo/ID and thumb/ID as JPEGs, and shows its own capture screen. */
@@ -37,19 +33,40 @@ const CONNECTOR = {
   export: 2,      // (filename, json): let the person save a file
   exportFile: 3,  // (filename, type, base64): the same for files that aren't text, such as Excel
   restore: 0,     // let the person pick a file, then call onImport
-  health: 0,      // -> 'none' if the platform has no health data, 'ask' if not allowed yet, 'on'
-  healthAsk: 0, healthRead: 1,  // ask for access, and read the last N days. Both answer through onHealth
-  workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes, glow}. Time the rest,
-                  // keep the workout visible, and remind the person to log a set where the platform can
-  takeLogged: 0,  // -> JSON array of things done outside the app, removing them: a set {at, said}, or a change to the rest {rest: when it ends, or 0}
-  glow: 0,        // -> can the screen light up for the next set while the phone is locked? 'on', 'blocked' by a phone setting, or 'none'
-  glowAsk: 0, glowTry: 0,  // open that setting, and show what it looks like
-  addWidget: 1,   // ('food', 'workout' or 'morning'): offer to put that widget on the home screen. '' only asks. -> true if the platform can
-  glance: 1,      // (json from core/glance.js): what home screen widgets should show
+  workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes, glow}. Time the rest. The rest
+                  // of what is sent is for the extras below
   locate: 0,      // find where the phone is, once, asking permission if needed. Never in the background. Answers through onPlace
   country: 0,     // -> two-letter country code or ''
   crash: 0,       // -> last crash text or null
 };
+/* Extras: things only some platforms can do. A platform provides the ones it has as objects called NativeGlow, NativeWidgets and so on, and leaves the
+   others out. The screens ask EXTRA.glow and so on, and show a feature only where it exists, so a connector never needs a pretend version. Part of an extra
+   isn't allowed: all of its methods or none. */
+const EXTRAS = {
+  Reminders: {    // keeps a workout visible outside the app, and reminds the person to log a set. Calls onLogged() when something is waiting, and onWorkoutOpen() when tapped
+    takeLogged: 0,  // -> JSON array of things done outside the app, removing them: a set {at, said}, or a change to the rest {rest: when it ends, or 0}
+  },
+  Glow: {         // lights the screen of a locked phone when a rest ends
+    status: 0,      // -> 'on', or 'blocked' by a phone setting
+    ask: 0,         // open that setting
+    preview: 0,     // show what it looks like
+  },
+  Widgets: {      // on the home screen. Calls onStart(what) when one asks to start something: a routine's id, or 'checkin'
+    show: 1,        // (json from core/glance.js): what they should say now
+    canAdd: 0,      // -> true if the home screen lets an app offer one
+    add: 1,         // ('food', 'workout' or 'morning'): offer it
+  },
+  Health: {       // workouts and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
+                  // weights, fat, height or error after read
+    name: 0,        // -> what the person knows it as, such as Health Connect
+    status: 0,      // -> 'none' if there is nothing to connect to, 'ask' if not allowed yet, 'on'
+    ask: 0, read: 1,  // ask for access, and read the last N days
+  },
+};
+/** The extras this platform has: {glow, widgets, ...}, each null if it hasn't. */
+const findExtras = from => Object.fromEntries(Object.keys(EXTRAS).map(k => [k.toLowerCase(), from[`Native${k}`] || null]));
+const missingFromExtras = from => Object.entries(EXTRAS).flatMap(([k, methods]) => (from[`Native${k}`] ? Object.keys(methods).filter(m => typeof from[`Native${k}`][m] !== 'function').map(m => `Native${k}.${m}`) : []));
 const missingFromConnector = n => Object.keys(CONNECTOR).filter(k => typeof n[k] !== 'function');
-if (typeof module !== 'undefined') module.exports = {CONNECTOR, missingFromConnector};
-else if (missingFromConnector(Native).length) throw new Error(`Connector is missing: ${missingFromConnector(Native).join(', ')}`);
+if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};
+else if (missingFromConnector(Native).length || missingFromExtras(window).length) throw new Error(`Connector is missing: ${[...missingFromConnector(Native), ...missingFromExtras(window)].join(', ')}`);
+const EXTRA = findExtras(typeof window === 'undefined' ? {} : window);

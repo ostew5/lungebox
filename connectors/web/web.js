@@ -238,6 +238,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopC
 let restTimer = 0;
 function saveFile(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
+// No extras: a page can't light a locked phone, sit on the home screen, see the phone being picked up or read its health app.
 window.Native = {
   web: true,
   read: n => (n in mem ? mem[n] : null),
@@ -265,20 +266,11 @@ window.Native = {
   dictate: () => (Speech ? dictate(t => window.onDictate && onDictate(t)) : toast("This browser can't take dictation. Use the mic on your keyboard.")),
   hasPhoto: id => have.has(id),
   deletePhoto: id => { have.delete(id); tx('photos', 'readwrite', s => s.delete(id)).catch(() => {}); },
-  health: () => 'none',   // browsers can't reach Health Connect
-  healthAsk: () => {},
-  healthRead: days => {},
   workout: json => {  // a page can time the rest while it's open. It can't see the phone being picked up
     clearTimeout(restTimer);
     const w = json ? JSON.parse(json) : null, left = w ? w.restUntil - Date.now() : 0;
     if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); new Audio('latch.mp3').play().catch(() => {}); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
   },
-  takeLogged: () => '[]',
-  glow: () => 'none',   // a page can't light a locked phone
-  glowAsk: () => {},
-  glowTry: () => {},
-  addWidget: which => false,
-  glance: json => {},   // or have widgets
   crash: () => localStorage.getItem('servings.crash'),
   export: (name, json) => saveFile(name, new Blob([json], {type: 'application/json'})),
   exportFile: (name, type, data) => saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})),

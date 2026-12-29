@@ -55,7 +55,8 @@ import org.json.JSONObject;
 /** The Android connector: native camera first, with the shared app (core/ and ui/, in a WebView) loading behind it. See core/connector.js for the contract. Also files, key storage and API calls. */
 public class MainActivity extends Activity implements Cam.Listener, CaptureScreen.Actions {
     private static final String ORIGIN = "https://servings.invalid/";
-    private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, HEALTH = 7, NOTIFY = 8, PLACE = 9;
+    private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, NOTIFY = 8, PLACE = 9;
+    static final int HEALTH = 7;
     private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
@@ -68,8 +69,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private CaptureScreen capture;
     private Cam cam;
     private KeyVault vault;
-    private Health health;
-    private long healthAsked;
+    Health health;
+    private final Extras extras = new Extras(this);
+    long healthAsked;
     private SharedPreferences prefs;
     private File data, photos;
     private byte[] exportData;
@@ -80,7 +82,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private boolean resumed, dictateToWeb, loaded;
     private String waiting;
     private long leftAt;
-    private final ExecutorService io = Executors.newFixedThreadPool(3);
+    final ExecutorService io = Executors.newFixedThreadPool(3);
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -259,7 +261,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         js("window.onPlace&&onPlace(" + JSONObject.quote(status) + "," + json + ")");
     }
 
-    private void tellHealth(String json) {
+    void tellHealth(String json) {
         js("window.onHealth&&onHealth(" + JSONObject.quote(health.status()) + "," + (json == null ? "null" : JSONObject.quote(json)) + ")");
     }
 
@@ -273,6 +275,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         web.setBackgroundColor(Color.BLACK);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(), "Native");
+        extras.attach(web);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return serve(r.getUrl());
@@ -491,7 +494,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         });
     }
 
-    private void open(final Intent i, final int code) {
+    void open(final Intent i, final int code) {
         runOnUiThread(new Runnable() {
             @Override public void run() {
                 try {
@@ -752,41 +755,6 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                     prefs.edit().putBoolean("notify", true).apply();
                     requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, NOTIFY);
                 }
-            } });
-        }
-
-        @JavascriptInterface public boolean addWidget(String which) { return Widgets.pin(MainActivity.this, which); }
-        @JavascriptInterface public void glance(String json) { Widgets.save(MainActivity.this, json); }
-
-        /** Android 14 and later let people turn this off for an app. */
-        @JavascriptInterface public String glow() {
-            if (android.os.Build.VERSION.SDK_INT < 34) return "on";
-            try { return (Boolean) android.app.NotificationManager.class.getMethod("canUseFullScreenIntent").invoke(getSystemService(NOTIFICATION_SERVICE)) ? "on" : "blocked"; } catch (Exception e) { return "on"; }
-        }
-        @JavascriptInterface public void glowAsk() { open(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:" + getPackageName())), 0); }
-        @JavascriptInterface public void glowTry() {
-            runOnUiThread(new Runnable() { @Override public void run() { startActivity(new Intent(MainActivity.this, GlowActivity.class).putExtra("demo", true).putExtra("plan", "77.5 kg \u00d7 8")); } });
-        }
-
-        @JavascriptInterface public String takeLogged() { return WorkoutService.takeLogged(MainActivity.this); }
-
-        @JavascriptInterface public String health() { return health.status(); }
-
-        @JavascriptInterface public void healthAsk() {
-            runOnUiThread(new Runnable() { @Override public void run() {
-                healthAsked = System.currentTimeMillis();
-                requestPermissions(Health.PERMISSIONS, HEALTH);
-            } });
-        }
-
-        @JavascriptInterface public void healthRead(final int days) {
-            io.execute(new Runnable() { @Override public void run() {
-                String out;
-                try { out = health.read(days).toString(); } catch (Throwable e) {
-                    Throwable t = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
-                    out = "{\"error\":" + JSONObject.quote(t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage())) + "}";
-                }
-                tellHealth(out);
             } });
         }
 

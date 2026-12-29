@@ -219,13 +219,13 @@ const isActive = () => !!active;
 const briefSets = w => blocksOf(w).map(b => { const x = b.sets.filter(s => s.type !== 'warmup'), t = x.reduce((m, s) => (!m || (s.kg || 0) > (m.kg || 0) || ((s.kg || 0) === (m.kg || 0) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
   return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${t.kg} kg x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}` : ''}`; });
 const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: Math.round((w.end - w.start) / 60000), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
-const syncHealth = () => { if (Native.health() === 'on') Native.healthRead(30); };
+const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
 let found = {}; // body numbers the phone knows, offered during setup
 window.onHealth = (status, json) => {
   if (!json) { if (status === 'on') syncHealth(); return redraw(); }
   const h = JSON.parse(json);
-  if (h.error) { healthNote = `Couldn't read Health Connect. ${h.error}`; return redraw(); }
-  healthNote = h.allowed ? '' : 'Health Connect is on, but Lungebox can\'t see workouts. Allow Exercise there.';
+  if (h.error) { healthNote = `Couldn't read ${EXTRA.health.name()}. ${h.error}`; return redraw(); }
+  healthNote = h.allowed ? '' : `${EXTRA.health.name()} is on, but Lungebox can't see workouts. Allow Exercise there.`;
   const since = Date.now() - 30 * 86400000, ids = new Set(h.workouts.map(w => w.id));
   // Drop phone workouts that were deleted at the source, then add what's new.
   const keep = training.list.filter(w => w.from !== 'phone' || w.start < since || ids.has(w.id));
@@ -357,7 +357,7 @@ function readReply(said) {
 const setSet = (bi, si, change) => saveActive({...active, blocks: active.blocks.map((b, i) => (i !== bi ? b : {...b, sets: b.sets.map((s, j) => (j !== si ? s : {...s, ...change}))}))});
 /** What was done from the notification or a widget: sets [{at, said}], said being what was typed, if anything, and changes to the rest [{rest}]. */
 window.onLogged = () => {
-  for (const {at, said, rest} of JSON.parse(Native.takeLogged())) {
+  for (const {at, said, rest} of EXTRA.reminders ? JSON.parse(EXTRA.reminders.takeLogged()) : []) {
     if (rest !== undefined) { if (active && !active.editing) saveActive({...active, restUntil: rest}); continue; }
     const n = active && !active.editing && nextSet(active.blocks), r = said ? readReply(said) : {};
     if (!n || !r) continue;
