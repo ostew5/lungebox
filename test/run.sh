@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 build.py
-for t in connectors logic logic2 core more carry train gym reps moves pick ai; do node test/$t.js; done
+for t in connectors logic logic2 core more carry train gym reps moves pick ai fuzz; do node test/$t.js; done
 python3 test/screens.py | tail -1
 python3 test/clear.py | tail -1
 python3 test/web.py | tail -5

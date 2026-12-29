@@ -21,19 +21,24 @@ const loadDay = k => cache[k] || (cache[k] = tidyDay(k, readJson(k, {date: k, me
 function tidyDay(k, d) {
   if (!isObj(d)) return {date: k, meals: []};
   d.meals = (Array.isArray(d.meals) ? d.meals : []).filter(isObj);
+  if ('creatine' in d && storedNum(d.creatine) === null) delete d.creatine;
   for (const m of d.meals) {
     if (typeof m.time !== 'string' || !/^\d\d?:\d\d/.test(m.time)) m.time = '12:00';
     if (!Array.isArray(m.photos)) m.photos = [];
+    if ('creatine_g' in m && storedNum(m.creatine_g) === null) delete m.creatine_g;
+    for (const x of ['name', 'note', 'description']) if (x in m && typeof m[x] !== 'string') m[x] = '';
     if (!m.items) continue;
     m.items = (Array.isArray(m.items) ? m.items : []).filter(isObj);
     for (const i of m.items) {
       if (storedNum(i.quantity) === null) i.quantity = 0;
+      i.name = named(i.name) || 'Food';
+      for (const x of ['basis', 'source', 'source_detail', 'confidence']) if (x in i && typeof i[x] !== 'string') i[x] = '';
       i.per_basis = Object.fromEntries(Object.entries(isObj(i.per_basis) ? i.per_basis : {}).map(([n, v]) => [n, storedNum(v)]));
     }
   }
   return d;
 }
-const isDay = k => /^\d{4}-\d\d-\d\d$/.test(k);
+const isDay = k => typeof k === 'string' && /^\d{4}-\d\d-\d\d$/.test(k);
 const allDays = () => JSON.parse(Native.list()).filter(isDay).sort();
 /** Photos with the meal shot first. Entries from version 1 have no cover, so they use their first photo. */
 const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0]; return m.photos.length ? [c, ...m.photos.filter(p => p !== c)] : []; };
@@ -345,6 +350,7 @@ function tidyBody(b) {
   for (const [k, d] of Object.entries(isObj(b) && isObj(b.days) ? b.days : {})) if (isObj(d)) {
     const out = {...d};
     for (const x of ['kg', 'height', 'sleep', 'energy', 'soreness', 'cycleDay']) if (x in out && storedNum(out[x]) === null) delete out[x];
+    if ('kg' in out && !(out.kg >= 30 && out.kg <= 300)) delete out.kg; // as a weigh-in or a backup would refuse it
     if ('fat' in out && !(isObj(out.fat) && storedNum(out.fat.pct) !== null)) delete out.fat;
     if ('tape' in out) out.tape = numbers(isObj(out.tape) ? out.tape : {});
     days[k] = out;
@@ -591,14 +597,15 @@ function restore(text) {
   for (const d of data.days) {
     if (!d || !isDay(d.date) || !Array.isArray(d.meals)) continue;
     const have = new Set(loadDay(d.date).meals.map(m => m.id));
-    const fresh = d.meals.filter(m => m && m.id && !have.has(m.id) && /^\d\d:\d\d$/.test(m.time) && (!m.items || (Array.isArray(m.items) && m.items.every(validItem))))
+    const fresh = d.meals.filter(m => m && m.id && !have.has(m.id) && typeof m.time === 'string' && /^\d\d:\d\d$/.test(m.time) && (!m.items || (Array.isArray(m.items) && m.items.every(validItem))))
       .map(m => ({...tidyMeal(m), note: m.note || '', photos: tidyMeal(m).photos.filter(p => Native.hasPhoto(p)), status: m.items ? 'done' : 'failed'}));
-    if (d.creatine > 0 && !creatineOf(loadDay(d.date))) { editDay(d.date, x => { x.creatine = d.creatine; }); creatine++; }
+    tidyDay(d.date, {meals: fresh}); // the same care as a day read from the phone
+    if (storedNum(d.creatine) > 0 && !creatineOf(loadDay(d.date))) { editDay(d.date, x => { x.creatine = d.creatine; }); creatine++; }
     if (fresh.length) { editDay(d.date, x => x.meals.push(...fresh)); added += fresh.length; }
   }
   let kilos = 0;
   const bodyDays = data.body && data.body.days ? data.body.days : Object.fromEntries(Object.entries(data.weight || {}).map(([k, kg]) => [k, {kg}]));
-  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { editBody(k, v); kilos++; }
+  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const clean = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).length) { editBody(k, clean); kilos++; } }
   const fresh = (now, more) => (Array.isArray(more) ? more.filter(x => x && named(x.name) && !now.some(y => (x.id ? y.id === x.id : y.name === x.name))) : []);
   if (data.gear && Array.isArray(data.gear.list)) {
     const g = data.gear, more = fresh(gear.list, g.list).filter(x => x.start && x.kind && !gearOf(x.name)).map(x => ({...x, photo: x.photo && Native.hasPhoto(x.photo) ? x.photo : null}));

@@ -10,7 +10,7 @@ const EXPORTS = {food: ['Meals', 'Foods', 'Goals'], training: ['Workouts', 'Sets
 /** Which part of the export a column of Days or Workouts belongs to. */
 const partOf = (sheet, h) => (sheet === 'Days' ? (/^(date|weekday)$/.test(h) ? '' : /^(workouts|training_|hard_sets|goal_training)/.test(h) ? 'training' : /^(weight_kg|body_fat|sleep|energy_1|soreness)/.test(h) ? 'body' : 'food') : sheet === 'Workouts' && /carbs_|kcal_|since_meal/.test(h) ? 'food' : '');
 /** A last guard on every cell: blank rather than a number that can't be, or anything that isn't a value. Only changes against usual can be below 0. */
-const cleanCell = (v, h) => (v === undefined || (typeof v === 'object' && v !== null) || (typeof v === 'number' && (!Number.isFinite(v) || (v < 0 && h !== 'goal_change_kcal' && h !== 'vs_usual_pct'))) ? null : v);
+const cleanCell = (v, h) => (v === undefined || (v !== null && typeof v !== 'number' && typeof v !== 'string') || (typeof v === 'number' && (!Number.isFinite(v) || (v < 0 && h !== 'goal_change_kcal' && h !== 'vs_usual_pct'))) ? null : v);
 /** from, to: first and last day to include, or '' for no limit. parts: which of EXPORTS to include, or null for all. */
 function tables(from = '', to = '', parts = null) {
   const keys = allDays().filter(k => k >= from), N = NUTRIENTS, log = Object.fromEntries(trainingLog().map(x => [x.w.id, x])), lifts = training.list.filter(w => isDone(w) && dayKey(new Date(w.start)) >= from); // planned sessions haven't happened

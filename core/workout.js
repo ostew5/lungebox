@@ -17,7 +17,7 @@ function tidySet(s) {
 /** A saved workout or routine with nothing in it that can break a screen. Sets and blocks without an exercise name go. */
 function tidyShape(w) {
   const out = {...w};
-  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined && out[k] !== null && typeof out[k] !== 'string') out[k] = String(named(out[k]));
+  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined && typeof out[k] !== 'string') out[k] = named(out[k]);
   if (w.sets !== undefined) out.sets = (Array.isArray(w.sets) ? w.sets : []).filter(s => isObj(s) && named(s.ex)).map(s => ({...tidySet(s), ex: named(s.ex)}));
   if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(b => ({...b, ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
   return out;

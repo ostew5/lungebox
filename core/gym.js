@@ -15,7 +15,7 @@ function tidySaved() {
   const list = l => (Array.isArray(l) ? l : []), write = (name, was, now) => { if (JSON.stringify(was) !== JSON.stringify(now)) Native.write(name, JSON.stringify(now)); return now; };
   const names = l => list(l).filter(x => isObj(x) && named(x.name)).map(x => ({...x, name: named(x.name)}));
   training = write('workouts', training, {...training, list: tidyWorkouts(training.list)});
-  routines = write('routines', routines, {...routines, list: list(routines.list).filter(isObj).map(r => ({r, t: tidyShape(r)})).filter(({r, t}) => t.blocks && (t.blocks.length || !list(r.blocks).length)).map(x => x.t)});
+  routines = write('routines', routines, {...routines, list: list(routines.list).filter(isObj).map(r => ({r, t: tidyShape(r)})).filter(({r, t}) => t.blocks && (t.blocks.length || !list(r.blocks).length)).map(x => ({...x.t, name: x.t.name || 'Routine'}))});
   custom = write('exercises', custom, {...custom, list: names(custom.list)});
   if (active) active = write('active', active, isObj(active) && Number.isFinite(active.start) ? {...tidyShape(active), blocks: tidyShape(active).blocks || []} : null);
   gear = write('gear', gear, {...gear, gyms: list(gear.gyms).filter(isObj), list: names(gear.list), pending: list(gear.pending).filter(isObj)});
