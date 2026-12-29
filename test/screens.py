@@ -301,7 +301,7 @@ async def main():
     for q in("'sport'","'logpast'","'past'","'times',{id:training.list[0].id}","'week'","'you'","'coach'"): await s.evaluate(f"go({{sheets:[]}});openSheet({q})"); await s.wait_for_timeout(60); r=await s.evaluate("(x=>[x.scrollWidth,x.clientWidth])([...document.querySelectorAll('.sheet')].pop())"); assert r[0]<=r[1],(q,r)
 
     # ---- hard to break: quick double taps, taps as things move, and typed nonsense
-    t=await page({'settings':F['settings'],'gear':F['gear'],'workouts':F['workouts']},'train')
+    t=await page({'settings':F['settings'],'gear':F['gear']},'train') # no history, so each exercise starts with three plain sets
     await t.evaluate("startWorkout(null);saveActive({...active,blocks:[newBlock('Plank'),newBlock('Bench Press (Barbell)')]});openSheet('live')"); await t.wait_for_timeout(100)
     tick=t.locator('[data-block="1"] [aria-label="Log set 1"]'); await t.fill('[data-block="1"] [aria-label="Weight, set 1"]','80'); await t.fill('[data-block="1"] [aria-label="Reps, set 1"]','0')
     await tick.dblclick(); await t.wait_for_timeout(60); x=(await J(t,'active'))['blocks'][1]['sets'][0]; assert x['done'] and x['reps']==0 and x['kg']==80,x # a double tap is one tick, and 0 stays 0
@@ -332,6 +332,37 @@ async def main():
     # an open app rolls over at midnight
     await t.evaluate("go({sheets:[],tab:'me'})"); await t.clock.run_for(9*3600000); await t.wait_for_timeout(100); assert await t.evaluate('today()')=='2026-12-29'
     await t.context.close()
+
+    # ---- the pinned button says what it will log, keystroke by keystroke, without leaving the box
+    B='Overhead Press (Barbell)'; DB='Lateral Raise (Dumbbell)'
+    m=await page({'settings':json.dumps(dict(notice=1,rpe=True,autoRest=False)),'profile':F['profile']},'train')
+    assert await m.is_visible('text=Import from Hevy or another app')
+    await m.evaluate("([B,D])=>{for(const n of [B,D])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));startWorkout(null);saveActive({...active,blocks:[newBlock(B),newBlock(D)]});openSheet('live')}",[B,DB]); await m.wait_for_timeout(150)
+    assert await m.is_visible('text=/Start with 5 minutes easy/')
+    btn=m.locator('.logbar .btn.main'); kg=m.locator('[data-block="0"] [aria-label="Weight, set 1"]'); reps=m.locator('[data-block="0"] [aria-label="Reps, set 1"]')
+    await kg.click(); await m.keyboard.type('5'); assert (await btn.inner_text()).startswith('Log 5 kg')
+    await m.keyboard.type('2.5'); assert (await btn.inner_text()).startswith('Log 52.5 kg') and await kg.input_value()=='52.5' and await kg.evaluate('e=>e===document.activeElement')
+    said=await btn.inner_text(); await btn.evaluate('e=>e.click()'); await m.wait_for_timeout(100); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['done'] and said.replace('\n',' ')==f"Log 52.5 kg × {x['reps']}" and x['kg']==52.5,(said,x)
+    # reps changed on a logged set are already saved, box still focused
+    await reps.click(); await m.keyboard.press('Control+A'); await m.keyboard.type('11'); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['reps']==11 and x['done'],x
+    # one tap rates the set just done
+    await m.click('.rpeq >> text="8.5"'); await m.wait_for_timeout(60); assert (await J(m,'active'))['blocks'][0]['sets'][0]['rpe']==8.5 and not await m.locator('.rpeq').count()
+    await m.set_viewport_size(dict(width=390,height=844)); await m.screenshot(path='test/coach-log.png')
+    assert await m.is_visible('text=kg each hand') and await m.is_visible('text=/Try .* kg each hand/')
+    # a warm-up ramp in one tap, and skipped in one
+    await m.evaluate("saveActive({...active,blocks:[newBlock('Overhead Press (Barbell)'),active.blocks[1]]})"); await m.wait_for_timeout(100); await kg.click(); await m.keyboard.type('152.5')
+    await m.click('text=/^Add warm-up: 60 × 8, 100 × 5, 130 × 2 kg/'); await m.wait_for_timeout(100); s=(await J(m,'active'))['blocks'][0]['sets']; assert [(x['type'],x['kg']) for x in s[:3]]==[('warmup',60),('warmup',100),('warmup',130)],s
+    assert (await btn.inner_text()).replace('\n',' ')=='Log 60 kg × 8'
+    await m.screenshot(path='test/coach-ramp.png'); await m.click('text=Skip warm-ups'); await m.wait_for_timeout(100); assert all(x['type']!='warmup' for x in (await J(m,'active'))['blocks'][0]['sets'])
+    # replacing searches the library, similar movements first
+    await m.evaluate("saveActive({...active,blocks:[newBlock('Lateral Raise (Dumbbell)')]});openSheet('exercises',{one:true,like:'Incline Bench Press (Barbell)',pick:([n])=>saveActive({...active,blocks:[newBlock(n)]})})"); await m.wait_for_timeout(150)
+    await m.screenshot(path='test/coach-replace.png'); await m.fill('[aria-label="Search all exercises"]','incline'); await m.wait_for_timeout(80); assert await m.locator('.sheet').last.locator('.ex >> text=Incline Bench Press (Dumbbell)').count()
+    await m.locator('.sheet').last.locator('.ex >> text=Incline Bench Press (Dumbbell)').click(); await m.wait_for_timeout(100); assert (await J(m,'active'))['blocks'][0]['ex']=='Incline Bench Press (Dumbbell)'
+    # a walk, with any number of minutes, before the workout it would overlap
+    await m.evaluate("discardWorkout();saveTraining([{id:'g',start:Date.now()-40*6e4,end:Date.now()-2*6e4,title:'Gym',from:'forkcast',type:'strength',blocks:[]}]);go({sheets:[]});openSheet('sport')"); await m.wait_for_timeout(100)
+    await m.click('.pill >> text="Walk"'); await m.fill('#wm','35'); await m.click('.pill >> text="Easy"'); await m.wait_for_timeout(80); await m.screenshot(path='test/coach-walk.png',full_page=True); assert await m.is_visible('text=/Set just before your gym/'); await m.click('.foot .btn.main'); await m.wait_for_timeout(100)
+    w=[x for x in (await J(m,'workouts'))['list'] if x.get('sport')][0]; g0=[x for x in (await J(m,'workouts'))['list'] if x['id']=='g'][0]; assert w['end']<=g0['start'] and w['end']-w['start']==35*60000 and w['title']=='Walk',w
+    await m.context.close()
     print('errors',E)
 try: asyncio.run(main())
 except BaseException as e:
