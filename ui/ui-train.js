@@ -247,7 +247,7 @@ function Finish() {
   const end = () => { const id = finishWorkout(upd); if (id) go({sheets: [{kind: 'workout', id, fresh: !a.editing, key: uid()}]}); };
   return html`<${Menu} title=${a.editing ? 'Save changes?' : 'Finish workout?'}>
     <p>${done ? `${plural(count, 'set')} logged${warm ? `, plus ${plural(warm, 'warm-up')}` : ''}.` : 'No sets are ticked yet, so there is nothing to save.'}${done && left ? ` The ${left} you didn't tick won't be saved.` : ''}</p>
-    ${done > 0 && html`<textarea class="text note" rows="1" ref=${grow} aria-label="Workout note" placeholder="Note: how did it go?" defaultValue=${a.note} onInput=${e => grow(e.target)} onChange=${e => saveActive({...active, note: e.target.value.trim()})}/>`}
+    ${done > 0 && html`<textarea class="text note" rows="1" ref=${grow} aria-label="Workout note" placeholder="Note: how did it go?" defaultValue=${a.note} onInput=${e => grow(e.target)} onChange=${e => active && saveActive({...active, note: e.target.value.trim()})}/>`}
     ${changes.length > 0 && html`<p style="margin-top:14px">You changed ${r.name} today. Which should it be next time?</p><ul class="changes">${changes.map(c => html`<li>${c}</li>`)}</ul>
       <${Choice} on=${!upd} name=${`Keep ${r.name} as it was`} pick=${() => setUpd(false)}/><${Choice} on=${upd} name=${`Update ${r.name}`} pick=${() => setUpd(true)}/>`}
     <button class="btn main" style="margin-top:14px" disabled=${!done} onClick=${end}>${a.editing ? 'Save' : 'Finish'}</button><//>`;
