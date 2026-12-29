@@ -2,7 +2,13 @@
 /* Adding and looking after equipment: photograph a machine's sticker, or type an exercise. */
 const longDate = t => new Date(t).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
 const share = v => `${Math.round(v * 100)}%`;
-const shareRows = m => byShare(m).map(([name, v]) => ({name, v, text: share(v)}));
+/** Whole percentages that still add to 100: what rounding down leaves over goes to the largest remainders. */
+function percents(vals) {
+  const out = vals.map(v => Math.floor(v * 100 + 1e-9)), left = Math.round(vals.reduce((a, b) => a + b, 0) * 100) - out.reduce((a, b) => a + b, 0);
+  vals.map((v, i) => [i, v * 100 - out[i]]).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, Math.max(0, left)).forEach(([i]) => { out[i]++; });
+  return out;
+}
+const shareRows = m => { const rows = byShare(m), pc = percents(rows.map(r => r[1])); return rows.map(([name, v], i) => ({name, v, text: `${pc[i]}%`})); };
 
 /** Type what you're doing and pick the match. Nothing leaves the phone unless nothing fits. */
 function TypeBox({start = '', chose, none, noneText}) {
@@ -20,14 +26,16 @@ function GearForm({d, photo, save, text}) {
   useEffect(() => { if (!d.id && !free && settings.locate && !freshPlace()) locateGym(); }, []);
   useEffect(() => { if (!d.id && !typed && auto && auto !== g.gym) put({gym: auto}); }, [auto]);
   const map = startMap(g.main, g.help, g.type), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
+  const [extra, setExtra] = useState(!!d.id), tucked = !extra && (!free || g.kind === 'w');
   const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
     <div class="card tight"><div class="f"><label for="gn">Name</label><input id="gn" class="wide" value=${g.name} onInput=${e => put({name: e.target.value})}/></div>
-      ${!free && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder=${placing ? 'Finding your gym' : 'Which gym?'} value=${g.gym} onInput=${e => { setTyped(true); put({gym: e.target.value}); }}/></div>`}
-      ${g.kind === 'w' && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}</div>
-    ${!free && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => { setTyped(true); put({gym}); }}/>`}
-    ${!free && !d.id && !g.gym && html`<button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${() => { if (!settings.locate) saveSettings({locate: true}); locateGym(true); }}>${placing ? 'Finding where you are' : 'Use my location'}</button>${placeNote ? html`<p class="hint" role="status">${placeNote}</p>` : !settings.locate && html`<p class="hint">Name this gym once and it will be recognised when you come back.</p>`}`}
-    ${!free && html`<p class="hint">Each machine is tracked on its own, as the same kind can feel different at another gym.</p>`}${real && html`<h2>Muscles it starts on</h2>${Object.keys(map).length > 0 && html`<div class="card"><${HBars} rows=${shareRows(map)}/></div>`}
+      ${!free && extra && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder=${placing ? 'Finding your gym' : 'Which gym?'} value=${g.gym} onInput=${e => { setTyped(true); put({gym: e.target.value}); }}/></div>`}
+      ${g.kind === 'w' && extra && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}</div>
+    ${tucked && html`<button class="btn" style="margin-top:10px" aria-expanded="false" onClick=${() => setExtra(true)}>More: ${free ? 'weight jumps' : g.gym ? `at ${g.gym}, weight jumps` : 'gym, weight jumps'}</button>`}
+    ${!free && extra && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => { setTyped(true); put({gym}); }}/>`}
+    ${!free && extra && !d.id && !g.gym && html`<button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${() => { if (!settings.locate) saveSettings({locate: true}); locateGym(true); }}>${placing ? 'Finding where you are' : 'Use my location'}</button>${placeNote ? html`<p class="hint" role="status">${placeNote}</p>` : !settings.locate && html`<p class="hint">Name this gym once and it will be recognised when you come back.</p>`}`}
+    ${!free && extra && html`<p class="hint">Each machine is tracked on its own, as the same kind can feel different at another gym.</p>`}${real && html`<h2>Muscles it starts on</h2>${Object.keys(map).length > 0 && html`<div class="card"><${HBars} rows=${shareRows(map)}/></div>`}
       ${more ? html`<p class="hint">Tap once for a main muscle, twice for a helping one.</p><div class="pills">${GROUPS.map(m => html`<button class=${`pill ${g.main.includes(m) ? 'on' : g.help.includes(m) ? 'half' : ''}`} aria-label=${`${m}, ${g.main.includes(m) ? 'main' : g.help.includes(m) ? 'helping' : 'not used'}`} onClick=${() => turn(m)}>${m}</button>`)}</div>` : html`<button class="btn" style="margin-top:10px" onClick=${() => setMore(true)}>Change the muscles or type</button>`}`}
     ${more && html`<h2>Equipment</h2><${Pills} items=${EQUIPMENT.filter(x => x !== 'None').map(x => [x, x])} on=${g.equip} pick=${equip => put({equip, step: g.step === usualStep(g.equip) ? usualStep(equip) : g.step})}/><h2>What you log</h2><${Pills} items=${Object.entries(KINDS)} on=${g.kind} pick=${kind => put({kind})}/>`}
     ${need && html`<p class="hint warn">${need}</p>`}<button class="btn main" style="margin-top:20px" disabled=${!!need} onClick=${() => save(g)}>${text}</button>`;
@@ -50,9 +58,21 @@ function NewGear({s}) {
   };
   const unknown = t => { if (!aiReady()) return setD(blankGear(t, photo ? 'Machine' : 'Other'));
     if (p) { setPending(p.id, {note: t}); identify(p.id); } else { const id = uid(); saveGear({pending: [...gear.pending, {id, photos: [], note: t, status: 'typed', live: !!s.live}]}); swapSheet('newgear', {id, pick: s.pick}); identify(id); } };
+  // Much the same machine as one already there: offer that one, so its history stays together.
+  const twin = it && gear.list.find(x => (it.type && x.type === it.type) || x.name.toLowerCase() === it.name.trim().toLowerCase());
+  const useTwin = () => {
+    const keep = !twin.photo && photo;
+    setClosing(true);
+    if (keep || (it.setup && !twin.setup)) editGear(twin.id, {...(keep ? {photo} : {}), ...(it.setup && !twin.setup ? {setup: it.setup} : {})});
+    if (p) dropPending(p.id, keep);
+    if (live && !active.blocks.some(b => b.ex === twin.name)) saveActive({...active, blocks: [...active.blocks, newBlock(twin.name)]});
+    closeSheet();
+    if (s.pick) s.pick(twin.name);
+    if (!live) notice(`Using ${twin.name}`);
+  };
   const back = it && !d && p ? () => setPending(p.id, {status: 'typed'}) : d ? () => setD(null) : null;
   return html`<${Sheet} title=${it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
-    ${it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
+    ${it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
       : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
       : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
         <${TypeBox} key=${p ? p.id : 't'} start=${p ? p.note : ''} chose=${setD} none=${unknown} noneText=${aiReady() ? 'Work out what it uses' : 'Set it up yourself'}/>
@@ -101,7 +121,7 @@ function Import() {
 function GearStory({g}) {
   const m = muscleMap(g), feel = modelled(g) ? machineFeel(g) : null, n = brain().m.s.seen[g.name] || 0, same2 = gear.list.filter(x => x.id !== g.id && x.type && x.type === g.type);
   const rg = modelled(g) ? rangeFor(g.name) : null;
-  return html`${rg && html`<h2>Rep range</h2><button class="card rec" onClick=${() => openSheet('reps', {name: g.name})}><b>${repsText(rg.lo, rg.hi)}</b><small>${HOW[rg.how]}</small></button>`}${modelled(g) && html`<h2>Muscles</h2><div class="card"><${BodyMap} level=${x => (m.now[x] ? 0.1 + 0.9 * m.now[x] / Math.max(...Object.values(m.now)) : null)} label="Muscles this uses"/><${HBars} rows=${[...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])].map(x => ({name: x, v: m.now[x] || 0, text: m.moved ? `${share(m.now[x] || 0)}, started at ${share(m.start[x] || 0)}` : share(m.now[x] || 0)}))}/>
+  return html`${rg && html`<h2>Rep range</h2><button class="card rec" onClick=${() => openSheet('reps', {name: g.name})}><b>${repsText(rg.lo, rg.hi)}</b><small>${HOW[rg.how]}</small></button>`}${modelled(g) && html`<h2>Muscles</h2><div class="card"><${BodyMap} level=${x => (m.now[x] ? 0.1 + 0.9 * m.now[x] / Math.max(...Object.values(m.now)) : null)} label="Muscles this uses"/><${HBars} rows=${(() => { const names = [...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])], now = percents(names.map(x => m.now[x] || 0)), was = percents(names.map(x => m.start[x] || 0)); return names.map((x, i) => ({name: x, v: m.now[x] || 0, text: m.moved ? `${now[i]}%, started at ${was[i]}%` : `${now[i]}%`})); })()}/>
       <p class="hint">${m.moved ? 'Adjusted from how this and your other exercises have moved together. A muscle that started at zero is linked to it, which may not mean it trains it.' : 'The starting map. It only changes once your muscles have progressed at different enough rates to tell, which usually takes months.'}</p></div>`}
     ${modelled(g) && !isFree(g) && html`<h2>This machine</h2><div class="card"><p>${feel ? `You move about ${Math.abs(Math.round(feel.by * 100))}% ${feel.by >= 0 ? 'more' : 'less'} on it than on a typical one, give or take ${Math.round(feel.sd * 100)}%.` : `${n ? `${plural(n, 'session')} so far.` : 'Not used yet.'} After three sessions it will show how this machine compares with a typical one.`}</p>
       ${same2.length > 0 && html`<p class="hint">Learns together with ${same2.map(x => `${x.name}${x.gym ? ` at ${gymName(x.gym)}` : ''}`).join(' and ')}.</p>`}</div>`}`;

@@ -14,7 +14,6 @@ import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -100,19 +99,18 @@ public final class Widgets {
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.w_food);
         double goal = o.optDouble("kcalGoal", 0), had = o.optDouble("kcal", 0), pg = o.optDouble("proteinGoal", 0), p = o.optDouble("protein", 0), unit = o.optBoolean("kj") ? 4.184 : 1;
         String u = o.optBoolean("kj") ? " kJ" : " kcal";
-        v.setTextViewText(R.id.big, goal <= 0 ? n(had * unit) + u : had > goal ? n((had - goal) * unit) + u + " over" : n((goal - had) * unit) + u + " left");
-        v.setTextViewText(R.id.kcal, n(had * unit) + (goal > 0 ? " of " + n(goal * unit) : ""));
-        v.setTextViewText(R.id.protein, n(p) + (pg > 0 ? " of " + n(pg) : "") + " g");
-        Calendar t = Calendar.getInstance();
-        double from = o.optDouble("from", 420), to = o.optDouble("to", 1260), at = to > from ? (t.get(Calendar.HOUR_OF_DAY) * 60 + t.get(Calendar.MINUTE) - from) / (to - from) : 0;
-        v.setImageViewBitmap(R.id.kcalbar, bar(goal > 0 ? had / goal : 0, at, had > goal * 1.1 && goal > 0 ? 0xFFFF9F0A : 0xFF0A8CFF));
-        v.setImageViewBitmap(R.id.proteinbar, bar(pg > 0 ? p / pg : 0, at, 0xFF7CC4FF));
+        double lo = o.optDouble("kcalLo", goal), hi = o.optDouble("kcalHi", goal), plo = o.optDouble("proteinLo", pg);
+        v.setTextViewText(R.id.big, goal <= 0 ? n(had * unit) + u : had > hi ? n((had - hi) * unit) + u + " over" : had < lo ? n((lo - had) * unit) + u + " to go" : "On target");
+        v.setTextViewText(R.id.kcal, n(had * unit) + (goal > 0 ? " of " + n(lo * unit) + " to " + n(hi * unit) : ""));
+        v.setTextViewText(R.id.protein, n(p) + (pg > 0 ? " of " + n(plo) + "+" : "") + " g");
+        v.setImageViewBitmap(R.id.kcalbar, bar(goal > 0 ? had / lo : 0, had > hi && goal > 0 ? 0xFFFF9F0A : 0xFF0A8CFF));
+        v.setImageViewBitmap(R.id.proteinbar, bar(pg > 0 ? p / plo : 0, 0xFF7CC4FF));
         v.setOnClickPendingIntent(R.id.root, open(c, 1, "me", null));
         v.setOnClickPendingIntent(R.id.camera, open(c, 2, "camera", null));
         return v;
     }
-    /** The white mark is where you'd be by now if you ate evenly through the day, as in the app. */
-    private static Bitmap bar(double full, double mark, int color) {
+    /** A bar, full once on target. */
+    private static Bitmap bar(double full, int color) {
         int w = 600, h = 42;
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -122,7 +120,6 @@ public final class Widgets {
         p.setColor(color);
         float x = (float) (Math.min(1, Math.max(0, full)) * w);
         if (x > 0) c.drawRoundRect(0, 9, Math.max(24, x), 33, 12, 12, p);
-        if (mark > 0 && mark < 1) { p.setColor(0xFFFFFFFF); float m = (float) (mark * w); c.drawRoundRect(m - 4, 0, m + 4, h, 4, 4, p); }
         return b;
     }
 

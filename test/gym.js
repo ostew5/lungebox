@@ -70,6 +70,39 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  // nested JSON, with a set list inside exercises inside workouts
  f.g.t=JSON.stringify({workouts:[{date:'2026-05-01T08:00:00',name:'A',exercises:[{name:'Squat',sets:[{weight:100,reps:5},{weight:105,reps:5}]}]}]});const tb=J(f.run('readTable(t)'));A.equal(tb.rows.length,2);A(tb.head.some(h=>/weight/.test(h))&&tb.head.some(h=>/reps/.test(h)),tb.head.join());
  f.run('startImport("just some words")');A.equal(f.run('incoming.status'),'failed');A.equal(f.run("startImport('{\"days\":[]}')"),false);
+ // ---- reps left: more left is easier, and never a reason to come down
+ {const m=app(),st=(model,kg,reps,lf)=>J(m.run(`steady({kg:${model},reps:10,low:${model},high:${model}},{kg:${kg},reps:${reps}},${lf},{lo:8,hi:12,rest:2,step:5})`));
+ A.equal(st(10,15,8,3).kg,15,'3 left when aiming for 2 is easier, so the weight stays');A.equal(st(10,15,8,2).kg,15,'on target');A.equal(st(10,15,9,1).kg,15,'harder, but still in range');
+ A.equal(st(5,15,8,0).kg,10,'short of the range with nothing left: one step down');A.equal(st(5,15,3,0).kg,5,'far short: as far as the model says');A.equal(st(10,15,6,null).kg,10,'unanswered and short');A.equal(st(10,15,8,null).kg,15,'unanswered and in range');
+ A.equal(st(20,15,8,3).kg,15,'room, but add reps first');A.equal(st(30,15,12,4).kg,20,'top of the range with room: one step');A.equal(st(30,15,12,null).kg,20);A.equal(st(20,15,12,1).kg,15,'top of the range but hard');A.equal(st(30,15,12,8).kg,30,'very easy: the effort says jump');A.equal(st(10,15,12,8).kg,20,'very easy even if the model lags');
+ for(const lf of[null,0,1,2,3,5,8,12])for(let reps=1;reps<=20;reps++)for(const model of[5,10,15,20,40]){const q=st(model,15,reps,lf),can=lf===null?reps:reps+lf-2;if(can>=8)A(q.kg>=15,`came down on an easy set ${[lf,reps,model]}`);if(lf!==null&&lf<2&&reps<12)A(q.kg<=15,`went up on a hard set ${[lf,reps,model]}`);if(lf===null||lf<5)A(q.kg<=20,`jumped ${[lf,reps,model]}`)}
+ // the words match the direction on every branch
+ const why=(kg,reps,left,at,extra='')=>{m.g.a={kg,lo:8,rest:2,here:true,was:{kg:15,reps,left,...JSON.parse(extra||'{}')},before:0,done:1};return m.run('adviceWhy({ex:"Chest Press (Machine)",sets:[{type:"normal",done:1,left:3}]},a)')};
+ m.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')))");
+ A.match(why(20,12,4),/4 left on that set.*Time to go up/);A.match(why(10,5,0),/fell short of 8 reps.*come down/);A.match(why(10,8,0),/0 left.*harder than the 2 left.*Come down/);A.doesNotMatch(why(10,8,2),/harder/,'on target is never called harder');A.match(why(10,8,3),/well above.*Come down/);A.match(why(15,8,3),/3 left, so there's room/);A.match(why(15,8,1),/harder than the 2 left to aim for\. Stay here/);A.match(why(15,8,2),/right on target/);
+ // and through the whole app: her sets, then the next suggestion
+ m.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Chest Press (Machine)')]});setSet(0,0,{kg:10,reps:12});logSet(0,0);setSet(0,0,{left:8});setSet(0,1,{kg:15,reps:8});logSet(0,1);setSet(0,1,{left:3})");
+ let q=J(m.run('adviceFor(active.blocks[0])'));A.equal(q.kg,15,JSON.stringify(q));A.doesNotMatch(m.run('adviceWhy(active.blocks[0],adviceFor(active.blocks[0]))'),/harder|Come down/);
+ // no flip-flop: suggested, done, and the next suggestion is the same weight
+ m.run("finishWorkout(false)");await tick(50);m.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Chest Press (Machine)')]})");const first=J(m.run('adviceFor(active.blocks[0])'));m.run('logSet(0,0)');const next=J(m.run('adviceFor(active.blocks[0])'));A.equal(next.kg,first.kg,JSON.stringify([first,next]));m.run('logSet(0,1)');A.equal(m.run('adviceFor(active.blocks[0]).kg'),first.kg);}
+
+ // ---- first time: a short full-body session from what the gym has, no AI
+ {const m=app(),plan=p=>J(m.run(`starterPlan(${JSON.stringify(p)})`));
+ A.deepEqual(plan(['chest','pulldown','row','legpress','legcurl','shoulder']),['Chest Press (Machine)','Leg Press (Machine)','Lat Pulldown (Machine)','Seated Leg Curl (Machine)','Seated Row (Machine)','Shoulder Press (Machine Plates)']);
+ const ids=['chest','legpress','pulldown','legcurl','row','shoulder','dumbbells'];for(let n=0;n<128;n++){const names=plan(ids.filter((_,i)=>n&1<<i));A(names.length>=5&&names.length<=6&&new Set(names).size===names.length,n+' '+names);for(const x of names)A(m.run(`LIBRARY.some(e=>e.name===${JSON.stringify(x)})`),x)}
+ m.run("startStarter(['chest','legpress','dumbbells'])");const b=J(m.run('active.blocks'));A.equal(b.length,6);A(b.every(x=>x.sets.length===2&&x.starter&&x.lo===8&&x.hi===12));A.equal(m.run('gear.list.length'),6);A.equal(m.run("rangeFor(active.blocks[0].ex,active.blocks[0]).how"),'starter');
+ const a1=J(m.run('adviceFor(active.blocks[0])'));A(a1.reps===10&&a1.kg>0&&a1.kg<=30,'starts light: '+JSON.stringify(a1));m.run('logSet(0,0)');A.equal(m.run('asksLeft(active.blocks[0],0)'),true);A.equal(m.run('adviceFor(active.blocks[0]).kg'),a1.kg);m.run('setSet(0,0,{left:8})');A.equal(m.run('adviceFor(active.blocks[0]).kg>'+a1.kg),true,'and the answer moves it');
+ m.run("discardWorkout();startStarter(['chest'])");A.equal(m.run("gear.list.filter(g=>g.type==='Chest Press (Machine)').length"),1,'nothing is added twice');}
+
+ // ---- set-up words read from a sticker are kept
+ {const m=app();m.g.g=JSON;const read=async o=>{m.g.o=o;m.run("converse=async()=>({out:o})");return J(await m.run("readGear({photos:[]},'m')"))};
+ const o={clear:true,name:'X',brand:'',model:'',library:'Chest Press (Machine)',equipment:'Machine',logged_as:'weight and reps',main_muscles:[],helping_muscles:[],weight_step_kg:null};
+ A.equal((await read({...o,setup:' Seat so handles are at chest height. '})).setup,'Seat so handles are at chest height.');A(!('setup' in await read(o)));m.run("addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')),setup:'Seat 4'})");A.equal(m.run('gear.list[0].setup'),'Seat 4');}
+
+ // ---- creatine is off until turned on, and stays on where it has been logged
+ A.equal(app().run('settings.creatine'),0);A.equal(app({settings:'{"creatine":5}'}).run('settings.creatine'),0,'the old default, never used');
+ {const day=JSON.stringify({date:key(-30),meals:[],creatine:5});A.equal(app({[key(-30)]:day}).run('settings.creatine'),5);A.equal(app({[key(-30)]:day,settings:'{"creatine":0}'}).run('settings.creatine'),0,'turned off stays off');A.equal(app({settings:'{"creatine":3}'}).run('settings.creatine'),3);A.equal(app({settings:'{"creatine":5,"creatineChosen":true}'}).run('settings.creatine'),5);}
+
  // ---- a slip of the thumb doesn't become the next suggestion, pounds get pound weights, and help is not weight
  {const lifter=(sets,o)=>{const p=app(o);p.run("addGear({name:'Bench',equip:'Barbell',kind:'w',main:['Chest'],help:['Triceps'],type:'Bench Press (Barbell)'});gear.since=0");p.g.S=sets;
     p.run("training={list:S.map((s,i)=>({id:'w'+i,start:Date.now()-s[0]*86400000,end:Date.now()-s[0]*86400000+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'Bench',ss:'',sets:s[1].map(x=>({...newSet(),kg:x[0],reps:x[1],done:1}))}]}))}");return p};

@@ -89,6 +89,82 @@ const MOVES = {
   wall_sit: {about: 'hold a squat with the back on a wall', a: 0, p: [0, 0.5, -0.42], f: [0.15, 0.08, 0.04], k: [0.1, 1, 0.6], h: [0, -0.36, 0.38], el: [0.4, -1, 0], s: {}, e: {}, bench: 'wall', view: [58, 8]},
   nordic_curl: {about: 'kneeling, lower the whole body forward', f: [0.1, 0.1, -0.42], k: [0, -1, 0.7], toe: [0, -0.04, -0.12], h: [-0.06, -0.24, 0.3], el: [0.5, -1, 0], s: {a: 0, p: [0, 0.52, 0]}, e: {a: 50, p: [0, 0.38, 0.33]}, view: [118, 12]},
 };
+/* Words under the figure: [set up, do, avoid], one line each. General cues, kept conservative. The same movement may be done with different
+   equipment, so they don't assume more than the movement itself needs. */
+const MOVE_CUES = {
+  // pressing
+  bench_press: ['Lie with eyes under the bar or weights, feet flat, shoulder blades pulled back.', 'Lower to your chest with control, then press up without bouncing.', 'Flaring elbows straight out. Use a spotter or safeties with a barbell.'],
+  machine_chest_press: ['Set the seat so the handles are level with the middle of your chest.', 'Press forward until your arms are nearly straight, then return slowly.', 'Lifting your back off the pad or snapping your elbows straight.'],
+  chest_fly: ['Lie with weights above your chest, palms facing, elbows slightly bent.', 'Open your arms in a wide arc until your chest stretches, then bring them back.', 'Going lower than is comfortable for your shoulders, or using heavy weights.'],
+  seated_fly: ['Set the seat so your hands are about level with your chest.', 'Bring your arms together in front of you, then open them slowly.', 'Letting the weight pull your arms far behind your body.'],
+  cable_crossover: ['Stand between the cables with one foot forward and elbows slightly bent.', 'Bring your hands together in a hugging arc, then return slowly.', 'Turning it into a press, or leaning your weight into the cables.'],
+  push_up: ['Hands a bit wider than your shoulders, body straight from head to heels.', 'Lower your chest towards the floor, then push back up as one piece.', 'Sagging hips. Rest your knees on the floor if a full one is too hard.'],
+  overhead_press: ['Weight at shoulder height, forearms upright, stomach braced.', 'Press up until your arms are nearly straight, then lower to your shoulders.', 'Arching your lower back to get the weight up.'],
+  dip: ['Support yourself on straight arms with your shoulders down, away from your ears.', 'Bend your elbows until upper arms are about level, then press up.', 'Dropping deeper than your shoulders are comfortable with.'],
+  bench_dip: ['Sit on the edge of a steady bench, hands beside your hips, then slide off.', 'Bend your elbows to lower your hips, then push back up.', 'Going low if the front of your shoulders hurts. Bent knees make it easier.'],
+  press_out: ['Stand side on to the cable, feet shoulder width, hands at your chest.', 'Press straight out, hold a moment, and bring your hands back.', 'Letting your hips or shoulders turn towards the cable.'],
+  // shoulders
+  lateral_raise: ['Stand tall, weights by your sides, elbows slightly bent.', 'Raise your arms out to about shoulder height, then lower slowly.', 'Swinging your body or shrugging. Start much lighter than you expect.'],
+  front_raise: ['Stand tall with the weight in front of your thighs.', 'Raise it forward to about shoulder height, then lower slowly.', 'Leaning back or swinging to start the lift.'],
+  rear_delt_fly: ['Hinge forward with a flat back, knees soft, arms hanging.', 'Raise your arms out to the sides, pause, and lower slowly.', 'Rounding your back or jerking the weights up.'],
+  machine_rear_fly: ['Sit facing the pad with the handles level with your shoulders.', 'Sweep your arms out and back, then return slowly.', 'Coming off the pad or bending your elbows to pull.'],
+  face_pull: ['Set the cable at about face height and step back until your arms are straight.', 'Pull towards your forehead with elbows high and hands apart.', 'Leaning back to move more weight.'],
+  upright_row: ['Stand tall holding the bar in front of your thighs, hands about shoulder width.', 'Lift your elbows out and up to about chest height, then lower.', 'Pulling higher than your shoulders are comfortable with.'],
+  shrug: ['Stand tall with the weights at your sides or in front, arms straight.', 'Lift your shoulders towards your ears, pause, and lower slowly.', 'Rolling your shoulders or bending your elbows.'],
+  // pulling
+  pull_up: ['Grip the bar a bit wider than your shoulders and hang with arms straight.', 'Pull your elbows down until your chin passes the bar, then lower slowly.', 'Kicking or swinging. Use an assisted machine if you need help.'],
+  pulldown: ['Set the thigh pad snug, grip the bar, and lean back slightly.', 'Pull the bar to your upper chest, elbows down, then let it up slowly.', 'Pulling behind your neck or rocking to move the weight.'],
+  straight_arm_pulldown: ['Face a high cable, hinge a little, arms nearly straight.', 'Sweep your hands down to your thighs, then return slowly.', 'Bending your elbows more as you pull.'],
+  seated_row: ['Sit tall with feet or chest supported and arms straight.', 'Pull the handle to your stomach, squeeze your shoulder blades, return slowly.', 'Rocking your body or rounding your back.'],
+  bent_over_row: ['Hinge at the hips with a flat back and soft knees, arms hanging.', 'Pull the weight to your stomach, then lower it with control.', 'Rounding your back or standing up to heave the weight.'],
+  one_arm_row: ['Put one hand on a bench, keep your back flat, weight hanging below.', 'Pull the weight towards your hip, then lower it fully.', 'Twisting your body to lift it. Do both sides.'],
+  chest_supported_row: ['Lie chest down on an incline bench with your arms hanging.', 'Pull your elbows back, squeeze, and lower slowly.', 'Lifting your chest off the bench.'],
+  inverted_row: ['Hang under a fixed bar, body straight, heels on the floor.', 'Pull your chest to the bar, then lower with control.', 'Letting your hips drop. Bend your knees to make it easier.'],
+  pullover: ['Lie on a bench holding the weight over your chest, elbows slightly bent.', 'Lower it back over your head until you feel a stretch, then bring it back.', 'Going further than your shoulders allow, or arching your back.'],
+  dead_hang: ['Grip the bar firmly, hands about shoulder width, with a step to get up.', 'Hang with straight arms and keep breathing.', 'Jumping down hard. Step off when your grip starts to go.'],
+  // arms
+  curl: ['Sit or stand tall with arms down and elbows by your sides.', 'Bend your elbows to lift the weight, then lower it all the way slowly.', 'Swinging your body or letting your elbows drift forward.'],
+  preacher_curl: ['Set the seat so your upper arms rest flat on the pad.', 'Curl up, then lower until your arms are nearly straight.', 'Dropping fast or forcing your elbows straight at the bottom.'],
+  pushdown: ['Stand close to a high cable with elbows tucked at your sides.', 'Push down until your arms are straight, then let it up slowly.', 'Elbows moving, or leaning your weight over the handle.'],
+  overhead_extension: ['Hold the weight overhead with upper arms close to your head.', 'Bend your elbows to lower it behind your head, then straighten.', 'Arching your back or letting your elbows flare wide.'],
+  skullcrusher: ['Lie on a bench with arms straight above your shoulders.', 'Bend only your elbows to lower towards your forehead, then straighten.', 'Going heavy without a spotter. The weight is over your face.'],
+  kickback: ['Hinge forward, back flat, upper arm along your side.', 'Straighten your elbow until your arm is straight, then bend slowly.', 'Swinging your upper arm to throw the weight back.'],
+  carry: ['Pick the weights up with a flat back and stand tall.', 'Walk with short, steady steps, shoulders back.', 'Leaning or hurrying. Put them down with bent knees.'],
+  // legs
+  squat: ['Feet about shoulder width, toes slightly out, stomach braced.', 'Sit down between your heels as far as you can with a flat back, then stand.', 'Knees caving in or heels lifting. Set safeties if using a bar.'],
+  front_squat: ['Hold the weight at your chest or across the front of your shoulders.', 'Squat down with your chest up and elbows high, then stand.', 'Folding forward or letting your knees cave in.'],
+  hack_squat: ['Back and shoulders on the pads, feet shoulder width on the platform.', 'Release the catches, lower with control, and press back up.', 'Lifting your hips off the pad or locking your knees hard.'],
+  leg_press: ['Sit with back and hips flat on the pad, feet shoulder width.', 'Lower until your knees are well bent, then press without locking them.', 'Hips curling off the seat at the bottom, or knees caving in.'],
+  leg_extension: ['Set the back so your knees line up with the pivot, pad above your ankles.', 'Straighten your legs, pause, and lower slowly.', 'Kicking the weight up or lifting off the seat.'],
+  lying_leg_curl: ['Lie face down, knees just off the bench, pad above your heels.', 'Curl your heels towards your backside, then lower slowly.', 'Hips lifting off the bench to help.'],
+  seated_leg_curl: ['Line your knees up with the pivot and clamp the thigh pad snug.', 'Pull your heels down and back, then let them return slowly.', 'Letting the weight stack crash or sliding in the seat.'],
+  lunge: ['Stand tall with one foot well in front of the other.', 'Lower your back knee towards the floor, then push up through the front foot.', 'Front knee caving in. Hold something steady if you wobble.'],
+  rear_foot_split_squat: ['Put your back foot on a bench, front foot far enough forward to stay upright.', 'Lower straight down, then drive up through the front foot.', 'Adding weight before you can balance with none.'],
+  step_up: ['Stand facing a steady box no higher than your knee, one foot fully on it.', 'Push through that foot to stand on the box, then step down slowly.', 'Jumping off the bottom leg or using a box that moves.'],
+  deadlift: ['Bar over mid foot, hips down, back flat, arms straight.', 'Push the floor away and stand tall, keeping the bar close.', 'A rounded back, or jerking the bar. Start light to learn it.'],
+  sumo_deadlift: ['Wide stance, toes out, hands inside your knees, back flat.', 'Push your knees out and stand up, keeping the bar close.', 'Hips shooting up first or your back rounding.'],
+  hip_hinge: ['Stand tall holding the weight, feet hip width, knees soft.', 'Push your hips back with a flat back until your hamstrings stretch, then stand.', 'Rounding your back or turning it into a squat.'],
+  good_morning: ['Bar across your upper back, feet hip width, knees soft.', 'Push your hips back and tip forward with a flat back, then stand.', 'Heavy weight. Start with an empty bar and set the safeties.'],
+  single_leg_hinge: ['Stand on one leg with a soft knee, weight in your hands.', 'Tip forward as your free leg reaches back, then stand up.', 'Twisting your hips open or rushing your balance.'],
+  swing: ['Feet wider than your hips, kettlebell a little in front, back flat.', 'Hike it back, then snap your hips forward so it floats to chest height.', 'Squatting it or lifting with your arms or lower back.'],
+  back_extension: ['Set the pad just below your hips so you can bend freely.', 'Lower with a flat back, then raise until your body is in line.', 'Swinging up or bending back past straight.'],
+  hip_thrust: ['Upper back on a bench, weight over your hips, feet flat.', 'Drive your hips up until level with your chest, squeeze, and lower.', 'Arching your lower back at the top.'],
+  glute_bridge: ['Lie on your back, knees bent, feet flat near your backside.', 'Lift your hips until your body is straight from knees to shoulders.', 'Arching your back or pushing through your toes.'],
+  glute_kickback: ['Hold the supports, hinge forward a little, stomach braced.', 'Push one leg straight back, squeeze, and return slowly.', 'Swinging the leg or arching your back. Do both sides.'],
+  hip_abduction: ['Sit back with the pads against the outside of your knees.', 'Push your knees apart, pause, and bring them in slowly.', 'Bouncing or letting the weight stack crash.'],
+  hip_adduction: ['Sit back with the pads inside your knees, at a comfortable width.', 'Squeeze your knees together, then open slowly.', 'Starting wider than feels comfortable.'],
+  calf_raise: ['Stand with the balls of your feet on a step or plate, holding something steady.', 'Rise as high as you can, pause, and lower your heels slowly.', 'Bouncing at the bottom.'],
+  seated_calf_raise: ['Sit with the balls of your feet on the step, pad over your lower thighs.', 'Lift your heels high, pause, and lower them fully.', 'Short, bouncy reps.'],
+  // core
+  crunch: ['Lie with knees bent, feet flat, hands by your head or across your chest.', 'Curl your shoulders off the floor, then lower slowly.', 'Pulling on your neck or sitting all the way up.'],
+  machine_crunch: ['Set the seat so you can hold the handles or rope comfortably.', 'Curl your ribs towards your hips, then return slowly.', 'Pulling with your arms or hips instead of your stomach.'],
+  hanging_leg_raise: ['Hang from a bar with a firm grip and your shoulders active.', 'Raise straight legs in front of you, then lower slowly.', 'Swinging. Bend your knees if straight legs are too hard.'],
+  hanging_knee_raise: ['Hang from a bar or support yourself on the arm pads.', 'Bring your knees up towards your chest, then lower slowly.', 'Swinging to get your knees up.'],
+  ab_wheel: ['Kneel on a mat with the wheel under your shoulders, stomach braced.', 'Roll out only as far as you can keep your back flat, then roll in.', 'Letting your lower back sag.'],
+  plank: ['Forearms on the floor, elbows under your shoulders, toes down.', 'Hold a straight line from head to heels and keep breathing.', 'Sagging or piking your hips. Stop when you lose the line.'],
+  wall_sit: ['Back against a wall, feet forward about shoulder width.', 'Slide down until your knees are comfortably bent, and hold.', 'Knees caving in, or going lower than feels right.'],
+  nordic_curl: ['Kneel on a pad with your ankles held firmly.', 'Lower forward as slowly as you can, catching yourself with your hands.', 'Folding at the hips. It is very hard, so start with small ranges.'],
+};
 const LOADS = {none: 'no weight, or part of a machine already drawn', barbell: 'a bar with plates', dumbbells: 'one in each hand', dumbbell: 'one held with both hands', kettlebell: 'a kettlebell', cable_bar: 'a bar on a cable', cable_rope: 'a rope or handles on a cable', handles: 'machine handles', smith: 'a bar on rails'};
 const BENCHES = {default: 'whatever the movement normally uses', flat: '', incline: '', decline: '', seated: 'sit on a bench or chair with back support'};
 const GRIPS = {normal: 0, narrow: -0.12, wide: 0.14};
@@ -288,4 +364,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {MOVES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};
+if (typeof module !== 'undefined') module.exports = {MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};

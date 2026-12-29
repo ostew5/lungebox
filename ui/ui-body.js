@@ -71,7 +71,7 @@ function adviceText({trend, eaten, advice}) {
     wait: `Weigh in a few times a week. The trend needs ${[trend.needCount && `${trend.needCount} more ${trend.needCount === 1 ? 'weigh-in' : 'weigh-ins'}`, trend.needDays && `${trend.needDays} more ${trend.needDays === 1 ? 'day' : 'days'}`].filter(Boolean).join(' over ')}.`,
     good: `Right on track. You're aiming for ${aim}, so keep your calories where they are.${settings.aim === 'recomp' ? " Muscle up and fat down can cancel out on the scale, so check your waist and your lifts too." : ''}`,
     slow: `${low} ${aim}. Set a calorie goal and it can suggest a change.`, fast: `${high} ${aim}.`,
-    log: `Outside your aim of ${aim}, but only ${advice.days} of the last 14 days are logged. Log a few more before changing anything.`,
+    log: `Outside your aim of ${aim}, but only ${advice.days} of the last 14 days are logged in full. Log a few more before changing anything.`,
     eat: `${low} ${aim}, and you're averaging ${kc(eaten)}, under your ${kc(settings.goals.energy_kcal || 0)} goal. Try reaching that first.`,
     over: `${high} ${aim}. You're averaging ${kc(eaten)}, over your goal, so try sticking closer to it first.`,
     raise: losing ? `${low} ${aim}, even though you're eating to your goal. Eating a little more helps keep your muscle.` : `${low} ${aim}, even though you're reaching your calories. A small increase should help.`,
@@ -107,9 +107,16 @@ function BodyPart() {
     ${keys.length > 0 && html`<h2>Check-ins</h2><div class="card tight">${[...keys].reverse().slice(0, n).map(k => html`<button class="f lk" key=${k} onClick=${() => openSheet('checkin', {k})}><span class="l">${dayName(k)}<small>${checkLine(body.days[k]) || 'Measurements only'}</small></span><${Icon} n="next" s=${18}/></button>`)}${keys.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}`;
 }
 
+/** What you don't eat. Saved as you change it. */
+function DietPicker() {
+  const on = settings.diet || [], turn = id => saveSettings({diet: on.includes(id) ? on.filter(x => x !== id) : [...on, id]});
+  return html`<div class="pills" role="group" aria-label="Diet">${DIETS.map(([id, t]) => html`<button class=${'pill ' + (on.includes(id) ? 'on' : '')} key=${id} aria-pressed=${on.includes(id)} onClick=${() => turn(id)}>${t}</button>`)}</div>
+    <input class="text" style="margin-top:10px" aria-label="Foods you avoid" placeholder="Anything else, such as mushrooms" defaultValue=${settings.avoid} onChange=${e => saveSettings({avoid: e.target.value.trim()})}/>
+    <p class="hint">Used when it suggests food. It's a preference, not an allergy check, so always read the packet.</p>`;
+}
 /* ---------- you: everything about you on one page, saved as you change it ---------- */
 function GoalList({plan}) {
-  return html`<div class="card tight" style="margin-top:12px">${NUTRIENTS.slice(1).filter(x => plan.goals[x.k]).map(x => html`<div class="f"><span class="l">${x.name}<small>${{protein_g: `Anywhere from ${plan.protein[0]} to ${plan.protein[1]} g works`, carbs_g: 'Flexible, fills the rest', fat_g: 'About 28% of calories', fibre_g: 'Australian target. Build up gradually', saturated_fat_g: 'Under 10% of calories', sodium_mg: 'Australian target'}[x.k]}</small></span>${settings.goals[x.k] && Math.round(settings.goals[x.k]) !== plan.goals[x.k] ? html`<span class="grey">${amount(x, settings.goals[x.k])} →</span>` : ''}<b style="font-weight:600">${amount(x, plan.goals[x.k])}</b></div>`)}</div>
+  return html`<div class="card tight" style="margin-top:12px">${NUTRIENTS.slice(1).filter(x => plan.goals[x.k]).map(x => html`<div class="f"><span class="l">${x.name}<small>${{protein_g: `On target from ${amount(x, rangeOf(x.k, plan.goals[x.k], (lastBody('kg') || {}).v || (profile || {}).weight).lo)}`, carbs_g: 'Flexible, fills the rest', fat_g: 'About 28% of calories', fibre_g: 'Australian target. Build up gradually', saturated_fat_g: 'Under 10% of calories', sodium_mg: 'Australian target'}[x.k]}</small></span>${settings.goals[x.k] && Math.round(settings.goals[x.k]) !== plan.goals[x.k] ? html`<span class="grey">${amount(x, settings.goals[x.k])} →</span>` : ''}<b style="font-weight:600">${amount(x, plan.goals[x.k])}</b></div>`)}</div>
         <p class="hint">${plan.usesLean ? 'Based on your lean mass (Cunningham formula), your day and your training.' : 'Based on your size and age (Mifflin-St Jeor formula), your day and your training.'} It's a starting point. After two weeks of weigh-ins, your own trend is better than any formula.</p>
         <p class="hint">If you're pregnant, have a kidney condition or diabetes, or have had an eating disorder, talk to your doctor or a dietitian before using these.</p>`;
 }
@@ -129,6 +136,7 @@ function You() {
     ${kg && !p.approx && html`<p class="hint">Weight is your latest weigh-in, ${dayName(kg.k).toLowerCase() === 'today' ? 'today' : dayName(kg.k)}. Changing it logs a new one for today.</p>`}${p.age && p.age < 18 && html`<p class="hint warn">The suggested goals are for adults. If you're under 18, set goals with a doctor or dietitian instead.</p>`}
     <h2>Sex</h2><div class="pills">${[['m', 'Male'], ['f', 'Female'], ['', 'Rather not say']].map(([id, t]) => html`<button class=${'pill ' + (p.sex === id ? 'on' : '')} aria-pressed=${p.sex === id} onClick=${() => save({sex: id})}>${t}</button>`)}</div>${!p.sex && html`<${AvatarPick} on=${settings.avatar || 'male'} pick=${avatar => saveSettings({avatar})}/>`}
     <h2>Aim</h2><div class="pills">${AIMS.map(a => html`<button class=${'pill ' + (settings.aim === a.id ? 'on' : '')} key=${a.id} aria-pressed=${settings.aim === a.id} onClick=${() => saveSettings({aim: a.id})}>${a.name}</button>`)}</div><p class="hint">${aimOf(settings.aim).hint}</p>
+    <h2>Anything you don't eat?</h2><${DietPicker}/>
     <h2>Outside the gym</h2><div class="pills">${DAYS.map(d => html`<button class=${'pill ' + (p.day === d.id ? 'on' : '')} key=${d.id} aria-pressed=${p.day === d.id} onClick=${() => save({day: d.id})}>${d.name}</button>`)}</div>
     <h2>Gym sessions a week</h2><div class="pills">${[0, 1, 2, 3, 4, 5, 6, 7].map(x => html`<button class=${'pill num ' + (p.sessions === x ? 'on' : '')} aria-pressed=${p.sessions === x} onClick=${() => save({sessions: x})}>${x}</button>`)}</div>
     <h2>Body fat</h2><section class="part" style="margin:0"><button aria-expanded=${open} onClick=${() => setOpen(!open)}><span><b>${fat ? `${fat.v.pct}%` : 'Not set'}</b><small>${fat ? `${fat.v.method === 'look' ? 'Rough guess, ' : ''}${dayName(fat.k)}` : 'Optional'}</small></span><${Icon} n=${open ? 'close' : 'plus'} s=${20}/></button>${open && html`<div><${FatPicker} v=${f} set=${setFat} sex=${p.sex} height=${p.height} ask=${!p.sex} none="No new reading"/></div>`}</section>
@@ -137,11 +145,11 @@ function You() {
       : html`<p class="grey">${missing.length ? `Add your ${missing.join(' and ')} to see these.` : 'These need an adult age.'}</p>`}<//>`;
 }
 
+/** Leaving the first questions, by Skip or Back, means they aren't asked again. */
+const leaveSetup = () => { saveSettings({setupDone: true}); closeSheet(); };
 /* ---------- first run: the same questions, one at a time ---------- */
 function Setup() {
   const old = profile || {}, [step, setStep] = useState(0);
-  // Leaving it any way, Skip or Back, counts as seen.
-  useEffect(() => () => saveSettings({setupDone: true}), []);
   const [p, setP] = useState({sex: '', age: '', height: '', weight: '', day: 'mix', sessions: 3, approx: true, ...old, aim: settings.aim, ...(!old.approx && lastBody('kg') ? {weight: lastBody('kg').v} : {}), fat: null, method: old.fat ? old.fat.method : '', pct: old.fat ? old.fat.pct : '', neck: '', waist: '', hip: '', ...(lastBody('tape') || {v: {}}).v, look: null});
   const set = o => setP({...p, ...o});
   // Approximate mode shows a starting value before it is touched, so use what is on screen.
@@ -154,10 +162,12 @@ function Setup() {
     if (pct) editBody(today(), {fat: full.fat, ...(p.method === 'tape' ? {tape: {...((body.days[today()] || {}).tape || {}), ...tapeOf(p)}} : {})});
     if (use) { const {energy_kcal, ...rest} = plan.goals; saveSettings({aim: p.aim, goals: {...settings.goals, ...rest}}); setCalories(energy_kcal); } else saveSettings({aim: p.aim});
     closeSheet();
+    // "I'll set my own" goes to where they're set.
+    if (!use && !Object.values(settings.goals).some(Boolean)) openSheet('settings', {at: 'goals'});
   };
   // Each step is kept when you leave it, so stopping halfway loses nothing.
   const next = () => { if (step) saveProfile({...(profile || {}), ...full, fat: full.fat || (profile || {}).fat || null}); saveSettings({aim: p.aim}); setStep(step + 1); [...document.querySelectorAll('.sheet')].pop().scrollTo(0, 0); };
-  return html`<div class="sheet"><main><div class="top"><button class="round" aria-label="Back" onClick=${() => (step ? setStep(step - 1) : closeSheet())}><${Icon} n="back"/></button><h1 style="font-size:22px">${steps[step]}</h1><button class="grey" style="min-height:44px;padding:0 4px" onClick=${() => closeSheet()}>Skip</button></div>
+  return html`<div class="sheet"><main><div class="top"><button class="round" aria-label="Back" onClick=${() => (step ? setStep(step - 1) : leaveSetup())}><${Icon} n="back"/></button><h1 style="font-size:22px">${steps[step]}</h1><button class="grey" style="min-height:44px;padding:0 4px" onClick=${leaveSetup}>Skip</button></div>
     <div class="prog" aria-label=${`Step ${step + 1} of 5`}>${steps.map((x, i) => html`<i class=${i <= step ? 'on' : ''}/>`)}</div>
     ${step === 0 && AIMS.map(a => html`<${Choice} key=${a.id} on=${p.aim === a.id} name=${a.name} about=${a.about} pick=${() => set({aim: a.id})}/>`)}
     ${step === 1 && html`<div class="seg" role="group" aria-label="How exact"><button aria-pressed=${p.approx} class=${p.approx ? 'on' : ''} onClick=${() => set({approx: true})}>Approximate</button><button aria-pressed=${!p.approx} class=${p.approx ? '' : 'on'} onClick=${() => set({approx: false, ...(p.approx ? {age: me.age, height: me.height, weight: me.weight} : {})})}>Exact</button></div>
@@ -167,6 +177,7 @@ function Setup() {
         <${Num} id="pht" name="Height" unit="cm" v=${p.height} set=${height => set({height})} approx=${p.approx} step=${5} start=${175} lo=${120} hi=${230}/>
         <${Num} id="pwt" name="Weight" unit="kg" v=${p.weight} set=${weight => set({weight})} approx=${p.approx} step=${5} start=${75} lo=${35} hi=${300}/></div>
       <h2>Sex</h2><p class="hint" style="margin:-6px 0 12px">The formulas differ. Leave it out and it uses the middle.</p><div class="pills">${[['m', 'Male'], ['f', 'Female'], ['', 'Rather not say']].map(([id, t]) => html`<button class=${'pill ' + (p.sex === id ? 'on' : '')} aria-pressed=${p.sex === id} onClick=${() => set({sex: id})}>${t}</button>`)}</div>${!p.sex && html`<${AvatarPick} on=${settings.avatar || 'male'} pick=${avatar => { saveSettings({avatar}); set({}); }}/>`}
+      <h2>Anything you don't eat?</h2><${DietPicker}/>
       ${minor && html`<p class="hint warn">These formulas are for adults. If you're under 18, set goals with a doctor or dietitian instead.</p>`}`}
     ${step === 2 && html`<p class="grey" style="margin-bottom:12px">Outside the gym, most days are</p>${DAYS.map(d => html`<${Choice} on=${p.day === d.id} name=${d.name} about=${d.about} pick=${() => set({day: d.id})}/>`)}
       <h2>Gym sessions a week</h2><div class="pills">${[0, 1, 2, 3, 4, 5, 6, 7].map(x => html`<button class=${'pill num ' + (p.sessions === x ? 'on' : '')} aria-pressed=${p.sessions === x} onClick=${() => set({sessions: x})}>${x}</button>`)}</div>`}

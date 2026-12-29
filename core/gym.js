@@ -24,7 +24,7 @@ const asExercise = g => ({name: g.name, muscle: mainOf(g), more: byShare(g.start
 function addGear(d) {
   const at = (d.gym || '').trim(), gym = !isFree(d) && at ? gymNamed(at) : null;
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
-  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
+  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
   if (!item.type && ['w', 'b'].includes(item.kind)) askPose(item.id); // not in the library, so its name may not say how it moves
   // Adding a machine mid-workout says which gym this is, unless you've already said.
@@ -53,6 +53,12 @@ function likeness(of, name) {
   const a = findExercise(of), b = findExercise(name), kind = e => movement((e.gear && e.gear.type) || e.name);
   return a.muscle !== b.muscle ? 2 : kind(a) && kind(a) === kind(b) ? 0 : 1;
 }
+/** A first session from a few common machines. Adds what it uses to your equipment and starts it, or joins the workout in progress. */
+function startStarter(picked) {
+  const names = starterPlan(picked).map(n => { const have = gear.list.find(x => x.type === n); return have ? have.name : addGear({...fromLibrary(LIBRARY.find(e => e.name === n)), by: 'starter'}); });
+  if (!active) { startWorkout(null); saveActive({...active, title: 'First full-body session'}); }
+  saveActive({...active, blocks: [...active.blocks, ...names.filter(n => !active.blocks.some(b => b.ex === n)).map(n => newBlock(n, {...(findExercise(n).kind === 't' ? {} : {lo: 8, hi: 12}), starter: true, sets: [newSet(), newSet()]}))]});
+}
 /** Takes it off your list. Anything logged on it stays, and adding the same name again picks its history back up. */
 function removeGear(id) { const g = gear.list.find(x => x.id === id); saveGear({list: gear.list.filter(x => x.id !== id)}); if (g && g.photo) Native.deletePhoto(g.photo); }
 
@@ -60,7 +66,7 @@ let showGear = () => {};
 const setPending = (id, c) => saveGear({pending: gear.pending.map(p => (p.id === id ? {...p, ...c} : p))});
 const dropPending = (id, keep) => { const p = gear.pending.find(x => x.id === id); if (p) p.photos.forEach(x => x === keep || Native.deletePhoto(x)); saveGear({pending: gear.pending.filter(x => x.id !== id)}); };
 /** Opens the camera for a machine's sticker. */
-const snapMachine = () => Native.compose('Add a machine', 'Photograph the sticker that says what it is', JSON.stringify({gear: true, live: !!(active && !active.editing)}), 'Anything to add? e.g. the brand', 'Next');
+const snapMachine = () => Native.compose('Photo of a machine', 'Photograph the sticker that says what it is', JSON.stringify({gear: true, live: !!(active && !active.editing)}), 'Anything to add? e.g. the brand', 'Next');
 /** Photos of a machine came in. Works without AI too: then you type what it is. */
 function gearCaptured(q, from) {
   const p = {id: uid(), photos: q.photos, note: q.note, status: 'typed', live: !!from.live};
@@ -222,7 +228,7 @@ function rangeFor(name, b = null) {
   const g = gearOf(name);
   if (g && g.range && g.range.lock) return {lo: g.range.lo, hi: g.range.hi, how: 'lock'};
   // 8 to 12 is what routines were given before ranges were learned, so it counts as not set.
-  if (b && b.hi && !(b.lo === 8 && b.hi === 12)) return {lo: b.lo || b.hi, hi: b.hi, how: 'routine'};
+  if (b && b.hi && (b.starter || !(b.lo === 8 && b.hi === 12))) return {lo: b.lo || b.hi, hi: b.hi, how: b.starter ? 'starter' : 'routine'};
   if (!modelled(g)) return {lo: 8, hi: 12, how: 'goal'};
   const x = repStyle().get(name); return {lo: x.range[0], hi: x.range[1], how: x.how};
 }
@@ -271,9 +277,11 @@ function advise(g, b, br, a) {
     let kg = Math.round(est / step) * step;
     if (kg > est * 1.1) kg -= step;
     kg = Math.max(barOf(g) || (g.kind === 'b' ? 0 : step), Math.round(kg * 100) / 100);
-    p = {...p, kg: g.kind === 'b' ? kg || null : kg, reps, same: !!p.was && p.was.kg === kg, low: Math.min(p.low ?? kg, kg), high: Math.min(p.high ?? kg, Math.max(kg, est * 1.1))};
+    // What you've just lifted today, and one step more if you had reps to spare, isn't far past what you can do.
+    if (p.here && slip(b, p.was) === null) kg = Math.max(kg, Math.min(p.kg, p.was.kg + (leftOf(p.was).rir > p.rest ? step : 0)));
+    if (kg !== p.kg) p = {...p, kg: g.kind === 'b' ? kg || null : kg, reps, same: !!p.was && p.was.kg === kg, low: Math.min(p.low ?? kg, kg), high: Math.min(p.high ?? kg, Math.max(kg, est * 1.1))};
   }
-  p = nearRelative(g, p, br, a);
+  if (!b.starter) p = nearRelative(g, p, br, a); // a first session stays light
   return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
 }
 /** New to a free-weight lift, but well practised at a close one (same tool, main muscle and movement): the guess from muscles alone runs far too light,
@@ -298,13 +306,29 @@ function modelAdvice(g, b, br, a) {
     const added = (was && was.kg) || 0, r = Math.floor(repsAt(c, extra + added, rest));
     return r > hi + 2 && added > 0 ? {...out, ...pickWeight(c, {lo, hi, step, was: added, extra, rest})} : {...out, kg: added || null, reps: Math.max(1, Math.min(30, c.before + c.done ? r : Math.floor(r * 0.7))), same: true};
   }
-  const p = pickWeight(c, {lo, hi, step, was: was && was.kg > 0 ? was.kg : null, did: was && !here && leftOf(was).rir === null && a.start - last.w.start < 28 * 86400000 ? was.reps : null, rest}), min = barOf(g) || step;
+  let p = pickWeight(c, {lo, hi, step, was: was && was.kg > 0 ? was.kg : null, did: was && !here && leftOf(was).rir === null && a.start - last.w.start < 28 * 86400000 ? was.reps : null, rest}), min = barOf(g) || step;
   // A set at or next to failure inside your range is never a reason to add weight, whatever the average says.
   const lf = here ? leftOf(here).rir : null; if (lf !== null && lf < 1 && here.reps <= hi && p.kg > here.kg) return {...out, kg: here.kg, reps: Math.max(1, Math.min(hi, here.reps)), low: p.low, high: p.high, same: true};
   // The top of your range with reps clearly to spare is reason enough to go up one step, even if the average is still catching up.
   const lw = was && was.kg > 0 && (here || a.start - last.w.start < 28 * 86400000) ? leftOf(was).rir : null;
   if (lw !== null && was.reps >= hi && lw >= rest + 1 && p.kg <= was.kg) return {...out, ...p, kg: Math.round((was.kg + step) * 100) / 100, reps: lo, same: false};
+  if (here && here.kg > 0) p = steady(p, here, lf, {lo, hi, rest, step});
+  // A first session starts lighter than the model's own careful guess. The reps-left answer takes it from there.
+  if (b.starter && !here && !last) { const kg = Math.max(min, Math.floor(p.kg * 0.7 / step) * step); p = {...p, kg, reps: Math.round((lo + hi) / 2), low: Math.min(p.low, kg)}; }
   return {...out, ...p, kg: Math.max(min, p.kg), low: Math.max(min, p.low), high: Math.max(min, p.high), ...(p.kg < min ? {reps: Math.max(1, Math.min(hi, Math.round(repsAt(c, min, rest))))} : {})};
+}
+/** Within a session the weight only moves when your last set says so, one step at a time, so it can't swing back and forth.
+ *  lf = reps you said were left, or null. can = reps you could have done with the usual reserve kept back. */
+function steady(p, here, lf, {lo, hi, rest, step}) {
+  const can = lf === null ? here.reps : here.reps + lf - rest, near = d => Math.round((here.kg + d) * 100) / 100;
+  const easy = lf === null ? here.reps >= hi : can >= hi + 2 || (here.reps >= hi && lf > rest), heavy = can < lo;
+  let kg = p.kg;
+  if (kg > here.kg) kg = !easy ? here.kg : lf !== null && lf >= rest + 3 ? kg : Math.min(kg, near(step));
+  else if (kg < here.kg) kg = !heavy ? here.kg : can >= lo - 2 ? Math.max(kg, near(-step)) : kg;
+  if (easy && kg <= here.kg && lf !== null && lf > rest) kg = near(step);
+  if (kg === p.kg) return p;
+  const reps = kg > here.kg ? lo : kg < here.kg ? Math.round((lo + hi) / 2) : Math.max(lo, Math.min(hi, can));
+  return {...p, kg, reps, low: Math.min(p.low, kg), high: Math.max(p.high, kg), same: kg === here.kg};
 }
 /** The weight you usually use, when a typed one is so far above what you can do that it's probably a slip. Null otherwise. */
 function slip(b, s) {
@@ -335,7 +359,7 @@ function adviceWhy(b, a) {
   const lf = a.here ? leftOf(a.was) : {rir: null}, had = lf.rir === null ? '' : a.was.rpe ? `RPE ${a.was.rpe}` : `${lf.rir}${lf.more ? ' or more' : ''} left`, aim = a.was && a.was.rpe ? `RPE ${10 - a.rest}` : `${a.rest} left`;
   if (had && g.kind === 'w') {
     if (a.kg > a.was.kg) return `${had} on that set, and the aim is about ${aim}. Time to go up.`;
-    if (a.kg < a.was.kg) return a.was.reps < a.lo ? `That set fell short of ${a.lo} reps, so come down a little.` : `${had} on that set, harder than the ${aim} to aim for. Come down a little.`;
+    if (a.kg < a.was.kg) return a.was.reps < a.lo ? `That set fell short of ${a.lo} reps, so come down a little.` : lf.rir < a.rest ? `${had} on that set, harder than the ${aim} to aim for. Come down a little.` : 'That was well above what you usually manage. Come down a little.';
     return lf.rir > a.rest + 0.5 ? `${had}, so there's room. Add reps before adding weight.` : lf.rir < a.rest - 0.5 ? `${had}, a bit harder than the ${aim} to aim for. Stay here.` : `${had}, right on target. Stay here.`;
   }
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
