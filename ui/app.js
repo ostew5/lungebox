@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;

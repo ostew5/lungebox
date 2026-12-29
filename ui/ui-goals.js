@@ -14,12 +14,12 @@ const STYLE_NAMES = {2: ['heavier', 'lighter'], 3: ['heavier', 'middle', 'lighte
 function Reps({s}) {
   const g = gearOf(s.name), b = active && s.bi !== undefined ? active.blocks[s.bi] : null, now = rangeFor(s.name, b), [r, setR] = useState(s.to ? around(Math.log(s.to)) : [now.lo, now.hi]), [lock, setLock] = useState(now.how === 'lock');
   if (!g) return html`<${Sheet} title="Rep range"><p class="grey">This exercise isn't in your equipment.</p><//>`;
-  const goal = trainGoal(), big = isBig(g), warn = rangeNote(g, r[0], r[1], r[0] === now.lo && r[1] === now.hi ? now.how : 'you'), m = repStyle(), k = m.style(s.name), group = m.styles.length > 1 && k >= 0 ? m.styles[k].names.filter(n => n !== s.name) : [], step = (i, d) => { const x = [...r]; x[i] = Math.max(1, Math.min(60, x[i] + d)); if (i) x[0] = Math.min(x[0], x[1]); else x[1] = Math.max(x[0], x[1]); setR(x); };
+  const goal = trainGoal(), big = isBig(g), warn = offRangeFine(s.name, g.kind) ? '' : rangeNote(g, r[0], r[1], r[0] === now.lo && r[1] === now.hi ? now.how : 'you'), m = repStyle(), k = m.style(s.name), group = m.styles.length > 1 && k >= 0 ? m.styles[k].names.filter(n => n !== s.name) : [], step = (i, d) => { const x = [...r]; x[i] = Math.max(1, Math.min(60, x[i] + d)); if (i) x[0] = Math.min(x[0], x[1]); else x[1] = Math.max(x[0], x[1]); setR(x); };
   const stepper = (i, label) => html`<div class="f"><span class="l">${label}</span><span class="near"><button aria-label=${`Lower ${label.toLowerCase()}`} onClick=${() => step(i, -1)}>−</button><b>${r[i]}</b><button aria-label=${`Raise ${label.toLowerCase()}`} onClick=${() => step(i, 1)}>+</button></span></div>`, same = r[0] === now.lo && r[1] === now.hi && lock === (now.how === 'lock');
   return html`<${Sheet} title="Rep range"><p class="grey" style="margin-top:4px">${s.name}</p>
     <div class="card tight" style="margin-top:12px">${stepper(0, 'From')}${stepper(1, 'To')}<${Check} id="rlock" name="Keep it fixed" about="Otherwise it adjusts to how you train" on=${lock} set=${setLock}/></div>
     <${Pills} style="margin-top:10px" items=${[[4, 6], [6, 10], [8, 12], [12, 15], [15, 20]].map(x => [x.join(), x.join(' to ')])} on=${r.join()} pick=${v => setR(v.split(',').map(Number))}/>
-    ${warn ? html`<div class="card warnc" role="status"><b>Not the best fit for your goal</b><p>${warn}</p></div>` : html`<p class="hint">Within what the research supports for your goal.</p>`}
+    ${warn ? html`<div class="card warnc" role="status"><b>Outside the usual range for your goal</b><p>${warn}</p></div>` : offRangeFine(s.name, g.kind) ? html`<p class="hint">Any range that suits your plan works for this kind of exercise.</p>` : html`<p class="hint">Within what the research supports for your goal.</p>`}
     <button class="btn main" style="margin-top:14px" disabled=${same} onClick=${() => { setRange(s.name, r, lock); closeSheet(); }}>${warn ? 'Use it anyway' : 'Use this range'}</button>
     ${g.range && html`<button class="btn" onClick=${() => { setRange(s.name, null); closeSheet(); }}>Go back to automatic</button>`}
     <h2>Why this range</h2><div class="card"><p>${HOW[now.how]}${now.how !== 'lock' && now.how !== 'routine' ? (m.settled(s.name) ? ' It has settled, so it now moves slowly unless you change how you train.' : now.how === 'learned' || now.how === 'you' ? ' Still learning, so it can move quickly.' : '') : ''}</p>
@@ -29,9 +29,9 @@ function Reps({s}) {
 /** The rep range under an exercise in a workout. It speaks up when the weight changes or doesn't fit. */
 function RangeRow({b, bi, adv}) {
   if (!modelled(gearOf(b.ex)) || active.editing) return null;
-  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && adv.was && !adv.same && !adv.fast, warn = rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
+  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
   return off ? html`<div class="rr off"><p>${plural(off, 'rep')} at that weight is outside your ${r.lo} to ${r.hi}.</p><button onClick=${() => open(off)}>Change rep range?</button></div>`
-    : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}. Change rep range?` : repsText(r.lo, r.hi)}</button>${warn && html`<span class="warn">Not the best fit for your goal</span>`}</div>`;
+    : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}${side}. Change rep range?` : repsText(r.lo, r.hi) + side}</button>${warn && html`<span class="grey">Outside the usual range for your goal</span>`}</div>`;
 }
 
 /* ---------- a first session ---------- */

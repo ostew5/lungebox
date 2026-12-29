@@ -13,7 +13,7 @@ const ROUTINE_SCHEMA = obj({
     name: str('Short name, e.g. "Upper A"'),
     exercises: {type: 'array', items: obj({
       name: str('Exact name from the library'), sets: num('Working sets, 1 to 6'), reps_low: num('Bottom of the rep range. For timed exercises, seconds.'), reps_high: num('Top of the rep range. For timed exercises, seconds.'),
-      rest_seconds: num('Rest between sets'), superset_with_next: {type: 'boolean', description: 'True to alternate with the next exercise'}, note: str('One short cue, or empty'),
+      rest_seconds: num('Rest between sets'), load_percent: num('Weight to use, as a percent of what they would normally lift for this exercise. 100 is normal. Use less for lighter, fast, power or easy days, e.g. 70. 0 for bodyweight only.'), superset_with_next: {type: 'boolean', description: 'True to alternate with the next exercise'}, note: str('One short cue, or empty'),
     })},
   })},
 });
@@ -23,6 +23,9 @@ async function buildRoutines(ask, context, names, model, send) {
 - Use only exercises from the library list, spelled exactly.
 - Fit the time: about 3 minutes per working set for big lifts and 2 for small ones, rest included.
 - Cover each main muscle about twice a week when days allow, with roughly 10 to 20 hard sets a week, and fewer for a beginner.
+- For timed moves and cardio, give the time in seconds in reps_low and reps_high.
+- If a day should be lighter than usual, say so with load_percent, not only in the note.
+- If they play a sport, fit the gym around it.
 - Put big compound lifts first. Prefer lifts the person already does when their history fits.
 - Avoid anything that clashes with an injury or limit they mention.
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `Library:\n${names.join('\n')}\n\nAbout me:\n${JSON.stringify(context)}\n\nWhat I want:\n${JSON.stringify(ask)}`}]}], output_config: {format: {type: 'json_schema', schema: ROUTINE_SCHEMA}}}, send);
@@ -35,7 +38,7 @@ ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `Libra
       if (join && !ss) ss = 'ABCDEF'[used++ % 6];
       const mine = ss;
       if (!join) ss = '';
-      return {ex: by[e.name.toLowerCase()], note: aiText(e.note), rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
+      return {ex: by[e.name.toLowerCase()], ...(e.load_percent >= 0 && e.load_percent < 100 && e.load_percent !== null && e.load_percent !== '' ? {load: whole(e.load_percent, 0, 99, 100) / 100} : {}), note: aiText(e.note), rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
     })};
   }).filter(d => d.blocks.length);
   if (!days.length) throw new Error('No usable routine came back. Try again with a bit more detail.');

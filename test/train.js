@@ -103,6 +103,43 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   done(9,[[80,8]]);const two=done(5,[[85,8]]),four=done(3,[[87.5,8],[90,5]]),find=id=>`training.list.find(w=>w.id==='${id}')`,heavy=()=>r.run(`${find(four)}.records.some(x=>x.kind==='weight')`);
   A(heavy());A.equal(r.run(`recordSet(blocksOf(${find(four)})[0],${find(four)}.records).kg`),90);
   r.run(`editWorkout(${find(two)});setSet(0,0,{kg:92.5});finishWorkout(false)`);A(!heavy());}
+ // ---- sport sessions: saved as workouts with no sets, joined to the phone's copy, never doubled
+ {const s=app({settings:JSON.stringify({goals:{energy_kcal:2400,carbs_g:300,fat_g:70},aim:'same'}),profile:JSON.stringify({sex:'f',age:22,height:168,weight:59,sessions:2,sport:4,sportMins:90})});
+  const start=new Date().setHours(0,5,0,0),ph={id:'ph1',start:start+6e4,end:start+91*6e4,title:'Soccer',type:'soccer'},health=()=>{s.g.h=JSON.stringify({allowed:true,workouts:[ph],weights:[],fat:[]});s.run("onHealth('on',h)")},n=()=>s.run('training.list.length');
+  health();s.run(`saveSession({kind:'match',effort:'hard',start:${start},mins:90,name:'Football'})`);A.equal(n(),1,'linked, not doubled');A.equal(s.run('training.list[0].phone'),'ph1');A.equal(s.run('training.list[0].title'),'Football match');health();A.equal(n(),1);
+  const f=s.run('fuelFor(today())');A(f.kcal>0);A.equal(s.run('dayGoals(today()).energy_kcal'),2400+f.kcal);A(s.run('dayGoals(today()).carbs_g')>300);s.run('saveSettings({fuel:false})');A.equal(s.run('dayGoals(today()).energy_kcal'),2400);
+  A.equal(s.run('workoutsOn(today())[0].session_load'),630);const sheet=s.run("tables().find(x=>x.name==='Workouts')"),col=h=>sheet.rows[0][sheet.cols.findIndex(c=>c.h===h)];A.equal(col('kind'),'match');A.equal(col('session_load'),630);
+  // moved by hand, it stays moved when the phone syncs again
+  s.run(`setTimes(training.list[0].id,${start-864e5},75)`);health();A.equal(n(),1);A.equal(s.run('training.list[0].start'),start-864e5);s.run('removeWorkout(training.list[0].id)');health();A.equal(n(),0);
+  // the phone can also be second
+  s.run(`training={list:[]};saveSession({kind:'match',effort:'easy',start:${start},mins:90})`);health();A.equal(n(),1);A.equal(s.run('training.list[0].phone'),'ph1');
+  // a past gym workout takes the time you say, not the time spent typing
+  s.run(`training={list:[]};startPast(${start-2*864e5},50);saveActive({...active,blocks:[newBlock('Split Squat')]});setSet(0,0,{kg:10,reps:10});logSet(0,0);finishWorkout(false)`);const w=J(s.run('training.list[0]'));A.equal(w.start,start-2*864e5);A.equal(w.end-w.start,50*6e4);A.equal(w.blocks[0].side,true,'split squats are one side at a time');
+  A.equal(s.run('volume({blocks:[{ex:"x",side:true,sets:[{type:"normal",kg:10,reps:8}]}]})'),160);A.equal(s.run('volume({blocks:[{ex:"Split Squat",sets:[{type:"normal",kg:10,reps:8}]}]})'),80,'old data keeps its meaning');
+  // cycle notes are exported, and reach AI only with a question about training or energy, and only while turned on
+  s.run("editBody(today(),{cycleDay:14,period:true})");A(!/cycle_day/.test(s.run("snapshot(42,'why is my energy low?')")));s.run('saveSettings({cycle:true})');A(/cycle_day/.test(s.run("snapshot(42,'why is my energy low?')")));A(!/cycle_day/.test(s.run("snapshot(42,'what should I cook?')")));A(!/cycle|period/.test(JSON.stringify(s.run('checkInBrief(today())'))));
+  // far under for four full days: said once
+  const meals=()=>`[{id:'a',time:'08:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'b',time:'12:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'c',time:'18:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]}]`;
+  for(const i of[1,2,3])s.run(`editDay('${key(-i)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),false);s.run(`editDay('${key(-4)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),true);s.run('saveSettings({lowFuelSeen:today()})');A.equal(s.run('lowFuel()'),false);}
+ // ---- a fortnight of following the app, as asked, and with a big and a small rest day: training fuel plus carry-over lands within 5% of what was meant
+ for(const aim of['lose','same','gain']){const p={sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,sport:4,sportMins:90,aim},B=require('../core/body.js'),base=B.startingGoals(p).goals;
+  for(const [hard,mins] of[[3,90],[4,90],[5,90],[4,120],[2,60]])for(const blips of[{},{9:1.4,2:0.7}]){const s=app({settings:JSON.stringify({goals:base,aim}),profile:JSON.stringify(p)});let ate=0,meant=0;
+   for(let ago=14;ago>=1;ago--){const k=key(-ago),n=(14-ago)%7;if(n<hard)s.run(`saveSession({kind:'match',effort:'hard',start:new Date('${k}T10:00').getTime(),mins:${mins}})`);
+    const g=s.run(`dayGoals('${k}').energy_kcal`),kcal=Math.round(g*(blips[ago]||1));ate+=kcal;A(g>=base.energy_kcal*0.9-10,'never cut hard');
+    s.run(`editDay('${k}',d=>d.meals.push(...['08:00','12:00','18:00'].map((time,i)=>({id:'${k}'+i,time,photos:[],items:[{quantity:1,per_basis:{energy_kcal:${kcal}/3}}]}))))`);}
+   // meant: the goal each day, plus the share of training the goal didn't assume: what each session costs over a usual one, and whole sessions over the usual number
+   const usual=B.netKcal(7,59,p.sportMins),beyond=2*(hard*Math.max(0,B.sportKcal('match','hard',59,mins)-usual)+Math.max(0,hard-p.sport)*usual);meant=14*base.energy_kcal+beyond*(aim==='lose'?0.5:1);
+   A(Math.abs(ate/meant-1)<=0.05,JSON.stringify([aim,hard,mins,blips,Math.round(ate),Math.round(meant)]));}}
+ // ---- a routine's own targets come before the model's
+ {const s=app();s.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Bulgarian Split Squat')));addGear({name:'Box Jump',equip:'Bodyweight',kind:'b',main:['Quads'],help:['Glutes']});addGear({name:'Nordic',equip:'Bodyweight',kind:'b',main:['Hamstrings'],help:[]});gear.since=0");
+  const bl=(ex,o)=>({ex,note:'',rest:60,ss:'',sets:[{type:'normal',kg:null,reps:o.hi||null},{type:'normal',kg:null,reps:o.hi||null}],...o}),go=b=>s.run(`discardWorkout();startWorkout({id:null,name:'P',blocks:${JSON.stringify(b)}})`);
+  go([bl('Box Jump',{lo:3,hi:3}),bl('Nordic',{})]);A.equal(s.run('hintFor(active.blocks[0],0).reps'),3,'planned reps');A.equal(s.run('hintFor(active.blocks[1],0).reps'),null,'no number before a first go');A.equal(s.run('adviceFor(active.blocks[1]).open'),true);
+  s.run('setSet(1,0,{reps:6,left:2});logSet(1,0)');A.equal(s.run('hintFor(active.blocks[1],1).reps'),6,'then it builds from that');
+  s.run("discardWorkout();startWorkout(null);saveActive({...active,blocks:[newBlock('Bulgarian Split Squat')]});setSet(0,0,{kg:20,reps:8});logSet(0,0);finishWorkout(false)");
+  go([bl('Bulgarian Split Squat',{lo:4,hi:4,load:0.7,note:'Fast'})]);const h=J(s.run('hintFor(active.blocks[0],0)'));A.equal(h.reps,4);A.equal(h.kg,15,'about 70% of 20, on a 2.5 step');
+  A.equal(s.run('loadOf({note:"Per leg, fast, lighter than Day 1"})'),0.8);
+  // started from a routine, its note is the pinned one and still counts
+  go([bl('Bulgarian Split Squat',{lo:4,hi:4,note:'Lighter than Day 1'})]);A.equal(s.run('hintFor(active.blocks[0],0).kg'),15,'80% of 20, on a 2.5 step');A.equal(s.run('offRangeFine("Box Jump","w")'),true);A.equal(s.run('offRangeFine("Bench Press (Barbell)","w")'),false);}
  // ---- routines stay yours: weights and reps are kept without asking, anything else only if you say so
  {const r=app({gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]})}),blocks=[['Bench Press (Barbell)',['warmup','normal','normal']],['Bicep Curl (Dumbbell)',['normal','normal']]].map(([ex,t],i)=>({id:'r'+i,ex,note:i?'':'Seat 3',rest:0,ss:'',sets:t.map(type=>({type,kg:40,reps:8}))}));
   r.run(`saveRoutines([{id:'p',name:'Push',blocks:${JSON.stringify(blocks)}}])`);const start=()=>r.run("startWorkout(routines.list[0])"),changes=()=>J(r.run("routineChanges(routines.list[0],active.blocks)")),saved=()=>J(r.run('routines.list[0].blocks'));

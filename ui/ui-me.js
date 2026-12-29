@@ -6,9 +6,9 @@ const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)}
 const Tile = ({to, name, big, small, tone, children}) => html`<button class="card tile" onClick=${() => openSheet(to)}><small>${name}</small>${children || html`<b>${big}</b><span class=${tone || 'grey'}>${small}</span>`}</button>`;
 function Tiles() {
   const T = today(), week = fullDays(), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, k) => s + dayTotals(loadDay(k)).energy_kcal, 0) / week.length : null;
-  // Under isn't a problem for someone losing weight.
-  const z = goal && rangeOf('energy_kcal', goal), off = avg === null || !z ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
-  const n = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length;
+  // Measured against what those days asked for, training included. Under isn't a problem for someone losing weight.
+  const z = goal && avg !== null && rangeOf('energy_kcal', week.reduce((s, k) => s + fuelledGoals(k).energy_kcal, 0) / week.length), off = avg === null || !z ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
+  const n = training.list.filter(w => isDone(w) && w.start > Date.now() - 7 * 86400000).length;
   const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
   return html`<div class="tiles">
     <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
@@ -51,8 +51,8 @@ function Post({k, m}) {
 const topSet = b => { const score = x => (assisted(b.ex) ? (x.reps || 0) - (x.kg || 0) * 1000 : (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0)); return b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || score(x) > score(m) ? x : m), null); };
 function WorkoutPost({w}) {
   const blocks = blocksOf(w), open = () => openSheet('workout', {id: w.id});
-  return html`<article class="post"><button class="posthead" onClick=${open}><strong><${Icon} n="lift" s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>
-    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const made = recordSet(b, w.records), s = made || topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${made ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind, assisted(b.ex)) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
+  return html`<article class="post"><button class="posthead" onClick=${open}><strong><${Icon} n=${w.sport ? 'timer' : 'lift'} s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>
+    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const made = recordSet(b, w.records), s = made || topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${made ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind, assisted(b.ex), b.side) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
     <${Swipe} ps=${w.photos || []} name=${workoutName(w)} open=${open}/>${w.note && html`<p class="cap">${w.note}</p>`}</article>`;
 }
 function DayHead({k}) {
@@ -82,7 +82,7 @@ function Timeline() {
     o.observe(el);
     return () => o.disconnect();
   }, [n, more, show]);
-  const any = allDays().some(k => loadDay(k).meals.length) || training.list.length > 0, quiet = show === 'all' && (!posts.length || posts[0].k !== today());
+  const any = allDays().some(k => loadDay(k).meals.length) || training.list.length > 0, quiet = show === 'all' && !posts.some(p => p.k === today());
   return html`${any && html`<div class="scrollx" style="margin-top:20px;margin-bottom:4px"><${Pills} items=${[['all', 'All'], ['food', 'Meals'], ['train', 'Workouts'], ['photos', 'Photos']]} on=${show} pick=${feed => { setN(12); go({feed}); }}/></div>`}
     ${quiet && html`<div class="dayhead"><div><b>Today</b><small>Nothing logged yet</small></div></div><div class="two" style="margin:4px 0 14px"><button class="btn main" onClick=${logFood}>Log food</button><button class="btn" onClick=${() => Native.go('train')}>Train</button></div>`}
     ${!posts.length ? show !== 'all' && html`<p class="grey" style="margin-top:14px">${{food: 'No meals yet', train: 'No workouts yet', photos: 'No photos yet'}[show]}</p>`
@@ -95,7 +95,7 @@ function Me() {
   const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${Pending}/><${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
+    <${Pending}/><${NeedsAi}/><${Undo}/><${LowFuel}/>${settings.weight && !did && html`<${Morning}/>`}
     <${Hero}/><${Summary} t=${dayTotals(day)}/>
     ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;
