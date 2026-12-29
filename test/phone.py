@@ -51,13 +51,20 @@ sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time
 notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
 sh('wm dismiss-keyguard'); time.sleep(1); sh(f'am force-stop {PKG}'); put('active', None) # no running clock, so the screen can be read
 # widgets, added from Settings the way a person would
-sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8);
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8)
+def settings_open():
+    # A fresh start can take a few reads before the page lists anything. The gear stays listed behind the Settings page, so
+    # it is only tapped while that page is shut: tapping where it was would press whatever row is there now.
+    sh('uiautomator dump /sdcard/u.xml')
+    if 'Add the Workout' in sh('cat /sdcard/u.xml'): return True  # listed even while scrolled out of sight
+    gear = find('Settings')
+    if gear: sh(f'input tap {(gear[0] + gear[2]) // 2} {(gear[1] + gear[3]) // 2}'); time.sleep(2)
+until(settings_open, 'the Settings page', 60)
 for name in ("Today's food", 'Workout', 'Weight and creatine'):
-    if not find('Add the ' + name):
-        if find('Settings') and not find('Your data'): tap('Settings')
-        for _ in range(14):
-            if find('Add the ' + name): break
-            sh('input swipe 300 1500 300 600 300'); time.sleep(1)
+    # Slow swipes, so a fling can't carry the button past; then back up in case it was above.
+    for i in range(36):
+        if find('Add the ' + name): break
+        sh('input swipe 300 1500 300 900 600' if i < 24 else 'input swipe 300 900 300 1500 600'); time.sleep(1)
     tap('Add the ' + name); shot('5-add'); tap('Add to home screen', low=2400); time.sleep(2)
 sh('input keyevent 3'); time.sleep(3); shot('6-home'); sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('7-home'); alive('widgets draw')
 got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.count('Widgets$') >= 3, got[-1500:]
