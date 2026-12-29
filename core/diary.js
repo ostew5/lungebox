@@ -296,7 +296,7 @@ const saveTraining = list => { training = {...training, list}; Native.write('wor
 const isActive = () => !!active;
 /** One line per exercise, for Claude: "Bench Press (Barbell): 3 sets, best 80 kg x 8". */
 const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.filter(s => s.reps !== 0).reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
-  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${b.side ? ' each side' : ''}` : ''}`; });
+  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : eachHand(b.ex) ? 'each hand ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${b.side ? ' each side' : ''}` : ''}`; });
 const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: sessionMinutes(w), ...(w.start > Date.now() ? {planned: true} : {}), ...(w.sport ? {kind: 'sport', effort_how_it_felt: w.sport.effort, session_load: sessionLoad(Math.round((w.end - w.start) / 60000), w.sport.effort)} : {}), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
 const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
 let found = {}; // body numbers the phone knows, offered during setup
@@ -422,9 +422,14 @@ const warmupKg = (ex, kg) => { if (findExercise(ex).equip !== 'Barbell') return 
 /** A warm-up needs about a minute, not the full rest. */
 const restAfter = (b, s) => (s.type === 'warmup' ? Math.min(restOf(b), 60) : restOf(b));
 /** Greyed-out numbers for a set: the model's suggestion if it has one, else last time's. */
-const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && s.type === 'normal' ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
+const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && (s.type === 'normal' || s.type === 'failure') ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
   // A warm-up copied from last time may be a weight the plates can't make.
   if (s.type === 'warmup' && s.kg === null && h.kg > 0) h.kg = warmupKg(b.ex, h.kg);
+  // A drop set is lighter than the set it drops from. Last time's drop is kept if it was.
+  if (s.type === 'drop' && s.kg === null && !s.done && !assisted(b.ex)) {
+    const above = b.sets.slice(0, n).filter(x => x.type !== 'warmup' && x.done && x.kg > 0).pop(), from = above ? above.kg : n ? hintFor(b, n - 1).kg : null, g = gearOf(b.ex), prev = h.prev && h.prev.kg;
+    if (from > 0) h.kg = prev >= from * 0.65 && prev <= from * 0.85 ? prev : dropWeight(from, g ? stepOf(g) : usualStep(findExercise(b.ex).equip));
+  }
   if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || a.reps), advice: a};
   // A routine's own time or reps come before last time's. For timed moves the planned number is seconds.
   if (kind === 't' || kind === 'd') return s.secs === null && s.target ? {...h, secs: s.target} : h;
@@ -442,7 +447,7 @@ function logSet(bi, si, at = Date.now()) {
 }
 const kgText = kg => `${(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100).toLocaleString('en-AU', {maximumFractionDigits: 2})} ${settings.lb ? 'lb' : 'kg'}`;
 /** help: the number is assistance, not load. */
-const setText = (s, kind, help, side) => { const t = oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
+const setText = (s, kind, help, side, each) => { const t = each && kind === 'w' ? oneSideText(s, kind, help).replace(' × ', ' each hand × ') : oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
 const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km || s.km === 0 ? `${s.km} km` : '', s.secs || s.secs === 0 ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
 /** The next sets in order, worked out as if each goes to plan, so the phone can carry on without the app being open. */
 function upcoming(max = 12) {
@@ -453,7 +458,7 @@ function upcoming(max = 12) {
     const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
     Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
     const round = !b.ss || a.blocks.every(x => x.ss !== b.ss || x.sets.length <= at[1] || x.sets[at[1]].done);
-    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${setName(b.sets, at[1]).n} of ${setName(b.sets, at[1]).of}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restAfter(b, s) : 0});
+    out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${setName(b.sets, at[1]).n} of ${setName(b.sets, at[1]).of}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side, eachHand(b.ex)) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restAfter(b, s) : 0});
   }
   return out;
 }
@@ -502,9 +507,9 @@ function finishWorkout(updateRoutine) {
   delete w.sets; delete w.review;
   w.records = records(w, tracked().filter(x => x.id !== w.id && x.start < w.start));
   const rest = training.list.filter(x => x.id !== w.id);
-  const r = !old && routines.list.find(x => x.id === active.routine);
+  const r = !old && routines.list.find(x => x.id === active.routine), own = withoutRamp(active.blocks);
   // New weights and reps are kept without asking. A change to the exercises or sets only goes into the routine if you said so.
-  if (r && (updateRoutine || !routineChanges(r, active.blocks).length)) saveRoutines(routines.list.map(x => (x !== r ? x : {...r, blocks: updatedRoutine(r, active.blocks, !routineChanges(r, active.blocks).length)})));
+  if (r && (updateRoutine || !routineChanges(r, own).length)) saveRoutines(routines.list.map(x => (x !== r ? x : {...r, blocks: updatedRoutine(r, own, !routineChanges(r, own).length)})));
   active = null;
   Native.write('active', 'null');
   Native.workout('');
@@ -520,6 +525,14 @@ function rerecord(from) {
   let changed = false;
   const list = training.list.map(w => { if (w.from !== 'forkcast' || w.start < from || !ours.has(w)) return w; const r = records(w, mine.filter(x => x.id !== w.id && x.start < w.start)); if (JSON.stringify(r) === JSON.stringify(w.records || [])) return w; changed = true; return {...w, records: r}; });
   if (changed) saveTraining(list);
+}
+/** Offered warm-ups are for the day, not a change to the routine. */
+const withoutRamp = blocks => blocks.map(b => ({...b, sets: b.sets.filter(s => !s.ramp)}));
+/** Workouts done three times or more under one name (or, unnamed, with the same exercises), newest of each, ready to save as routines. */
+function toRepeat(list) {
+  const plain = /^((morning|afternoon|evening|night) )?workout\W*$/i, by = {};
+  for (const w of list.filter(hasSets)) { const k = w.title && !plain.test(w.title) ? w.title.trim().toLowerCase() : [...new Set(blocksOf(w).map(b => b.ex))].sort().join(); (by[k] = by[k] || []).push(w); }
+  return Object.values(by).filter(l => l.length >= 3).sort((a, b) => b.length - a.length).slice(0, 6).map(l => { const w = l.reduce((a, b) => (b.start > a.start ? b : a)); return {name: w.title && !plain.test(w.title) ? w.title.trim() : blocksOf(w).slice(0, 2).map(b => b.ex.replace(/ \(.*\)$/, '')).join(' and '), times: l.length, blocks: toRoutine(blocksOf(w))}; }).filter(r => !routines.list.some(x => x.name.toLowerCase() === r.name.toLowerCase()));
 }
 /** A routine's note is the pinned one. What was typed during a workout stays with that workout. */
 const toRoutine = blocks => blocks.map(b => ({id: b.from || uid(), ex: b.ex, note: b.pin || '', rest: b.rest, ...(b.off ? {off: true} : {}), ss: b.ss, ...(b.side === undefined ? {} : {side: b.side}), ...(b.load === undefined ? {} : {load: b.load}), ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps || null}))}));

@@ -277,9 +277,11 @@ function setRange(name, range, lock = false) {
 /** A warning for a range outside what's studied for your goal. A range learned from you is judged by its middle, so a set or two at one end don't raise it. */
 const rangeNote = (g, lo, hi, how) => { const mid = how === 'learned' || how === 'style' ? Math.round(Math.sqrt(lo * hi)) : null; return rangeWarning(trainGoal(), isBig(g), mid || lo, mid || hi); };
 const restFor = (g, hi) => leftFor(trainGoal(), isBig(g), hi);
-/** The smallest gap that turns up more than once between the weights used, or null. It takes three different weights. */
+/** The smallest gap that turns up more than once between the weights used, or null. It takes three different weights, unless two are 2.5 apart. */
 function gapIn(kgs) {
   const w = [...new Set(kgs.filter(k => k > 0).map(k => Math.round(k * 100) / 100))].sort((a, b) => a - b);
+  // Two weights 2.5 apart already show half steps.
+  if (w.length === 2 && Math.abs(w[1] - w[0] - 2.5) < 0.05) return 2.5;
   if (w.length < 3) return null;
   const gaps = w.slice(1).map((v, i) => Math.round((v - w[i]) * 100) / 100).filter(g => g >= 0.5).sort((a, b) => a - b);
   return gaps.find((g, i) => Math.abs(gaps[i + 1] - g) < 0.05) || null;
@@ -319,7 +321,21 @@ function advise(g, b, br, a) {
   if (!b.starter) p = nearRelative(g, p, br, a); // a first session stays light
   p = withinShown(g, b, p, extra);
   p = comeDown(g, b, p);
-  return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
+  p = goEasy(g, b, p);
+  // The range is said in weights that exist, not to two decimals.
+  const round = (v, keep) => (Number.isFinite(v) && Number.isFinite(p.kg) ? keep(toStep(Math.floor(v / step + 1e-6) * step), p.kg) : v);
+  return {...p, kg: inUnit(p.kg), low: inUnit(round(p.low, Math.min)), high: inUnit(round(p.high, Math.max))};
+}
+/** Fewer than two sessions with sets behind them, imports included. */
+const newToLifting = () => training.list.filter(w => hasSets(w) && !(active && w.id === active.id)).length < 2;
+const OLDER = 50; // CHOICE: from this age the weight goes up one step a set at most
+/** Someone new, or older, goes up gently however easy it felt: from 50 one step a set, and in the first two sessions about 20% or one step. */
+function goEasy(g, b, p) {
+  const older = (profile || {}).age >= OLDER, fresh = newToLifting(), here = b.sets.filter(s => s.done && (s.type === 'normal' || s.type === 'failure') && s.reps > 0 && s.kg > 0).pop();
+  if (!(older || fresh) || !here || g.kind !== 'w' || p.fast || p.lighter) return p;
+  const step = stepOf(g), one = toStep(here.kg + step), most = older ? one : Math.max(one, toStep(Math.floor(here.kg * 1.2 / step) * step)), easy = saidLeft(here) > p.rest;
+  if (!(p.kg > most)) return easy ? {...p, gentle: true} : p;
+  return {...p, kg: most, low: Math.min(p.low, most), high: most, same: false, gentle: true};
 }
 /** The last working set, today or last time, was missed (0 reps): ask for less weight, or fewer reps where there is none. */
 function comeDown(g, b, p) {
@@ -372,26 +388,54 @@ function modelAdvice(g, b, br, a) {
   }
   let p = pickWeight(c, {lo, hi, step, was: was && was.kg > 0 ? was.kg : null, did: was && !here && leftOf(was).rir === null && a.start - last.w.start < 28 * 86400000 ? was.reps : null, rest}), min = barOf(g) || step;
   // A set at or next to failure inside your range is never a reason to add weight, whatever the average says.
-  const lf = here ? leftOf(here).rir : null; if (lf !== null && lf < 1 && here.reps <= hi && p.kg > here.kg) return {...out, kg: here.kg, reps: Math.max(1, Math.min(hi, here.reps)), low: p.low, high: p.high, same: true};
-  // The top of your range with reps clearly to spare is reason enough to go up one step, even if the average is still catching up.
-  const lw = was && was.kg > 0 && (here || a.start - last.w.start < 28 * 86400000) ? leftOf(was).rir : null;
-  if (lw !== null && was.reps >= hi && lw >= rest + 1 && p.kg <= was.kg) return {...out, ...p, kg: Math.round((was.kg + step) * 100) / 100, reps: lo, same: false};
-  if (here && here.kg > 0) p = steady(p, here, lf, {lo, hi, rest, step});
+  const lf = here ? saidLeft(here) : null; if (lf !== null && lf < 1 && here.reps <= hi && p.kg > here.kg) return {...out, kg: here.kg, reps: Math.max(1, Math.min(hi, here.reps)), low: p.low, high: p.high, same: true};
+  const recent = !here && was && was.kg > 0 && a.start - last.w.start < 28 * 86400000;
+  // The first set of the day goes by the same set last time. A first session on a routine's starter stays with the model.
+  if (recent && !b.starter) p = again(p, old.filter(s => s.kg > 0), {lo, hi, rest, step});
+  if (here && here.kg > 0) {
+    // Set for set with last time: how many reps this one had over or under the one before it.
+    const n = b.sets.filter(s => s.done && work(s) && s.reps > 0).length, was2 = old && old[n], before = old && old[n - 1], same = was2 && before && was2.kg === before.kg;
+    p = steady(p, here, lf, {lo, hi, rest, step, drop: same ? Math.max(-1, Math.min(0, Math.round(shown(was2) - shown(before)))) : 0,
+      match: same && was2.kg === here.kg ? Math.min(here.reps, was2.reps + here.reps - before.reps) : null,
+      // Something new that turned out very easy is worth two steps, not one.
+      leap: c.before < 1 && !b.starter});
+  }
   // A first session starts lighter than the model's own careful guess. The reps-left answer takes it from there.
   if (b.starter && !here && !last) { const kg = Math.max(min, Math.floor(p.kg * 0.7 / step) * step); p = {...p, kg, reps: Math.round((lo + hi) / 2), low: Math.min(p.low, kg)}; }
   return {...out, ...p, kg: Math.max(min, p.kg), low: Math.max(min, p.low), high: Math.max(min, p.high), ...(p.kg < min ? {reps: Math.max(1, Math.min(hi, Math.round(repsAt(c, min, rest))))} : {})};
 }
-/** Within a session the weight only moves when your last set says so, one step at a time, so it can't swing back and forth.
- *  lf = reps you said were left, or null. can = reps you could have done with the usual reserve kept back. */
-function steady(p, here, lf, {lo, hi, rest, step}) {
-  const can = lf === null ? here.reps : here.reps + lf - rest, near = d => Math.round((here.kg + d) * 100) / 100;
-  const easy = lf === null ? here.reps >= hi : can >= hi + 2 || (here.reps >= hi && lf > rest), heavy = can < lo;
+/** Reps left as said for a set, where one taken to failure had none. Null if not said. */
+const saidLeft = s => (s.type === 'failure' ? 0 : leftOf(s).rir);
+/** Reps a set showed you could do: what you did, and what you said was left. */
+const shown = s => s.reps + (saidLeft(s) || 0);
+const toStep = v => Math.round(v * 100) / 100;
+/** What to do first today, from the same exercise last time. The weight holds unless its reps would now leave the range,
+ *  judged over all the sets at that weight, so one odd set doesn't move it. old = last time's working sets. */
+function again(p, old, {lo, hi, rest, step}) {
+  const used = kg => old.filter(s => s.kg === kg).length, kg = old.reduce((m, s) => (m === null || used(s.kg) >= used(m) ? s.kg : m), null);
+  if (kg === null) return p;
+  const at = old.filter(s => s.kg === kg), can = s => (saidLeft(s) === null ? s.reps + (s.reps >= hi ? 1 : 0) : shown(s) - rest), all = at.map(can).sort((a, b) => a - b), mid = (all[Math.floor((all.length - 1) / 2)] + all[Math.floor(all.length / 2)]) / 2;
+  // Far outside the range means the range has changed, which the model handles better than a step at a time.
+  if (mid > hi + 3 || all[all.length - 1] < lo - 3) return p;
+  const first = at[0], end = at[at.length - 1], left = saidLeft(first), up = mid > hi || (end.reps >= hi && saidLeft(end) >= rest + 1), down = all[all.length - 1] < lo - 0.5;
+  const next = toStep(up ? kg + step : down ? Math.max(step, kg - step) : kg);
+  // At the same weight: what you did then, plus any reps beyond the usual reserve, or one more if you didn't say.
+  const reps = next === kg ? first.reps + (left === null ? 1 : Math.max(0, left - rest)) : (kg * (1 + shown(first) / 30) / next - 1) * 30 - (left === null ? 0 : rest);
+  return {...p, kg: next, reps: Math.max(lo, Math.min(hi, Math.round(reps))), low: Math.min(p.low, next), high: Math.max(p.high, next), same: next === kg};
+}
+/** Within a session your last set counts most. The weight only moves when its reps would leave the range, one step at a time, so it
+ *  can't swing back and forth. lf = reps you said were left, or null. can = reps you could have done with the usual reserve kept back.
+ *  drop = reps lost between these two sets last time, match = reps for this set going by last time (only used when lf is null). */
+function steady(p, here, lf, {lo, hi, rest, step, drop = 0, match = null, leap = false}) {
+  const can = lf === null ? here.reps : here.reps + lf - rest, near = d => toStep(here.kg + d), within = r => Math.max(lo, Math.min(hi, Math.round(r)));
+  const easy = lf === null ? here.reps >= hi : can >= hi + 2 || (here.reps >= hi && lf > rest), heavy = can < lo - 0.5;
   let kg = p.kg;
   if (kg > here.kg) kg = !easy ? here.kg : lf !== null && lf >= rest + 3 ? kg : Math.min(kg, near(step));
   else if (kg < here.kg) kg = !heavy ? here.kg : can >= lo - 2 ? Math.max(kg, near(-step)) : kg;
   if (easy && kg <= here.kg && lf !== null && lf > rest) kg = near(step);
-  if (kg === p.kg) return p;
-  const reps = kg > here.kg ? lo : kg < here.kg ? Math.round((lo + hi) / 2) : Math.max(lo, Math.min(hi, can));
+  if (leap && can >= hi && lf !== null && lf >= rest + 2) kg = Math.max(kg, near(2 * step));
+  const reps = kg > here.kg ? (lf === null ? lo : within((here.kg * (1 + (here.reps + lf) / 30) / kg - 1) * 30 - rest + drop))
+    : kg < here.kg ? Math.round((lo + hi) / 2) : lf !== null ? within(can + drop) : match !== null ? within(match) : kg === p.kg ? p.reps : within(can);
   return {...p, kg, reps, low: Math.min(p.low, kg), high: Math.max(p.high, kg), same: kg === here.kg};
 }
 /** The weight you usually use, when a typed one is so far above what you can do that it's probably a slip. Null otherwise. */
@@ -415,7 +459,8 @@ function offRange(b) {
   return n !== null && a.before + a.done > 0 && (n < a.lo - 1 || n > a.hi + 2) ? n : null;
 }
 /** Plain reason for the suggestion. */
-function adviceWhy(b, a) {
+const adviceWhy = (b, a) => `${a.gentle && !b.sets.some((s, i) => asksLeft(b, i)) ? 'Easy is right for today. ' : ''}${whyNumbers(b, a)}`;
+function whyNumbers(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
   if (a.lighter) return `This routine asks for a lighter one${b.load > 0 ? `, about ${Math.round(b.load * 100)}% of your usual` : ''}.`;
   if (a.missed) return 'The last set was missed, so come down a little.';
@@ -425,9 +470,9 @@ function adviceWhy(b, a) {
   if (a.fast) return 'About half your max. Move it as fast as you can, and stop before you slow down.';
   const lf = a.here ? leftOf(a.was) : {rir: null}, had = lf.rir === null ? '' : a.was.rpe ? `RPE ${a.was.rpe}` : `${lf.rir}${lf.more ? ' or more' : ''} left`, aim = a.was && a.was.rpe ? `RPE ${10 - a.rest}` : `${a.rest} left`;
   if (had && g.kind === 'w') {
-    if (a.kg > a.was.kg) return `${had} on that set, and the aim is about ${aim}. Time to go up.`;
+    if (a.kg > a.was.kg) return `${had} on that set, and the aim is about ${aim}. ${a.gentle ? 'Up a little.' : 'Time to go up.'}`;
     if (a.kg < a.was.kg) return a.was.reps < a.lo ? `That set fell short of ${a.lo} reps, so come down a little.` : lf.rir < a.rest ? `${had} on that set, harder than the ${aim} to aim for. Come down a little.` : 'That was well above what you usually manage. Come down a little.';
-    return lf.rir > a.rest + 0.5 ? `${had}, so there's room. Add reps before adding weight.` : lf.rir < a.rest - 0.5 ? `${had}, a bit harder than the ${aim} to aim for. Stay here.` : `${had}, right on target. Stay here.`;
+    return lf.rir > a.rest + 0.5 ? `${had}, so there's room.${a.gentle ? '' : ' Add reps before adding weight.'}` : lf.rir < a.rest - 0.5 ? `${had}, a bit harder than the ${aim} to aim for. Stay here.` : `${had}, right on target. Stay here.`;
   }
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before && a.relative) return `First time here. Based on your ${a.relative.replace(/ \(.*\)$/, '').toLowerCase()}, starting on the light side.`;
