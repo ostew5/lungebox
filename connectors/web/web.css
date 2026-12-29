@@ -30,3 +30,14 @@ body{padding-top:env(safe-area-inset-top)}
 #ctag{display:flex;align-items:center;background:#0f3a63;border-radius:12px;padding:8px 4px 8px 16px;flex:none}#ctag span{flex:1;min-width:0}#ctag b{font-weight:600;display:block}#ctag small{display:block;color:#b9d4ee;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .foot{bottom:0}
 @media(max-width:350px){.ctop{gap:6px}.ctop .pill{padding:0 10px}}.ctop .pill{white-space:nowrap}
+#brand,#nav [data-tab=export]{display:none}
+/* laptop: the tabs move to the side */
+@media(min-width:1000px) and (min-height:481px){
+  :root{--nav:0px}body{padding-left:200px}
+  #nav{inset:0 auto 0 0;width:200px;height:auto;flex-direction:column;justify-content:flex-start;gap:4px;padding:20px 14px;background:#000;border-right:1px solid var(--line)}
+  #brand{display:flex;align-items:center;gap:12px;font-size:19px;font-weight:600;padding:0 8px;margin-bottom:20px}#brand img{width:36px;height:36px;border-radius:9px}
+  #nav button,#nav [data-tab=export]{display:flex;flex:none;flex-direction:row;justify-content:flex-start;gap:8px;max-width:none;min-height:46px;font-size:16px;border-radius:12px}#nav button:hover{background:var(--card)}
+  #nav [aria-current]{background:#0f3a63!important;color:#fff}#nav [aria-current] span{background:none}
+  #capture{left:200px;padding:20px 24px 24px;max-width:760px}#toast{left:200px}
+}
+#dropping{position:fixed;inset:12px;border:3px dashed var(--blue);border-radius:20px;background:rgba(0,20,40,.8);z-index:20;display:grid;place-items:center;font-size:24px;font-weight:600;pointer-events:none}

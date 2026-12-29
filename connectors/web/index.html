@@ -30,11 +30,13 @@
     <button id="shutter" aria-label="Take photo"></button><button id="clog" disabled>Log it</button></div>
 </section>
 <div id="app" hidden></div>
-<nav id="nav" aria-label="Main">
+<nav id="nav" aria-label="Main"><b id="brand"><img src="icon-192.png" alt="">Lungebox</b>
   <button data-tab="train"><span><svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 9.5v5M6 6.500v11M18 6.500v11M21 9.500v5M6 12h12"/></svg></span>Train</button>
   <button data-tab="camera"><span><svg width="26" height="26" viewBox="0 0 24 24"><path d="M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z"/></svg></span>Eat</button>
   <button data-tab="me"><span><svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 4a4 4 0 100 8 4 4 0 000-8M4.500 20.500c.6-4 3.700-6 7.500-6s6.900 2 7.500 6"/></svg></span>Me</button>
+  <button data-tab="export"><span><svg width="26" height="26" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/></svg></span>Export</button>
 </nav>
+<div id="dropping" hidden>Drop to log this food</div>
 <div id="toast" role="status"></div>
 <input type="file" id="fphotos" accept="image/*" multiple hidden>
 <input type="file" id="fjson" accept=".json,.csv,application/json,text/csv" hidden>

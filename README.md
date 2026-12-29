@@ -23,6 +23,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       strength.js         the strength model: suggests weights, learns each machine and its muscles
       reps.js             training goals with their research, and a model that learns your rep ranges
       next.js             what to do next in a session
+      moves.js            the animated movements, and which one an exercise is
       gear.js             what a machine or typed exercise is, and which muscles it starts on
       place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
@@ -33,12 +34,14 @@ There is no server. Everything stays on your device, and photos go straight to y
       data.js xlsx.js     every table in one place, and the Excel file made from it
     ui/                   the shared screens and styles. Three tabs: Train, Eat (each platform's own camera screen) and Me (ui-me.js)
       body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)
+      figure.js           draws the moving figure, with one shader and no library
+      ui-wide.js          laptop layouts and export
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, the next-set glow, widgets, files, dictation (Java)
     connectors/web/       browser camera, storage, offline support
     build.py              builds dist/web/ and dist/Lungebox.apk
     test/run.sh           runs every test
 
-Change something in `core/` or `ui/` and both apps get it. A new platform only needs a new connector.
+Change something in `core/` or `ui/` and both apps get it. A new platform only needs a new connector. Things only some platforms can do (the glow, widgets, reminders, health data) are optional extras, listed under `EXTRAS` in `core/connector.js`: leave one out and the app hides that feature. On Android they are in `Extras.java`.
 
 `core/data.js` is where food, training and body data come together. The Excel export and "Ask about your data" both read `tables()`, and anything added later, such as an MCP server, should too.
 

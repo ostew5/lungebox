@@ -13,3 +13,27 @@ window.NativeHealth={name:()=>'Health Connect',status:()=>window.hs||'none',ask:
 def it(name,q,b,kc,p,c,f,src='label',conf='high',how='2 on the plate, label serving is 1'):
     return dict(name=name,count_seen=2,how_worked_out=how,basis=b,quantity=q,energy=kc,energy_unit='kcal',protein_g=p,carbs_g=c,fat_g=f,saturated_fat_g=min(1.2,f),sugar_g=4,fibre_g=3,sodium_mg=210,source=src,source_detail='Nutrition panel in photo 2' if src=='label' else 'woolworths.com.au',confidence=conf)
 def reply(items,n,cover=None): return json.dumps(dict(stop_reason='end_turn',usage={'server_tool_use':{'web_search_requests':1}},content=[dict(type='text',text=json.dumps(dict(meal_name=n,items=items,meal_photo=cover,problem='')))]))
+def sample():
+    """Six weeks of a made-up person."""
+    import random; random.seed(4)
+    F={'settings':json.dumps(dict(goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,fibre_g=30,sodium_mg=2300),start='07:00',end='21:00',kj=False,search=True,model='claude-haiku-5-5'))}
+    import datetime
+    foods=[('Weet-Bix with milk','08:00',420,18,60,9,7),('Chicken wrap','12:30',610,42,58,20,5),('Protein shake','16:00',240,32,14,5,1),('Beef stir fry with rice','19:00',820,48,95,24,6)]
+    for i in range(1,45):
+      if i in(6,17,18): continue
+      d=(datetime.date(2026,12,28)-datetime.timedelta(i)); k=d.isoformat(); ms=[]
+      for n,t,*v in foods:
+        s=random.uniform(.7,1.25)*(1.25 if d.weekday()>4 else 1)
+        ms.append(dict(id=f'{i}{n}',time=t,note='I ate this',photos=['a'],status='done',name=n,items=[dict(name=n,basis='1 serve',quantity=round(s,2),how_worked_out='',source='label',source_detail='',confidence='high',per_basis=dict(energy_kcal=v[0],protein_g=v[1],carbs_g=v[2],fat_g=v[3],fibre_g=v[4],sugar_g=8,saturated_fat_g=3,sodium_mg=520))]))
+      F[k]=json.dumps(dict(date=k,meals=ms,**({'creatine':5} if i not in(4,11) else {})))
+    F['weight']=json.dumps(dict(entries={(datetime.date(2026,12,28)-datetime.timedelta(i)).isoformat():round(81.4-i*.3/7+random.uniform(-.4,.4),1) for i in range(1,40,2)}))
+    F['profile']=json.dumps(dict(sex='m',age=24,height=178,weight=81,approx=False,day='mix',sessions=4,aim='gain',fat=dict(pct=17,method='tape'),tape=dict(neck=38,waist=86),fatLog={'2026-11-02':dict(pct=18.1,method='tape'),'2026-12-01':dict(pct=17,method='tape')}))
+    big=json.loads(F['2026-12-27']); big['meals'][3]['items'][0]['quantity']=3; F['2026-12-27']=json.dumps(big)
+    for k in('24','25'): x=json.loads(F['2026-12-'+k]); x['meals'][3]['items'][0]['quantity']=2; F['2026-12-'+k]=json.dumps(x)
+    W=[]
+    for i in range(1,40,3):
+      t=int(datetime.datetime(2026,12,28,7,30).timestamp()*1000)-i*86400000; W.append(dict(id=f'w{i}',start=t,end=t+3300000,title='Push',type='strength',learn=True,**{'from':'hevy'},sets=[dict(ex='Bench Press (Barbell)',kg=40,reps=10,warm=True)]+[dict(ex='Bench Press (Barbell)',kg=82.5-i//6*2.5,reps=8,warm=False)]*3+[dict(ex='Triceps Rope Pushdown',kg=25,reps=12,warm=False)]*3+[dict(ex='Plank',kg=None,reps=None,secs=60,warm=False)]))
+    F['workouts']=json.dumps(dict(list=sorted(W,key=lambda w:w['start'])))
+    G0=lambda name,m,e,**k:dict(id=name[:9],name=name,type=name,kind='w',equip=e,gym=None,photo=None,brand='',model='',start=m,step=2.5,added=1790000000000,by='text',**k)
+    F['gear']=json.dumps(dict(since=1790000000000,gyms=[],gym=None,pending=[],list=[G0('Bench Press (Barbell)',dict(Chest=.625,Triceps=.187,Shoulders=.187),'Barbell'),G0('Bicep Curl (Dumbbell)',dict(Biceps=.77,Forearms=.23),'Dumbbell'),G0('Triceps Rope Pushdown',dict(Triceps=1),'Cable'),G0('Squat (Barbell)',dict(Quads=.625,Glutes=.187,**{'Lower back':.187}),'Barbell')]))
+    return F

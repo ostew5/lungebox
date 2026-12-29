@@ -174,14 +174,20 @@ $('shutter').onclick = () => {
   busy(() => addPhoto(v, v.videoWidth, v.videoHeight));
 };
 $('cgal').onclick = () => $('fphotos').click();
-$('fphotos').onchange = async e => {
-  const files = [...e.target.files];
-  e.target.value = '';
+$('fphotos').onchange = e => { const files = [...e.target.files]; e.target.value = ''; addFiles(files); };
+async function addFiles(files) {
   for (const f of files) await busy(async () => {
     const url = URL.createObjectURL(f), img = new Image();
     try { img.src = url; await img.decode(); await addPhoto(img, img.naturalWidth, img.naturalHeight); } finally { URL.revokeObjectURL(url); }
   });
-};
+}
+/* On a computer, a food photo can be dropped anywhere or pasted. */
+const pictures = d => [...((d && d.files) || [])].filter(f => f.type.startsWith('image/')), holdsFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+const takeFiles = files => { if (files.length) { show('camera'); addFiles(files); } };
+addEventListener('dragover', e => { if (holdsFiles(e)) { e.preventDefault(); $('dropping').hidden = false; } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('dropping').hidden = true; });
+addEventListener('drop', e => { if (!holdsFiles(e)) return; e.preventDefault(); $('dropping').hidden = true; const p = pictures(e.dataTransfer); if (p.length) takeFiles(p); else toast('Only photos can be dropped here'); });
+addEventListener('paste', e => { const p = pictures(e.clipboardData); if (p.length) { e.preventDefault(); takeFiles(p); } });
 $('clog').onclick = () => {
   const q = readQueue();
   q.push({photos: draft.photos, note: $('cnote').value.trim(), ask: draft.ask, at: Date.now(), ...(draft.tag ? {tag: draft.tag} : {})});
@@ -295,7 +301,7 @@ async function worker() {
     vault.forEach(k => { if (k === 'key') keys.add('anthropic'); else if (k.startsWith('key:')) keys.add(k.slice(4)); });
     const want = new URLSearchParams(location.search).get('open');
     const old = {diary: 'me', feed: 'me', stats: 'me'}, to = old[want] || want;  // home screen shortcuts from before the tabs were joined
-    show(['me', 'train', 'camera'].includes(to) ? to : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'me');
+    show(['me', 'train', 'camera', 'export'].includes(to) ? to : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'me');
     ids.forEach(i => have.add(i));
     await worker().catch(crashed);
     for (const s of __SCRIPTS__) await load(s);

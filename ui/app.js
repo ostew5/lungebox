@@ -1,14 +1,15 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
-const TABS = {me: Me, train: Train};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach};
+const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach, export: Export};
 
 function App() {
-  const [, tick] = useState(0), Tab = TABS[ui.tab] || Me;
+  const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
   redraw = () => { tick(n => n + 1); tellGlance(); };
   useEffect(tellGlance, []);
+  useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
   useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
-  return html`<${Tab}/>${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
+  return html`<${Tab}/>${WIDE.matches && sheetOpen() && html`<div class="shade" onClick=${() => closeSheet()}/>`}${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
 }
 
 /** ui.after holds screens to open once the tab has changed. */
