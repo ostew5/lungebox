@@ -21,6 +21,9 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
+  <!-- The glow when a rest ends and the phone is locked, and the live display on Android 16. -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
   <application android:label="Lungebox" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
       android:allowBackup="false" android:usesCleartextTraffic="true">
@@ -32,6 +35,20 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <activity android:name=".GlowActivity" android:exported="false" android:theme="@style/Glow" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity=""
+        android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|fontScale"/>
+    <receiver android:name=".Widgets$Food" android:exported="false" android:label="Today's food">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_food"/>
+    </receiver>
+    <receiver android:name=".Widgets$Workout" android:exported="false" android:label="Workout">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_workout"/>
+    </receiver>
+    <receiver android:name=".Widgets$Morning" android:exported="false" android:label="Weight and creatine">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_morning"/>
+    </receiver>
     <activity android:name=".HealthNoteActivity" android:exported="false"/>
     <!-- priority="256" becomes foregroundServiceType="health" in build.py, because the SDK used to build is older than that attribute -->
     <service android:name=".WorkoutService" android:exported="false" android:priority="256"/>

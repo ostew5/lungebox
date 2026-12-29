@@ -11,6 +11,7 @@
      onResumeApp()             the app came back to the front
      onLogged()                a set was logged outside the app, collect it with takeLogged
      onWorkoutOpen()           the person tapped the workout notification
+     onStart(what)             a widget asked to start something: a routine's id, or 'checkin'
      onDictate(text)           dictated words, when a screen asked for them
      onImport(text)            contents of a file picked after restore()
      onHealth(status, json)    after healthAsk (json null) or healthRead (json with workouts, weights, fat, height, or error)
@@ -38,9 +39,13 @@ const CONNECTOR = {
   restore: 0,     // let the person pick a file, then call onImport
   health: 0,      // -> 'none' if the platform has no health data, 'ask' if not allowed yet, 'on'
   healthAsk: 0, healthRead: 1,  // ask for access, and read the last N days. Both answer through onHealth
-  workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes}. Time the rest,
+  workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes, glow}. Time the rest,
                   // keep the workout visible, and remind the person to log a set where the platform can
-  takeLogged: 0,  // -> JSON array of sets logged outside the app, [{at, said}], removing them
+  takeLogged: 0,  // -> JSON array of things done outside the app, removing them: a set {at, said}, or a change to the rest {rest: when it ends, or 0}
+  glow: 0,        // -> can the screen light up for the next set while the phone is locked? 'on', 'blocked' by a phone setting, or 'none'
+  glowAsk: 0, glowTry: 0,  // open that setting, and show what it looks like
+  addWidget: 1,   // ('food', 'workout' or 'morning'): offer to put that widget on the home screen. '' only asks. -> true if the platform can
+  glance: 1,      // (json from core/glance.js): what home screen widgets should show
   locate: 0,      // find where the phone is, once, asking permission if needed. Never in the background. Answers through onPlace
   country: 0,     // -> two-letter country code or ''
   crash: 0,       // -> last crash text or null

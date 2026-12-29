@@ -77,7 +77,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     static MainActivity current;
     static volatile boolean inFront;
     private volatile String tab = "camera";
-    private boolean resumed, dictateToWeb, again, loaded;
+    private boolean resumed, dictateToWeb, loaded;
+    private String waiting;
     private long leftAt;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
 
@@ -122,9 +123,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             if (state.getString("tag") != null) capture.compose(state.getString("tagTitle"), state.getString("tagDetail"), state.getString("tag"), state.getString("tagHint"), state.getString("tagButton"));
             if (kept != null) for (String id : kept) capture.add(id, thumb(id));
         }
-        String start = state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "me";
+        boolean again = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0; // reopened from recents, so an old widget tap is spent
+        String from = state == null && !again ? getIntent().getStringExtra("tab") : null; // opened from a widget
+        String start = from != null ? from : state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "me";
         if (!Arrays.asList(TABS).contains(start)) start = "me"; // saved by a version with more tabs
         show(start);
+        begin(state == null && !again ? getIntent() : null);
         // Normally the first camera frame triggers this; the timer covers a missing or refused camera.
         stage.postDelayed(new Runnable() { @Override public void run() { loadWeb(); } }, 1200);
     }
@@ -135,12 +139,20 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        String to = i.getStringExtra("tab");
+        if (to != null && Arrays.asList(TABS).contains(to)) { leftAt = 0; if ("camera".equals(to)) capture.setMode(false); show(to); begin(i); return; }
         if (!i.getBooleanExtra("workout", false)) return;
         leftAt = 0;
         show("train");
         js("window.onWorkoutOpen&&onWorkoutOpen()");
     }
 
+    /** Something a widget asked the app to start: a routine, or the morning check-in. */
+    private void begin(Intent i) { String s = i == null ? null : i.getStringExtra("start"); if (s != null && !s.isEmpty()) later("window.onStart&&onStart(" + JSONObject.quote(s) + ")"); }
+    /** Runs once the shared app has loaded. */
+    private void later(String code) { if (loaded) js(code); else { waiting = code; loadWeb(); } }
+    /** Called by a widget when it logged something. */
+    void queued() { js("window.onQueue&&onQueue()"); }
     /** Called by the workout service when a set is logged from its notification. */
     void logged() { js("window.onLogged&&onLogged()"); }
 
@@ -267,7 +279,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             }
             @Override public void onPageFinished(WebView v, String url) {
                 loaded = true;
-                if (again) { again = false; js("window.onAgain&&onAgain()"); }
+                if (waiting != null) { String w = waiting; waiting = null; js(w); }
             }
             @SuppressWarnings("deprecation")
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
@@ -378,7 +390,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     /** Meals to repeat are picked in the shared app. If it is still loading, it is told once it's ready. */
     @Override public void again() {
         show("me");
-        if (loaded) js("window.onAgain&&onAgain()"); else again = true;
+        later("window.onAgain&&onAgain()");
     }
 
     @Override public void gallery() {
@@ -741,6 +753,19 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                     requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, NOTIFY);
                 }
             } });
+        }
+
+        @JavascriptInterface public boolean addWidget(String which) { return Widgets.pin(MainActivity.this, which); }
+        @JavascriptInterface public void glance(String json) { Widgets.save(MainActivity.this, json); }
+
+        /** Android 14 and later let people turn this off for an app. */
+        @JavascriptInterface public String glow() {
+            if (android.os.Build.VERSION.SDK_INT < 34) return "on";
+            try { return (Boolean) android.app.NotificationManager.class.getMethod("canUseFullScreenIntent").invoke(getSystemService(NOTIFICATION_SERVICE)) ? "on" : "blocked"; } catch (Exception e) { return "on"; }
+        }
+        @JavascriptInterface public void glowAsk() { open(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:" + getPackageName())), 0); }
+        @JavascriptInterface public void glowTry() {
+            runOnUiThread(new Runnable() { @Override public void run() { startActivity(new Intent(MainActivity.this, GlowActivity.class).putExtra("demo", true).putExtra("plan", "77.5 kg \u00d7 8")); } });
         }
 
         @JavascriptInterface public String takeLogged() { return WorkoutService.takeLogged(MainActivity.this); }

@@ -1,0 +1,58 @@
+"""Runs the real app on an Android emulator: it opens, the rest timer lights a locked phone, a tap clears it, and widgets draw. Used by the phone job on GitHub.
+   python3 test/phone.py OUTDIR   needs a booted emulator that allows adb root, and dist/Lungebox.apk"""
+import json, pathlib, re, subprocess, sys, time
+out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); PKG = 'app.servings'; DATA = f'/data/data/{PKG}/files/data'
+def adb(*a, ok=True):
+    r = subprocess.run(['adb', *a], capture_output=True); s = r.stdout.decode(errors='replace')
+    if ok and r.returncode: raise SystemExit(f"adb {' '.join(a)}\n{s}{r.stderr.decode(errors='replace')}")
+    return s
+sh = lambda c, ok=False: adb('shell', c, ok=ok)
+def shot(n): (out / f'{n}.png').write_bytes(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def alive(why):
+    log = adb('logcat', '-d', '-s', 'AndroidRuntime:E')
+    if PKG in log: print(log[-5000:]); shot('crash'); raise SystemExit(f'It crashed: {why}')
+    print('ok', why, flush=True)
+def until(f, why, secs=30):
+    end = time.time() + secs
+    while time.time() < end:
+        x = f()
+        if x: return x
+        time.sleep(1)
+    shot('stuck'); print(sh('dumpsys activity activities | grep -E "Resumed|mFocused" ')); raise SystemExit(f'Never happened: {why}')
+def find(text):
+    sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+    m = re.search(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    return [int(v) for v in m.groups()] if m else None
+def tap(text, secs=20):
+    a, b, c, d = until(lambda: find(text), f'"{text}" on screen', secs); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); time.sleep(1.5)
+def put(name, o):
+    p = out / 'put.json'; p.write_text(json.dumps(o)); adb('push', str(p), '/data/local/tmp/put.json'); sh(f'mkdir -p {DATA} && cp /data/local/tmp/put.json {DATA}/{name}.json && chown -R $(stat -c %U:%G /data/data/{PKG}) /data/data/{PKG}/files', True)
+glowing = lambda: 'GlowActivity' in sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')
+
+adb('root', ok=False); time.sleep(3); adb('wait-for-device'); adb('install', '-r', '-g', 'dist/Lungebox.apk'); sh('settings put system screen_off_timeout 600000'); sh('locksettings set-disabled false')
+day, ms = sh('date +%Y-%m-%d').strip(), int(sh('date +%s')) * 1000
+food = lambda n, k, p: dict(id=n, time='08:00', note='', photos=[], status='done', name=n, items=[dict(name=n, basis='1 serve', quantity=1, how_worked_out='', source='label', source_detail='', confidence='high', per_basis=dict(energy_kcal=k, protein_g=p, carbs_g=60, fat_g=15))])
+put('settings', dict(goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain'))
+put(day, dict(date=day, meals=[food('Weet-Bix with Milk', 420, 24), food('Chicken Wrap', 1200, 60)]))
+one = lambda **k: dict(dict(type='normal', kg=77.5, reps=8, secs=None, km=None, rpe=None), **k)
+put('active', dict(id='w', start=ms - 900000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=ms + 60000, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[one(done=ms - 200000), one(done=ms), one(), one()])]))
+adb('logcat', '-c')
+sh(f'am start -W -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); shot('1-me'); alive('opens')
+until(lambda: 'Bench Press' in sh('dumpsys notification --noredact'), 'the workout notification'); alive('workout service runs')
+sh('cmd statusbar expand-notifications'); time.sleep(2); shot('2-resting'); sh('cmd statusbar collapse')
+sh('input keyevent 223'); until(glowing, 'the glow on a locked phone', 90); time.sleep(1); shot('3-glow'); alive('glows when the rest ends')
+sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time.sleep(1); shot('4-lock-screen'); alive('a tap clears it')
+sh('wm dismiss-keyguard'); time.sleep(1)
+notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
+# widgets, added from Settings the way a person would
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(3)
+for name in ("Today's food", 'Workout', 'Weight and creatine'):
+    if not find('Add the ' + name):
+        if find('Settings') and not find('Your data'): tap('Settings')
+        for _ in range(14):
+            if find('Add the ' + name): break
+            sh('input swipe 300 1500 300 600 300'); time.sleep(1)
+    tap('Add the ' + name); shot('5-add'); tap('Add to home screen') if find('Add to home screen') else tap('Add automatically'); time.sleep(2)
+sh('input keyevent 3'); time.sleep(3); shot('6-home'); sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('7-home'); alive('widgets draw')
+got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.count('Widgets$') >= 3, got[-1500:]
+print('phone ok')

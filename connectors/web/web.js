@@ -271,9 +271,14 @@ window.Native = {
   workout: json => {  // a page can time the rest while it's open. It can't see the phone being picked up
     clearTimeout(restTimer);
     const w = json ? JSON.parse(json) : null, left = w ? w.restUntil - Date.now() : 0;
-    if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
+    if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); new Audio('latch.mp3').play().catch(() => {}); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
   },
   takeLogged: () => '[]',
+  glow: () => 'none',   // a page can't light a locked phone
+  glowAsk: () => {},
+  glowTry: () => {},
+  addWidget: which => false,
+  glance: json => {},   // or have widgets
   crash: () => localStorage.getItem('servings.crash'),
   export: (name, json) => saveFile(name, new Blob([json], {type: 'application/json'})),
   exportFile: (name, type, data) => saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})),
