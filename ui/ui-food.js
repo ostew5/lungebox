@@ -14,18 +14,23 @@ const FULL_DAY = 'A day counts once it has three entries with one after 4 pm, re
 const setComplete = (k, on) => editDay(k, d => { if (on) d.complete = true; else delete d.complete; });
 /** The week behind today's numbers: what moved, what didn't, and how close is close enough. */
 function Week() {
-  const T = today(), base = goalsOn(T), now = dayGoals(T), move = carryFor(T), days = span(shift(T, -1), 7).map(k => ({k, d: loadDay(k)})).map(x => ({...x, kcal: dayTotals(x.d).energy_kcal, goal: fuelledGoals(x.k).energy_kcal, train: trainedKcal(x.k), on: isLogged(x.d)})).map(x => ({...x, full: fullDay(x.d, x.goal)}));
+  const T = today(), now = dayGoals(T), move = carryFor(T), days = span(shift(T, -1), 7).map(k => ({k, d: loadDay(k)})).map(x => ({...x, kcal: dayTotals(x.d).energy_kcal, goal: shownGoals(x.k).energy_kcal, train: trainedKcal(x.k), on: isLogged(x.d)})).map(x => ({...x, full: fullDay(x.d, goalsOn(x.k).energy_kcal)}));
+  // A day far under isn't paid back at once, which is worth saying when the little that's added looks odd beside it.
+  const short = days.slice(-4).find(x => x.full && x.goal && x.kcal < x.goal * 0.7);
   const full = days.filter(x => x.full), avg = full.length ? full.reduce((s, x) => s + x.kcal, 0) / full.length : null, u = energyUnit(), cal = NUTRIENTS[0];
-  const dayLine = x => { if (!x.on) return ['grey', 'Not logged']; if (!x.goal) return ['grey', `${energy(x.kcal)} ${u}`]; const p = standing(x.kcal, rangeOf(cal.k, x.goal), x.goal);
+  const dayLine = x => { if (!x.on) return ['grey', 'Not logged']; if (!x.goal) return ['grey', `${energy(x.kcal)} ${u}`]; const p = standing(x.kcal, goalRange(cal.k, x.goal), x.goal);
+    if (p.state === 'low') return ['grey', `${energy(x.kcal)} ${u}`];
     // Eating more on a training day is the plan, not a miss. Losing weight, only what the training used is.
     if (p.state === 'over' && x.train > 0 && (settings.aim !== 'lose' || x.kcal - x.goal - x.train <= x.goal * 0.1)) return ['good', 'On target, training day']; return p.state === 'in' ? ['good', 'On target'] : p.state === 'togo' ? ['grey', x.full ? `${energy(p.by)} ${u} under` : 'Part logged'] : ['warn', `${energy(p.by)} ${u} over`]; };
   return html`<${Sheet} title="Your week"><p class="lead" style="margin-bottom:14px">${move.kcal ? `Today's goal is ${energy(now.energy_kcal)} ${u}, ${energy(Math.abs(move.kcal))} ${move.kcal > 0 ? 'more' : 'less'} than usual, after ${carryWhy(move)}.` : settings.carry ? "Nothing to make up today. Your usual goal stands." : "Each day stands on its own."}</p>
     ${fuelFor(T).kcal > 0 && goalsOn(T).energy_kcal > 0 && html`<p class="good" style="margin:-8px 0 14px">+${energy(fuelFor(T).kcal)} ${u} for ${fuelFor(T).what}</p>`}
+    ${short && settings.carry && html`<p class="hint" style="margin:-6px 0 14px">${dayName(short.k)} was ${energy(short.goal - short.kcal)} ${u} under. Only a little is added back each day, at most 10% over 4 days, because eating it all back at once isn't needed or easy. What helps most is eating enough from here, especially around training.</p>`}
+    <${GoingSection}/>
     <div class="card"><p class="read"><b>${avg === null ? 'No full days yet' : `${energy(avg)} ${u}`}</b> ${avg !== null && html`<span class="grey">a day, over ${plural(full.length, 'full day')} this week</span>`}</p>
       ${days.map(x => { const [tone, words] = dayLine(x); return html`<p class="wk"><span>${dayName(x.k)}</span><span class=${tone}>${words}${x.on && !x.full && html` <button class="blue inline" aria-label=${`${dayName(x.k)}: that was everything`} onClick=${() => setComplete(x.k, true)}>That was all</button>`}</span></p>`; })}
       <p class="hint">Days logged only in part are left out of the average. ${FULL_DAY}</p></div>
-    <h2>Today's goals</h2><div class="card tight">${NUTRIENTS.filter(n => now[n.k]).map(n => html`<div class="f"><span class="l">${n.name}<small>${{energy_kcal: 'Moves with your week', carbs_g: 'Moves with calories', fat_g: 'Moves with calories', protein_g: 'The same every day', fibre_g: 'The same every day'}[n.k] || "A day over is fine if most aren't"}. On target: ${rangeText(n, goalRange(n.k, now[n.k]))}</small></span><span style="text-align:right">${amount(n, now[n.k])}</span></div>`)}</div>
-    <h2>How it works</h2><ul><li>Landing within about 10% of your calories counts as a hit. Your logged numbers aren't more exact than that anyway.</li><li>Anything beyond that is shared over the next 4 days, never more than 10% off a day. One big meal doesn't need fixing the next morning.</li><li>A very small day adds a little back the same way, but only if it looks fully logged.</li><li>Protein doesn't carry over. Extra yesterday doesn't cover today.</li><li>A day with a hard session is never lowered, and eating more on a training day is on target. If you're losing weight, only the extra your training used is.</li><li>If you aren't losing weight, nothing is lowered unless the last 7 days as a whole are over.</li><li>A hard or all out sport session adds food that day, for what it uses beyond your usual training.</li><li>Your weight often jumps for a day or two after a big or salty day. That is mostly water and food, not fat.</li></ul>
+    <h2>Today's goals</h2><div class="card tight">${NUTRIENTS.filter(n => now[n.k]).map(n => html`<div class="f"><span class="l">${n.name}<small>${{energy_kcal: 'Moves with your week', carbs_g: 'Moves with calories', fat_g: 'Moves with calories', protein_g: 'The same every day', fibre_g: 'The same every day'}[n.k] || "A day over is fine if most aren't"}. ${goalRange(n.k, now[n.k]).low ? 'Very low, see Settings' : `On target: ${rangeText(n, goalRange(n.k, now[n.k]))}`}</small></span><span style="text-align:right">${amount(n, now[n.k])}</span></div>`)}</div>
+    <h2>How it works</h2><ul><li>Landing within about 10% of your calories counts as a hit. Your logged numbers aren't more exact than that anyway.</li><li>Anything beyond that is shared over the next 4 days, never more than 10% off a day. One big meal doesn't need fixing the next morning.</li><li>A very small day adds a little back the same way, but only if it looks fully logged. If you're losing weight, only a day more than 30% under counts, or a short day with hard training.</li><li>Match day is never changed by the days before.</li><li>Protein doesn't carry over. Extra yesterday doesn't cover today.</li><li>A day with a hard session is never lowered, and eating more on a training day is on target. If you're losing weight, only the extra your training used is.</li><li>If you aren't losing weight, nothing is lowered unless the last 7 days as a whole are over.</li><li>A hard or all out sport session adds food that day, for what it uses beyond your usual training.</li><li>Your weight often jumps for a day or two after a big or salty day. That is mostly water and food, not fat.</li></ul>
     <div class="card tight" style="margin-top:16px"><${Check} id="carry" name="Let days follow on" about="Turn off if you'd rather start fresh each day" on=${settings.carry} set=${carry => saveSettings({carry})}/><${FuelCheck}/></div><//>`;
 }
 /** A light day only counts in averages and carry-over once you say it was all of it. */
@@ -45,7 +50,7 @@ function Summary({t}) {
   return html`<section class="card today" aria-label="Nutrition today">
     <div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${g.energy_kcal ? `of ${energy(g.energy_kcal)} ` : ''}${energyUnit()}</span></div>
     ${c && bar(cal, t.energy_kcal, c)}
-    ${c && html`<button class="rng" onClick=${() => openSheet('week')}><b class=${c.tone}>${standingText(cal, c.p)}</b>. ${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}On target is ${rangeText(cal, c.z)} <${Icon} n="next" s=${15}/></button>`}
+    ${c && html`<button class="rng" onClick=${() => openSheet('week')}><b class=${c.tone}>${standingText(cal, c.p)}</b>. ${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}${c.z.low ? 'This is under what your body uses at rest.' : `On target is ${rangeText(cal, c.z)}`} <${Icon} n="next" s=${15}/></button>`}
     ${extra.kcal > 0 && html`<p class="good fuelled">+${energy(extra.kcal)} ${energyUnit()} for ${extra.what}</p>`}
     <div class="macros">${macros.map(n => { const w = g[n.k] && where(n, t[n.k]); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b><span class="grey"> ${w ? `of ${grams(g[n.k])} ` : ''}g</span></p>${w && html`${bar(n, t[n.k], w)}<small class=${w.tone}>${standingText(n, w.p)}</small>`}</div>`; })}</div>
     <${DayDone}/><button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
@@ -139,8 +144,18 @@ function Origin({m, i}) {
     ${n > 0 && Native.hasPhoto(i.label_photo) && html`<button class="shot" onClick=${() => openSheet('photo', {p: i.label_photo})}><img src=${`thumb/${i.label_photo}`} alt=""/><span>See the label photo</span></button>`}
     ${i.link && html`<a href=${i.link.url} target="_blank" rel="noopener noreferrer">${i.link.title === i.link.url ? hostOf(i.link.url) : i.link.title}<small>${hostOf(i.link.url)}</small></a>`}</div>`;
 }
+/** A change to the foods in an entry, with the line that says what was eaten kept in step. */
+const editItems = (k, id, fn) => editMeal(k, id, x => { fn(x.items); x.description = entryWords(x.items); });
+/** How much of one food, in its own units, with less and more. set(quantity) saves it. */
+function Amount({i, set}) {
+  const a = amountOf(i), [odd, setOdd] = useState(null), grams = !!basisWeight(i), shown = String(a.v); // {error} or {ask, use}
+  const save = v => { setOdd(null); set(grams ? v / a.per : Math.round(v / a.per * 1000) / 1000); };
+  return html`<div class="step"><button aria-label="Less" onClick=${() => save(Math.max(0, +(a.v - a.step).toFixed(2)))}>−</button><input key=${shown} inputmode="decimal" aria-label=${grams ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const r = readAmount(grams ? 'grams' : 'servings', e.target.value); if (r.error) { setOdd({error: r.error}); e.target.value = shown; } else if (r.ask) setOdd({ask: r.ask, use: r.value}); else save(r.value); }}/>
+      <button aria-label="More" onClick=${() => save(+(a.v + a.step).toFixed(2))}>+</button><span>${a.unit}</span></div>
+    ${odd && (odd.error ? html`<p class="fail" role="alert">${odd.error}</p>` : html`<p class="hint warn" role="alert">${odd.ask} <button class="blue inline" onClick=${() => save(odd.use)}>Yes, use it</button></p>`)}`;
+}
 function Item({m, k, i, idx}) {
-  const [open, setOpen] = useState(false), wrong = faults(i), t = totals([i]), [odd, setOdd] = useState(null); // {error} or {ask, use}
+  const [open, setOpen] = useState(false), wrong = faults(i), t = totals([i]), [odd, setOdd] = useState(null); // {error}
   const fix = (n, v) => {
     const checked = v.trim() && readAmount(n.k === 'energy_kcal' ? 'kcal' : 'macro', n.k === 'energy_kcal' && settings.kj ? String(typedNumber(v) / 4.184) : n.k === 'sodium_mg' ? String(typedNumber(v) / 1000) : v);
     if (checked && checked.error) { setOdd({error: checked.error}); return redraw(); }
@@ -150,14 +165,10 @@ function Item({m, k, i, idx}) {
     if (x === null && NUTRIENTS.indexOf(n) < 4) return redraw();
     editMeal(k, m.id, d => { d.items[idx].per_basis[n.k] = x; d.items[idx].edited = true; });
   };
-  // Food measured by weight is shown and changed in grams, never as "1.5 x 100 g".
-  const w = basisWeight(i), per = w ? w.n : 1, step = w ? (w.n * i.quantity <= 50 ? 5 : 10) / per : 0.5;
-  const shown = String(w ? Math.round(i.quantity * per) : +i.quantity.toFixed(2)), set = v => { if (v !== null) editMeal(k, m.id, x => { x.items[idx].quantity = w ? v : Math.round(v * 100) / 100; }); };
   return html`<div class="card item"><header><div><strong>${i.name}</strong><p>${amount(NUTRIENTS[0], t.energy_kcal)}, ${grams(t.protein_g)} g protein</p></div>
-      ${m.items.length > 1 && html`<button class="round" style="background:none;margin:-10px -10px 0 0" aria-label=${`Remove ${i.name}`} onClick=${() => editMeal(k, m.id, x => { x.items.splice(idx, 1); })}><${Icon} n="close" s=${20}/></button>`}</header>
-    <div class="step"><button aria-label="Less" onClick=${() => set(Math.max(0, i.quantity - step))}>−</button><input key=${shown} inputmode="decimal" aria-label=${w ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const r = readAmount(w ? 'grams' : 'servings', e.target.value); if (r.error) { setOdd({error: r.error}); e.target.value = shown; } else if (r.ask) setOdd({ask: r.ask, use: r.value / per}); else { setOdd(null); set(r.value / per); } }}/>
-      <button aria-label="More" onClick=${() => set(i.quantity + step)}>+</button><span>${w ? w.unit : `× ${i.basis}`}</span></div>
-    ${odd && (odd.error ? html`<p class="fail" role="alert">${odd.error}</p>` : html`<p class="hint warn" role="alert">${odd.ask} <button class="blue inline" onClick=${() => { set(odd.use); setOdd(null); }}>Yes, use it</button></p>`)}
+      ${m.items.length > 1 && html`<button class="round" style="background:none;margin:-10px -10px 0 0" aria-label=${`Remove ${i.name}`} onClick=${() => editItems(k, m.id, items => { items.splice(idx, 1); })}><${Icon} n="close" s=${20}/></button>`}</header>
+    ${odd && html`<p class="fail" role="alert">${odd.error}</p>`}
+    <${Amount} i=${i} set=${q => editItems(k, m.id, items => { items[idx].quantity = q; })}/>
     ${i.how_worked_out && html`<p class="why">${i.how_worked_out}</p>`}
     <${Origin} m=${m} i=${i}/>
     ${wrong.map(f => html`<p class="hint warn">Looks misread: ${f}.</p>`)}
@@ -202,7 +213,7 @@ function Meal({s: {k, id}}) {
     ${m.items && m.items.length > 0 && html`<h2>${plural(m.items.length, 'food')}</h2>${m.items.map((i, idx) => html`<${Item} key=${i.name + idx} m=${m} k=${k} i=${i} idx=${idx}/>`)}`}
     <button class="btn" style="margin-top:12px" disabled=${busy} onClick=${pick}>${m.items ? 'Add a food from the list' : 'Pick from the food list'}</button>
     <${Story} m=${m}/>
-    <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><input id="tm" type="time" value=${m.time} onChange=${e => e.target.value && editMeal(k, m.id, x => { x.time = e.target.value; })}/></div></div>
+    <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><input id="tm" type="time" value=${m.time} onChange=${e => e.target.value && editMeal(k, m.id, x => { x.time = e.target.value; })}/></div><div class="f"><label for="md">Day</label><input id="md" class="when" type="date" max=${today()} disabled=${busy} value=${k} onChange=${e => { const to = e.target.value; if (!to || to > today() || to === k) return; moveMeal(k, m.id, to); swapSheet('meal', {k: to, id: m.id}); notice(`Moved to ${dayWord(to)}`); }}/></div></div>
     ${reread && html`<h2>${m.items ? 'Not right?' : 'Try again'}</h2>
     <div class="dictate"><textarea class="text" aria-label="Note" placeholder="Tell it what to fix, e.g. it was 3 servings" value=${note} onInput=${e => setNote(e.target.value)}/><button class="round" aria-label="Dictate a note" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>`}
     <div style="margin-top:10px">${reread && html`<button class="btn main" disabled=${busy} onClick=${() => again()}>${busy ? 'Working it out' : 'Work it out again'}</button>`}

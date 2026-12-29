@@ -83,8 +83,13 @@ const same = ({text, refused, cut, searches, queries, links}) => ({stop_reason: 
   content: [...queries.map(query => ({type: 'server_tool_use', input: {query}})), {type: 'web_search_tool_result', content: links.filter(l => l && l.url).map(l => ({url: l.url, title: l.title || l.url}))}, {type: 'text', text: bareJson(text)}]});
 
 const wire = (ep, path, method, headers, body) => ({url: ep.url + path, method, headers: {...(body ? {'content-type': 'application/json'} : {}), ...headers}, auth: ep.keyless ? null : {key: ep.id, ...ep.auth}, body: body || null});
-/** Some services take a schema and quietly ignore it, so check the main fields came back. */
-const fitsSchema = (t, schema) => { try { const o = JSON.parse(t); return (schema.required || []).every(k => k in o); } catch (e) { return false; } };
+/* What the app reads as empty when it's left out. Missing only these isn't worth a second call, which would read the photos again. */
+const CAN_DEFAULT = ['photos_show', 'foods_seen', 'to_buy', 'problem', 'meal_photo', 'creatine_g', 'could_hide_fat', 'summary', 'description', 'gaps', 'caution', 'points', 'went_well', 'could_change', 'macros', 'fixes', 'next_time'];
+const parsed = t => { try { const o = JSON.parse(t); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } };
+/** Some services take a schema and quietly ignore it, so check the fields the app needs came back. */
+const fitsSchema = (t, schema) => { const o = parsed(t); return !!o && (schema.required || []).every(k => k in o || CAN_DEFAULT.includes(k)); };
+/** Nothing that was asked for came back, which is a service ignoring the schema and not one answer with a gap. */
+const ignoresSchema = (t, schema) => { const o = parsed(t); return !o || !Object.keys(schema.properties || {}).some(k => k in o); };
 const inWordsOnly = new Set(); // services and models found to need the schema in words, so later requests skip the attempt that fails
 
 /** Sends one request. call(request) resolves to {status, body} with body as text. */
@@ -92,7 +97,7 @@ async function askEndpoint(ep, body, call) {
   const f = FORMATS[ep.format], {tools, ...noTools} = body, usual = ep.search && tools ? body : noTools;
   // Best first. Some models refuse a schema, or a schema together with search, so step down rather than fail.
   const memo = `${ep.id} ${ep.url} ${body.model}`, tries = inWordsOnly.has(memo) ? [[noTools, true]] : [[usual, false], ...(ep.type === 'anthropic' ? [] : [...(usual.tools ? [[noTools, false]] : []), [noTools, true]])];
-  let res;
+  let res, deaf = false; // whether it showed it can't be held to a schema
   for (const [b, plain] of tries) {
     res = await call(wire(ep, f.path(ep, b), 'POST', f.headers, f.ask(b, ep, plain)));
     if (ep.type === 'anthropic') return res;
@@ -102,8 +107,11 @@ async function askEndpoint(ep, body, call) {
       const last = (r.content || []).filter(c => c.type === 'text').map(c => c.text).pop() || '';
       res = {status: 200, body: JSON.stringify(ep.format === 'messages' ? {...r, content: (r.content || []).map(c => (c.type === 'text' ? {...c, text: bareJson(c.text)} : c))} : r)};
       if (r.stop_reason !== 'end_turn') return res;
-      if (fitsSchema(bareJson(last), body.output_config.format.schema)) { if (plain) inWordsOnly.add(memo); return res; }
+      const schema = body.output_config.format.schema;
+      if (fitsSchema(bareJson(last), schema)) { if (plain && deaf) inWordsOnly.add(memo); return res; }
+      if (!plain && ignoresSchema(bareJson(last), schema)) deaf = true;
     } else if (![400, 404, 422].includes(res.status)) return res;
+    else if (!plain) deaf = true;
   }
   return res;
 }

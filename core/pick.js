@@ -26,7 +26,7 @@ function foodList() {
   return foodsRead;
 }
 const FILLER = new Set(['and', 'with', 'of', 'a', 'an', 'the', 'some', 'on', 'for', 'my', 'i', 'had', 'ate', 'in', 'g', 'ml', 'just', 'have', 'having', 'eaten', 'eating', 'today', 'x',
-  'one', 'two', 'three', 'four', 'five', 'six', 'few', 'bit']);
+  'one', 'two', 'three', 'four', 'five', 'six', 'few', 'bit', 'yesterday', 'yesterdays', 'last', 'night', 'breakfast', 'lunch', 'dinner', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']);
 /** Fast food and nicknames the list knows by other words. */
 const NICKNAMES = {maccas: 'mcdonalds', mcds: 'mcdonalds', mackas: 'mcdonalds'};
 const MCDONALDS = ['Cheeseburger', 'Big burger, two patties', 'Chicken nuggets', 'Hot chips', 'Chicken burger', 'Fish burger', 'Hash brown', 'Double cheeseburger'];
@@ -89,11 +89,33 @@ function typedItem({name, energy, kj, protein_g = null, carbs_g = null, fat_g = 
 /** Grams (or mL) in one of an item's basis, when the basis is nothing but a weight. */
 const basisWeight = i => { const m = /^\s*(\d+(?:\.\d+)?)\s*(g|ml|mL)\s*$/.exec(i.basis || ''); return m && +m[1] ? {n: +m[1], unit: m[2]} : null; };
 const tidy = v => String(+v.toFixed(2));
-/** How much was eaten, in words: "150 g", never "1.5 x 100 g". */
+/** A basis that counts something: "2 chops (130 g)" is chops, two at a time. {n, one (the word), g, unit} or null. */
+function unitOf(i) {
+  const m = /^\s*(?:(\d+(?:\.\d+)?) )?([a-z][^()]*?) \((\d+(?:\.\d+)?) (g|ml|mL)\)\s*$/i.exec(i.basis || '');
+  if (!m) return null;
+  const n = +m[1] || 1, one = n > 1 ? m[2].replace(/(^|\s)(\S+)$/, (all, gap, w) => gap + (/^(tsp|tbsp)$/.test(w) ? w : w === 'halves' ? 'half' : w.replace(/ies$/, 'y').replace(/(ch|sh|ss|oe)es$/, '$1').replace(/([^s])s$/, '$1'))) : m[2];
+  return {n, one, g: +m[3] / n, unit: m[4]};
+}
+/** "chop" for 3 is "chops". Sizes and phrases such as "medium" or "bar 50 g" are left alone. */
+function manyOf(word, count) {
+  if (count <= 1 || /\d| (of|and) |^(tsp|tbsp|medium|small|large|regular|half|whole|quarter|double|white|mini|thin|fun size|party size)$/.test(word)) return word;
+  if (/(^| )cup /.test(word)) return word.replace('cup', 'cups');
+  return word.replace(/(\S+)$/, w => (w === 'leaf' ? 'leaves' : /(ch|sh|ss)$/.test(w) ? `${w}es` : /[^aeiou]y$/.test(w) ? `${w.slice(0, -1)}ies` : /(tsp|tbsp|s)$/.test(w) ? w : `${w}s`));
+}
+/** How an amount is shown and changed, in the food's own units: {v (the number), unit, per (v in one basis), step (in v)}. */
+function amountOf(i) {
+  const w = basisWeight(i), u = !w && unitOf(i);
+  if (w) return {v: Math.round(w.n * i.quantity), unit: w.unit, per: w.n, step: w.n * i.quantity <= 50 ? 5 : 10};
+  if (u) { const v = +(i.quantity * u.n).toFixed(2); return {v, unit: `${manyOf(u.one, v)} (${tidy(u.g)} ${u.unit} each)`, per: u.n, step: u.n > 1 ? 1 : 0.5}; }
+  return {v: +i.quantity.toFixed(2), unit: `× ${i.basis}`, per: 1, step: 0.5};
+}
+/** How much was eaten, in words: "150 g", never "1.5 x 100 g", and "3 chops (195 g)", never "1.5 x 2 chops". */
 function portionText(i) {
   const w = basisWeight(i);
   if (w) return `${Math.round(w.n * i.quantity)} ${w.unit}`;
   if (i.basis === 'as entered') return i.quantity === 1 ? '' : `${tidy(i.quantity)} times`;
+  const u = unitOf(i), count = u && +(i.quantity * u.n).toFixed(2);
+  if (u && (i.quantity !== 1 || u.n !== 1)) return `${tidy(count)} ${manyOf(u.one, count)} (${Math.round(u.g * count)} ${u.unit})`;
   return i.quantity === 1 ? i.basis : `${tidy(i.quantity)} × ${i.basis}`;
 }
 /** A title from the foods in an entry. */
@@ -180,4 +202,4 @@ function saveDraft(key, d) {
   if (JSON.stringify(all) !== had) { Native.write('draft', JSON.stringify(all)); redraw(); }
 }
 
-if (typeof module !== 'undefined') module.exports = {GOAL_BOUNDS, readGoal, readAmount, addItems, foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};
+if (typeof module !== 'undefined') module.exports = {unitOf, manyOf, amountOf, GOAL_BOUNDS, readGoal, readAmount, addItems, foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};

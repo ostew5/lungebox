@@ -46,6 +46,7 @@ function CheckIn({s: {k}}) {
     notice('Check-in saved');
   };
   return html`<${Sheet} title=${k === today() ? 'Check-in' : `Check-in, ${dayName(k)}`} foot=${html`<button class="btn main" disabled=${bad || badTape || badTall} onClick=${save}>Save check-in</button>`}>
+    <div class="card tight" style="margin-bottom:12px"><div class="f"><label for="ck">Day</label><input id="ck" class="when" type="date" max=${today()} value=${k} onChange=${e => e.target.value && e.target.value <= today() && swapSheet('checkin', {k: e.target.value})}/></div></div>
     <section class="bigw"><label for="kg">Weight</label><div><button aria-label="0.1 kg less" onClick=${() => nudge(-0.1)}>−</button><span><input id="kg" inputmode="decimal" autocomplete="off" placeholder=${before ? String(before.v) : '0.0'} value=${raw} onInput=${e => { setRaw(e.target.value); set({kg: parse(e.target.value) || ''}); }}/>kg</span><button aria-label="0.1 kg more" onClick=${() => nudge(0.1)}>+</button></div>
       <p class=${bad ? 'warn' : 'grey'}>${bad ? 'Enter a weight between 30 and 300 kg' : diff !== null ? `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${diff ? Math.abs(diff).toFixed(1) : 'Same'}${diff ? ' kg' : ' as'} ${diff ? 'since' : ''} ${dayName(before.k).toLowerCase()}. Day-to-day swings are mostly water` : 'Best after the toilet and before breakfast'}</p>
       <${Seg} name="How exact" items=${[['x', 'Exact'], ['a', 'About']]} on=${d.approx ? 'a' : 'x'} pick=${v => set({approx: v === 'a'})}/>${d.approx && html`<p class="hint" style="margin-top:0">Saved, but left out of your trend.</p>`}</section>
@@ -144,10 +145,16 @@ function You() {
     <${SportFields} p=${p} set=${save}/>
     <h2>Body fat</h2><section class="part" style="margin:0"><button aria-expanded=${open} onClick=${() => setOpen(!open)}><span><b>${fat ? `${fat.v.pct}%` : 'Not set'}</b><small>${fat ? `${fat.v.method === 'look' ? 'Rough guess, ' : ''}${dayName(fat.k)}` : 'Optional'}</small></span><${Icon} n=${open ? 'close' : 'plus'} s=${20}/></button>${open && html`<div><${FatPicker} v=${f} set=${setFat} sex=${p.sex} height=${p.height} ask=${!p.sex} none="No new reading"/></div>`}</section>
     <h2>Suggested daily goals</h2>${plan ? html`<div class="card"><p class="read" style="margin:0"><b style="font-size:30px">${energy(plan.goals.energy_kcal)}</b> <span class="grey">${energyUnit()}</span></p><p class="grey">${settings.goals.energy_kcal && !same ? `Yours is ${energy(settings.goals.energy_kcal)} now. ` : ''}Likely between ${energy(plan.low)} and ${energy(plan.high)}.</p>${plan.held && html`<p class="warn" style="margin-top:8px">${heldText[plan.held]}</p>`}</div>
-      ${same ? html`<p class="hint good">These are the goals you're using.</p>` : html`<button class="btn main" style="margin-top:12px" onClick=${use}>${had ? 'Switch to these goals' : 'Use these goals'}</button>${had && html`<p class="hint">Your goals stay as they are unless you switch.</p>`}`}<${GoalList} plan=${plan}/>`
+      ${same ? html`<p class="hint good">These are the goals you're using.</p>` : html`<button class="btn main" style="margin-top:12px" onClick=${use}>${had ? 'Switch to these goals' : 'Use these goals'}</button>${had && html`<p class="hint">Your goals stay as they are unless you switch.</p>`}`}<${GoalList} plan=${plan}/><${GoalWhy} plan=${plan} aim=${settings.aim} kg=${weight}/>`
       : html`<p class="grey">${missing.length ? `Add your ${missing.join(' and ')} to see these.` : 'These need an adult age.'}</p>`}<//>`;
 }
 
+/** How the protein figure was worked out, and how fast weight should move. */
+function GoalWhy({plan, aim, kg}) {
+  const [lo, hi] = weightTarget(aim, kg), n = v => Math.abs(v).toFixed(1), per = String(+(plan.goals.protein_g / plan.reference).toFixed(1));
+  const pace = {lose: `Expect to lose about ${n(hi)} to ${n(lo)} kg a week.`, gain: `Expect to gain about ${n(lo)} to ${n(hi)} kg a week.`, recomp: `Expect your weight to hold or drift down, by up to ${n(lo)} kg a week.`}[aim] || 'Expect your weight to stay about the same.';
+  return html`<p class="hint why">Protein is about ${per} g for each kg of ${plan.reference} kg${plan.reference < Math.round(kg) ? ', a reference weight for your height, as body fat needs little' : ''}. ${pace}</p>`;
+}
 /** Leaving the first questions, by Skip or Back, means they aren't asked again. */
 const leaveSetup = () => { saveSettings({setupDone: true}); closeSheet(); };
 /* ---------- first run: the same questions, one at a time ---------- */
@@ -187,7 +194,7 @@ function Setup() {
     ${step === 3 && html`<p class="grey" style="margin-bottom:12px">Optional. A measured number sharpens your calorie estimate a little.</p><${FatPicker} v=${p} set=${set} sex=${p.sex} height=${me.height} ask=${!me.sex} none="Skip this"/>`}
     ${step === 4 && (plan ? html`<div class="card"><p class="grey">Daily calories</p><p class="read" style="margin:4px 0"><b style="font-size:34px">${energy(plan.goals.energy_kcal)}</b> <span class="grey">${energyUnit()}</span></p><p class="grey">Likely between ${energy(plan.low)} and ${energy(plan.high)}. Staying the same weight should take about ${energy(plan.maintain)}.</p>${plan.held && html`<p class="warn" style="margin-top:8px">${heldText[plan.held]}</p>`}</div>
         ${p.aim === 'recomp' && html`<p class="hint">This only works with regular lifting${p.sessions < 2 ? ', so aim for at least 2 sessions a week' : ''}. Expect slow changes. If you get lean or stall for a couple of months, switch to one aim at a time. Research: <a href="https://link.springer.com/article/10.1007/s00421-026-06209-6" target="_blank" rel="noopener noreferrer">2026 trial</a>, <a href="https://doi.org/10.1080/15502783.2026.2743880" target="_blank" rel="noopener noreferrer">2026 review</a></p>`}
-        <${GoalList} plan=${plan}/>
+        <${GoalList} plan=${plan}/><${GoalWhy} plan=${plan} aim=${p.aim} kg=${me.weight}/>
         <button class="btn main" style="margin-top:16px" onClick=${() => finish(true)}>Use these goals</button><button class="btn" onClick=${() => finish(false)}>${Object.values(settings.goals).some(Boolean) ? 'Keep my current goals' : 'I\'ll set my own'}</button>`
       : html`<p class="lead">There isn't enough here to work out goals.</p><button class="btn" onClick=${() => setStep(1)}>Go back</button>`)}
     ${step < 4 && html`<button class="btn main" style="margin-top:24px" disabled=${!ready} onClick=${next}>Next</button>`}</main></div>`;

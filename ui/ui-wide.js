@@ -6,7 +6,7 @@ function WideMe() {
   const best = allExercises().filter(e => e.used && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).map(e => ({e, h: exerciseHistory(tracked(), e.name).filter(x => x.e1rm > 0)})).find(x => x.h.length > 1);
   return html`<main class="wide"><div class="top"><h1>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h1>
       <button class="pill" onClick=${() => openSheet('ask')}>Ask about your data</button><button class="pill on" onClick=${logFood}>Log food</button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${NeedsAi}/><${Undo}/><${LowFuel}/>
+    <${NeedsAi}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>
     <${Pending}/><div class="dash"><div class="cols">
       <div class="a"><${Summary} t=${dayTotals(day)}/>${settings.weight && !did && html`<${Morning}/>`}${WEB && html`<button class="drop" onClick=${() => Native.go('camera')}>Drop a food photo anywhere, or paste one</button>`}</div>
       <section class="card mus"><${Guy} bg=${CARD} lively levels=${Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0]))} label="Muscles trained this week" tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} small level=${m => setLevel(by[m])} label="Muscles trained this week"/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || `${hit} of ${GROUPS.length} muscles trained this week`}</button>`}/></section>

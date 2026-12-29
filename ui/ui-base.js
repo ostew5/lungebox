@@ -10,6 +10,8 @@ const energyUnit = () => (settings.kj ? 'kJ' : 'kcal');
 const grams = v => (v >= 10 || v === 0 ? Math.round(v).toLocaleString() : String(Math.round(v * 10) / 10));
 const amount = (n, v) => (n.k === 'energy_kcal' ? `${energy(v)} ${energyUnit()}` : `${grams(v)} ${n.unit}`);
 const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
+/** A day in the middle of a sentence: "yesterday", "Sunday". */
+const dayWord = k => dayName(k).replace(/^(Today|Yesterday)$/, w => w.toLowerCase());
 const dayName = k => {
   const t = dayKey(new Date());
   return k === t ? 'Today' : k === shift(t, -1) ? 'Yesterday' : keyDate(k).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
@@ -17,7 +19,7 @@ const dayName = k => {
 /** A goal as the range that counts, worded the same everywhere: "132 g or more", "264 to 396 g", "up to 30 g". */
 const rangeText = (n, z) => (z.hi === null ? `${amount(n, z.lo)} or more` : z.lo ? `${n.k === 'energy_kcal' ? energy(z.lo) : grams(z.lo)} to ${amount(n, z.hi)}` : `up to ${amount(n, z.hi)}`);
 /** How far to go, or over, from that range. */
-const standingText = (n, p) => (p.state === 'togo' ? `${amount(n, p.by)} to go` : p.state === 'over' ? `${amount(n, p.by)} over` : n.kind === 'limit' ? 'Within the limit' : 'On target');
+const standingText = (n, p) => (p.state === 'low' ? 'Goal is very low' : p.state === 'togo' ? `${amount(n, p.by)} to go` : p.state === 'over' ? `${amount(n, p.by)} over` : n.kind === 'limit' ? 'Within the limit' : 'On target');
 /** "165 of 2,800 kcal": what you've had against the goal you see everywhere. */
 const ofText = (n, have, goal) => (n.k === 'energy_kcal' ? `${energy(have)} of ${energy(goal)} ${energyUnit()}` : `${grams(have)} of ${grams(goal)} ${n.unit}`);
 const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0).replace('.0', '')} h`);

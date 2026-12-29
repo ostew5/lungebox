@@ -456,11 +456,11 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     }
 
     /** Saved to disk first, so an entry survives even if the diary hasn't loaded yet. */
-    @Override public void log(ArrayList<String> ids, String note, boolean ask, String tag) {
+    @Override public void log(ArrayList<String> ids, String note, boolean ask, String tag, int ago) {
         synchronized (prefs) {
             try {
                 JSONArray q = new JSONArray(prefs.getString("queue", "[]"));
-                q.put(new JSONObject().put("photos", new JSONArray(ids)).put("note", note).put("ask", ask).put("at", System.currentTimeMillis()).put("tag", tag)); // a null tag is left out
+                q.put(new JSONObject().put("photos", new JSONArray(ids)).put("note", note).put("ask", ask).put("at", System.currentTimeMillis()).put("tag", tag).put("ago", ago)); // a null tag is left out
                 prefs.edit().putString("queue", q.toString()).commit();
             } catch (org.json.JSONException e) { toast("Couldn't save that entry"); return; }
         }
@@ -474,9 +474,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     }
 
     /** Over to the food list. The note and photos stay on the capture screen until something is saved from it. */
-    @Override public void find(String text, String pick, ArrayList<String> photos, boolean ask) {
+    @Override public void find(String text, String pick, ArrayList<String> photos, boolean ask, int ago) {
         show("me");
-        later("window.onFind&&onFind(" + JSONObject.quote(text) + "," + JSONObject.quote(pick) + "," + JSONObject.quote(new JSONArray(photos).toString()) + "," + ask + ")");
+        later("window.onFind&&onFind(" + JSONObject.quote(text) + "," + JSONObject.quote(pick) + "," + JSONObject.quote(new JSONArray(photos).toString()) + "," + ask + "," + ago + ")");
     }
 
     private Bitmap thumb(String id) {

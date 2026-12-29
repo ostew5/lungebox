@@ -34,6 +34,7 @@ async function buildRoutines(ask, context, names, model, send, kit = {}) {
 - If they play a sport, fit the gym around it.
 - Avoid anything that clashes with an injury or limit they mention.
 - If their notes give a match, race or training day: put the weekday in each day's name, keep hard or new work at least 2 days before it, and nothing that leaves them sore.
+- already_done_today: today's session is done, so don't plan one for today. Start from the next day.
 - To progress: more reps first, then the smallest weight step.
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${todayLine()}\n${comingDays()}\n\nLibrary:\n${names.join('\n')}${same.length ? `\nThey have more than one of these machines, listed once: ${same.join(', ')}.` : ''}${missing.length ? `\nNothing on this list trains: ${missing.join(', ')}.` : ''}\n\nAbout me:\n${JSON.stringify(context)}\n\nWhat I want:\n${JSON.stringify(ask)}`}]}], output_config: {format: {type: 'json_schema', schema: ROUTINE_SCHEMA}}}, send);
   const by = Object.fromEntries(names.map(n => [n.toLowerCase(), n])), whole = (v, lo, hi, d) => (isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);

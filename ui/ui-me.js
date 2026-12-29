@@ -7,7 +7,7 @@ const Tile = ({to, name, big, small, tone, children}) => html`<button class="car
 function Tiles() {
   const T = today(), week = fullDays(), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, k) => s + dayTotals(loadDay(k)).energy_kcal, 0) / week.length : null;
   // Measured against what those days asked for, training included. Under isn't a problem for someone losing weight.
-  const z = goal && avg !== null && rangeOf('energy_kcal', week.reduce((s, k) => s + fuelledGoals(k).energy_kcal, 0) / week.length), off = avg === null || !z ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
+  const mean = week.length ? meanGoals(week).energy_kcal : 0, z = goal && avg !== null && averageRange(goalRange('energy_kcal', mean), mean, settings.aim), off = avg === null || !z ? '' : z.low ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
   const n = training.list.filter(w => isDone(w) && w.start > Date.now() - 7 * 86400000).length;
   const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
   return html`<div class="tiles">
@@ -22,6 +22,12 @@ function Hero() {
   return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
 }
 
+/** A goal under the floor that nobody has said a doctor or dietitian set. */
+const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g < myFloor() && settings.lowOk !== g ? html`<button class="card need pending" onClick=${() => openSheet('settings', {at: 'goals'})}><b>Your calorie goal is very low</b><small>Tap to check it</small></button>` : null; };
+/** Once a week: how it's going, in a few sentences made by rules. */
+const Going = () => html`${goingWords(goingFacts()).map(x => html`<p style="margin-top:6px">${x}</p>`)}`;
+const GoingCard = () => (goingDue() ? html`<section class="card going" style="margin-bottom:14px"><b>How you're going</b><${Going}/><button class="blue tb" onClick=${() => saveSettings({goingSeen: today()})}>OK</button></section>` : null);
+const GoingSection = () => html`<h2 style="margin-top:0">How you're going</h2><div class="card going" style="margin-bottom:14px"><${Going}/></div>`;
 /** With nothing to read a photo, logging starts at the food list. */
 const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
@@ -96,7 +102,7 @@ function Me() {
   const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${Pending}/><${Undo}/><${LowFuel}/>${settings.weight && !did && html`<${Morning}/>`}
+    <${Pending}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>${settings.weight && !did && html`<${Morning}/>`}
     <${Hero}/><${Summary} t=${dayTotals(day)}/><${NeedsAi} dismiss/>
     ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;

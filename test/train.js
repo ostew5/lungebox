@@ -121,6 +121,26 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   // far under for four full days: said once
   const meals=()=>`[{id:'a',time:'08:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'b',time:'12:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'c',time:'18:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]}]`;
   for(const i of[1,2,3])s.run(`editDay('${key(-i)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),false);s.run(`editDay('${key(-4)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),true);s.run('saveSettings({lowFuelSeen:today()})');A.equal(s.run('lowFuel()'),false);}
+ // ---- planned sessions, match day, a goal under the floor, another day
+ {const D=864e5,pro={sex:'f',age:22,height:168,weight:62,day:'mix',sessions:2,sport:4,sportMins:90},goals={energy_kcal:2400,protein_g:105,carbs_g:325,fat_g:75};
+  const s=app({settings:JSON.stringify({goals,aim:'gain'}),profile:JSON.stringify(pro)});
+  s.run("saveSession({kind:'match',effort:'hard',start:Date.now()+864e5,mins:90})");A.equal(s.run('training.list[0].planned'),true);A.equal(s.run('toConfirm().length'),0);
+  A(s.run('fuelledGoals(today()).carbs_g')>325,'the day before a match leans to carbs');A.equal(s.run('fuelledGoals(today()).energy_kcal'),2400);
+  s.run(`editDay('${key(-1)}',d=>d.meals.push({id:'x',time:'18:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:442}}]}));editDay('${key(-1)}',d=>d.complete=true)`);
+  A.equal(s.run('carryFor(today()).kcal'),240);A.equal(s.run("carryFor(shift(today(),1)).kcal"),0,'never on top of match day');
+  s.run('saveTraining(training.list.map(w=>({...w,start:Date.now()-2*36e5,end:Date.now()-36e5})))');A.equal(s.run('toConfirm().length'),1);s.run("confirmPlanned(training.list[0].id,'allout')");A.equal(s.run('toConfirm().length'),0);A.equal(s.run('training.list[0].sport.effort'),'allout');
+  A.equal(s.run("carbForward({energy_kcal:900,protein_g:105,carbs_g:325,fat_g:75}).carbs_g"),325,'macros already over the calories are left alone');
+  s.run("saveSession({kind:'walk',effort:'easy',start:Date.now()-10*864e5,mins:120})");A.equal(s.run('bigSession(shift(today(),-10))'),undefined,'a long walk is not a big day');
+  // a calorie goal: carbs and fat follow; under the floor it is never lowered or praised
+  s.run('setCalories(2000)');const g=J(s.run('settings.goals'));A.equal(g.protein_g,105);A(Math.abs((g.protein_g*4+g.carbs_g*4+g.fat_g*9)/2000-1)<0.05,JSON.stringify(g));
+  s.run('setCalories(900)');A(s.run('myFloor()')>1400);A.equal(s.run("goalRange('energy_kcal',900).low"),true);
+  // one very low day with hard training is said once
+  const t=app({settings:JSON.stringify({goals,aim:'gain'}),profile:JSON.stringify(pro)});
+  t.run(`saveSession({kind:'field',effort:'hard',start:Date.now()-864e5,mins:90});editDay('${key(-1)}',d=>{d.complete=true;d.meals.push({id:'y',time:'20:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:442}}]})})`);
+  A.equal(t.run('lowKind().kind'),'hard');t.run('saveSettings({lowFuelSeen:today()})');A.equal(t.run('lowKind()'),null);
+  // an entry moves to another day, and "yesterday" in a note is read
+  t.run(`moveMeal('${key(-1)}','y','${key(-3)}')`);A.equal(t.run(`loadDay('${key(-3)}').meals.length`),1);A.equal(t.run(`loadDay('${key(-1)}').meals.length`),0);
+  t.run("queue=[{photos:[],note:'yesterday lunch, a pie',at:Date.now()}];Native.takeQueue=()=>JSON.stringify(queue.splice(0));onQueue()");A.equal(t.run(`loadDay('${key(-1)}').meals[0].time`),'12:30');}
  // ---- a fortnight of following the app, as asked, and with a big and a small rest day: training fuel plus carry-over lands within 5% of what was meant
  for(const aim of['lose','same','gain']){const p={sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,sport:4,sportMins:90,aim},B=require('../core/body.js'),base=B.startingGoals(p).goals;
   for(const [hard,mins] of[[3,90],[4,90],[5,90],[4,120],[2,60]])for(const blips of[{},{9:1.4,2:0.7}]){const s=app({settings:JSON.stringify({goals:base,aim}),profile:JSON.stringify(p)});let ate=0,meant=0;

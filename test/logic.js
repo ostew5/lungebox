@@ -28,3 +28,9 @@ const opts={model:'claude-haiku-5-5',search:true,country:'AU',timezone:'Australi
   const i=(await N.suggest({photos:[],note:''},{},'m',text({ideas:[{title:'Eggs',energy_kcal:'300'},{title:'Nothing'}]}))).ideas;A.equal(i.length,1);A.deepEqual([i[0].portions,i[0].to_buy],[[],[]]);A.equal(N.ideaItem(i[0]).per_basis.energy_kcal,300);}
  console.log('logic ok');
 })().catch(e=>{console.error(e);process.exit(1)});
+// a part a touch over its whole is rounding, not a misread
+{const f=b=>N.faults({per_basis:{energy_kcal:61,protein_g:3.1,fat_g:3.2,saturated_fat_g:1.9,carbs_g:4.8,...b}}).length;A.equal(f({sugar_g:5}),0);A.equal(f({sugar_g:9}),1);}
+// the day a note names
+{const on=s=>N.dayOfNote(s,'2027-01-11'); // a Monday
+ A.equal(on('yesterday (Friday) at 9:30pm'),'2027-01-10');A.equal(on('Saturday lunch'),'2027-01-09');A.equal(on('monday toast'),'2027-01-11');A.equal(on('last Monday'),'2027-01-04');
+ for(const s of["yesterday's leftovers",'leftovers from yesterday','before Saturday','Saturday match tomorrow','for Friday','two eggs'])A.equal(on(s),'',s);A.equal(N.timeOfNote('yesterday dinner'),'19:00');}

@@ -59,4 +59,25 @@ function SportFields({p, set}) {
 }
 
 /** Said once, then not again for four weeks. */
-const LowFuel = () => (lowFuel() ? html`<div class="card warnc" role="status" style="margin-bottom:14px"><b>Eating well under what you train on</b><p>The last 4 days you logged are far below what someone training needs. If that wasn't the plan, add a meal or a snack around your sessions. If it goes on, or you feel run down, see a doctor or sports dietitian.</p><button class="blue tb" onClick=${() => saveSettings({lowFuelSeen: today()})}>OK</button></div>` : null);
+/** One calm message: what was seen, what to do, and after a longer run, who to see. */
+function LowFuel() {
+  const low = lowKind();
+  if (!low) return null;
+  const what = low.kind === 'hard' ? `${dayName(low.k)} was very low for a day with hard training.` : 'Several recent days were well under what your body needs.';
+  return html`<div class="card warnc" role="status" style="margin-bottom:14px"><b>Eating much less than you need</b><p>${what} If you didn't log everything, ignore this. If that was all, ${low.kind === 'hard' ? 'add a meal and a snack around your next session' : 'add a meal or a snack each day'}.</p>
+    <p>${low.kind === 'long' ? "This has gone on a while, so it's worth seeing a GP or sports dietitian." : 'If you feel run down, see a doctor or sports dietitian.'}</p><button class="blue tb" onClick=${() => saveSettings({lowFuelSeen: today()})}>OK</button></div>`;
+}
+/** Asked once, after a planned session's time has passed. */
+function DidYou() {
+  const w = toConfirm()[0];
+  if (!w) return null;
+  return html`<div class="card didyou" role="status"><b>Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?</b><p class="grey">${w.title}, ${dayWord(dayKey(new Date(w.start)))}. If so, how hard was it?</p>
+    <div class="pills">${EFFORTS.map(e => html`<button class="pill" onClick=${() => confirmPlanned(w.id, e.id)}>${e.name}</button>`)}<button class="pill" onClick=${() => removeWorkout(w.id)}>No, remove it</button></div></div>`;
+}
+/** The day before a big one. */
+function CarbNote() {
+  const w = bigSession(shift(today(), 1)), kg = kgNow();
+  if (!w || !w.planned) return null;
+  const share = (profile || {}).sport > 0 && kg ? ` Team sport guidance for the day before and match day is about ${CARBS_PER_KG[0]} to ${CARBS_PER_KG[1]} g of carbs per kg, ${grams(Math.round(CARBS_PER_KG[0] * kg / 10) * 10)} to ${grams(Math.round(CARBS_PER_KG[1] * kg / 10) * 10)} g for you.` : '';
+  return html`<div class="card carbs" style="margin-bottom:14px"><b>${w.sport.kind === 'match' ? 'Match tomorrow' : 'Long session tomorrow'}</b><p>Build today's meals around rice, pasta, bread, potato and fruit.${share}</p></div>`;
+}

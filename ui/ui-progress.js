@@ -24,40 +24,42 @@ function Radar({rows, prev, names, frac}) {
       ${was && html`<span><i style="background:#98989f"/>${names[1]}</span>`}</div>`;
 }
 function Trend({keys, n, goal}) {
-  const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k]}; });
+  const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k], goal: goal ? (k === today() ? dayGoals(k) : shownGoals(k))[n.k] || 0 : 0}; });
   const full = data.filter(d => d.k !== today() && fullDay(loadDay(d.k), goalsOn(d.k).energy_kcal)), avg = full.length ? full.reduce((s, d) => s + d.v, 0) / full.length : null;
-  const z = goal ? goalRange(n.k, goal) : null, line = z ? goal : 0;
-  const max = Math.max(line * 1.15, ...data.map(d => d.v), 1), sel = data.find(d => d.k === ui.pick);
+  // Each day is drawn against the goal it was shown, not today's.
+  const max = Math.max(...data.map(d => d.goal * 1.15), ...data.map(d => d.v), 1), over = full.length ? full : data.filter(d => d.goal), mean = goal ? over.reduce((s, d) => s + (d.goal || goalsOn(d.k)[n.k] || 0), 0) / (over.length || 1) || goal : 0, sel = data.find(d => d.k === ui.pick);
   const label = d => `${dayName(d.k)}${d.k === today() ? ' so far' : ''}`;
   return html`<p class="read">${sel ? html`<b>${sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${plural(full.length, 'full day')}</span>`}</p>
-    <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>${z && html`<div class="goal" style=${`bottom:${line / max * 100}%`}/>`}
+    <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>
       ${data.map(d => html`<button key=${d.k} aria-label=${`${label(d)}, ${d.on ? amount(n, d.v) : 'not logged'}`} aria-pressed=${d.k === ui.pick} onClick=${() => go({pick: ui.pick === d.k ? null : d.k})}>
-        <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/></button>`)}</div>
+        <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/>${d.goal > 0 && html`<b style=${`bottom:${d.goal / max * 100}%`}/>`}</button>`)}</div>
     <div class="xs">${keys.length > 7 ? html`<span>${dayName(keys[0])}</span><span>${dayName(keys[keys.length - 1])}</span>` : keys.map(k => html`<span>${keyDate(k).toLocaleDateString(undefined, {weekday: 'short'})}</span>`)}</div>
-    ${z && html`<p class="hint">Dashed line: ${z.lo ? 'your goal' : 'the limit'}, ${amount(n, goal)}. Tap a bar for that day.</p>`}`;
+    ${goal > 0 && html`<p class="hint">Dashed line: ${n.kind === 'limit' ? 'the limit' : 'your goal'} on each day, ${amount(n, mean)} on average. Tap a bar for that day.</p>`}`;
 }
 
+/** Against one day's goal, or over several days the average of theirs, where a steady shortfall isn't hidden. */
+const rangeFrom = (k, goal, live) => (live ? goalRange(k, goal) : averageRange(goalRange(k, goal), goal, settings.aim));
 /** The page in one sentence: calories and protein, against what counts as on target. */
 function foodSentence(rows, live, days) {
-  const at = k => { const r = rows.find(r => r.n.k === k); return r && {n: r.n, have: r.avg, p: standing(r.avg, goalRange(k, r.goal), r.goal)}; }, cal = at('energy_kcal'), pro = at('protein_g');
+  const at = k => { const r = rows.find(r => r.n.k === k); return r && {n: r.n, have: r.avg, p: standing(r.avg, rangeFrom(k, r.goal, live), r.goal)}; }, cal = at('energy_kcal'), pro = at('protein_g');
   // kcal and kJ already say energy, so only the other goals are named after the amount.
-  const gap = (x, what, of = what === 'energy' ? '' : ` of ${what}`) => (x.p.state === 'in' ? `${what} on target` : `${amount(x.n, x.p.by)}${of} ${x.p.state === 'over' ? 'over' : live ? 'to go' : 'short'}`);
+  const gap = (x, what, of = what === 'energy' ? '' : ` of ${what}`) => (x.p.state === 'low' ? `the ${what} goal is very low` : x.p.state === 'in' ? `${what} on target` : `${amount(x.n, x.p.by)}${of} ${x.p.state === 'over' ? 'over' : live ? 'to go' : 'under'}`);
   const parts = [cal && gap(cal, 'energy'), pro && gap(pro, 'protein')].filter(Boolean);
   if (!parts.length) return '';
-  return live ? `So far today: ${parts.join(' and ')}.` : `On average over ${plural(days, 'full day')}: ${parts.join(' and ')}.`;
+  return live ? `So far today: ${parts.join(' and ')}.` : `${days > 1 ? `On average over ${plural(days, 'full day')}` : 'On the 1 full day logged'}: ${parts.join(' and ')}.`;
 }
 /** Simple bars first. One list of goals doubles as the picker for the detail under it, so each number shows once. */
 function FoodPart() {
   const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(d => fullDay(d, goalsOn(d.date).energy_kcal));
-  const days = live ? [loadDay(T)] : get(span(y, len)), prev = live ? [] : track(get(span(shift(y, -len), len)), settings), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : settings.goals;
+  const days = live ? [loadDay(T)] : get(span(y, len)), before = live ? [] : get(span(shift(y, -len), len)), prev = live ? [] : track(before, {...settings, goals: meanGoals(before.map(d => d.date))}), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : meanGoals(days.map(d => d.date));
   const takes = allDays().some(k => creatineOf(loadDay(k)) > 0);
-  const rows = track(days, {...settings, goals, creatine: takes ? settings.creatine : 0}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => standing(dayTotals(d)[r.n.k], goalRange(r.n.k, r.goal)).state === 'in').length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
+  const rows = track(days, {...settings, goals, creatine: takes ? settings.creatine : 0}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => { const g = (live ? goals : shownGoals(d.date))[r.n.k]; return g && standing(dayTotals(d)[r.n.k], goalRange(r.n.k, g)).state === 'in'; }).length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
   const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => amount(r.n, r.goal));
   const ks = span(T, live ? 7 : len), took = ks.map(k => creatineOf(loadDay(k)) > 0), run = streak(T, k => shift(k, -1), k => creatineOf(loadDay(k)) > 0), t = live ? dayTotals(days[0]) : null;
   const value = x => { const r = rows.find(r => r.n.k === x.k), v = r ? r.avg : live ? t[x.k] : days.reduce((s, d) => s + dayTotals(d)[x.k], 0) / (days.length || 1); return {r, v}; };
   const line = foodSentence(rows, live, days.length);
-  const row = x => { const {r, v} = value(x), on = x.k === n.k, z = r && goalRange(x.k, r.goal), p = z && standing(v, z, r.goal), tone = p && (p.state === 'in' ? 'good' : p.state === 'over' && x.kind !== 'flex' ? 'warn' : 'grey');
-    return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${z ? ofText(x, v, r.goal) : amount(x, v)}</small>${z && html`<${Bar} have=${v} goal=${r.goal} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${standingText(x, p)}${!live && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
+  const row = x => { const {r, v} = value(x), on = x.k === n.k, z = r && rangeFrom(x.k, r.goal, live), p = z && standing(v, z, r.goal), tone = p && (p.state === 'in' ? 'good' : p.state === 'over' && x.kind !== 'flex' ? 'warn' : 'grey'), said = p && (p.state === 'togo' && !live ? `${amount(x, p.by)} under` : standingText(x, p));
+    return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${z ? ofText(x, v, r.goal) : amount(x, v)}</small>${z && html`<${Bar} have=${v} goal=${r.goal} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${said}${!live && r.days >= 3 && r.hits > 0 && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
     ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${FULL_DAY}</p>`}
     ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>` : html`

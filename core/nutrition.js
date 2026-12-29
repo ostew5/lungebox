@@ -18,6 +18,20 @@ const num = d => ({type: 'number', description: d});
 const maybe = d => ({type: ['number', 'null'], description: d});
 const obj = p => ({type: 'object', properties: p, required: Object.keys(p), additionalProperties: false});
 
+/** The day a note says the food was eaten, or '' for none. "yesterday", "last night" or a weekday, taken as the latest one gone by (today's own name is today).
+ *  Food named for another day ("yesterday's leftovers", "before Saturday's match") doesn't count. made = the day the note was written. */
+function dayOfNote(note, made) {
+  const t = String(note || '').toLowerCase(), D = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday';
+  const at = n => { const [y, m, d] = made.split('-').map(Number), x = new Date(y, m - 1, d - n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  if (/\b(yesterday|last night)\b(?!['’]s)/.test(t) && !/\b(from|since) (yesterday|last night)\b/.test(t)) return at(1);
+  const m = new RegExp(`(\\b(?:before|for|until|till|next|this coming|from|since) )?\\b(last )?(${D})\\b(?!['’]s| (?:match|game|race|training|comp))`).exec(t);
+  if (!m || m[1]) return '';
+  const [y, mo, d] = made.split('-').map(Number), back = (new Date(y, mo - 1, d).getDay() - D.split('|').indexOf(m[3]) + 7) % 7;
+  return at(back || (m[2] ? 7 : 0));
+}
+/** When in that day, going by the meal named. '' if none is. */
+const timeOfNote = note => { const at = /\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b/i.exec(note || ''); if (at) return `${String(+at[1] % 12 + (at[3].toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0')}:${at[2] || '00'}`; const m = /\b(breakfast|lunch|dinner|last night)\b/i.exec(note || ''); return m ? {breakfast: '07:30', lunch: '12:30', dinner: '19:00', 'last night': '19:00'}[m[1].toLowerCase()] : ''; };
+
 /* ---------- in every request ---------- */
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const namedDay = d => `${d.toLocaleDateString('en-AU', {weekday: 'long'})} ${isoDay(d)}`;
@@ -32,8 +46,8 @@ const SAFETY = `- You are not a health professional. Never diagnose, interpret s
 - If a note suggests a troubled relationship with food or their body, give no numbers or targets. Say kindly that a doctor or dietitian is the right person to talk to.`;
 
 const SCHEMA = obj({
-  meal_name: str('Appetising menu-style title naming the main foods, 2 to 6 words, e.g. "Weet-Bix with Banana and Honey". Say what was eaten. Never repeat the note, and never use words like "meal" or "3 servings".'),
-  description: str('One short line saying what was eaten and how much, e.g. "Three Weet-Bix, full cream milk and half a banana"'),
+  meal_name: str('Appetising menu-style title naming the main foods, 2 to 6 words, e.g. "Weet-Bix with Banana and Honey". Say what was eaten. Never repeat the note, and never use words like "meal" or "3 servings". Empty if there is no food.'),
+  description: str('One short line saying what was eaten and how much, e.g. "Three Weet-Bix, full cream milk and half a banana". Empty if there is no food.'),
   items: {type: 'array', description: 'One entry per distinct food. Empty if there is no food.', items: obj({
     name: str('Product or food name, with brand if known'),
     count_seen: maybe('How many separate units of this food are visible in the food photos. Null if not countable or not shown.'),
@@ -56,7 +70,7 @@ const SCHEMA = obj({
     confidence: {type: 'string', enum: ['high', 'medium', 'low']},
   })},
   photos_show: {type: 'array', items: {type: 'string'}, description: 'For each photo in order, a few words on what it shows, e.g. "Bowl of cereal with banana", "Nutrition panel, Weet-Bix"'},
-  meal_photo: maybe('Number of the photo that best shows the food: plated or in hand if any is, else the packet, else a label. Null only if there are no photos.'),
+  meal_photo: maybe('Number of the photo that best shows the food: plated or in hand if any is, else the packet, else a label. Null only if there are no photos or no food.'),
   creatine_g: maybe('Grams of creatine supplement the person says or shows they took. Null if none. A scoop with no stated size is 5. Creatine is never an item unless it is mixed into food you are listing.'),
   could_hide_fat: {type: 'boolean', description: 'True only for a plain food that may have been fried or dressed, when nobody said and your numbers leave the fat out.'},
   problem: str('Empty string if all is well. Otherwise, in one short sentence, why you could not list the food or what one more photo would fix.'),
@@ -73,6 +87,7 @@ How much
 - For food you can't count, estimate the weight from plate, hand and cutlery size.
 - Only a label or packet, and no amount: 1 serving, confidence low.
 - Amount or kind not stated ("with milk"): assume a usual serve of the commonest kind (milk is full cream) and say so in how_worked_out. Never stop to ask.
+- No food in the photos or the note: items empty, meal_name and description empty, and say so in problem. Don't make up a meal. If the note asks a question, say in problem that this screen logs food, and that "Ask about your data" answers questions.
 - A note covering more than one meal: put every food in this one entry, name it for all of them, and start description with the meals, e.g. "Lunch and dinner: ...".
 
 Numbers
@@ -130,8 +145,9 @@ async function analyse(meal, opts, send) {
 /** Things that can't be true of real food. Works on saved items too, so old misreads show up. */
 function faults(item) {
   const b = item.per_basis, out = [], macros = b.protein_g * 4 + b.carbs_g * 4 + b.fat_g * 9;
-  if (b.sugar_g > b.carbs_g + 0.5) out.push('sugar is higher than carbs, but sugar is part of carbs');
-  if (b.saturated_fat_g > b.fat_g + 0.5) out.push('saturated fat is higher than total fat');
+  // Databases round each figure on its own, so a part can come out a touch over its whole (full cream milk: 5 g sugar, 4.8 g carbs).
+  if (b.sugar_g > b.carbs_g * 1.05 + 0.5) out.push('sugar is higher than carbs, but sugar is part of carbs');
+  if (b.saturated_fat_g > b.fat_g * 1.05 + 0.5) out.push('saturated fat is higher than total fat');
   // Wide limits: alcohol and sweeteners shift this honestly. It is here to catch kJ read as kcal and the reverse.
   if (macros > 20 && (b.energy_kcal < macros * 0.55 || b.energy_kcal > macros * 3)) out.push("calories don't match the protein, carbs and fat");
   return out;
@@ -300,7 +316,7 @@ function paceStatus(eaten, goals, frac) {
 const PLAN_RULES = `${SAFETY} Then return no ideas and put that in problem.
 - Only say a food is in the photos if you can see it. Build from those foods first.
 - Never offer anything listed under avoid, even as a hidden ingredient. If a packet might contain it, leave it out. It is a preference, not an allergy check.
-- Protein first, then fibre, then calories. Carbs are flexible. Keep within every limit (saturated fat, sugar, sodium), so pick lean protein.
+- Protein first, then fibre, then calories. Carbs are flexible. The exception: if before_a_big_day is given, a match or long session is today or tomorrow, so favour carbs and food that's easy to digest over fibre. Keep within every limit (saturated fat, sugar, sodium), so pick lean protein.
 - To get the protein in, an idea may go up to about 150 kcal over the calories aimed for. Say so in why.
 - Work out each idea's nutrition from its own portions.
 - Follow their note. A workout marked planned hasn't happened yet.
@@ -399,4 +415,4 @@ const ideaItem = i => ({name: i.title, count_seen: null, how_worked_out: (i.port
   per_basis: {energy_kcal: i.energy_kcal, protein_g: i.protein_g, carbs_g: i.carbs_g, fat_g: i.fat_g, fibre_g: i.fibre_g, sugar_g: null, saturated_fat_g: null, sodium_mg: null},
   source: 'estimate', source_detail: 'Based on the suggested portions', confidence: 'medium'});
 
-if (typeof module !== 'undefined') module.exports = {todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};
+if (typeof module !== 'undefined') module.exports = {dayOfNote, timeOfNote, todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};

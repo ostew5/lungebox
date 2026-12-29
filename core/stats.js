@@ -76,4 +76,39 @@ function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal)) {
   return out.slice(0, 3);
 }
 
-if (typeof module !== 'undefined') module.exports = {creatineOf, isLogged, score, track, byTime, sources, macroSplit, streak, findings};
+/* ---------- how you're going: 2 to 4 plain sentences made by rules ---------- */
+const tallyOf = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** f covers the last 7 finished days: {gym, sport (session counts), logged (days with food), records, proteinDays, fullDays, first (nothing older than these
+ *  days), aim, trend (from weightTrend, or null when weight isn't tracked), low (eating far under), underFloor (the calorie goal is under what the body uses at rest), lowOk (a doctor set it), planned (a session is coming up)}.
+ *  What you did, what changed, what went well, one thing for next week. Never scolding, and nothing that praises eating less. */
+function goingWords(f) {
+  const done = [f.gym && tallyOf(f.gym, 'gym session'), f.sport && tallyOf(f.sport, 'sport session')].filter(Boolean).join(' and '), some = done || f.logged;
+  const out = [!some ? `${f.first ? "You're just getting started" : 'Nothing was logged in the last 7 days'}. That's fine, today is a good place to ${f.first ? 'begin' : 'pick it up'}.`
+    : `In the last 7 days you ${[done && `did ${done}`, f.logged && `logged food on ${tallyOf(f.logged, 'day')}`].filter(Boolean).join(' and ')}.`];
+  const t = f.trend, losing = f.aim === 'lose';
+  let pace = '';
+  if (t && t.ready) {
+    const [lo, hi] = weightTarget(f.aim, t.avg), by = Math.abs(t.perWeek).toFixed(1), way = +by === 0 ? 'holding steady' : `${t.perWeek < 0 ? 'down' : 'up'} about ${by} kg a week`;
+    pace = t.perWeek >= lo && t.perWeek <= hi ? 'good' : t.perWeek < lo ? 'fast' : 'slow';
+    // "fast" means falling faster than the aim, "slow" rising more, or falling less, than it.
+    out.push(`Your weight is ${way}${pace === 'good' ? ', which is in the range you\'re after' : losing && t.perWeek > 0 && +by ? ', and your aim is to lose' : pace === 'fast' ? (losing ? ', faster than is wise for keeping muscle' : ', which is below your aim') : losing ? ', a bit slower than your aim' : ', which is above your aim'}.`);
+  } else if (t && !f.first && some) out.push("It's too early to tell which way your weight is going.");
+  const good = f.records ? `You set ${tallyOf(f.records, 'record')} in the gym` : f.sport && f.gym ? 'You fitted in both gym and sport' : f.fullDays >= 3 && f.proteinDays >= f.fullDays * 0.7 ? `You got your protein on ${f.proteinDays} of ${f.fullDays} full days`
+    : f.gym >= 2 ? 'You kept up your gym sessions' : f.sport ? 'You got out and played' : f.gym ? 'You got to the gym' : f.logged >= 5 ? 'You logged most days, which makes all of this more useful' : '';
+  if (good && !f.low) out.push(`${good}.`);
+  out.push(`Next week: ${f.low ? 'eat regular meals, with a snack around any training. A doctor or dietitian can help if that is hard'
+    : !some ? 'log one day of food, or one session'
+    : f.underFloor ? (f.lowOk ? 'check in with your doctor or dietitian about your calorie goal' : 'check your calorie goal first, in Settings under Goals')
+    : pace === 'fast' && f.aim !== 'gain' && f.aim !== 'same' ? 'add a small snack each day, so you lose a little more slowly'
+    : pace === 'fast' ? 'add a small snack each day'
+    : pace === 'slow' ? 'log every meal for a few days, so the numbers can be trusted'
+    : f.logged < 4 ? 'try logging food on 4 days, including one weekend day'
+    : f.fullDays >= 3 && f.proteinDays < f.fullDays / 2 ? 'put a protein food in breakfast, such as eggs, yoghurt or milk'
+    : !done && !f.planned ? "if you're able to, fit in one short session or walk. If you're injured or resting, that's fine too"
+    : t && !t.ready ? 'weigh in on a few mornings, so the trend can be read'
+    : 'more of the same is a good plan'}.`);
+  return out.slice(0, 4);
+}
+
+if (typeof module !== 'undefined' && typeof weightTarget === 'undefined') globalThis.weightTarget = require('./weight.js').weightTarget;
+if (typeof module !== 'undefined') module.exports = {goingWords, creatineOf, isLogged, score, track, byTime, sources, macroSplit, streak, findings};

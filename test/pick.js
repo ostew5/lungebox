@@ -77,3 +77,8 @@ A.deepEqual(C.standing(612,{lo:1620,hi:1980}),{state:'togo',by:1008});A.deepEqua
  {const i={name:'Banana',basis:'1',quantity:1,per_basis:{energy_kcal:90}},l=P.addItems(P.addItems([],[i]),[i]);A.equal(l.length,1);A.equal(l[0].quantity,2);A.equal(i.quantity,1);}
  console.log('pick ok');
 })();
+// ---- amounts in the food's own units
+{const chops={basis:'2 chops (130 g)',quantity:1.5};A.equal(P.portionText(chops),'3 chops (195 g)');A.equal(P.portionText({...chops,quantity:1}),'2 chops (130 g)');A.equal(P.portionText({...chops,quantity:.5}),'1 chop (65 g)');
+ A.equal(P.amountOf(chops).v,3);A.equal(P.amountOf(chops).unit,'chops (65 g each)');A.equal(P.portionText({basis:'slice (38 g)',quantity:2}),'2 slices (76 g)');A.equal(P.portionText({basis:'1 sandwich (100 g)',quantity:2}),'2 sandwiches (200 g)');
+ A.equal(P.searchFoods('wholemeal toast')[0].name,'Wholemeal bread');A.equal(P.searchFoods('toast with butter and Vegemite')[0].name,'Vegemite toast');
+ for(const f of P.foodList())for(const[a,b]of[['sugar_g','carbs_g'],['saturated_fat_g','fat_g']])A(!(f.per100[a]>f.per100[b]),f.name+' '+a);}

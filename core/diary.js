@@ -45,7 +45,7 @@ const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {};
+let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {}, added = () => {};
 /** Creatine used to be on for everyone. Now it's off until turned on, and stays on where any has been logged. */
 function creatineDefault() {
   if (settings.creatineChosen) return;
@@ -164,8 +164,10 @@ window.onQueue = () => {
     if (from && from.creatine) { const k = dayKey(new Date(q.at)); if (!creatineOf(loadDay(k))) editDay(k, d => { d.creatine = settings.creatine; }); continue; }
     if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
     // With nothing to read it, an entry would only fail. What was typed goes to the food list instead.
-    if (!from && !aiReady()) { showFind({q: q.note, photos: q.photos}); continue; }
-    const at = new Date(q.at), k = dayKey(at), id = uid(), idea = from && from.idea, meal = {id, time: hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
+    if (!from && !aiReady()) { showFind({q: q.note, photos: q.photos, ...(q.ago ? {day: shift(dayKey(new Date(q.at)), -q.ago)} : {})}); continue; }
+    const at = new Date(q.at), made = dayKey(at), k = q.ago ? shift(made, -q.ago) : dayOfNote(q.note, made) || made, id = uid(), idea = from && from.idea;
+    const meal = {id, time: k === made ? hhmm(at) : timeOfNote(q.note) || hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
+    if (k !== made) added(k);
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
     // A suggestion eaten exactly as written already has its numbers, so there's nothing to ask.
     if (idea && !q.note && !q.photos.length) { editDay(k, d => d.meals.push({...meal, ...asSuggested(idea)})); continue; }
@@ -186,6 +188,8 @@ function startPlan(q) {
 }
 /** Food preferences: the ones offered as buttons, then whatever was typed. A preference, not an allergy check. */
 const DIETS = [['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['nopork', 'No pork'], ['nodairy', 'No dairy'], ['nogluten', 'No gluten'], ['nonuts', 'No nuts']];
+/** The same, said so a model can't read "vegetarian" as something not eaten. */
+const dietText = () => [(settings.diet || []).length && `Diet: ${DIETS.filter(([id]) => settings.diet.includes(id)).map(x => x[1].toLowerCase()).join(', ')}.`, settings.avoid && `Avoids: ${settings.avoid}.`].filter(Boolean).join(' ');
 const avoidText = () => [...DIETS.filter(([id]) => (settings.diet || []).includes(id)).map(x => x[1]), settings.avoid].filter(Boolean).join(', ');
 /** The day a request for ideas is about: tomorrow or a weekday named in the note, otherwise today. A day that only names the
  *  event ("Saturday match") gives way to the day actually asked about ("what on Friday?"). */
@@ -201,22 +205,32 @@ function ideaDay(note) {
 const goalsOn = k => { const log = (settings.goalLog || []).filter(x => x.date <= k); return log.length ? log[log.length - 1].goals : (settings.goalLog || []).length ? settings.goalLog[0].goals : settings.goals; };
 /** What the last few days ask of this one. */
 function carryFor(k) {
-  if (!settings.carry) return {kcal: 0, from: []};
-  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: dayTotals(d).energy_kcal, goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), train: Math.max(0, trainedKcal(p) - fuelFor(p).kcal)}; });
-  return carryOver(past, fuelledGoals(k).energy_kcal, {aim: settings.aim, hard: hardOn(k)});
+  // Match day is already fuelled for the match; the last few days don't move it.
+  if (!settings.carry || matchOn(k)) return {kcal: 0, from: []};
+  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: dayTotals(d).energy_kcal, goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), hard: hardOn(p), train: Math.max(0, trainedKcal(p) - fuelFor(p).kcal)}; });
+  return carryOver(past, fuelledGoals(k).energy_kcal, {aim: settings.aim, hard: hardOn(k), floor: myFloor()});
 }
 /** That day's goals after any carry-over. */
 const dayGoals = k => shiftGoals(fuelledGoals(k), carryFor(k).kcal);
 /** A day's goals as they were shown: kept on the day once a later settings change would alter them. change = the carry-over in it. */
 const shownGoals = k => (k < today() && loadDay(k).shown) || {...dayGoals(k), change: carryFor(k).kcal};
-const goalRange = (n, goal) => rangeOf(n, goal, (Object.entries(weights()).sort().pop() || [0, (profile || {}).weight])[1]);
+const goalRange = (n, goal) => rangeOf(n, goal, (Object.entries(weights()).sort().pop() || [0, (profile || {}).weight])[1], n === 'energy_kcal' ? myFloor() : 0);
+const myProfile = () => ({...profile, weight: kgNow(), aim: settings.aim, fat: (lastBody('fat') || {}).v || (profile || {}).fat});
+/** The least this person should be eating. */
+const myFloor = () => calorieFloor(myProfile());
+/** The daily average of the goals those days were shown, so days are compared with their own goals and not today's. */
+function meanGoals(keys) {
+  const all = keys.map(shownGoals);
+  return Object.fromEntries(NUTRIENTS.map(({k}) => { const v = all.map(g => g[k]).filter(Boolean); return [k, v.length ? v.reduce((s, x) => s + x, 0) / v.length : settings.goals[k]]; }));
+}
 function todayStatus() {
   const now = new Date(), day = loadDay(dayKey(now)), frac = dayFraction(now, settings.start, settings.end);
   return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
-    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), ...(fuelFor(today()).kcal ? {goals_raised_for_training_kcal: fuelFor(today()).kcal} : {}), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
+    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), ...(fuelFor(today()).kcal ? {goals_raised_for_training_kcal: fuelFor(today()).kcal} : {}), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country(), ...(day.complete ? {that_was_everything_today: true} : {}), ...bigDay(today())};
 }
 /** Another day has no pace to be on: it gets that day's goals. */
-const planStatus = k => (k > today() ? {planning_for_another_day: namedDay(keyDate(k)), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
+const bigDay = k => (carbDay(k) ? {before_a_big_day: 'A match or long session that day or the next'} : {});
+const planStatus = k => (k > today() ? {...bigDay(k), planning_for_another_day: namedDay(keyDate(k)), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
 async function runPlan() {
   const id = plan.id, pick = rapid();
   savePlan({...plan, status: 'working', error: ''});
@@ -271,8 +285,9 @@ async function review(k, pick = review1()) {
   running.add('review' + k);
   const day = loadDay(k), sign = daySign(day), t = dayTotals(day), over = k !== today(), now = new Date();
   editDay(k, d => { d.review = {...(d.review || {}), status: 'working', error: ''}; });
-  const status = {date: k, day_is_over: over, ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
-    totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(dayGoals(k)[n.k] ? {goal: Math.round(dayGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
+  const status = {date: k, day_is_over: over, ...(day.complete ? {that_was_everything: true} : {}), ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
+    ...(shownGoals(k).energy_kcal && shownGoals(k).energy_kcal < myFloor() ? {calorie_goal_is_very_low: 'The calorie goal is under what this body uses at rest. Never praise meeting it or eating less, and suggest talking to a doctor or dietitian.'} : {}),
+    totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(shownGoals(k)[n.k] ? {goal: Math.round(shownGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
     creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(body.days[k] ? {morning_check_in: checkInBrief(k)} : {})};
   try {
     const r = await reviewDay(day, status, pick.model, sendTo(pick));
@@ -562,10 +577,38 @@ function weightStatus() {
   const eaten = logged.length ? logged.reduce((s, d) => s + dayTotals(d).energy_kcal, 0) / logged.length : 0;
   // Creatine holds water in muscle, so the first month of taking it can look like fast gain.
   const doses = allDays().filter(k => creatineOf(loadDay(k)) > 0), creatineNew = doses.length > 0 && dayNo(t) - dayNo(doses[0]) < 28;
-  return {trend, eaten, advice: weightAdvice({trend, aim: settings.aim, goal: settings.goals.energy_kcal, eaten, days: logged.length, creatineNew, profile})};
+  const out = {trend, eaten, advice: weightAdvice({trend, aim: settings.aim, goal: settings.goals.energy_kcal, eaten, days: logged.length, creatineNew, profile})};
+  // Never suggests a cut to under the floor.
+  if (out.advice.kind === 'lower' && out.advice.to < myFloor()) out.advice = {kind: 'fast'};
+  return out;
 }
 /** Changing the goal restarts the trend, so the next suggestion judges the new goal only. */
-const setCalories = kcal => saveSettings({goals: {...settings.goals, energy_kcal: kcal}, goalSince: today()});
+/** What the last 7 finished days held, for "How you're going". */
+function goingFacts() {
+  const t = today(), keys = span(shift(t, -1), 7), mine = training.list.filter(w => isDone(w) && keys.includes(dayKey(new Date(w.start))));
+  const full = keys.filter(k => fullDay(loadDay(k), goalsOn(k).energy_kcal)), pro = full.filter(k => { const g = shownGoals(k).protein_g; return g && dayTotals(loadDay(k)).protein_g >= goalRange('protein_g', g).lo; });
+  const older = allDays().some(k => k < keys[0]) || training.list.some(w => dayKey(new Date(w.start)) < keys[0]);
+  return {gym: mine.filter(w => !w.sport).length, sport: mine.filter(w => w.sport).length, logged: keys.filter(k => isLogged(loadDay(k))).length, fullDays: full.length, proteinDays: pro.length,
+    records: mine.reduce((s, w) => s + (w.records || []).length, 0), first: !older, aim: settings.aim, trend: settings.weight ? weightTrend(weights(), t, settings.goalSince) : null,
+    low: !!lowKind(), underFloor: !!settings.goals.energy_kcal && settings.goals.energy_kcal < myFloor(), lowOk: settings.lowOk === settings.goals.energy_kcal, planned: training.list.some(w => w.planned && w.start > Date.now())};
+}
+/** The Monday that began this week. */
+const thisMonday = () => shift(today(), -((keyDate(today()).getDay() + 6) % 7));
+/** The card shows once a week, on Monday or the first open after, once there are a few days to speak of. */
+function goingDue() {
+  if ((settings.goingSeen || '') >= thisMonday()) return false;
+  const from = shift(today(), -3);
+  return allDays().some(k => k <= from && isLogged(loadDay(k))) || training.list.some(w => isDone(w) && dayKey(new Date(w.start)) <= from);
+}
+/** Moves an entry to another day. */
+function moveMeal(from, id, to) {
+  const m = loadDay(from).meals.find(x => x.id === id);
+  if (!m || to === from || to > today()) return;
+  editDay(to, d => d.meals.push(JSON.parse(JSON.stringify(m))));
+  editDay(from, d => { d.meals = d.meals.filter(x => x.id !== id); });
+}
+
+const setCalories = kcal => saveSettings({goals: fitMacros(settings.goals, kcal), goalSince: today()});
 
 /* ---------- backup ---------- */
 /** Everything except the API key and photos. Restoring it rebuilds the app. */
