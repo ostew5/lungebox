@@ -18,8 +18,16 @@ function rangeOf(k, goal, weight) {
   return {lo: 0, hi: goal};
 }
 /** A low day only counts as low if it looks fully logged. Otherwise the rest was probably just not entered. */
-const looksWhole = day => { const m = day.meals.filter(x => x.items && x.items.length); return m.length >= 3 && m.some(x => x.time >= '16:00'); };
+const looksWhole = day => { if (day.complete) return true; const m = day.meals.filter(x => x.items && x.items.length); return m.length >= 3 && m.some(x => x.time >= '16:00'); };
 
+/** Whether a day's log is complete enough to average: it looks whole, or it already adds up to most of the calorie goal. */
+const fullDay = (day, goal) => looksWhole(day) || (!!goal && day.meals.reduce((s, m) => s + (m.items || []).reduce((t, i) => t + (i.per_basis.energy_kcal || 0) * i.quantity, 0), 0) >= goal * 0.75);
+/** Where an amount sits against the range that counts, so what's eaten plus what's "to go" is where the range starts. */
+function standing(have, z) {
+  const got = Math.round(have);
+  if (z.hi !== null && got > Math.round(z.hi)) return {state: 'over', by: got - Math.round(z.hi)};
+  return got < Math.round(z.lo) ? {state: 'togo', by: Math.round(z.lo) - got} : {state: 'in', by: 0};
+}
 /** past = finished days, any order: [{k, ago (1 = yesterday), kcal, goal, whole, train (kcal the day's training used)}]. Returns the change to today's calories and
  *  which days caused it. opts: aim (not given = lose), hard (today has a hard session, so it is never lowered).
  *  Unless you're losing weight, eating more on a training day is on target, and nothing is lowered while the last 7 days as a whole aren't over. */
@@ -45,4 +53,4 @@ function shiftGoals(goals, kcal) {
   if (!kcal) return goals;
   return {...goals, energy_kcal: goals.energy_kcal + kcal, ...(goals.carbs_g ? {carbs_g: Math.max(0, goals.carbs_g + Math.round(kcal * 0.7 / 4))} : {}), ...(goals.fat_g ? {fat_g: Math.max(0, goals.fat_g + Math.round(kcal * 0.3 / 9))} : {})};
 }
-if (typeof module !== 'undefined') module.exports = {rangeOf, looksWhole, carryOver, shiftGoals};
+if (typeof module !== 'undefined') module.exports = {rangeOf, looksWhole, fullDay, standing, carryOver, shiftGoals};

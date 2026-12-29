@@ -3,8 +3,8 @@
 import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent; dist = root / 'dist'
 VERSION = json.loads((root / 'version.json').read_text())
-SCRIPTS = ['preact.js', 'connector.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'moves.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js',
-           'ui-base.js', 'ui-food.js', 'ui-sport.js', 'routine.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
+SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'moves.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js', 'pick.js',
+           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['person.js', 'app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 
 def shared(out):

@@ -68,6 +68,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private LinearLayout nav;
     private boolean noBar, typing; // why the tab bar might be hidden
     private CaptureScreen capture;
+    private String composedFrom = "train";
     private Cam cam;
     private KeyVault vault;
     Health health;
@@ -104,6 +105,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         root.setBackgroundColor(Color.BLACK);
         stage = new FrameLayout(this);
         capture = new CaptureScreen(this, medium, semi, this);
+        capture.assist(vault.any()); // a first guess: the app says for sure once it has loaded
         stage.addView(capture, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
         nav = buildNav(medium);
@@ -121,6 +123,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (state != null) {
             ArrayList<String> kept = state.getStringArrayList("photos");
             capture.setMode(state.getBoolean("ask"));
+            if (state.getString("from") != null) composedFrom = state.getString("from");
             if (state.getString("tag") != null) capture.compose(state.getString("tagTitle"), state.getString("tagDetail"), state.getString("tag"), state.getString("tagHint"), state.getString("tagButton"));
             if (kept != null) for (String id : kept) capture.add(id, thumb(id));
         }
@@ -207,7 +210,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         }
         View focus = getCurrentFocus();
         if (focus != null) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(), 0);
-        if (!camera) loadWeb();
+        if (!camera) { capture.dropAside(); loadWeb(); }
         if (web != null) web.setVisibility(camera ? View.INVISIBLE : View.VISIBLE);
         capture.setVisibility(camera ? View.VISIBLE : View.INVISIBLE);
         if (!camera) js("window.onTab&&onTab(" + JSONObject.quote(name) + ")");
@@ -324,6 +327,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         b.putString("tab", tab);
         b.putBoolean("ask", capture.asking());
         b.putString("tag", capture.tag);
+        b.putString("from", composedFrom);
         b.putString("tagTitle", capture.tagTitle.getText().toString());
         b.putString("tagHint", capture.tagHint);
         b.putString("tagButton", capture.tagButton);
@@ -338,7 +342,15 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         super.onDestroy();
     }
 
+    /** A photo for a machine or a workout was called off: back to where it was asked for, with the same screen open. */
+    @Override public void cancel() {
+        capture.dropAside();
+        js("window.onComposeCancel&&onComposeCancel()");
+        show(composedFrom);
+    }
+
     @Override public void onBackPressed() {
+        if ("camera".equals(tab) && capture.aside()) { cancel(); return; }
         if ("camera".equals(tab) || web == null) { moveTaskToBack(true); return; }
         web.evaluateJavascript("!!(window.onBack&&onBack())", new android.webkit.ValueCallback<String>() {
             @Override public void onReceiveValue(String handled) {
@@ -435,6 +447,17 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         }
         show("me");
         js("window.onQueue&&onQueue()");
+    }
+
+    @Override public void typed(String text) {
+        loadWeb();
+        js("window.onTyped&&onTyped(" + JSONObject.quote(text) + ")");
+    }
+
+    /** Over to the food list. The note and photos stay on the capture screen until something is saved from it. */
+    @Override public void find(String text, String pick, ArrayList<String> photos, boolean ask) {
+        show("me");
+        later("window.onFind&&onFind(" + JSONObject.quote(text) + "," + JSONObject.quote(pick) + "," + JSONObject.quote(new JSONArray(photos).toString()) + "," + ask + ")");
     }
 
     private Bitmap thumb(String id) {
@@ -711,6 +734,20 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             } });
         }
 
+        @JavascriptInterface public void assist(final boolean on) {
+            runOnUiThread(new Runnable() { @Override public void run() { capture.assist(on); } });
+        }
+
+        @JavascriptInterface public void matches(final String json) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try { capture.matches(new JSONArray(json)); } catch (org.json.JSONException e) { /* nothing to offer */ }
+            } });
+        }
+
+        @JavascriptInterface public void used() {
+            runOnUiThread(new Runnable() { @Override public void run() { capture.used(); } });
+        }
+
         @JavascriptInterface public String country() { return java.util.Locale.getDefault().getCountry(); }
 
         @JavascriptInterface public String takeQueue() {
@@ -752,7 +789,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
         /** Opens the camera to log a suggestion. */
         @JavascriptInterface public void compose(final String title, final String detail, final String tag, final String hint, final String button) {
-            runOnUiThread(new Runnable() { @Override public void run() { capture.compose(title, detail, tag, hint, button); show("camera"); } });
+            runOnUiThread(new Runnable() { @Override public void run() { if (!"camera".equals(tab)) composedFrom = tab; capture.compose(title, detail, tag, hint, button); show("camera"); } });
         }
 
         @JavascriptInterface public void workout(final String json) {

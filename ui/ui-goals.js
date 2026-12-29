@@ -8,7 +8,7 @@ function TrainGoal() {
     ${TRAIN_GOALS.map(g => html`<div class=${`card item goalc ${on.id === g.id ? 'on' : ''}`} key=${g.id}><button aria-pressed=${on.id === g.id} onClick=${() => setTrainGoal(g.id)}><span><b class="sb">${g.name}</b><small>${repsText(...g.pick)}${g.fast ? ', light and fast' : ''}</small></span>${on.id === g.id && html`<${Icon} n="check" s=${20}/>`}</button>${on.id === g.id && html`<p style="margin-top:10px">${g.about}</p><${Sources} from=${g.from}/>`}</div>`)}
     <p class="hint">Changing this starts your ranges again, except any you've fixed. General information for healthy adults, not medical advice.</p><//>`;
 }
-const HOW = {lock: 'Fixed by you.', routine: 'Set by this routine.', you: 'Set by you. It will still adjust if you train differently.', learned: 'Learned from how you train this exercise.', style: 'Started from similar exercises you do.', goal: 'The usual start for your goal. It adjusts as you log sets.'};
+const HOW = {lock: 'Fixed by you.', routine: 'Set by this routine.', you: 'Set by you. It will still adjust if you train differently.', learned: 'Learned from how you train this exercise.', style: 'Started from similar exercises you do.', goal: 'The usual start for your goal. It adjusts as you log sets.', starter: 'Set for your first session.'};
 const STYLE_NAMES = {2: ['heavier', 'lighter'], 3: ['heavier', 'middle', 'lighter']};
 /** Change one exercise's rep range. s = {name, bi (its place in the workout, if any), to (reps it's drifting to, if any)}. */
 function Reps({s}) {
@@ -34,6 +34,17 @@ function RangeRow({b, bi, adv}) {
     : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}${side}. Change rep range?` : repsText(r.lo, r.hi) + side}</button>${warn && html`<span class="grey">Outside the usual range for your goal</span>`}</div>`;
 }
 
+/* ---------- a first session ---------- */
+/** Tick what the gym has and get a short full-body session. No AI and nothing set up first. */
+function Starter() {
+  const [on, setOn] = useState([]), turn = id => setOn(on.includes(id) ? on.filter(x => x !== id) : [...on, id]), names = starterPlan(on);
+  const start = () => { startStarter(on); go({sheets: [{kind: 'live', key: uid()}]}); };
+  return html`<${Sheet} title="First session" foot=${html`<button class="btn main" onClick=${start}>${active ? 'Add to workout' : 'Start session'}</button>`}>
+    <p class="grey" style="margin:4px 0 12px">Tick what your gym has. Not sure? Look for the names on the machines.</p>
+    <div class="card tight">${[...STARTER.map(x => [x[0], x[1]]), ['dumbbells', 'Dumbbells']].map(([id, name]) => html`<${Check} id=${`st-${id}`} key=${id} name=${name} on=${on.includes(id)} set=${() => turn(id)}/>`)}</div>
+    <h2>Your session</h2><div class="card">${names.map(n => html`<p class="ds2">${n}</p>`)}<p class="hint">2 sets of each, 8 to 12 reps. Start light. After a set it asks how many more you could have done, and adjusts.</p></div><//>`;
+}
+
 /* ---------- what next ---------- */
 function Next() {
   const [min, setMin] = useState(null), [skip, setSkip] = useState([]);
@@ -44,7 +55,8 @@ function Next() {
     <${Pills} items=${[[null, 'Usual'], ...[15, 30, 45, 60, 90].map(x => [x, `${x} min`])]} on=${min} pick=${setMin}/>
     ${p.finish.length > 0 && html`<h2>Finish first</h2><div class="card tight">${p.finish.map(f => html`<div class="f"><span class="l">${f.name}</span><span class="grey">${plural(f.sets, 'set')} left</span></div>`)}</div>`}
     ${p.items.length > 0 && html`<h2>Then</h2><div class="card tight">${p.items.map((i, k) => { const on = !skip.includes(i.name), r = rangeFor(i.name); return html`<div class="f nx" key=${i.name}><label for=${`nx${k}`}>${i.name}<small>${i.sets} sets of ${repsText(r.lo, r.hi)}, about ${i.mins} min</small><small>${i.why}</small></label><input id=${`nx${k}`} type="checkbox" checked=${on} onChange=${() => setSkip(on ? [...skip, i.name] : skip.filter(n => n !== i.name))}/></div>`; })}</div>`}
-    ${!p.items.length && html`<div class="card" style="margin-top:14px"><p>${p.minutes < 6 && min === null ? "You're about at your usual length. Finish up, or pick how much time you have." : !gear.list.length ? 'Add some equipment first, so there is something to suggest.' : "Nothing worth adding. The muscles you can train here have had enough, or were trained yesterday."}</p></div>`}
+    ${!p.items.length && html`<div class="card" style="margin-top:14px"><p>${!gear.list.length ? 'This picks from your equipment, and there is none yet. Pick what your gym has, or add your own.' : p.minutes < 6 && min === null ? "You're about at your usual length. Finish up, or pick how much time you have." : "Nothing worth adding. The muscles you can train here have had enough, or were trained yesterday."}</p></div>`}
+    ${!gear.list.length && html`<button class="btn main" style="margin-top:12px" onClick=${() => swapSheet('starter')}>First time? Start here</button><button class="btn" onClick=${() => swapSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add equipment</button>`}
     ${p.gaps.length > 0 && html`<p class="hint">Nothing in your equipment here trains ${p.gaps.map(x => x.toLowerCase()).join(' or ')}. Add something that does, and it can be included.</p>`}
-    <p class="hint">Picked from your equipment by which muscles are short of 10 hard sets this week, what you've done today, and what you usually do together.</p><//>`;
+    <p class="hint">Picked from your equipment by which muscles are short of 10 sets this week, what you've done today, and what you usually do together.</p><//>`;
 }
