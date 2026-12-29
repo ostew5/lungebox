@@ -1,13 +1,17 @@
 """Runs the real app on an Android emulator: it opens, the rest timer lights a locked phone, a tap clears it, and widgets draw. Used by the phone job on GitHub.
    python3 test/phone.py OUTDIR   needs a booted emulator that allows adb root, and dist/Lungebox.apk"""
-import json, pathlib, re, subprocess, sys, time
+import base64, io, json, pathlib, re, subprocess, sys, time
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); PKG = 'app.servings'; DATA = f'/data/data/{PKG}/files/data'
 def adb(*a, ok=True):
     r = subprocess.run(['adb', *a], capture_output=True); s = r.stdout.decode(errors='replace')
     if ok and r.returncode: raise SystemExit(f"adb {' '.join(a)}\n{s}{r.stderr.decode(errors='replace')}")
     return s
 sh = lambda c, ok=False: adb('shell', c, ok=ok)
-def shot(n): (out / f'{n}.png').write_bytes(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def shot(n):
+    b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout; (out / f'{n}.png').write_bytes(b)
+    try:  # small copies in the log too, so a failure can be seen without downloading anything
+        from PIL import Image; j = io.BytesIO(); i = Image.open(io.BytesIO(b)).convert('RGB'); i.resize((360, i.height * 360 // i.width)).save(j, 'JPEG', quality=60); print(f'IMG {n} {base64.b64encode(j.getvalue()).decode()}', flush=True)
+    except Exception as e: print('no copy of', n, e)
 def alive(why):
     log = adb('logcat', '-d', '-s', 'AndroidRuntime:E')
     if PKG in log: print(log[-5000:]); shot('crash'); raise SystemExit(f'It crashed: {why}')
@@ -42,8 +46,8 @@ until(lambda: 'Bench Press' in sh('dumpsys notification --noredact'), 'the worko
 sh('cmd statusbar expand-notifications'); time.sleep(2); shot('2-resting'); sh('cmd statusbar collapse')
 sh('input keyevent 223'); until(glowing, 'the glow on a locked phone', 90); time.sleep(1); shot('3-glow'); alive('glows when the rest ends')
 sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time.sleep(1); shot('4-lock-screen'); alive('a tap clears it')
-sh('wm dismiss-keyguard'); time.sleep(1)
 notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
+sh('wm dismiss-keyguard'); time.sleep(1)
 # widgets, added from Settings the way a person would
 sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(3)
 for name in ("Today's food", 'Workout', 'Weight and creatine'):
