@@ -190,3 +190,5 @@ main:has(~.livebar){padding-bottom:96px}
 .dayhead{border-top:8px solid var(--card);margin:18px -16px 0;padding:16px 16px 0}.dayhead .pill{min-height:40px}
 .dropit{position:fixed;right:16px;top:12px;z-index:1;width:auto}.dropit .btn{width:auto;min-height:44px;border-radius:22px;padding:0 18px}
 .sheet .again{flex-direction:column;overflow:visible;margin:0;padding:0}.sheet .again button{width:100%}
+.figure{position:relative;margin:12px 0 0;background:var(--card);border-radius:14px;overflow:hidden}.figure canvas{display:block;width:100%;aspect-ratio:1;max-height:340px;touch-action:pan-y;cursor:grab}.figure .round{position:absolute;right:10px;bottom:10px;background:var(--raise)}
+.still{width:48px;height:48px;border-radius:10px;object-fit:cover;flex:none;background:var(--card)}.block header .l{display:flex;align-items:center;gap:12px}.block header .l span{min-width:0;overflow-wrap:anywhere}

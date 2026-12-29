@@ -56,7 +56,7 @@ const HEADS = {w: () => [liftUnit(), 'Reps'], b: () => [`+${liftUnit()}`, 'Reps'
 const repText = (b, kind) => `${b.lo === b.hi ? b.hi : `${b.lo} to ${b.hi}`} ${kind === 't' ? 's' : 'reps'}`;
 function Block({b, bi}) {
   const ex = findExercise(b.ex), last = lastTime(tracked().filter(w => w.id !== active.editing), b.ex), adv = adviceFor(b), left = b.sets.some(x => !x.done && x.type === 'normal'), tip = adv ? null : suggest1(last, b, ex), change = c => saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? {...x, ...c} : x))}), here = b.sets.some(s => s.done) ? undefined : sameHere(b.ex);
-  return html`<section class="block"><header><button class="l blue" onClick=${() => openSheet('exercise', {name: b.ex})}>${b.ex}</button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
+  return html`<section class="block"><header><button class="l blue" onClick=${() => openSheet('exercise', {name: b.ex})}><${Mini} e=${ex}/><span>${b.ex}</span></button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
     ${(b.ss || b.note || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) && repText(b, ex.kind), b.note].filter(Boolean).join('. ')}</p>`}
     ${here !== undefined && html`<p class="bn warn">This one is at ${gymName(ex.gear.gym)}.${here ? '' : ' Add the one here to track it separately.'}</p>${here && html`<button class="add" style="margin:0 0 10px" onClick=${() => change({ex: here.name})}>Use ${here.name} instead</button>`}`}
     ${adv && left && html`<p class="bn adv"><b>${ex.kind === 'b' ? `Aim for ${adv.reps} reps${adv.kg ? ` with ${kgText(adv.kg)} added` : ''}` : `Try ${kgText(adv.kg)} × ${adv.reps}${adv.fast ? ', fast' : ''}`}</b> ${adviceWhy(b, adv)}${ex.kind === 'w' && adv.before < 3 && adv.high > adv.low ? ` Your real level is likely between ${kgText(adv.low)} and ${kgText(adv.high)}.` : ''}</p>`}
@@ -178,15 +178,31 @@ function Exercises({s}) {
     <div style="margin-top:8px"><${AddGear} pick=${s.pick ? added : null} noPhoto=${!!s.pick && (!live || s.one)}/></div>${s.pick && !live && html`<p class="hint">To photograph a machine, go to My equipment on the Train tab.</p>`}<${WaitingGear}/>
     ${all.length > 5 && html`<input class="text" style="margin:14px 0 10px" type="search" aria-label="Search equipment" placeholder="Search" value=${q} onInput=${e => setQ(e.target.value)}/>`}
     ${gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${[['', 'All gyms'], ...gear.gyms.map(x => [x.id, x.name])]} on=${gym} pick=${setGym}/>`}
-    <div style="margin-top:8px">${list.map(e => html`<button class=${'ex ' + (sel.includes(e.name) ? 'on' : '')} key=${e.name} aria-pressed=${s.pick ? sel.includes(e.name) : undefined} onClick=${() => tap(e)}>${e.gear.photo && Native.hasPhoto(e.gear.photo) && html`<img src=${`thumb/${e.gear.photo}`} alt=""/>`}<span><b>${e.name}</b><small>${[e.muscle, gymName(e.gear.gym), e.used && `done ${plural(e.used.n, 'time')}`].filter(Boolean).join(', ')}</small></span>${sel.includes(e.name) && html`<${Icon} n="check" s=${22}/>`}</button>`)}</div>
+    <div style="margin-top:8px">${list.map(e => html`<button class=${'ex ' + (sel.includes(e.name) ? 'on' : '')} key=${e.name} aria-pressed=${s.pick ? sel.includes(e.name) : undefined} onClick=${() => tap(e)}><${Mini} e=${e}/><span><b>${e.name}</b><small>${[e.muscle, gymName(e.gear.gym), e.used && `done ${plural(e.used.n, 'time')}`].filter(Boolean).join(', ')}</small></span>${sel.includes(e.name) && html`<${Icon} n="check" s=${22}/>`}</button>`)}</div>
     ${all.length > 0 && !list.length && html`<p class="grey">No match.</p>`}${!s.pick && html`<button class="btn" style="margin-top:14px" onClick=${() => openSheet('import')}>Bring in past workouts</button><button class="btn" onClick=${() => openSheet('gyms')}>My gyms</button>`}<//>`;
+}
+/** The moving figure on an exercise's page, and what to do when it's missing or wrong. */
+function Picture({e}) {
+  const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && !g.type && aiReady(), busy = g && drawing.has(g.id);
+  return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
+    ${spec && fits === 'close' && html`<p class="hint">The closest movement there is, not an exact match.</p>`}
+    ${own && fits === 'none' && html`<p class="hint">No animation moves like this one yet.</p>`}
+    ${own && fits === 'unknown' && html`<button class="btn" style="margin-top:12px" onClick=${() => askPose(g.id)}>Make an animation</button>`}
+    ${own && spec && html`<button class="more blue" onClick=${() => (fits === 'name' ? askPose(g.id) : setPose(g.id, {fits: 'none'}))}>${fits === 'name' ? 'Wrong movement? Match it again' : 'Hide this animation'}</button>`}
+    ${own && drawError && html`<p class="fail">${drawError}</p>`}`}`;
+}
+/** Your photo of it if there is one, else a still of the figure. */
+function Mini({e}) {
+  if (e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo)) return html`<img class="still" src=${`thumb/${e.gear.photo}`} alt=""/>`;
+  const {spec} = pictureOf(e.name);
+  return spec && html`<${Still} spec=${spec}/>`;
 }
 function Exercise({s: {name}}) {
   const e = findExercise(name), h = exerciseHistory(e.gear ? tracked() : training.list, name), views = {w: [['e1rm', 'Est. 1-rep max'], ['top', 'Heaviest'], ['volume', 'Volume']], b: [['reps', 'Most reps']], t: [['secs', 'Longest']], d: [['secs', 'Longest']]}[e.kind];
   const [v, setV] = useState(views[0][0]), fmt = (k, x) => (!x ? '–' : k === 'reps' ? String(Math.round(x)) : k === 'secs' ? mmss(x) : kgText(Math.round(x * 10) / 10)), scale = settings.lb && v !== 'reps' && v !== 'secs' ? 2.20462 : 1;
   const rows = h.filter(x => x[v] > 0).map(x => ({t: x.t, v: x[v] * scale, label: dayName(dayKey(new Date(x.t)))}));
   return html`<${Sheet} title=${name} right=${e.gear && html`<button class="blue tb" onClick=${() => openSheet('editgear', {id: e.gear.id})}>Edit</button>`}><p class="grey">${[e.muscle, ...(e.more || [])].join(', ')}${e.equip && e.equip !== 'None' ? `. ${e.equip}` : ''}${e.gear && e.gear.gym ? ` at ${gymName(e.gear.gym)}` : ''}</p>
-    ${e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo) && html`<img class="gearpic" src=${`photo/${e.gear.photo}`} alt="Your photo of it"/>`}
+    <${Picture} e=${e}/>${e.gear && e.gear.photo && Native.hasPhoto(e.gear.photo) && html`<img class="gearpic" src=${`photo/${e.gear.photo}`} alt="Your photo of it"/>`}
     ${!h.length ? html`<div class="card empty" style="margin-top:14px"><p class="grey">Log this once to start its history.</p></div>${e.gear && html`<${GearStory} g=${e.gear}/>`}` : html`
       <div class="card total three" style="margin-bottom:12px">${views.map(([k, t]) => html`<div class="stat"><small>${t}</small>${fmt(k, Math.max(...h.map(x => x[k])))}</div>`)}</div>
       ${rows.length > 1 && html`${views.length > 1 && html`<${Seg} name="Chart" items=${views} on=${v} pick=${setV}/>`}<div class="card"><${Line} key=${v} rows=${rows} fmt=${x => fmt(v, x / scale)} label=${name}/></div>`}

@@ -26,6 +26,7 @@ function addGear(d) {
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
   const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', start: startMap(d.main || [], d.help || []), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
+  if (!item.type && ['w', 'b'].includes(item.kind)) askPose(item.id); // not in the library, so its name may not say how it moves
   // Adding a machine mid-workout says which gym this is, unless you've already said.
   if (gym && !(training1() && active.gymPicked)) pickGym(gym);
   return name;
@@ -61,6 +62,25 @@ function gearCaptured(q, from) {
   saveGear({pending: [...gear.pending, p]});
   showGear(p.id);
   if (q.photos.length && aiReady()) identify(p.id);
+}
+/* ---------- pictures ---------- */
+const aboutMove = e => ({name: e.gear && e.gear.type ? e.gear.type : e.gear && !/\(/.test(e.name) ? `${e.name} (${e.equip})` : e.name, equipment: e.equip, muscle: e.muscle, others: e.more || []});
+/** What to draw for an exercise: {spec, fits}. An answer saved on the equipment wins, then its name. spec is null if there's nothing to draw. */
+function pictureOf(name) {
+  const e = findExercise(name), g = e.gear, saved = g && g.pose;
+  if (saved) return {fits: saved.fits, spec: saved.fits === 'none' ? null : cleanSpec({...saved.spec, main: [e.muscle], helping: e.more})};
+  const spec = matchSpec(aboutMove(e));
+  return {spec, fits: spec ? 'name' : 'unknown'};
+}
+const drawing = new Set(); let drawError = '';
+const setPose = (id, pose) => saveGear({list: gear.list.map(g => (g.id === id ? {...g, pose} : g))});
+/** Has AI pick the movement for something typed or photographed. */
+async function askPose(id) {
+  const g = gear.list.find(x => x.id === id);
+  if (!g || drawing.has(id) || !aiReady()) return;
+  drawing.add(id); drawError = ''; redraw();
+  try { setPose(id, await askMovement(aboutMove(asExercise(g)), mainModel(), send)); } catch (e) { drawError = e.message; }
+  drawing.delete(id); redraw();
 }
 async function identify(id) {
   const p = gear.pending.find(x => x.id === id);
