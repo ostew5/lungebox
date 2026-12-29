@@ -7,6 +7,8 @@ A food diary, workout tracker and morning check-in that share one set of data. I
 
 There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings.
 
+**Two models:** a rapid one for photos and small jobs, and a review one for reviews, plans and questions. Each can come from any service.
+
 **AI services:** Anthropic, OpenAI, Google Gemini, OpenRouter, and any server that speaks the OpenAI or Anthropic API, such as Ollama or LM Studio at home. Each key is encrypted and locked to the one address it was saved for.
 
 ## How it's built

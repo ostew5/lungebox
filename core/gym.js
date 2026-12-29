@@ -79,7 +79,7 @@ async function askPose(id) {
   const g = gear.list.find(x => x.id === id);
   if (!g || drawing.has(id) || !aiReady()) return;
   drawing.add(id); drawError = ''; redraw();
-  try { setPose(id, await askMovement(aboutMove(asExercise(g)), mainModel(), send)); } catch (e) { drawError = e.message; }
+  try { setPose(id, await askMovement(aboutMove(asExercise(g)), rapid().model, sendTo(rapid()))); } catch (e) { drawError = e.message; }
   drawing.delete(id); redraw();
 }
 async function identify(id) {
@@ -87,7 +87,7 @@ async function identify(id) {
   if (!p || running.has(id)) return;
   running.add(id);
   setPending(id, {status: 'working', error: ''});
-  try { const r = await readGear({photos: p.photos, text: p.note}, mainModel(), send); setPending(id, r.clear ? {status: 'read', read: r} : {status: 'typed', error: "Couldn't tell what this is. Type it below, or take a closer photo of the sticker."}); }
+  try { const r = await readGear({photos: p.photos, text: p.note}, rapid().model, sendTo(rapid())); setPending(id, r.clear ? {status: 'read', read: r} : {status: 'typed', error: "Couldn't tell what this is. Type it below, or take a closer photo of the sticker."}); }
   catch (e) { setPending(id, {status: 'typed', error: e.message}); }
   running.delete(id);
 }
@@ -109,7 +109,7 @@ async function readOther(text) {
   if (!table) return fail("This file can't be read as a table. Export your workouts as CSV or JSON.");
   if (!aiReady()) return fail('Reading files from other apps needs an AI service, to work out what each column means. Hevy files work without one.');
   setIncoming({status: 'working'});
-  try { const map = await mapColumns(table, mainModel(), send); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
+  try { const map = await mapColumns(table, rapid().model, sendTo(rapid())); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
 }
 function finishRead(table, map, unit) { const r = convertRows(table, map, unit); setIncoming(r.list.length ? {status: 'ready', app: map.app, ...r} : {status: 'failed', error: "None of the rows had a date and exercise that could be read."}); }
 /** Workouts with sets that are only in the feed, such as an earlier import. */

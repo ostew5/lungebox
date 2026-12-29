@@ -7,7 +7,7 @@ const PROVIDERS = {
   openai: {name: 'OpenAI', about: 'GPT models', url: 'https://api.openai.com/v1', format: 'responses', auth: bearer, search: true, keys: 'https://platform.openai.com/api-keys', starts: 'sk-'},
   gemini: {name: 'Google Gemini', about: 'Gemini models', url: 'https://generativelanguage.googleapis.com/v1beta', format: 'gemini', auth: {header: 'x-goog-api-key', prefix: ''}, search: true, keys: 'https://aistudio.google.com/apikey', starts: ''},
   openrouter: {name: 'OpenRouter', about: 'Hundreds of models from every company with one key', url: 'https://openrouter.ai/api/v1', format: 'chat', auth: bearer, search: true, keys: 'https://openrouter.ai/settings/keys', starts: 'sk-or-'},
-  compatible: {name: 'OpenAI-compatible', about: 'Your own server or another service: Ollama, LM Studio, vLLM, Groq and most others', url: '', format: 'chat', auth: bearer, search: false, custom: true},
+  compatible: {name: 'OpenAI-compatible', about: 'Your own server or another service: DeepSeek, GLM, Groq, Ollama and most others', url: '', format: 'chat', auth: bearer, search: false, custom: true},
   messages: {name: 'Anthropic-compatible', about: 'A gateway or proxy that speaks the Claude API', url: '', format: 'messages', auth: {header: 'x-api-key', prefix: ''}, search: true, custom: true},
 };
 
@@ -70,7 +70,7 @@ const FORMATS = {
       const c = (r.choices || [])[0] || {}, m = c.message || {}, links = (m.annotations || []).map(a => a.url_citation || a), used = ((r.usage || {}).server_tool_use || {}).web_search_requests || 0;
       return same({text: Array.isArray(m.content) ? textOf(m.content) : m.content || '', refused: !!m.refusal || c.finish_reason === 'content_filter', cut: c.finish_reason === 'length', searches: Math.max(used, links.length ? 1 : 0), queries: [], links});
     },
-    list: r => (r.data || r.models || []).filter(m => !m.architecture || ((m.architecture.input_modalities || []).includes('image') && (m.architecture.output_modalities || ['text']).includes('text'))).map(m => ({id: m.id || m.name, name: m.name || m.id})),
+    list: r => (r.data || r.models || []).map(m => ({m, a: m.architecture || m})).filter(({a}) => (a.output_modalities || ['text']).includes('text')).map(({m, a}) => ({id: m.id || m.name, name: m.name || m.id, ...(a.input_modalities && !a.input_modalities.includes('image') ? {blind: true} : {})})),
   },
 };
 /** Reasoning notes and code fences around the JSON are common on smaller models. */
@@ -83,13 +83,15 @@ const same = ({text, refused, cut, searches, queries, links}) => ({stop_reason: 
   content: [...queries.map(query => ({type: 'server_tool_use', input: {query}})), {type: 'web_search_tool_result', content: links.filter(l => l && l.url).map(l => ({url: l.url, title: l.title || l.url}))}, {type: 'text', text: bareJson(text)}]});
 
 const wire = (ep, path, method, headers, body) => ({url: ep.url + path, method, headers: {...(body ? {'content-type': 'application/json'} : {}), ...headers}, auth: ep.keyless ? null : {key: ep.id, ...ep.auth}, body: body || null});
-const readable = t => { try { JSON.parse(t); return true; } catch (e) { return false; } };
+/** Some services take a schema and quietly ignore it, so check the main fields came back. */
+const fitsSchema = (t, schema) => { try { const o = JSON.parse(t); return (schema.required || []).every(k => k in o); } catch (e) { return false; } };
+const inWordsOnly = new Set(); // services and models found to need the schema in words, so later requests skip the attempt that fails
 
 /** Sends one request. call(request) resolves to {status, body} with body as text. */
 async function askEndpoint(ep, body, call) {
   const f = FORMATS[ep.format], {tools, ...noTools} = body, usual = ep.search && tools ? body : noTools;
   // Best first. Some models refuse a schema, or a schema together with search, so step down rather than fail.
-  const tries = [[usual, false], ...(ep.type === 'anthropic' ? [] : [...(usual.tools ? [[noTools, false]] : []), [noTools, true]])];
+  const memo = `${ep.id} ${ep.url} ${body.model}`, tries = inWordsOnly.has(memo) ? [[noTools, true]] : [[usual, false], ...(ep.type === 'anthropic' ? [] : [...(usual.tools ? [[noTools, false]] : []), [noTools, true]])];
   let res;
   for (const [b, plain] of tries) {
     res = await call(wire(ep, f.path(ep, b), 'POST', f.headers, f.ask(b, ep, plain)));
@@ -99,7 +101,8 @@ async function askEndpoint(ep, body, call) {
       try { r = f.read(JSON.parse(res.body)); } catch (e) { return res; }
       const last = (r.content || []).filter(c => c.type === 'text').map(c => c.text).pop() || '';
       res = {status: 200, body: JSON.stringify(ep.format === 'messages' ? {...r, content: (r.content || []).map(c => (c.type === 'text' ? {...c, text: bareJson(c.text)} : c))} : r)};
-      if (r.stop_reason !== 'end_turn' || readable(bareJson(last))) return res;
+      if (r.stop_reason !== 'end_turn') return res;
+      if (fitsSchema(bareJson(last), body.output_config.format.schema)) { if (plain) inWordsOnly.add(memo); return res; }
     } else if (![400, 404, 422].includes(res.status)) return res;
   }
   return res;

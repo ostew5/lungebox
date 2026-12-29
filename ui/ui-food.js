@@ -53,7 +53,7 @@ const Undo = () => { const u = ui.undo; return u && loadDay(today()).meals.some(
 /* ---------- day review ---------- */
 function Review({s: {k}}) {
   const day = loadDay(k), v = day.review || {status: 'working'}, busy = v.status === 'working', left = (v.fixes || []).filter(f => !f.done).length;
-  const next = stronger(v.model || smartModel()), n = i => NUTRIENTS[i];
+  const next = stronger(v.model ? v : review1()), n = i => NUTRIENTS[i];
   const change = f => { const m = day.meals.find(x => x.id === f.meal), i = m && m.items[f.food]; if (!i) return null; const was = totals([i]), now = totals([{per_basis: {...i.per_basis, ...f.to}, quantity: f.quantity}]);
     return [0, 1, 2, 3].filter(j => Math.abs(now[n(j).k] - was[n(j).k]) >= (j ? 0.5 : 5)).map(j => html`<p><span>${n(j).name}</span><span>${amount(n(j), was[n(j).k])} → <b>${amount(n(j), now[n(j).k])}</b></span></p>`); };
   return html`<${Sheet} title=${`${dayName(k)}, reviewed`} right=${busy && html`<span class="spin"/>`}>
@@ -68,8 +68,8 @@ function Review({s: {k}}) {
       <h2>Macros</h2><div class="card">${v.macros.map((m, i) => html`<div style=${i ? 'margin-top:14px' : ''}><b style="font-weight:600">${m.name}</b><p class="grey">${m.comment}</p></div>`)}</div>
       ${v.went_well.length > 0 && html`<h2>What went well</h2><ul>${v.went_well.map(x => html`<li>${x}</li>`)}</ul>`}
       ${v.could_change.length > 0 && html`<h2>For next time</h2><ul>${v.could_change.map(x => html`<li>${x}</li>`)}</ul>`}
-      <button class="btn main" style="margin-top:20px" disabled=${busy} onClick=${() => review(k, v.model)}>${busy ? 'Reviewing' : 'Review again'}</button>
-      ${next && html`<button class="btn" disabled=${busy} onClick=${() => review(k, next)}>Review with ${modelName(next)} instead</button>`}`}<//>`;
+      <button class="btn main" style="margin-top:20px" disabled=${busy} onClick=${() => review(k)}>${busy ? 'Reviewing' : 'Review again'}</button>
+      ${next && html`<button class="btn" disabled=${busy} onClick=${() => review(k, next)}>Review with ${pickName(next)} instead</button>`}`}<//>`;
 }
 
 /* ---------- ideas ---------- */
@@ -155,8 +155,8 @@ function Meal({s: {k, id}}) {
   const m = loadDay(k).meals.find(x => x.id === id), [note, setNote] = useState(m ? m.note : '');
   useEffect(() => { window.onDictate = t => setNote(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
   if (!m) return html`<${Sheet} title="Meal"><p class="grey">This entry was deleted.</p><//>`;
-  const busy = m.status === 'working', up = stronger(m.model), ps = shots(m), cover = ps[0], t = m.items ? totals(m.items) : null, shows = m.story ? m.story.photos_show : [];
-  const again = model => { editMeal(k, m.id, x => { x.note = note.trim(); }); work(k, m.id, model); };
+  const busy = m.status === 'working', up = stronger(m, m.photos.length > 0), ps = shots(m), cover = ps[0], t = m.items ? totals(m.items) : null, shows = m.story ? m.story.photos_show : [];
+  const again = pick => { editMeal(k, m.id, x => { x.note = note.trim(); }); work(k, m.id, pick); };
   return html`<${Sheet} title=${title(m)} right=${busy && html`<span class="spin"/>`}>
     ${ps.length > 0 && html`<div class="photos">${ps.map((p, i) => { const show = shows[m.photos.indexOf(p)]; return html`<figure key=${p}><img src=${`photo/${p}`} alt=${show || `Photo ${i + 1}`} onClick=${() => openSheet('photo', {p})}/>${show && html`<figcaption>${show}</figcaption>`}${ps.length > 1 && (p === cover ? html`<span class="pick">Meal photo</span>`
       : html`<button class="pick" onClick=${() => editMeal(k, m.id, x => { x.cover = p; x.coverPicked = true; })}>Use as meal photo</button>`)}</figure>`; })}</div>`}
@@ -170,8 +170,8 @@ function Meal({s: {k, id}}) {
     <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><input id="tm" type="time" value=${m.time} onChange=${e => e.target.value && editMeal(k, m.id, x => { x.time = e.target.value; })}/></div></div>
     <h2>${m.items ? 'Not right?' : 'Try again'}</h2>
     <div class="dictate"><textarea class="text" aria-label="Note" placeholder="Tell it what to fix, e.g. it was 3 servings" value=${note} onInput=${e => setNote(e.target.value)}/><button class="round" aria-label="Dictate a note" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>
-    <div style="margin-top:10px"><button class="btn main" disabled=${busy} onClick=${() => again(m.model)}>${busy ? 'Working it out' : 'Work it out again'}</button>
-      ${up && html`<button class="btn" disabled=${busy} onClick=${() => again(up)}>Try with ${modelName(up)} instead</button>`}
+    <div style="margin-top:10px"><button class="btn main" disabled=${busy} onClick=${() => again()}>${busy ? 'Working it out' : 'Work it out again'}</button>
+      ${up && html`<button class="btn" disabled=${busy} onClick=${() => again(up)}>Try with ${pickName(up)} instead</button>`}
       ${m.items && m.items.length > 0 && html`<button class="btn" onClick=${() => { const n = logAgain(m); Native.go('me'); go({sheets: [], undo: {id: n, name: m.name}}); }}>Log it again now</button>`}
       <${Sure} text="Delete entry" act=${() => { removeMeal(k, m.id); closeSheet(); }}/></div><//>`;
 }
