@@ -3,7 +3,7 @@
    No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
-const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
+const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 0, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
   rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
@@ -22,6 +22,13 @@ const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 let redraw = () => {}, showPlan = () => {}, showWorkout = () => {};
+/** Creatine used to be on for everyone. Now it's off until turned on, and stays on where any has been logged. */
+function creatineDefault() {
+  if (settings.creatineChosen) return;
+  const was = readJson('settings', {}).creatine, used = allDays().some(k => creatineOf(loadDay(k)) > 0);
+  settings.creatine = used ? was ?? 5 : was && was !== 5 ? was : 0;
+}
+creatineDefault();
 /** Goals are kept with the date they changed, so past days can be judged against the goals of the time. */
 const saveSettings = p => {
   if (p.goals) p = {...p, goalLog: [...((settings.goalLog || []).length || !Object.values(settings.goals).some(Boolean) || !allDays().length || allDays()[0] >= today() ? settings.goalLog || [] : [{date: allDays()[0], goals: settings.goals}]).filter(x => x.date !== today()), {date: today(), goals: p.goals}]};
@@ -70,7 +77,7 @@ const saveEndpoint = (id, o) => saveSettings({endpoints: {...settings.endpoints,
 const removeEndpoint = id => { Native.setKey(id, '', ''); const {[id]: gone, ...rest} = settings.endpoints || {}, off = k => (settings[k] && settings[k].id === id ? {[k]: null} : {}); saveSettings({endpoints: rest, ...off('rapid'), ...off('review'), ...(settings.endpoint === id ? {endpoint: 'anthropic'} : {})}); };
 /** Another window of the same app saved something. */
 window.onStored = (name, json) => {
-  if (name === 'settings') settings = {...DEFAULTS, ...JSON.parse(json)};
+  if (name === 'settings') { settings = {...DEFAULTS, ...JSON.parse(json)}; creatineDefault(); }
   else if (name === 'body') body = JSON.parse(json);
   else if (name === 'routines') routines = JSON.parse(json);
   else if (name === 'exercises') custom = JSON.parse(json);

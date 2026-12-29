@@ -23,7 +23,7 @@ function Settings() {
     <h2>Morning check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Show it on Me" on=${settings.weight} set=${weight => saveSettings({weight})}/></div>
     <h2>Creatine</h2>
-    <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0})}/></div>
+    <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0, creatineChosen: true})}/></div>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>
     <h2>Foods you avoid</h2>
     <input class="text" aria-label="Foods you avoid" placeholder="Allergies, dislikes, diet" defaultValue=${settings.avoid} onChange=${e => saveSettings({avoid: e.target.value.trim()})}/>

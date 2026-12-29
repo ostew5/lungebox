@@ -12,4 +12,5 @@ global.obj=p=>({type:'object',properties:p});
  let r=await run({fits:'close',movement:'machine_chest_press',load:'handles',bench:'default',grip:'normal',palms_in:false,main:['Quads']});
  A.equal(r.fits,'close');A.deepEqual(r.spec.main,['Chest'],'muscles come from the app, not the AI');A.deepEqual(r.spec.helping,['Triceps']);
  A.deepEqual(await run({fits:'none',movement:'none'}),{fits:'none'});A.deepEqual(await run({fits:'exact',movement:'flying'}),{fits:'none'});A(JSON.stringify(asked).includes('Hammer Strength thing'));
+ const {MOVES:M,MOVE_CUES:C}=require('../core/moves.js');A.deepEqual(Object.keys(C).sort(),Object.keys(M).sort(),'every movement has words');for(const[k,v]of Object.entries(C)){A.equal(v.length,3,k);for(const l of v)A(l.length<90&&!/!|\u2014/.test(l),k+': '+l)}
  console.log('moves ok');})();

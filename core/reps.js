@@ -13,7 +13,7 @@
    Percentages of your max become reps with Epley and about two reps left: 80% is about 6 reps, 70% about 10, 30% past 30. */
 const TRAIN_GOALS = [
   {id: 'muscle', name: 'Build muscle', pick: [8, 12], ok: [5, 30], left: 2,
-    about: 'Muscle grows about equally across a wide range of weights, so 8 to 12 is a practical middle rather than a magic number. Stopping close to failure matters more, especially with light weights. Aim for 10 or more hard sets a week for each muscle.',
+    about: 'Muscle grows about equally across a wide range of weights, so 8 to 12 is a practical middle rather than a magic number. Stopping close to failure matters more, especially with light weights. Aim for 10 or more sets a week, not counting warm-ups, for each muscle.',
     low: 'Sets under 5 reps can build muscle too, but in one study it took 7 sets to match 3 sets of 10, and the heavy group had more joint trouble.', high: 'Past about 30 reps the weight nears 30% of your max, roughly the lightest that builds muscle reliably. Sets that light also need to end close to failure.',
     from: [['ACSM position stand, 2026', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823'], ['Repetition continuum review, 2021', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7927075/'], ['Closeness to failure, 2024', 'https://sportrxiv.org/index.php/server/preprint/view/295']]},
   {id: 'strength', name: 'Get stronger', pick: [4, 6], ok: [1, 6], left: 2,

@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, starter: Starter, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
@@ -14,7 +14,9 @@ function App() {
 }
 
 /** ui.after holds screens to open once the tab has changed. */
-window.onTab = tab => { const next = tab === 'train' ? ui.after : null; if (next) ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
+window.onTab = tab => { const next = ui.after; ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
+/** A photo for a machine or a workout was called off. The camera is about to leave, so keep what was open. */
+window.onComposeCancel = () => { ui.after = ui.sheets; };
 window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', key: uid()}]});
 window.onStart = what => {
   if (what === 'checkin') return go({tab: 'me', sheets: [{kind: 'checkin', k: today(), key: uid()}]});
@@ -34,4 +36,5 @@ if (!profile && !Object.values(settings.goals).some(Boolean) && !allDays().lengt
 else if (active && ui.tab === 'train') ui.sheets = [{kind: 'live', key: uid()}];
 if (settings.notice !== NOTICE) ui.sheets = [...ui.sheets, {kind: 'facts', key: uid()}];
 render(html`<${App}/>`, document.getElementById('app'));
+if (window.onNav) onNav(); // a sheet open from the start needs its step back too
 onQueue();

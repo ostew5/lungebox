@@ -20,6 +20,13 @@ function Hero() {
   return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
 }
 
+/** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
+function Pending() {
+  const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
+  return html`${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : "Couldn't work that one out"}</b><small>${title(x)}${x.status === 'failed' ? '. Tap to try again' : ''}</small></button>`)}
+    ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : 'Open to try again'}</small></button>`}`;
+}
+
 /* ---------- the timeline ---------- */
 function Swipe({ps, name, open}) {
   const [at, setAt] = useState(0);
@@ -78,8 +85,8 @@ function Me() {
   const now = new Date(), day = loadDay(today()), frac = dayFraction(now, settings.start, settings.end), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
+    <${Pending}/><${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
     <${Hero}/><${Summary} t=${dayTotals(day)} frac=${frac}/>
-    ${fresh && html`<button class="more blue" onClick=${() => openSheet('plan')}>${plan.status === 'working' ? 'Finding ideas' : plan.status === 'failed' ? "Ideas didn't load. Open to retry" : `See your last ${plan.result.ideas.length} ideas`}</button>`}
+    ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;
 }
