@@ -154,6 +154,14 @@ async def main():
     await w.click('text=Use these goals'); await w.wait_for_timeout(80); two=(await J(w,'settings')); assert two['goals']['energy_kcal']<one['goals']['energy_kcal'] and two['aim']=='lose'
     for a in('gain','recomp','lose','same'): await w.evaluate(f"go({{sheets:[]}});saveSettings({{aim:'{a}'}});Native.go('me')"); await w.wait_for_timeout(50)
 
+    # ---- widgets, the glow, and things done from the lock screen
+    z=await page({**F,'routines':json.dumps(dict(list=[dict(id='p',name='Push',blocks=[dict(id='b',ex='Bench Press (Barbell)',note='',rest=90,ss='',sets=[dict(type='normal',kg=None,reps=8)]*2)]),dict(id='q',name='Pull',blocks=[])]))},'me'); await z.clock.run_for(500)
+    gl=json.loads(await z.evaluate('glanced')); assert gl['next']=='Push' and gl['kcal']==0 and gl['kcalGoal']>2000 and gl['takesCreatine'] and not gl['creatine'] and not gl['checked'],gl
+    await z.evaluate("queue=[{photos:[],note:'',at:Date.now(),tag:'{\"creatine\":true}'}];onQueue()"); await z.clock.run_for(500); assert (await J(z,'2026-12-28'))['creatine']==5 and not (await J(z,'2026-12-28')).get('meals') and json.loads(await z.evaluate('glanced'))['creatine']
+    await z.evaluate("onStart('checkin')"); await z.wait_for_timeout(50); assert await z.locator('#kg').count(); await z.evaluate("onStart('p')"); await z.wait_for_timeout(50); a=await J(z,'active'); assert a['title']=='Push' and await z.locator('.live .block').count()==1
+    await z.click('[aria-label="Log set 1"]'); await z.wait_for_timeout(50); assert (await J(z,'active'))['restUntil']>0; await z.evaluate("logs=[{rest:0}];onLogged()"); assert (await J(z,'active'))['restUntil']==0; assert json.loads(await z.evaluate('wo'))['glow']
+    await z.evaluate("window.gl='blocked';openSheet('wsettings')"); await z.wait_for_timeout(50); assert await z.is_visible('text=/blocking this/'); await shot(z,'gl1',1300); await z.click('text=Show me the glow'); assert (await z.evaluate('calls.at(-1)'))==['glowTry']; await z.uncheck('#gl'); assert not json.loads(await z.evaluate('wo'))['glow']
+
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
     async def fits(x,n):

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/w_card" android:orientation="horizontal" android:padding="16dp" android:gravity="center_vertical">
+<LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+<TextView android:id="@+id/big" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="22sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:ellipsize="end" android:fontFamily="sans-serif-medium" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"><TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Calories" android:textSize="13sp" android:textColor="#FFB4B4BB"/><TextView android:id="@+id/kcal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#FFFFFFFF"/></LinearLayout>
+<ImageView android:id="@+id/kcalbar" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="3dp" android:scaleType="fitXY"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp"><TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Protein" android:textSize="13sp" android:textColor="#FFB4B4BB"/><TextView android:id="@+id/protein" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#FFFFFFFF"/></LinearLayout>
+<ImageView android:id="@+id/proteinbar" android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="3dp" android:scaleType="fitXY"/>
+</LinearLayout>
+<ImageView android:id="@+id/camera" android:layout_width="56dp" android:layout_height="match_parent" android:layout_marginLeft="14dp" android:background="@drawable/w_blue" android:src="@drawable/ic_camera" android:scaleType="center" android:contentDescription="Photograph a meal"/>
+</LinearLayout>

@@ -125,7 +125,9 @@ const WorkoutSettings = () => html`<div class="card tight">
   ${settings.autoRest && html`<div class="f"><span class="l">Usual rest</span><${RestPick} v=${settings.rest} set=${rest => saveSettings({rest})}/></div>`}
   <${Check} id="lb" name="Show lifting weights in pounds" on=${settings.lb} set=${lb => saveSettings({lb})}/>
   ${!WEB && html`<${Check} id="nd" name="Remind me to log my sets" about="During a workout, when you pick your phone back up or have been on it a while" on=${settings.nudge} set=${nudge => { saveSettings({nudge}); tellPlatform(); }}/>
-    ${settings.nudge && html`<div class="f"><span class="l">Remind me after this long on my phone</span><select aria-label="Minutes" value=${settings.nudgeMins} onChange=${e => { saveSettings({nudgeMins: +e.target.value}); tellPlatform(); }}>${[1, 2, 3, 4, 5, 7, 10].map(m => html`<option value=${m}>${m} min</option>`)}</select></div>`}`}</div>
+    ${settings.nudge && html`<div class="f"><span class="l">Remind me after this long on my phone</span><select aria-label="Minutes" value=${settings.nudgeMins} onChange=${e => { saveSettings({nudgeMins: +e.target.value}); tellPlatform(); }}>${[1, 2, 3, 4, 5, 7, 10].map(m => html`<option value=${m}>${m} min</option>`)}</select></div>`}
+    <${Check} id="gl" name="Glow when it's time for the next set" about="Lights the edge of the screen while your phone is locked. If you're using it, you get a small banner instead" on=${settings.glow} set=${glow => { saveSettings({glow}); tellPlatform(); }}/>`}</div>
+  ${!WEB && settings.glow && html`${Native.glow() === 'blocked' && html`<p class="hint warn">Your phone is blocking this. Allow full screen notifications for Lungebox.</p><button class="btn" style="margin-top:10px" onClick=${() => Native.glowAsk()}>Open that setting</button>`}<button class="btn" style="margin-top:10px" onClick=${() => Native.glowTry()}>Show me the glow</button>`}
   ${WEB && html`<p class="hint">Reminders to log a set need the Android app. A website can't tell when you pick up your phone.</p>`}`;
 const WSettings = () => html`<${Sheet} title="Workout settings"><div style="height:12px"/><${WorkoutSettings}/><//>`;
 

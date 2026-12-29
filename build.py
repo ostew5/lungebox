@@ -3,7 +3,7 @@
 import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent; dist = root / 'dist'
 VERSION = json.loads((root / 'version.json').read_text())
-SCRIPTS = ['preact.js', 'connector.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'gym.js', 'place.js', 'next.js', 'data.js',
+SCRIPTS = ['preact.js', 'connector.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js',
            'ui-base.js', 'ui-food.js', 'ui-train.js', 'ui-gear.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 
@@ -16,7 +16,7 @@ def web():
     from PIL import Image, ImageDraw
     src, out = root / 'connectors/web', dist / 'web'
     shared(out)
-    for f in ('index.html', 'web.css', 'manifest.webmanifest'): shutil.copy(src / f, out)
+    for f in ('index.html', 'web.css', 'manifest.webmanifest', 'latch.mp3'): shutil.copy(src / f, out)
     (out / 'web.js').write_text((src / 'web.js').read_text().replace('__SCRIPTS__', json.dumps(SCRIPTS)))
     (out / '.nojekyll').write_text('')
     def icon(name, size, inset):
@@ -27,7 +27,7 @@ def web():
         for b in ((30, 59, 78, 62, 0), (50, 57, 58, 67, 2)): box(*b, blue)
         im.resize((size, size), Image.LANCZOS).save(out / name)
     for n, s, i in (('icon-180.png', 180, 1.35), ('icon-192.png', 192, 1.35), ('icon-512.png', 512, 1.35), ('icon-maskable.png', 512, 1.1)): icon(n, s, i)
-    files = ['./'] + sorted(f.name for f in out.iterdir() if f.suffix in ('.js', '.css', '.woff2', '.webmanifest', '.png'))
+    files = ['./'] + sorted(f.name for f in out.iterdir() if f.suffix in ('.js', '.css', '.woff2', '.webmanifest', '.png', '.mp3'))
     sw, h = (src / 'sw.src.js').read_text(), hashlib.sha256()
     for f in sorted(out.iterdir()): h.update(f.read_bytes())
     h.update(sw.encode())

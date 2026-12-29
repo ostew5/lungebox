@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, carry: true};
+  rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 const pad = n => String(n).padStart(2, '0');
@@ -102,6 +102,7 @@ window.onQueue = () => {
     if (q.ask) { startPlan(q); continue; }
     const from = q.tag ? JSON.parse(q.tag) : null;
     if (from && from.gear) { gearCaptured(q, from); continue; }
+    if (from && from.creatine) { const k = dayKey(new Date(q.at)); if (!creatineOf(loadDay(k))) editDay(k, d => { d.creatine = settings.creatine; }); continue; }
     if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
     const at = new Date(q.at), k = dayKey(at), id = uid(), idea = from && from.idea, meal = {id, time: hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
@@ -344,7 +345,7 @@ function upcoming(max = 12) {
 /** Tells the phone what the workout is up to, so it can show the next set, time the rest and remind you to log. */
 function tellPlatform() {
   if (!active || active.editing) return Native.workout('');
-  Native.workout(JSON.stringify({title: active.title, start: active.start, last: active.last, restUntil: active.restUntil, next: upcoming(), nudge: settings.nudge, minutes: settings.nudgeMins}));
+  Native.workout(JSON.stringify({title: active.title, start: active.start, last: active.last, restUntil: active.restUntil, next: upcoming(), nudge: settings.nudge, minutes: settings.nudgeMins, glow: settings.glow}));
 }
 /** Reads a quick reply: "7" is seven reps, "82.5 x 7" is weight and reps. Null if it is neither. */
 function readReply(said) {
@@ -354,9 +355,10 @@ function readReply(said) {
   return {reps: +m[2], ...(w === null ? {} : {kg: settings.lb ? Math.round(w / 2.20462 * 1000) / 1000 : w})};
 }
 const setSet = (bi, si, change) => saveActive({...active, blocks: active.blocks.map((b, i) => (i !== bi ? b : {...b, sets: b.sets.map((s, j) => (j !== si ? s : {...s, ...change}))}))});
-/** Sets logged from the notification: [{at, said}], said being what was typed, if anything. */
+/** What was done from the notification or a widget: sets [{at, said}], said being what was typed, if anything, and changes to the rest [{rest}]. */
 window.onLogged = () => {
-  for (const {at, said} of JSON.parse(Native.takeLogged())) {
+  for (const {at, said, rest} of JSON.parse(Native.takeLogged())) {
+    if (rest !== undefined) { if (active && !active.editing) saveActive({...active, restUntil: rest}); continue; }
     const n = active && !active.editing && nextSet(active.blocks), r = said ? readReply(said) : {};
     if (!n || !r) continue;
     if (said) setSet(n[0], n[1], r);

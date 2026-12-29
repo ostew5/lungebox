@@ -5,7 +5,8 @@ const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week
 
 function App() {
   const [, tick] = useState(0), Tab = TABS[ui.tab] || Me;
-  redraw = () => tick(n => n + 1);
+  redraw = () => { tick(n => n + 1); tellGlance(); };
+  useEffect(tellGlance, []);
   useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
   return html`<${Tab}/>${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
 }
@@ -13,6 +14,12 @@ function App() {
 /** ui.after holds screens to open once the tab has changed. */
 window.onTab = tab => { const next = tab === 'train' ? ui.after : null; if (next) ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
 window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', key: uid()}]});
+window.onStart = what => {
+  if (what === 'checkin') return go({tab: 'me', sheets: [{kind: 'checkin', k: today(), key: uid()}]});
+  const r = routines.list.find(x => x.id === what);
+  if (r && !active) startWorkout(r);
+  if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
+};
 window.onBack = () => { if (!sheetOpen()) return false; closeSheet(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
