@@ -25,8 +25,9 @@ def until(f, why, secs=30):
     shot('stuck'); print(sh('dumpsys activity activities | grep -E "Resumed|mFocused" ')); raise SystemExit(f'Never happened: {why}')
 def find(text):
     sh('uiautomator dump /sdcard/u.xml'); x = html.unescape(sh('cat /sdcard/u.xml').replace('&quot;', ''))
-    m = re.search(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
-    return [int(v) for v in m.groups()] if m else None
+    for m in re.finditer(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
+        a, b, c, d = map(int, m.groups())
+        if d - b > 30 and c > a and b > 60 and d < 2140: return [a, b, c, d]  # a page lists what is scrolled out of sight too
 def tap(text, secs=20):
     a, b, c, d = until(lambda: find(text), f'"{text}" on screen', secs); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); time.sleep(1.5)
 def put(name, o):
@@ -49,7 +50,7 @@ sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time
 notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
 sh('wm dismiss-keyguard'); time.sleep(1); sh(f'am force-stop {PKG}'); put('active', None) # no running clock, so the screen can be read
 # widgets, added from Settings the way a person would
-sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); find('x'); time.sleep(2); find('x'); print('sees', re.findall(r'(?:text|content-desc)="([^"]+)"', sh('cat /sdcard/u.xml'))[:60])
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8);
 for name in ("Today's food", 'Workout', 'Weight and creatine'):
     if not find('Add the ' + name):
         if find('Settings') and not find('Your data'): tap('Settings')
