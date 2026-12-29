@@ -29,11 +29,11 @@ def sample():
       F[k]=json.dumps(dict(date=k,meals=ms,**({'creatine':5} if i not in(4,11) else {})))
     F['weight']=json.dumps(dict(entries={(datetime.date(2026,12,28)-datetime.timedelta(i)).isoformat():round(81.4-i*.3/7+random.uniform(-.4,.4),1) for i in range(1,40,2)}))
     F['profile']=json.dumps(dict(sex='m',age=24,height=178,weight=81,approx=False,day='mix',sessions=4,aim='gain',fat=dict(pct=17,method='tape'),tape=dict(neck=38,waist=86),fatLog={'2026-11-02':dict(pct=18.1,method='tape'),'2026-12-01':dict(pct=17,method='tape')}))
-    big=json.loads(F['2026-12-27']); big['meals'][3]['items'][0]['quantity']=3; F['2026-12-27']=json.dumps(big)
+    big=json.loads(F['2026-12-27']); big['meals'][3]['items'][0]['quantity']=5; F['2026-12-27']=json.dumps(big)
     for k in('24','25'): x=json.loads(F['2026-12-'+k]); x['meals'][3]['items'][0]['quantity']=2; F['2026-12-'+k]=json.dumps(x)
     W=[]
     for i in range(1,40,3):
-      t=int(datetime.datetime(2026,12,28,7,30).timestamp()*1000)-i*86400000; W.append(dict(id=f'w{i}',start=t,end=t+3300000,title='Push',type='strength',learn=True,**{'from':'hevy'},sets=[dict(ex='Bench Press (Barbell)',kg=40,reps=10,warm=True)]+[dict(ex='Bench Press (Barbell)',kg=82.5-i//6*2.5,reps=8,warm=False)]*3+[dict(ex='Triceps Rope Pushdown',kg=25,reps=12,warm=False)]*3+[dict(ex='Plank',kg=None,reps=None,secs=60,warm=False)]))
+      t=int(datetime.datetime(2026,12,28,7,30).timestamp()*1000)-(2 if i==1 else i)*86400000; W.append(dict(id=f'w{i}',start=t,end=t+3300000,title='Push',type='strength',learn=True,**{'from':'hevy'},sets=[dict(ex='Bench Press (Barbell)',kg=40,reps=10,warm=True)]+[dict(ex='Bench Press (Barbell)',kg=82.5-i//6*2.5,reps=8,warm=False)]*3+[dict(ex='Triceps Rope Pushdown',kg=25,reps=12,warm=False)]*3+[dict(ex='Plank',kg=None,reps=None,secs=60,warm=False)]))
     F['workouts']=json.dumps(dict(list=sorted(W,key=lambda w:w['start'])))
     G0=lambda name,m,e,**k:dict(id=name[:9],name=name,type=name,kind='w',equip=e,gym=None,photo=None,brand='',model='',start=m,step=2.5,added=1790000000000,by='text',**k)
     F['gear']=json.dumps(dict(since=1790000000000,gyms=[],gym=None,pending=[],list=[G0('Bench Press (Barbell)',dict(Chest=.625,Triceps=.187,Shoulders=.187),'Barbell'),G0('Bicep Curl (Dumbbell)',dict(Biceps=.77,Forearms=.23),'Dumbbell'),G0('Triceps Rope Pushdown',dict(Triceps=1),'Cable'),G0('Squat (Barbell)',dict(Quads=.625,Glutes=.187,**{'Lower back':.187}),'Barbell')]))
