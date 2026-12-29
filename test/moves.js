@@ -1,0 +1,15 @@
+// Animated exercises: every movement solves, hands and feet land where they should, and AI answers can only pick from the lists.
+const A=require('assert'),P=require('../core/moves.js'),{LIBRARY}=require('../core/exercises.js'),{GROUPS}=require('../core/strength.js');
+for(const m in P.MOVES){const sp=P.cleanSpec({movement:m,load:'none',main:['Chest']});for(const t of[0,.5,1]){const J=P.solvePose(sp,t),b=P.bodyShapes(J),g=P.gearShapes(sp,J),M=P.MOVES[m],w=t?{...M.base,...M,...M.s,...M.e}:{...M.base,...M,...M.s};
+ A(!/null|NaN/.test(JSON.stringify([J,b,g])),m);A(b.length<=44&&g.length<=34,m+' has too many shapes');
+ if(t!==.5)for(const s of J.side)for(const[k,e,tol]of[['hw','hand',.03],['f','foot',.02]]){const v=(s.x<0&&w[k+'2'])||w[k];if(v)A(P.VEC.len(P.VEC.sub(s[e],[v[0]*s.x,v[1],v[2]]))<=tol,`${e} misses in ${m}`)}
+ for(const q of b)A(Math.min(q.a[1]-q.ra,q.b[1]-q.rb)>-.035,m+' goes through the floor');}}
+const of=(name,equipment,muscle)=>P.matchSpec({name,equipment,muscle}),lib=LIBRARY.map(e=>of(e.name,e.equip,e.muscle));A(lib.filter(Boolean).length>=126);
+A.equal(of('Bench Press (Barbell)','Barbell','Chest').movement,'bench_press');A.equal(of('Seated Leg Curl (Machine)','Machine','Hamstrings').movement,'seated_leg_curl');A.equal(of('Running','None','Cardio'),null);
+A.equal(P.cleanSpec({movement:'constructor'}),null);A.equal(P.cleanSpec({movement:'bench_press',load:'__proto__',main:['Chest','x']}).load,'none');
+global.obj=p=>({type:'object',properties:p});
+(async()=>{let asked;const run=out=>{global.converse=async r=>{asked=r;return{out}};return P.askMovement({name:'Hammer Strength thing',equipment:'Machine',muscle:'Chest',others:['Triceps']},'m')};
+ let r=await run({fits:'close',movement:'machine_chest_press',load:'handles',bench:'default',grip:'normal',palms_in:false,main:['Quads']});
+ A.equal(r.fits,'close');A.deepEqual(r.spec.main,['Chest'],'muscles come from the app, not the AI');A.deepEqual(r.spec.helping,['Triceps']);
+ A.deepEqual(await run({fits:'none',movement:'none'}),{fits:'none'});A.deepEqual(await run({fits:'exact',movement:'flying'}),{fits:'none'});A(JSON.stringify(asked).includes('Hammer Strength thing'));
+ console.log('moves ok');})();

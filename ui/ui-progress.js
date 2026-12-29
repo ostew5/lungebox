@@ -60,7 +60,7 @@ function FoodPart() {
 /* ---------- training ---------- */
 const HEVY = 'In Hevy: Profile, Settings, Export & Import Data, Export Data, Export Workouts. Then pick that file here.';
 function TrainPart() {
-  const list = training.list, st = Native.health(), log = trainingLog(), pairs = log.filter(x => x.perf !== null && x.fuel), links = foodLinks(pairs), lifts = list.some(hasSets);
+  const list = training.list, st = EXTRA.health ? EXTRA.health.status() : 'none', log = trainingLog(), pairs = log.filter(x => x.perf !== null && x.fuel), links = foodLinks(pairs), lifts = list.some(hasSets);
   const value = (f, v) => (f.k === 'carbs4' ? `${grams(v)} g` : f.k === 'kcal24' ? `${energy(v)} ${energyUnit()}` : mins(v)), foundLinks = links.filter(f => f.level === 'clear' || f.level === 'hint').sort((a, b) => a.chance - b.chance);
   const DAY7 = 7 * 86400000, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
   const top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const h = exerciseHistory(tracked(), e.name).filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1]; return last && {e, last, up: h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null}; }).filter(Boolean);
@@ -73,7 +73,7 @@ function TrainPart() {
       : foundLinks.length ? foundLinks.map(f => html`<p style="margin-bottom:12px"><b class="sb">${f.name}</b><br/>${f.level === 'clear' ? 'Clear pattern' : 'Possible pattern'}: around ${value(f, f.high.at)} you were ${perfText(f.high.perf)}, around ${value(f, f.low.at)} you were ${perfText(f.low.perf)}.</p>`)
       : html`<p>No pattern yet across ${pairs.length} workouts. Your food before training doesn't seem to change how it goes.</p>`}
     ${pairs.length >= NEED && html`<p class="hint">Each session is compared with your last three goes at the same exercises. A pattern isn't proof: sleep, stress and getting stronger all play a part.</p>`}</section>
-    <h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => Native.healthAsk()}>Connect Health Connect</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
+    <h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => EXTRA.health.ask()}>Connect ${EXTRA.health.name()}</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
 }
 /** Each opens from its tile on Me. */
 const Food = () => html`<${Sheet} title="Food"><div style="height:8px"/><${FoodPart}/><//>`;

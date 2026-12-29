@@ -13,6 +13,7 @@ function glance() {
 let glanced = '', glanceTimer = 0;
 /** Called after every redraw, so it waits for a quiet moment and only speaks up if something changed. */
 function tellGlance() {
+  if (!EXTRA.widgets) return;
   clearTimeout(glanceTimer);
-  glanceTimer = setTimeout(() => { const s = JSON.stringify(glance()); if (s !== glanced) { glanced = s; Native.glance(s); } }, 300);
+  glanceTimer = setTimeout(() => { const s = JSON.stringify(glance()); if (s !== glanced) { glanced = s; EXTRA.widgets.show(s); } }, 300);
 }

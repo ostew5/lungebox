@@ -1,0 +1,67 @@
+package app.servings;
+
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import org.json.JSONObject;
+
+/** What this phone can do that not every platform can, one small object each. See EXTRAS in core/connector.js. The work itself is in WorkoutService,
+ *  GlowActivity, Widgets and Health. A platform without one of these simply doesn't attach it, and the app hides that feature. */
+final class Extras {
+    private final MainActivity app;
+    Extras(MainActivity app) { this.app = app; }
+
+    void attach(WebView web) {
+        web.addJavascriptInterface(new Reminders(), "NativeReminders");
+        web.addJavascriptInterface(new Glow(), "NativeGlow");
+        web.addJavascriptInterface(new WidgetBridge(), "NativeWidgets");
+        web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
+    }
+
+    final class Reminders {
+        @JavascriptInterface public String takeLogged() { return WorkoutService.takeLogged(app); }
+    }
+
+    final class Glow {
+        /** Android 14 and later let people turn this off for an app. */
+        @JavascriptInterface public String status() {
+            if (Build.VERSION.SDK_INT < 34) return "on";
+            try { return (Boolean) NotificationManager.class.getMethod("canUseFullScreenIntent").invoke(app.getSystemService(Context.NOTIFICATION_SERVICE)) ? "on" : "blocked"; } catch (Exception e) { return "on"; }
+        }
+        @JavascriptInterface public void ask() { app.open(new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:" + app.getPackageName())), 0); }
+        @JavascriptInterface public void preview() {
+            app.runOnUiThread(new Runnable() { @Override public void run() { app.startActivity(new Intent(app, GlowActivity.class).putExtra("demo", true).putExtra("plan", "77.5 kg \u00d7 8")); } });
+        }
+    }
+
+    final class WidgetBridge {
+        @JavascriptInterface public void show(String json) { Widgets.save(app, json); }
+        @JavascriptInterface public boolean canAdd() { return Widgets.pin(app, ""); }
+        @JavascriptInterface public void add(String which) { Widgets.pin(app, which); }
+    }
+
+    final class HealthBridge {
+        @JavascriptInterface public String name() { return "Health Connect"; }
+        @JavascriptInterface public String status() { return app.health.status(); }
+        @JavascriptInterface public void ask() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                app.healthAsked = System.currentTimeMillis();
+                app.requestPermissions(Health.PERMISSIONS, MainActivity.HEALTH);
+            } });
+        }
+        @JavascriptInterface public void read(final int days) {
+            app.io.execute(new Runnable() { @Override public void run() {
+                String out;
+                try { out = app.health.read(days).toString(); } catch (Throwable e) {
+                    Throwable t = e instanceof java.lang.reflect.InvocationTargetException && e.getCause() != null ? e.getCause() : e;
+                    out = "{\"error\":" + JSONObject.quote(t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage())) + "}";
+                }
+                app.tellHealth(out);
+            } });
+        }
+    }
+}
