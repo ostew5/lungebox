@@ -79,7 +79,7 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  // the words match the direction on every branch
  const why=(kg,reps,left,at,extra='')=>{m.g.a={kg,lo:8,rest:2,here:true,was:{kg:15,reps,left,...JSON.parse(extra||'{}')},before:0,done:1};return m.run('adviceWhy({ex:"Chest Press (Machine)",sets:[{type:"normal",done:1,left:3}]},a)')};
  m.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')))");
- A.match(why(20,12,4),/4 left on that set.*Time to go up/);A.match(why(10,5,0),/fell short of 8 reps.*come down/);A.match(why(10,8,0),/0 left.*harder than the 2 left.*Come down/);A.match(why(15,8,3),/3 left, so there's room/);A.match(why(15,8,1),/harder than the 2 left to aim for\. Stay here/);A.match(why(15,8,2),/right on target/);
+ A.match(why(20,12,4),/4 left on that set.*Time to go up/);A.match(why(10,5,0),/fell short of 8 reps.*come down/);A.match(why(10,8,0),/0 left.*harder than the 2 left.*Come down/);A.doesNotMatch(why(10,8,2),/harder/,'on target is never called harder');A.match(why(10,8,3),/well above.*Come down/);A.match(why(15,8,3),/3 left, so there's room/);A.match(why(15,8,1),/harder than the 2 left to aim for\. Stay here/);A.match(why(15,8,2),/right on target/);
  // and through the whole app: her sets, then the next suggestion
  m.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Chest Press (Machine)')]});setSet(0,0,{kg:10,reps:12});logSet(0,0);setSet(0,0,{left:8});setSet(0,1,{kg:15,reps:8});logSet(0,1);setSet(0,1,{left:3})");
  let q=J(m.run('adviceFor(active.blocks[0])'));A.equal(q.kg,15,JSON.stringify(q));A.doesNotMatch(m.run('adviceWhy(active.blocks[0],adviceFor(active.blocks[0]))'),/harder|Come down/);
@@ -103,6 +103,20 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  A.equal(app().run('settings.creatine'),0);A.equal(app({settings:'{"creatine":5}'}).run('settings.creatine'),0,'the old default, never used');
  {const day=JSON.stringify({date:key(-30),meals:[],creatine:5});A.equal(app({[key(-30)]:day}).run('settings.creatine'),5);A.equal(app({[key(-30)]:day,settings:'{"creatine":0}'}).run('settings.creatine'),0,'turned off stays off');A.equal(app({settings:'{"creatine":3}'}).run('settings.creatine'),3);A.equal(app({settings:'{"creatine":5,"creatineChosen":true}'}).run('settings.creatine'),5);}
 
+ // ---- a slip of the thumb doesn't become the next suggestion, pounds get pound weights, and help is not weight
+ {const lifter=(sets,o)=>{const p=app(o);p.run("addGear({name:'Bench',equip:'Barbell',kind:'w',main:['Chest'],help:['Triceps'],type:'Bench Press (Barbell)'});gear.since=0");p.g.S=sets;
+    p.run("training={list:S.map((s,i)=>({id:'w'+i,start:Date.now()-s[0]*86400000,end:Date.now()-s[0]*86400000+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'Bench',ss:'',sets:s[1].map(x=>({...newSet(),kg:x[0],reps:x[1],done:1}))}]}))}");return p};
+  const at=(ago,kg)=>[ago,[[kg,10],[kg,10],[kg,10]]],base=[at(12,60),at(9,60),at(6,60)],next=s=>J(lifter(s).run("nextTime('Bench')")),max=s=>lifter(s).run("Math.exp(capacity(brain().m,'Bench',{t:Date.now(),day:{},items:[]}).y)");
+  const usual=next(base);for(const typo of[[[60,10],[600,10],[60,10]],[[60,10],[60,10],[600,10]]]){const s=[...base,[2,typo]];A(next(s).kg<=usual.kg+2.5,JSON.stringify(next(s)));A(max(s)<max(base)*1.05)}
+  A(max([...base,[2,[[60,10],[60,10],[69,10]]]])>max(base),'a real best still counts');A(max([...base,at(2,90)])>max(base)*1.1,'and so does a jump that every set agrees on');
+  const q=lifter(base);q.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench')]});setSet(0,0,{kg:600,reps:10})");A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),60);
+  q.run('setSet(0,0,{sure:true})');A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),null);q.run('setSet(0,0,{kg:70,sure:undefined})');A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),null);
+  for(const[equip,gap]of[['Barbell',5],['Dumbbell',5],['Machine',10],['Cable',10]]){const p=app({settings:'{"lb":true}'});p.run(`addGear({name:'X',equip:'${equip}',kind:'w',main:['Chest'],help:[]});startWorkout(null);saveActive({...active,blocks:[newBlock('X')]})`);const lb=p.run('adviceFor(active.blocks[0]).kg')*2.20462;A(Math.abs(lb/gap-Math.round(lb/gap))<0.01,equip+' '+lb)}
+  const h=app();h.run("addGear({name:'Pull Up (Assisted)',equip:'Machine',kind:'w',main:['Lats'],help:[]});gear.since=0");h.g.old=[{id:'o',start:1e12,end:1e12+1,from:'forkcast',blocks:[{ex:'Pull Up (Assisted)',sets:[{type:'normal',kg:40,reps:8}]}]}];
+  const rec=(kg,reps)=>J(h.run(`records({blocks:[{ex:'Pull Up (Assisted)',sets:[{type:'normal',kg:${kg},reps:${reps}}]}]},old)`)).map(r=>r.kind);
+  A.deepEqual(rec(50,8),[]);A.deepEqual(rec(35,8),['help']);A.deepEqual(rec(40,9),['helpreps']);A.equal(h.run('volume(old[0])'),0);A.equal(h.run("modelled(gearOf('Pull Up (Assisted)'))"),false);
+  A.equal(h.run("suggest1({block:{sets:[{type:'normal',kg:40,reps:12}]}},{},findExercise('Pull Up (Assisted)')).kg"),35);
+  A.equal(h.run("setText({kg:40,reps:8},'w',true)"),'40 kg help × 8');}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);

@@ -45,7 +45,7 @@ function begin(L) {
   for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) P[i * n + j] = sq(TUNE.personSd) + (i === j ? sq(TUNE.muscleSd) : 0);
   for (const nm of L.names) { const r = L.row[nm]; P[r.t * n + r.t] = sq(TUNE.typeSd); P[r.i * n + r.i] = sq(r.free ? TUNE.freeSd : TUNE.machineSd); }
   DAY_KEYS.forEach((_, k) => { x[L.B0 + k] = DAY_MEAN[k]; P[(L.B0 + k) * n + L.B0 + k] = sq(DAY_SD[k]); });
-  return {x, P, t: null, seen: {}, trained: new Array(G).fill(null)};
+  return {x, P, t: null, seen: {}, odd: {}, trained: new Array(G).fill(null)};
 }
 /** Lets time pass up to t: strength may wander, and slips after a few weeks off. */
 function ahead(L, s, t) {
@@ -57,7 +57,7 @@ function ahead(L, s, t) {
   }
   for (let j = 0; j < n; j++) P[D * n + j] = P[j * n + D] = 0; // each session is its own day
   x[D] = 0; P[D * n + D] = TUNE.daySd ** 2;
-  return {x, P, t, seen: {...s.seen}, trained: s.trained.slice()};
+  return {x, P, t, seen: {...s.seen}, odd: {...s.odd}, trained: s.trained.slice()};
 }
 /** How a set of this exercise looks at the state: [index, weight] pairs. */
 function look(L, r, z) { const h = []; for (let m = 0; m < G; m++) if (r.w[m]) h.push([m, r.w[m]]); h.push([r.t, 1], [r.i, 1], [L.D, 1]); z.forEach((v, k) => { if (v) h.push([L.B0 + k, v]); }); return h; }
@@ -71,6 +71,8 @@ function update(L, s, h, y, sd) {
 }
 /** Before a machine's own 1st, 2nd, 3rd... session its factor is loosened by less and less, so it settles. */
 function loosen(L, s, r, nm) { const k = s.seen[nm] || 0, q = r.free ? TUNE.settled : TUNE.settle[k] ?? TUNE.settled; s.P[r.i * L.n + r.i] += q * q; }
+
+const LEAP = Math.log(1.25), AGREES = 0.1; // CHOICE: a set this far above expected needs another within about 10% of it to count
 
 /** Goes through one session's sets. Returns the evidence rows used and the first prediction for each exercise. */
 function session(L, s, day, items) {
@@ -88,6 +90,8 @@ function session(L, s, day, items) {
       // "12 or more" on a weight already thought easy says nothing new.
       // Nor does a full set on new equipment, until you say how it felt.
       if (y < g.y && (ev.least || (ev.quiet && !s.seen[it.ex]))) { k++; continue; }
+      // Far above anything expected, on its own, is more likely a slip of the thumb than new strength. Another set, a later session or "it's right" counts it.
+      if (y > g.y + LEAP && s.seen[it.ex] >= 2 && !set.sure && !(s.odd[it.ex] >= ev.y - AGREES) && !it.sets.some(o => o !== set && (evidence(o) || {}).y >= ev.y - AGREES)) { s.odd[it.ex] = ev.y; k++; continue; }
       const sd = ev.floor && y < g.y - 0.02 ? ev.sd * 2.5 : ev.sd;
       if (!k) first.push({ex: it.ex, seen: s.seen[it.ex] || 0, said: g.y + r.base, sure: Math.sqrt(g.v), was: ev.y, floor: ev.floor});
       update(L, s, h, y, sd);

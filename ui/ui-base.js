@@ -40,7 +40,9 @@ const Icon = ({n, s = 24}) => html`<svg width=${s} height=${s} viewBox="0 0 24 2
 
 /* ---------- navigation: a tab, with sheets stacked on top ---------- */
 const ui = {tab: Native.tab(), sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
-const go = p => { Object.assign(ui, p); redraw(); if (window.onNav) onNav(); if (p.tab) requestAnimationFrame(() => window.scrollTo(0, 0)); };
+/** Until the first screen is accepted it stays on top, whatever asks for another. */
+const mustAccept = () => settings.notice !== NOTICE;
+const go = p => { if (p.sheets && mustAccept()) p = {...p, sheets: [...p.sheets.filter(s => s.kind !== 'facts'), ui.sheets.find(s => s.kind === 'facts') || {kind: 'facts', key: uid()}]}; Object.assign(ui, p); redraw(); if (window.onNav) onNav(); if (p.tab) requestAnimationFrame(() => window.scrollTo(0, 0)); };
 const sheetOpen = () => ui.sheets.length > 0;
 const openSheet = (kind, props = {}) => go({msg: '', sheets: [...ui.sheets, {...props, kind, key: uid()}]});
 const closeSheet = (n = 1) => go({sheets: ui.sheets.slice(0, -n)});

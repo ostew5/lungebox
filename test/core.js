@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../cor
 const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function app(files={}){
   const F={...files},calls=[],g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise};g.window=g;
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>true,setKey:()=>true,api:(i,j)=>calls.push([i,JSON.parse(j)]),takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',go(){},ask(){},dictate(){},export:(n,j)=>{g.out=j},restore(){},locate:()=>{g.located=(g.located||0)+1},country:()=>'AU',crash:()=>null,compose:(...a)=>{g.composed=a},exportFile:(n,t,b)=>{g.file=b},workout:j=>{g.wo=j},};
+  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>true,setKey:()=>true,api:(i,j)=>calls.push([i,JSON.parse(j)]),takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',tabBar(){},go(){},ask(){},dictate(){},export:(n,j)=>{g.out=j},restore(){},locate:()=>{g.located=(g.located||0)+1},country:()=>'AU',crash:()=>null,compose:(...a)=>{g.composed=a},exportFile:(n,t,b)=>{g.file=b},workout:j=>{g.wo=j},};
   g.NativeReminders={takeLogged:()=>{const q=JSON.stringify(g.logs||[]);g.logs=[];return q}};g.NativeHealth={name:()=>'Health Connect',status:()=>'none',ask(){},read(){}};
   vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','moves','workout','training','import','coach','xlsx','diary','gym','place','next','data'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
   return {F,calls,g,run:c=>vm.runInContext(c,g)};
@@ -40,5 +40,9 @@ const ans=(fat,it=raw())=>JSON.stringify({stop_reason:'end_turn',content:[{type:
  b.run(`editBody('${key(0)}',{kg:81.26})`);A.equal(JSON.parse(b.F.body).days[key(0)].kg,81.3);
  b.run('exportAll()');const c=app();c.g.t=b.g.out;A.match(c.run('restore(t)'),/14 entries and 14 check-ins/);A.match(c.run('restore(t)'),/already here/);
  const old=app({settings:'{"goals":{"protein_g":160},"model":"claude-haiku-5-5"}',[T]:JSON.stringify({date:T,creatine:5,meals:[{id:'o',time:'08:00',note:'',photos:[],status:'done',name:'Old',items:[raw()].map(i=>({...i,per_basis:{energy_kcal:500,protein_g:40,carbs_g:50,fat_g:15}}))}]})});A.equal(old.run(`loadDay('${T}').meals[0].name`),'Old');A.equal(old.run('settings.weight'),true);A.equal(old.run(`asksFat(loadDay('${T}').meals[0])`),false);A.equal(old.run('weightStatus().advice.kind'),'wait');
+ // ---- nobody under 18 or light for their height is told to eat less
+ {const flat={ready:true,perWeek:0,avg:48},say=(profile,o)=>W.weightAdvice({trend:flat,aim:'lose',goal:2100,eaten:2100,days:14,profile,...o});
+  A.deepEqual(say({age:25,height:170,sex:'f'}),{kind:'held',why:'light'});A.deepEqual(say({age:16,height:150,sex:'f'}),{kind:'held',why:'young'});A.equal(say({age:25,height:170,sex:'f'},{eaten:2400}).kind,'held');
+  A.equal(say({age:25,height:190,sex:'m'},{trend:{...flat,avg:110},goal:2200,eaten:2200}).kind,'fast','not under what the body uses at rest');}
  console.log('core ok');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -40,5 +40,7 @@ body{padding-top:env(safe-area-inset-top)}
   #nav [aria-current]{background:#0f3a63!important;color:#fff}#nav [aria-current] span{background:none}
   #capture{left:200px;padding:20px 24px 24px;max-width:760px}#toast{left:200px}
 }
+/* nothing to move between until the first screen is accepted */
+:root.nobar:not(.cam){--nav:0px}:root.nobar:not(.cam) #nav{display:none}:root.nobar:not(.cam) body{padding-left:0}
 #dropping{position:fixed;inset:12px;border:3px dashed var(--blue);border-radius:20px;background:rgba(0,20,40,.8);z-index:20;display:grid;place-items:center;font-size:24px;font-weight:600;pointer-events:none}
 #capture.aside .ctop { display: none; }

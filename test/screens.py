@@ -174,6 +174,27 @@ async def main():
     # ---- good to know: comes first, once, and stays in Settings
     c=await BR.new_context(viewport=dict(width=384,height=760),device_scale_factor=2); o=await page({**F,'settings':F['settings'].replace('"notice": 1','"notice": 0')},'me'); assert await o.is_visible('text=Before you start'); await shot(o,'no1',1100); await o.click('text=I understand'); await o.wait_for_timeout(50); assert not await o.is_visible('text=Before you start') and (await J(o,'settings'))['notice']==1; await o.evaluate("openSheet('settings')"); await o.click('text=Safety and accuracy'); await o.wait_for_timeout(50); assert await o.is_visible('text=/Never use Lungebox to check for allergens/')
 
+    # ---- the first screen can't be walked past, and its button is on screen without scrolling
+    c=await BR.new_context(viewport=dict(width=390,height=844),device_scale_factor=2); o=await page({**F,'settings':F['settings'].replace('"notice": 1','"notice": 0')},'me')
+    await o.set_viewport_size(dict(width=390,height=844)); await o.wait_for_timeout(100); r=await o.locator('text=I understand').bounding_box(); assert r['y']+r['height']<=844,r; assert await o.evaluate('barShown')==False; await o.screenshot(path='test/no2.png')
+    for go in("onTab('train')","onTab('me')","onStart('checkin')","onAgain()","openSheet('settings')","closeSheet()"):
+      await o.evaluate(go); await o.wait_for_timeout(30); assert await o.is_visible('text=Before you start'),go
+    assert await o.evaluate('onBack()')==False and (await J(o,'settings'))['notice']==0; await o.click('text=I understand'); await o.wait_for_timeout(50); assert await o.evaluate('barShown')==True
+    # ---- a very low calorie goal is pointed out, naming both units, and still saved
+    await o.evaluate("go({sheets:[]});openSheet('settings')"); await o.wait_for_timeout(50); await o.fill('#energy_kcal','900'); await o.press('#energy_kcal','Tab'); await o.wait_for_timeout(60); assert await o.is_visible('text=/900 kcal \\(3,766 kJ\\) a day is very low/') and (await J(o,'settings'))['goals']['energy_kcal']==900
+    await o.locator('#energy_kcal').scroll_into_view_if_needed(); await o.screenshot(path='test/low.png')
+    # ---- a weight typed far too high is asked about once, without blocking
+    await o.evaluate("go({tab:'train',sheets:[]});startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)')]});saveGear({since:0});openSheet('live')"); await o.wait_for_timeout(80)
+    await o.fill('[aria-label="Weight, set 2"]','600'); await o.press('[aria-label="Weight, set 2"]','Tab'); await o.wait_for_timeout(80); assert await o.is_visible('text=/600 kg is far above your usual [\\d.]+\\. Is that right/'); assert not await o.is_visible('text=Change rep range?'); await o.screenshot(path='test/slip.png')
+    await o.click('text=Fix it'); await o.wait_for_timeout(80); assert await o.input_value('[aria-label="Weight, set 2"]')=='' and not await o.locator('.slip').count()
+    await o.fill('[aria-label="Weight, set 2"]','600'); await o.press('[aria-label="Weight, set 2"]','Tab'); await o.wait_for_timeout(80); await o.click('text=It\'s right'); await o.wait_for_timeout(80); assert not await o.locator('.slip').count() and (await J(o,'active'))['blocks'][0]['sets'][1]['sure']
+    # ---- the feed puts "Record" beside the set that made it, not just the biggest one
+    rw=await page({**F,'workouts':json.dumps(dict(list=[dict(id='r',start=1798430000000,end=1798433000000,title='Record day',type='strength',**{'from':'forkcast'},blocks=[dict(id='b',ex='Bench Press (Barbell)',sets=[dict(type='normal',kg=87.5,reps=8),dict(type='normal',kg=90,reps=5)])],records=[dict(ex='Bench Press (Barbell)',kind='weight',value=90,old=85)])]))},'me')
+    t=await rw.locator('.post >> text=Record day').locator('xpath=ancestor::article').locator('.lifts p').first.inner_text(); assert 'Record' in t and '90 kg' in t,t
+
+    # ---- assisted exercises say help
+    await o.evaluate("go({sheets:[]});discardWorkout();addGear({name:'Pull Up (Assisted)',equip:'Machine',kind:'w',main:['Lats'],help:[]});startWorkout(null);saveActive({...active,blocks:[newBlock('Pull Up (Assisted)')]});setSet(0,0,{kg:40,reps:8});logSet(0,0);openSheet('live')"); await o.wait_for_timeout(80); assert await o.is_visible('text=Help kg'); await o.screenshot(path='test/help.png')
+
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
     async def fits(x,n):

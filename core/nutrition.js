@@ -100,14 +100,15 @@ function buildRequest(meal, {model, search, country, timezone}) {
 async function analyse(meal, opts, send) {
   const req = buildRequest(meal, opts), first = await converse(req, send);
   const result = clean(first.out, first.searches, meal.photos, first), wrong = result.items.flatMap(i => faults(i).map(f => `${i.name}: ${f}`));
-  if (!wrong.length) return result;
+  const usable = r => { if (r.items.some(noEnergy)) throw new Error(NO_ENERGY); return r; };
+  if (!wrong.length) return usable(result);
   // Impossible numbers nearly always mean a misread label, so point at them and have it look once more.
   req.messages.push({role: 'assistant', content: first.content}, {role: 'user', content: [{type: 'text', text:
     `These numbers can't be right:\n${wrong.join('\n')}\nLook at the label again. Check that every number comes from the same column and the right row, and that the energy unit is right. Return the full corrected answer.`}]});
   try {
     const second = await converse(req, send), fixed = clean(second.out, first.searches + second.searches, meal.photos, {links: [...first.links, ...second.links], queries: [...first.queries, ...second.queries]});
-    return fixed.items.some(i => faults(i).length) ? result : fixed;
-  } catch (e) { return result; }
+    return usable(fixed.items.some(i => faults(i).length) ? result : fixed);
+  } catch (e) { return usable(result); }
 }
 
 /** Things that can't be true of real food. Works on saved items too, so old misreads show up. */
@@ -159,34 +160,50 @@ function explain(status, r, raw, name = 'The AI service') {
   return m ? `${name}: ${m}` : `${name} returned error ${status}`;
 }
 
-const pos = v => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : 0);
-const posOrNull = v => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : null);
+/* The schema asks for a shape, but not every service holds to it, so every answer is read through these. */
+/** A number, which some models send as text ("500", "1,200"). Null if there isn't one. */
+const aiNum = v => { const x = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.trim().replace(/(\d),(?=\d{3}\b)/g, '$1').replace(',', '.')) : NaN; return isFinite(x) && x >= 0 ? x : null; };
+const aiText = (v, d = '') => (typeof v === 'string' && v.trim() ? v : typeof v === 'number' ? String(v) : d);
+const aiList = v => (Array.isArray(v) ? v : []);
+const aiObjects = v => aiList(v).filter(x => x && typeof x === 'object');
+const aiTexts = v => (typeof v === 'string' && v.trim() ? [v] : aiList(v).map(x => aiText(x)).filter(Boolean));
+/** More than any one food could honestly hold. */
+const MOST = {energy_kcal: 10000, protein_g: 1000, carbs_g: 2000, fat_g: 1000, saturated_fat_g: 1000, sugar_g: 2000, fibre_g: 500, sodium_mg: 100000, quantity: 5000};
+const capped = (k, v) => (v === null ? null : Math.min(v, MOST[k]));
+const pos = (k, v) => capped(k, aiNum(v)) ?? 0;
+const NO_ENERGY = 'The answer came back without calories. Try again.';
+/** Real food can't have no energy. */
+const noEnergy = i => !i.per_basis.energy_kcal && i.per_basis.protein_g * 4 + i.per_basis.carbs_g * 4 + i.per_basis.fat_g * 9 > 50;
 
 /** Schema guarantees the shape, not sensible values, so check those here. */
 function clean(out, searches, photos = [], {links = [], queries = []} = {}) {
   const same = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/[/#?].*$/, m => m.replace(/[/#]+$/, '')), site = u => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
   // Google hands back redirect addresses titled with the site's name, so match those by site.
   const page = u => (u ? links.find(l => same(l.url) === same(u)) || links.find(l => l.title === site(u)) : null);
-  const items = (out.items || []).map(i => ({
-    name: i.name, count_seen: i.count_seen, how_worked_out: i.how_worked_out, basis: i.basis,
-    quantity: pos(i.quantity),
-    per_basis: {
-      energy_kcal: i.energy_unit === 'kJ' ? pos(i.energy) / 4.184 : pos(i.energy),
-      protein_g: pos(i.protein_g), carbs_g: pos(i.carbs_g), fat_g: pos(i.fat_g),
-      saturated_fat_g: posOrNull(i.saturated_fat_g), sugar_g: posOrNull(i.sugar_g),
-      fibre_g: posOrNull(i.fibre_g), sodium_mg: posOrNull(i.sodium_mg),
-    },
-    // Don't let it claim a search that never happened.
-    source: i.source === 'web' && !searches ? 'estimate' : i.source,
-    source_detail: i.source_detail, confidence: i.confidence,
-    // Only a page that really came back from the search is kept as a link.
-    ...(i.source === 'web' && page(i.source_url) ? {link: page(i.source_url)} : {}), ...(i.source === 'label' && photos[i.source_photo - 1] ? {label_photo: photos[i.source_photo - 1]} : {}),
-  }));
-  const story = {links, queries, photos_show: (out.photos_show || []).slice(0, photos.length)};
-  const creatine = posOrNull(out.creatine_g);
+  const items = aiObjects(out.items).map(i => {
+    const per_basis = {
+      energy_kcal: capped('energy_kcal', i.energy_unit === 'kJ' && aiNum(i.energy) !== null ? aiNum(i.energy) / 4.184 : aiNum(i.energy)),
+      protein_g: pos('protein_g', i.protein_g), carbs_g: pos('carbs_g', i.carbs_g), fat_g: pos('fat_g', i.fat_g),
+      ...Object.fromEntries(['saturated_fat_g', 'sugar_g', 'fibre_g', 'sodium_mg'].map(k => [k, capped(k, aiNum(i[k]))])),
+    };
+    // No number at all is only believable for something with nothing in it, like water.
+    if (per_basis.energy_kcal === null) { if ([i.protein_g, i.carbs_g, i.fat_g].some(v => aiNum(v) !== 0)) throw new Error(NO_ENERGY); per_basis.energy_kcal = 0; }
+    const quantity = pos('quantity', i.quantity), source = i.source === 'label' || i.source === 'web' ? i.source : 'estimate';
+    return {
+      name: aiText(i.name, 'Food'), count_seen: aiNum(i.count_seen), how_worked_out: aiText(i.how_worked_out), basis: aiText(i.basis, '1 serve'),
+      quantity: quantity * per_basis.energy_kcal > MOST.energy_kcal ? MOST.energy_kcal / per_basis.energy_kcal : quantity, per_basis,
+      // Don't let it claim a search that never happened.
+      source: source === 'web' && !searches ? 'estimate' : source,
+      source_detail: aiText(i.source_detail), confidence: ['high', 'medium', 'low'].includes(i.confidence) ? i.confidence : 'low',
+      // Only a page that really came back from the search is kept as a link.
+      ...(i.source === 'web' && page(aiText(i.source_url)) ? {link: page(i.source_url)} : {}), ...(i.source === 'label' && photos[i.source_photo - 1] ? {label_photo: photos[i.source_photo - 1]} : {}),
+    };
+  });
+  const story = {links, queries, photos_show: aiList(out.photos_show).map(x => aiText(x)).slice(0, photos.length)};
+  const creatine = aiNum(out.creatine_g), problem = aiText(out.problem);
   if (!items.length && creatine) return {name: 'Creatine', description: `${creatine} g`, items, problem: '', searches, story, cover: photos[0] || null, creatine_g: creatine};
-  if (!items.length) throw new Error(out.problem || 'No food found in that');
-  return {name: out.meal_name || items[0].name, description: out.description || '', creatine_g: creatine, items, could_hide_fat: out.could_hide_fat === true, problem: out.problem || '', searches, story, cover: photos[out.meal_photo - 1] || photos[0] || null};
+  if (!items.length) throw new Error(problem || 'No food found in that');
+  return {name: aiText(out.meal_name, items[0].name), description: aiText(out.description), creatine_g: creatine, items, could_hide_fat: out.could_hide_fat === true, problem, searches, story, cover: photos[out.meal_photo - 1] || photos[0] || null};
 }
 
 function totals(items) {
@@ -287,9 +304,12 @@ function buildPlanRequest(ask, status, model) {
 
 async function suggest(ask, status, model, send) {
   const {out} = await converse(buildPlanRequest(ask, status, model), send);
-  const ideas = (out.ideas || []).map(i => ({...i, energy_kcal: pos(i.energy_kcal), protein_g: pos(i.protein_g), carbs_g: pos(i.carbs_g), fat_g: pos(i.fat_g), fibre_g: posOrNull(i.fibre_g)}));
-  if (!ideas.length) throw new Error(out.problem || 'No ideas came back. Try another photo.');
-  return {...out, ideas};
+  // An idea without calories can't be logged, so it isn't offered.
+  const ideas = aiObjects(out.ideas).map(i => ({title: aiText(i.title, 'Something to eat'), portions: aiTexts(i.portions), how: aiText(i.how), why: aiText(i.why), to_buy: aiTexts(i.to_buy),
+    energy_kcal: pos('energy_kcal', i.energy_kcal), protein_g: pos('protein_g', i.protein_g), carbs_g: pos('carbs_g', i.carbs_g), fat_g: pos('fat_g', i.fat_g), fibre_g: capped('fibre_g', aiNum(i.fibre_g))})).filter(i => i.energy_kcal > 0);
+  const problem = aiText(out.problem);
+  if (!ideas.length) throw new Error(problem || 'No ideas came back. Try another photo.');
+  return {summary: aiText(out.summary), foods_seen: aiTexts(out.foods_seen), problem, ideas};
 }
 
 /* ---------- reviewing a whole day ---------- */
@@ -333,17 +353,16 @@ async function reviewDay(day, status, model, send) {
   content.push({type: 'text', text: `The day:\n${JSON.stringify(status, null, 1)}\n\nReview the whole day.`});
   const {out} = await converse({model, max_tokens: 16000, system: REVIEW_SYSTEM, messages: [{role: 'user', content}], output_config: {format: {type: 'json_schema', schema: REVIEW_SCHEMA}}}, send);
   // Tie each fix to a real food by id, so it still lands in the right place if the day changes.
-  const fixes = (out.fixes || []).map(f => {
-    const m = meals[f.meal - 1], i = m && m.items[f.food - 1];
-    if (!i || i.edited || ![f.quantity, f.energy_kcal, f.protein_g, f.carbs_g, f.fat_g].every(v => isFinite(v) && v >= 0)) return null;
-    const to = {energy_kcal: f.energy_kcal, protein_g: f.protein_g, carbs_g: f.carbs_g, fat_g: f.fat_g};
-    return {meal: m.id, food: f.food - 1, name: i.name, reason: f.reason, quantity: f.quantity, to};
+  const fixes = aiObjects(out.fixes).map(f => {
+    const m = meals[f.meal - 1], i = m && m.items[f.food - 1], to = Object.fromEntries(['energy_kcal', 'protein_g', 'carbs_g', 'fat_g'].map(k => [k, capped(k, aiNum(f[k]))])), quantity = capped('quantity', aiNum(f.quantity));
+    if (!i || i.edited || quantity === null || Object.values(to).includes(null)) return null;
+    return {meal: m.id, food: f.food - 1, name: i.name, reason: aiText(f.reason), quantity, to};
   }).filter(Boolean);
-  return {verdict: out.verdict, went_well: out.went_well || [], could_change: out.could_change || [], macros: out.macros || [], fixes};
+  return {verdict: aiText(out.verdict, 'No summary came back.'), went_well: aiTexts(out.went_well), could_change: aiTexts(out.could_change), macros: aiObjects(out.macros).map(x => ({name: aiText(x.name), comment: aiText(x.comment)})).filter(x => x.name && x.comment), fixes};
 }
 
 /** An idea the person ate, as diary items. */
-const ideaItem = i => ({name: i.title, count_seen: null, how_worked_out: i.portions.join(', '), basis: 'portion as suggested', quantity: 1,
+const ideaItem = i => ({name: i.title, count_seen: null, how_worked_out: (i.portions || []).join(', '), basis: 'portion as suggested', quantity: 1,
   per_basis: {energy_kcal: i.energy_kcal, protein_g: i.protein_g, carbs_g: i.carbs_g, fat_g: i.fat_g, fibre_g: i.fibre_g, sugar_g: null, saturated_fat_g: null, sodium_mg: null},
   source: 'estimate', source_detail: 'Based on the suggested portions', confidence: 'medium'});
 
