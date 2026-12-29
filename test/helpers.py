@@ -4,7 +4,7 @@ R=__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').p
 MOCK='''
 const F=window.F=%s; window.calls=[]; window.queue=[]; window.key=%s; window.keys={}; window.tabName='%s';
 window.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F).sort()),hasKey:i=>i==='anthropic'?key:!!keys[i],setKey:(i,k,o)=>{if(i==='anthropic')key=!!k;else if(k)keys[i]=o;else delete keys[i];calls.push(['setKey',i,o]);return true},compose:(...a)=>calls.push(['compose',...a]),workout:j=>{window.wo=j},exportFile:(n,t,b)=>calls.push(['file',n,t,b]),locate:()=>calls.push(['locate']),country:()=>'AU',
-takeQueue:()=>{const q=JSON.stringify(queue);queue=[];return q},tab:()=>tabName,go:t=>{tabName=t;window.onTab&&onTab(t)},crash:()=>null,hasPhoto:p=>p==='a'||p==='b',dictate:()=>onDictate('it was four'),restore:()=>{},ask:()=>calls.push(['ask']),deletePhoto:i=>calls.push(['del',i]),export:(n,j)=>calls.push(['export',n,j]),api:(i,b)=>calls.push([i,JSON.parse(b)])};
+takeQueue:()=>{const q=JSON.stringify(queue);queue=[];return q},tab:()=>tabName,tabBar:s=>{window.barShown=s},go:t=>{tabName=t;window.onTab&&onTab(t)},crash:()=>null,hasPhoto:p=>p==='a'||p==='b',dictate:()=>onDictate('it was four'),restore:()=>{},ask:()=>calls.push(['ask']),deletePhoto:i=>calls.push(['del',i]),export:(n,j)=>calls.push(['export',n,j]),api:(i,b)=>calls.push([i,JSON.parse(b)])};
 (()=>{const s=F.settings?JSON.parse(F.settings):{};if(!window.showNotice)F.settings=JSON.stringify({notice:1,...s})})();
 window.NativeReminders={takeLogged:()=>{const q=JSON.stringify(window.logs||[]);window.logs=[];return q}};
 window.NativeGlow={status:()=>window.gl||'on',ask:()=>calls.push(['glowAsk']),preview:()=>calls.push(['glowTry'])};
