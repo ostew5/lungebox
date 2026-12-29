@@ -9,7 +9,7 @@ async def main():
     b=await p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']); E=[]
     c=await b.new_context(viewport=dict(width=1440,height=1000),timezone_id='Australia/Brisbane',locale='en-AU',accept_downloads=True); g=await c.new_page(); await g.clock.set_fixed_time('2026-12-28T15:30:00+10:00')
     g.on('pageerror',lambda e:E.append(str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' and '404' not in m.text else None)
-    await g.goto(U); await g.wait_for_selector('text=Your aim'); F=sample()
+    await g.goto(U); await g.click('text=I understand'); await g.wait_for_selector('text=Your aim'); F=sample()
     F['routines']=json.dumps(dict(list=[dict(id='r',name='Push day',blocks=[])])); F['gear']=F['gear'].replace('"since": 1790000000000','"since": 1700000000000')
     await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',F); await g.goto(U+'?open=me'); await g.wait_for_selector('.dash'); await g.wait_for_timeout(700)
     async def fits(n):

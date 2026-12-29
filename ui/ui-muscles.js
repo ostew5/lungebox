@@ -18,14 +18,14 @@ function muscleFacts(now) {
 }
 const setLevel = x => (x.sets ? 0.12 + 0.88 * x.sets / 10 : null);
 const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`), upText = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, setsText = v => plural(+v.toFixed(1), 'set');
-function MuscleView() {
-  const [view, setView] = useState('sets'), [on, setOn] = useState(null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), few = view === 'strength' && workouts < 4, most = Math.max(0.02, ...Object.values(by).map(x => x.up || 0)), sc = brain().score;
+function MuscleView({first}) {
+  const [view, setView] = useState('sets'), [on, setOn] = useState(first || null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), few = view === 'strength' && workouts < 4, most = Math.max(0.02, ...Object.values(by).map(x => x.up || 0)), sc = brain().score;
   const level = m => { const x = by[m]; return few ? null : view === 'sets' ? setLevel(x) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : x.up === null ? null : Math.max(0.1, x.up / most); };
   const text = m => { const x = by[m]; return view === 'sets' ? `${+x.sets.toFixed(1)}, usually ${+x.usual.toFixed(1)}` : view === 'last' ? agoText(x.days) : x.up === null ? (x.days === null ? 'No sets yet' : 'No weighted sets') : upText(x.up); };
   const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : x.up === null ? -9 : x.up; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
   const order = [...GROUPS].sort((a, b) => rank(b) - rank(a)), idle = order.filter(m => by[m].days === null), shown = all ? order : order.filter(m => by[m].days !== null);
   return html`<${Seg} name="Show" items=${MUSCLE_VIEWS} on=${view} pick=${setView}/>
-    <div class="card" style="margin-top:10px"><${BodyMap} level=${level} on=${on} pick=${setOn} label="Muscles, front and back"/>
+    <div class="card" style="margin-top:10px"><${Guy} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${level} on=${on} pick=${setOn} label="Muscles, front and back"/>`}/>
       <div class="scale"><span>${view === 'sets' ? '0 sets' : view === 'last' ? '2 weeks ago' : 'No gain'}</span><i/><span>${view === 'sets' ? '10 or more' : view === 'last' ? 'Today' : upText(most)}</span></div>
       <p class="hint">${few ? `Strength needs 4 workouts on your equipment. ${plural(4 - workouts, 'workout')} to go.` : view === 'sets' ? 'Hard sets in the last 7 days. Helping muscles count as half. Around 10 or more a week is a good aim for growth.' : view === 'last' ? 'When each muscle last did a working set, as a main or helping muscle.' : `Estimated change since you first trained each one.${sc.n >= 12 ? ` Its guesses have been off by ${(sc.model * 100).toFixed(1)}% on average. Assuming you'd repeat last time would be off by ${(sc.repeat * 100).toFixed(1)}%.${brain().trust ? '' : ' So for now it suggests repeating your last weights instead.'}` : ''}`}</p></div>
     ${on ? html`<div class="h2row"><h2>${on}</h2><button class="blue tb" onClick=${() => setOn(null)}>All muscles</button></div>
@@ -33,4 +33,4 @@ function MuscleView() {
       <h2>Exercises that use it</h2>${used.length ? html`<div class="card tight">${used.map(({e, v}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}</span><span class="grey">${share(v)}</span><${Icon} n="next" s=${18}/></button>`)}</div>` : html`<p class="grey">Nothing in your equipment trains this yet.</p>`}`
       : html`<div class="card tight" style="margin-top:10px">${shown.map(m => html`<button class="f lk" key=${m} onClick=${() => setOn(m)}><span class="l">${m}</span><span class="grey">${text(m)}</span><${Icon} n="next" s=${18}/></button>`)}${idle.length > 0 && html`<button class="f lk" aria-expanded=${all} onClick=${() => setAll(!all)}><span class="l blue">${all ? 'Hide' : 'Show'} ${idle.length} not trained yet</span></button>`}</div>`}`;
 }
-const Muscles = () => html`<${Sheet} title="Muscles"><${MuscleView}/><//>`;
+const Muscles = ({s}) => html`<${Sheet} title="Muscles"><${MuscleView} first=${s.on}/><//>`;

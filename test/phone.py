@@ -37,7 +37,7 @@ glowing = lambda: 'GlowActivity' in sh('dumpsys activity activities | grep -E "t
 adb('root', ok=False); time.sleep(3); adb('wait-for-device'); adb('install', '-r', '-g', 'dist/Lungebox.apk'); sh('settings put system screen_off_timeout 600000'); sh('locksettings set-disabled false')
 day, ms = sh('date +%Y-%m-%d').strip(), int(sh('date +%s')) * 1000
 food = lambda n, k, p: dict(id=n, time='08:00', note='', photos=[], status='done', name=n, items=[dict(name=n, basis='1 serve', quantity=1, how_worked_out='', source='label', source_detail='', confidence='high', per_basis=dict(energy_kcal=k, protein_g=p, carbs_g=60, fat_g=15))])
-put('settings', dict(goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain'))
+put('settings', dict(notice=1, goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain'))
 put(day, dict(date=day, meals=[food('Weet-Bix with Milk', 420, 24), food('Chicken Wrap', 1200, 60)]))
 one = lambda **k: dict(dict(type='normal', kg=77.5, reps=8, secs=None, km=None, rpe=None), **k)
 live = lambda ms, rest: put('active', dict(id='w', start=ms - 900000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=ms + rest, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[one(done=ms - 200000), one(done=ms), one(), one()])]))

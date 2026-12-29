@@ -5,6 +5,7 @@ MOCK='''
 const F=window.F=%s; window.calls=[]; window.queue=[]; window.key=%s; window.keys={}; window.tabName='%s';
 window.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F).sort()),hasKey:i=>i==='anthropic'?key:!!keys[i],setKey:(i,k,o)=>{if(i==='anthropic')key=!!k;else if(k)keys[i]=o;else delete keys[i];calls.push(['setKey',i,o]);return true},compose:(...a)=>calls.push(['compose',...a]),workout:j=>{window.wo=j},exportFile:(n,t,b)=>calls.push(['file',n,t,b]),locate:()=>calls.push(['locate']),country:()=>'AU',
 takeQueue:()=>{const q=JSON.stringify(queue);queue=[];return q},tab:()=>tabName,go:t=>{tabName=t;window.onTab&&onTab(t)},crash:()=>null,hasPhoto:p=>p==='a'||p==='b',dictate:()=>onDictate('it was four'),restore:()=>{},ask:()=>calls.push(['ask']),deletePhoto:i=>calls.push(['del',i]),export:(n,j)=>calls.push(['export',n,j]),api:(i,b)=>calls.push([i,JSON.parse(b)])};
+(()=>{const s=F.settings?JSON.parse(F.settings):{};if(!window.showNotice)F.settings=JSON.stringify({notice:1,...s})})();
 window.NativeReminders={takeLogged:()=>{const q=JSON.stringify(window.logs||[]);window.logs=[];return q}};
 window.NativeGlow={status:()=>window.gl||'on',ask:()=>calls.push(['glowAsk']),preview:()=>calls.push(['glowTry'])};
 window.NativeWidgets={show:j=>{window.glanced=j},canAdd:()=>true,add:w=>calls.push(['addWidget',w])};
@@ -16,7 +17,7 @@ def reply(items,n,cover=None): return json.dumps(dict(stop_reason='end_turn',usa
 def sample():
     """Six weeks of a made-up person."""
     import random; random.seed(4)
-    F={'settings':json.dumps(dict(goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,fibre_g=30,sodium_mg=2300),start='07:00',end='21:00',kj=False,search=True,model='claude-haiku-5-5'))}
+    F={'settings':json.dumps(dict(notice=1,goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,fibre_g=30,sodium_mg=2300),start='07:00',end='21:00',kj=False,search=True,model='claude-haiku-5-5'))}
     import datetime
     foods=[('Weet-Bix with milk','08:00',420,18,60,9,7),('Chicken wrap','12:30',610,42,58,20,5),('Protein shake','16:00',240,32,14,5,1),('Beef stir fry with rice','19:00',820,48,95,24,6)]
     for i in range(1,45):

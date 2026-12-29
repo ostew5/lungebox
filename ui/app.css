@@ -10,7 +10,7 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:
 main{padding:12px 16px 32px;max-width:640px;margin:auto}
 h1{font-size:28px;font-weight:600;line-height:1.15}
 h2{font-size:19px;font-weight:600;margin:28px 0 12px}
-.top{display:flex;align-items:center;gap:8px;min-height:48px}
+.top{margin-bottom:10px;display:flex;align-items:center;gap:8px;min-height:48px}
 .top h1{flex:1;min-width:0}
 .round{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:var(--card);flex:none}
 .round:disabled{opacity:.35}
@@ -178,7 +178,7 @@ main:has(~.livebar){padding-bottom:96px}
 .btn.snap{display:flex;align-items:center;justify-content:center;gap:10px}
 .plot .rg{fill:#98989f;font-size:9.5px;stroke:#1c1c1e;stroke-width:4;paint-order:stroke}.plot .one{fill:#fff}
 .bodies{display:flex;justify-content:center;gap:8px}.bodies figure{flex:1;max-width:170px;text-align:center}.bodies svg{width:100%}.bodies figcaption{color:var(--grey);font-size:14px;margin-top:4px}.bodies .tap{cursor:pointer}
-.scale{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--grey);margin:14px 0 10px}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#48484a 0 6%,rgb(36,82,129) 6%,rgb(120,200,255))}
+.scale{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--grey);margin:14px 0 10px}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#5a6070 0 6%,#24508f 12%,#0a8cff)}
 .gymb{text-align:left;min-height:44px}.live main>.gymb{display:flex;align-items:center;gap:4px;font-weight:600}.gadd{display:flex;gap:10px;margin-top:12px;align-items:stretch}.gadd input{flex:1;min-width:0}.gadd .btn{width:auto;margin:0;padding:0 20px}
 .rr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 10px;font-size:14px}.rr button{color:var(--blue);min-height:36px;font-weight:600}.rr.off{background:rgba(255,159,10,.12);border-radius:12px;margin:0 16px 10px;padding:10px 14px;justify-content:space-between}.rr.off p{flex:1;min-width:150px}
 .goalc button{display:flex;align-items:center;width:100%;text-align:left}.goalc button span{flex:1}.goalc small{display:block;color:var(--grey)}.warnc{margin-top:12px;border-left:3px solid var(--warn)}.warnc p{margin-top:4px}.hint a{color:var(--blue)}
@@ -214,3 +214,6 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 @media(hover:hover){.picks>button:not(.on):hover,.card.mus:hover,.tile:hover{background:var(--raise)}}
 .exp .two label{flex:1}.prev .pill:not(.on){background:var(--raise)}.prev .pills{gap:6px}.prev .pill{padding:0 14px;min-height:40px}
 .lk .pk{display:block;font-weight:600;margin-top:6px;overflow-wrap:anywhere}
+.guy{position:relative}.guy canvas{display:block;width:100%;height:330px;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
+.hero-me{margin:-6px 0 6px;text-align:center}.hero-me .more{margin-top:0}.mus .guy{flex:1;display:flex;flex-direction:column}.mus .guy canvas{flex:1;min-height:330px}.tiles .tile:first-child:nth-last-child(3){grid-column:1/-1;min-height:0}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:10px}.who .choice{margin:0;padding:8px 8px 14px;text-align:center}.who canvas{display:block;width:100%;height:auto;aspect-ratio:3/5;border-radius:8px;margin-bottom:8px}

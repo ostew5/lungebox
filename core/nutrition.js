@@ -265,6 +265,7 @@ function paceStatus(eaten, goals, frac) {
 
 const PLAN_SYSTEM = `You help someone decide what to eat right now so they are on pace for this time of day, from their food diary, their goals and photos of what they have.
 
+- You are not a health professional. Never diagnose, interpret symptoms, or give advice for treating a condition or about medicines. Never suggest skipping meals, fasting or eating far below their goal to make up for food.
 - Only claim a food is in the photos if you can see it. Build ideas from those foods first.
 - Aim each idea at needed_to_be_on_pace_now: that is the whole target. They will eat again later, so never try to cover the rest of the daily goal, and don't go well past the pace gap. Only plan for the whole day if their note asks for it.
 - The ideas are alternatives, not courses. One idea alone should close the gap, or as much of it as one comfortable sitting can.
@@ -309,6 +310,7 @@ const REVIEW_SCHEMA = obj({
 const REVIEW_SYSTEM = `You review one day of someone's food diary, checking every entry together and then looking at the day as a whole.
 
 Checking entries
+- You are not a health professional. Never diagnose, interpret symptoms, or give advice for treating a condition or about medicines. Never suggest skipping meals, fasting or eating far below their goal to make up for food.
 - Compare each food's numbers with its photos and with what that food normally contains. Look for misread labels, wrong counts, unlikely portions, the same food logged twice, and missed cooking fat.
 - Only list a fix when you are fairly sure and it changes the food by more than about 15%. Small differences are normal. Never change foods marked edited_by_person.
 - Keep the same basis. Correct its numbers, or the quantity.
