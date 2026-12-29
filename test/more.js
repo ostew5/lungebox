@@ -12,6 +12,14 @@ A(g.goals.energy_kcal>=2900&&g.goals.energy_kcal<=3250,g.goals.energy_kcal);A.eq
 A(B.startingGoals({...p,aim:'same'}).goals.energy_kcal<g.goals.energy_kcal);A.equal(B.startingGoals({...p,age:16}),null);A.equal(B.startingGoals({...p,weight:''}),null);
 A.equal(B.startingGoals({...p,fat:{pct:18,method:'dexa'}}).usesLean,true);A.equal(B.startingGoals({...p,fat:{pct:18,method:'look'}}).usesLean,false);A(B.startingGoals({...p,approx:true}).low<g.low);
 A(B.startingGoals({...p,weight:140}).goals.protein_g<=160);for(const w of[40,60,100,160])for(const s of['m','f',''])for(const d of['sit','hard']){const q=B.startingGoals({...p,weight:w,sex:s,day:d,sessions:0}).goals;A(q.carbs_g>50&&q.energy_kcal>1300,JSON.stringify([w,s,d,q]))}
+// ---- sport in the starting goals: a state-league footballer isn't given a desk worker's numbers, and someone who only lifts is unchanged
+{const f={sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,aim:'same'},lift=B.startingGoals(f),ball=B.startingGoals({...f,sport:4,sportMins:90});
+ A(ball.goals.energy_kcal>=2350&&ball.goals.energy_kcal<=2650,ball.goals.energy_kcal);A(ball.goals.carbs_g>=295&&ball.goals.carbs_g<=400,ball.goals.carbs_g);A(ball.goals.energy_kcal>lift.goals.energy_kcal+200);
+ A.deepEqual(B.startingGoals({...f,sessions:3,sport:0}),B.startingGoals({...f,sessions:3}));const cut=B.startingGoals({...f,aim:'lose',sport:4,sportMins:90});A(cut.goals.energy_kcal>=30*B.leanKg(f)+B.trainingPerDay({...f,sport:4,sportMins:90})-25&&cut.goals.energy_kcal<ball.goals.energy_kcal);
+ // fuel: only a hard day adds, only beyond what the goal already counts, and part of it when losing
+ const p={...f,sport:4,sportMins:90},hard=[{kind:'match',effort:'hard',mins:90,title:'Football match'}],easy=[{...hard[0],effort:'easy'}],full=B.fuelBoost(hard,p,'same');
+ A(full.kcal>=250&&full.kcal<=450,full.kcal);A.equal(full.what,'football match, 90 min');A.equal(full.kcal,Math.round((B.sportKcal('match','hard',59,90)-B.trainingPerDay(p))/10)*10);
+ A.equal(B.fuelBoost(easy,p,'same').kcal,0);A(Math.abs(B.fuelBoost(hard,p,'lose').kcal-full.kcal/2)<=10);A.equal(B.fuelBoost(hard,{...p,sessions:7,sport:7,sportMins:120},'same').kcal,0,'already in the goal');A.equal(B.sessionLoad(90,'hard'),630);}
 // Hevy file: quotes, commas, newlines, pounds, warm-ups, date styles
 const head='"title","start_time","end_time","description","exercise_title","superset_id","exercise_notes","set_index","set_type","weight_kg","reps","distance_km","duration_seconds","rpe"';
 let h=T.parseHevy('\uFEFF'+head+'\r\n"Push, heavy","28 Dec 2026, 17:30","28 Dec 2026, 18:20","said ""hi""\nthere","Bench Press (Barbell)",,"",0,"warmup",40,10,,,\r\n"Push, heavy","28 Dec 2026, 17:30","28 Dec 2026, 18:20","","Bench Press (Barbell)",,"",1,"normal",80,8,,,8\r\n"Push, heavy","28 Dec 2026, 17:30","28 Dec 2026, 18:20","","Pull Up",,"",0,"normal",,10,,,\r\n');

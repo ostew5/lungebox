@@ -217,6 +217,10 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 .guy{position:relative}.guy canvas{display:block;width:100%;height:330px;touch-action:pan-y;cursor:grab;-webkit-user-select:none;user-select:none}
 .hero-me{margin:-6px 0 6px;text-align:center}.hero-me .more{margin-top:0}.mus .guy{flex:1;display:flex;flex-direction:column}.mus .guy canvas{flex:1;min-height:330px}.tiles .tile:first-child:nth-last-child(3){grid-column:1/-1;min-height:0}
 .who{display:grid;grid-template-columns:1fr 1fr;gap:10px}.who .choice{margin:0;padding:8px 8px 14px;text-align:center}.who canvas{display:block;width:100%;height:auto;aspect-ratio:3/5;border-radius:8px;margin-bottom:8px}
+.f input.when{width:170px}
+.pr{display:flex;align-items:center;gap:6px;color:#30d158;font-size:14px;margin:2px 0 6px;padding:0 8px}
+.pr svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.changes{margin:8px 0 12px;padding-left:20px}
 .cues{margin-top:12px}.cues p+p{margin-top:8px}.cues b{font-weight:600;margin-right:4px}.what{font-size:14px;min-height:44px;margin:-12px 0;padding:0 4px}
 .pending b{display:flex;align-items:center;gap:8px}
 .why-not{color:var(--grey);background:#000;font-size:14px;text-align:center;padding:6px 0;margin:0 auto 6px;max-width:608px}

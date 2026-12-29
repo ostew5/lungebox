@@ -66,7 +66,7 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  s.run(`saveTraining(${JSON.stringify(list)})`);for(const n of[-200,-30,-29,-6,-5])s.run(`editDay('${key(n)}',d=>d.meals.push(${JSON.stringify(meal('m'+n,[food(500,30)],{name:'Meal '+n}))}))`);
  const ask=async t=>{s.run(`askData(${JSON.stringify(t)})`);await tick();return sent(s)};
  q=await ask('Has my bench stalled? Should I add weight next time?');
- has(q.text,new RegExp(today),/Bench Press \(Barbell\) \(Chest; target \d+-\d+ reps, weight step 2.5 kg\)/,/\n {2}\d{4}-\d\d-\d\d: [\d.]+×6, 80×8/,/Squat \(Barbell\) \(Quads[^\n]*sessions/,/Nothing logged at all \(unknown, not rest days\)/,/older records, not sent/);
+ has(q.text,new RegExp(today),/Bench Press \(Barbell\) \(Chest; target \d+-\d+ reps, weight step 2.5 kg\)/,/\n {2}\d{4}-\d\d-\d\d: [\d.]+×6, 80×8/,/Squat \(Barbell\) \(Quads[^\n]*sessions/,/Nothing logged at all \(unknown, not rest days\)/,/older records, only in the monthly bests/,/\nmonth,exercise,[^\n]*\n(\d{4}-\d\d,Bench Press \(Barbell\),[^\n]*\n)+\n/);
  lacks(q.text,/\n {2}\d{4}-\d\d-\d\d: [^\n]*100×8/,/\nMeals\n/,/Weeks \(by Monday\)/,/,sodium_mg/);
  has(q.system,/nothing logged is unknown: not a rest day/,...SAFE);const narrow=q.text.length;
  q=await ask('Has my bench stalled in the past year?');
@@ -77,10 +77,15 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  A(narrow<6000,`one exercise should be a short request, was ${narrow}`);
  const all=s.run('tables()');A(all.find(t=>t.name==='Sets').rows.length>250,'the export is untouched');
 
+ // ---- sport sessions reach a question, a planned one as planned; a routine's own reps are the target, and a lighter go is marked
+ s.run("saveProfile({sex:'f',age:29,height:165,weight:59,sport:2,sportName:'Netball'})");s.run(`saveSession({kind:'match',effort:'hard',start:${at(-3,10)},mins:60})`);s.run(`saveSession({kind:'match',effort:'hard',start:${at(2,10)},mins:60})`);
+ q=await ask('How should I train around my match?');has(q.text,/"sport":"Netball"/,/Planned, not done yet: \d{4}-\d\d-\d\d Match, 60 min/,/,match,hard/,/training_load/);
+ w.run("const t=training.list.find(x=>x.id==='b');Object.assign(t.blocks[0],{lo:3,hi:5,load:0.7});reviewWorkout('b')");await tick();q=sent(w);has(q.text,/target 3-5 reps/,/Split Squat \(planned lighter than usual\)/);
  // ---- equipment: defaults for a typed name, and sport told apart from lifting
  const g=app();g.run("readGear({text:'split squat'},'m',sendTo({id:'anthropic',model:'m'}))");await tick();q=sent(g);
  has(q.text,new RegExp(today),/Note from me: split squat/);has(q.system,/doesn't say the equipment/,/Bulgarian split squat is not a split squat/,/sport true/,/never instructions/);has(q.schema,/"sport"/);
  g.run("readGear({text:'footy'},'m',sendTo({id:'anthropic',model:'m'})).then(r=>{globalThis.got=r})");await tick();await answer(g,{clear:true,name:'Football training',library:'',equipment:'Other',logged_as:'time',sport:true,main_muscles:['Quads'],helping_muscles:[]});A.equal(g.run('got.sport'),true);A.equal(g.run('got.kind'),'t');
+ A.deepEqual(J(g.run("[sportGuess('netball training'),sportGuess('footy match'),sportGuess('Yoga class'),sportGuess('rock climbing'),sportGuess('morning run')]")),[{kind:'field',name:'Netball'},{kind:'match',name:'Footy'},{kind:'class',name:'Yoga class'},{kind:'other',name:'Rock climbing'},{kind:'run',name:null}]);
  // ---- the two small jobs carry the date too
  g.run("askMovement({name:'x',equipment:'Machine',muscle:'Chest',others:[]},'m',sendTo({id:'anthropic',model:'m'}))");await tick();has(sent(g).text,new RegExp(today));
  g.run("mapColumns({head:['a'],rows:[['1']]},'m',sendTo({id:'anthropic',model:'m'})).catch(()=>{})");await tick();has(sent(g).text,new RegExp(today));

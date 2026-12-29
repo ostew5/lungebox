@@ -25,7 +25,7 @@ function GearForm({d, photo, save, text}) {
   // The gym fills itself in once it's known, unless you're editing or have typed one.
   useEffect(() => { if (!d.id && !free && settings.locate && !freshPlace()) locateGym(); }, []);
   useEffect(() => { if (!d.id && !typed && auto && auto !== g.gym) put({gym: auto}); }, [auto]);
-  const map = startMap(g.main, g.help), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
+  const map = startMap(g.main, g.help, g.type), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
   const [extra, setExtra] = useState(!!d.id), tucked = !extra && (!free || g.kind === 'w');
   const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
@@ -43,7 +43,7 @@ function GearForm({d, photo, save, text}) {
 
 /** After the camera, or after typing something the library doesn't have. s = {id (pending)} or {pick (called with the new name)}. */
 function NewGear({s}) {
-  const p = s.id ? gear.pending.find(x => x.id === s.id) : null, [d, setD] = useState(null), [closing, setClosing] = useState(false);
+  const p = s.id ? gear.pending.find(x => x.id === s.id) : null, [d, setD] = useState(null), [closing, setClosing] = useState(false), [asGear, setAsGear] = useState(false);
   if (closing) return null;
   if (s.id && !p) return html`<${Sheet} title="Add equipment"><p class="grey">This one is already sorted.</p><//>`;
   const photo = p && p.photos[0], live = p && p.live && active && !active.editing, it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
@@ -71,8 +71,11 @@ function NewGear({s}) {
     if (!live) notice(`Using ${twin.name}`);
   };
   const back = it && !d && p ? () => setPending(p.id, {status: 'typed'}) : d ? () => setD(null) : null;
-  return html`<${Sheet} title=${it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
-    ${it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
+  // A sport or a class isn't a lift, so the offer is to log a session of it.
+  const sport = it && it.sport && !asGear, logIt = () => { setClosing(true); if (p) dropPending(p.id); swapSheet('sport', {guess: sportGuess(it.name)}); };
+  return html`<${Sheet} title=${sport ? 'Sport or activity' : it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
+    ${sport ? html`<p class="lead">${it.name} isn't a lift.</p><p class="grey" style="margin-bottom:14px">Log it as a session, with how long it took and how hard it felt.</p><button class="btn main" onClick=${logIt}>Log a session</button><button class="btn" onClick=${() => setAsGear(true)}>Add it as an exercise instead</button>`
+      : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
       : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
       : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
         <${TypeBox} key=${p ? p.id : 't'} start=${p ? p.note : ''} chose=${setD} none=${unknown} noneText=${aiReady() ? 'Work out what it uses' : 'Set it up yourself'}/>
@@ -82,11 +85,11 @@ function NewGear({s}) {
 function EditGear({s: {id}}) {
   const g = gear.list.find(x => x.id === id);
   if (!g) return null;
-  const top = Math.max(0, ...Object.values(g.start)), d = {...g, gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
+  const top = Math.max(0, ...Object.values(g.start)), d = {...g, step: settings.lb ? g.step : stepOf(g), gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
   const save = x => {
     const at = isFree(x) ? '' : (x.gym || '').trim(), gym = at ? gymNamed(at) : null;
     const start = startMap(x.main, x.help);
-    editGear(id, {name: x.name.trim(), gym, step: x.step, equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
+    editGear(id, {name: x.name.trim(), gym, ...(x.step !== d.step ? {step: x.step, stepSet: true} : {}), equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
   return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} save=${save} text="Save"/>

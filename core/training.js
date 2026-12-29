@@ -50,7 +50,7 @@ function parseHevy(text) {
 const overlap = (a, b) => Math.abs(a.start - b.start) < HOUR / 2 || (a.start < b.end && b.start < a.end);
 /** The same session seen twice: by two sources, or two of the phone's bare times. Workouts logged here or imported are otherwise only ever replaced by id,
  *  and a row with only a date has no time to compare. */
-const sameSession = (a, b) => !a.untimed && !b.untimed && (a.from !== b.from || a.from === 'phone') && overlap(a, b);
+const sameSession = (a, b) => !a.untimed && !b.untimed && (a.from !== b.from || a.from === 'phone') && overlap(a, b) && !(a.sport && hasSets(b)) && !(b.sport && hasSets(a));
 /** Imports of bare dates used to be known by the date alone. */
 const sameImport = (old, w) => old.id === w.id || (!!w.untimed && old.id === `import-${w.start}` && old.title === w.title);
 /** Adds workouts without doubling up. A Hevy export has the weights, so it replaces the phone's copy of the same session. */
@@ -61,11 +61,14 @@ function mergeWorkouts(old, more) {
     if (i < 0) i = out.findIndex(x => sameSession(x, w));
     // Best copy wins: logged here, then Hevy, then the phone's bare times.
     const rank = x => (x.from === 'forkcast' ? 2 : hasSets(x) ? 1 : 0);
-    if (i < 0) out.push(w); else if (rank(w) >= rank(out[i])) out[i] = {...w, ...((out[i].photos || []).length ? {photos: [...new Set([...out[i].photos, ...(w.photos || [])])]} : {})};
+    // A time you set yourself stays, and a sport session remembers the phone's copy of it.
+    if (i < 0) out.push(w);
+    else if (rank(w) >= rank(out[i])) out[i] = {...w, ...(out[i].timed ? {start: out[i].start, end: out[i].end, timed: true} : {}), ...(out[i].from === 'phone' && w.sport && !w.phone ? {phone: out[i].id} : {}), ...((out[i].photos || []).length ? {photos: [...new Set([...out[i].photos, ...(w.photos || [])])]} : {})};
+    else if (out[i].sport && w.from === 'phone' && !out[i].phone) out[i] = {...out[i], phone: w.id};
   }
   return out.sort((a, b) => a.start - b.start);
 }
-const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps, 0);
+const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps * (s.side ? 2 : 1), 0);
 
 /** Best effort per exercise: estimated one-rep max (Epley), or plain reps for bodyweight work. */
 function bests(w) {

@@ -14,7 +14,7 @@ const ROUTINE_SCHEMA = obj({
     name: str('Short name, e.g. "Upper A"'),
     exercises: {type: 'array', items: obj({
       name: str('Exact name from the library'), sets: num('Working sets, 1 to 6'), reps_low: num('Bottom of the rep range. For timed exercises, seconds.'), reps_high: num('Top of the rep range. For timed exercises, seconds.'),
-      rest_seconds: num('Rest between sets'), superset_with_next: {type: 'boolean', description: 'True to alternate with the next exercise'}, note: str('One short cue, or empty'),
+      rest_seconds: num('Rest between sets'), load_percent: num('Weight to use, as a percent of what they would normally lift for this exercise. 100 is normal. Use less for lighter, fast, power or easy days, e.g. 70. 0 for bodyweight only.'), superset_with_next: {type: 'boolean', description: 'True to alternate with the next exercise'}, note: str('One short cue, or empty'),
     })},
   })},
 });
@@ -29,6 +29,9 @@ async function buildRoutines(ask, context, names, model, send, kit = {}) {
 - Fit the time: about 3 minutes per working set for big lifts and 2 for small ones, rest included.
 - Cover each main muscle about twice a week if days allow, with 10 to 20 hard sets a week, and fewer for a beginner.
 - Big compound lifts first. Prefer lifts they already do.
+- For timed moves and cardio, give seconds in reps_low and reps_high.
+- A day lighter than usual gets load_percent, not only a note.
+- If they play a sport, fit the gym around it.
 - Avoid anything that clashes with an injury or limit they mention.
 - If their notes give a match, race or training day: put the weekday in each day's name, keep hard or new work at least 2 days before it, and nothing that leaves them sore.
 - To progress: more reps first, then the smallest weight step.
@@ -42,7 +45,7 @@ ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${tod
       if (join && !ss) ss = 'ABCDEF'[used++ % 6];
       const mine = ss;
       if (!join) ss = '';
-      return {ex: by[e.name.toLowerCase()], note: aiText(e.note), rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
+      return {ex: by[e.name.toLowerCase()], ...(e.load_percent >= 0 && e.load_percent < 100 && e.load_percent !== null && e.load_percent !== '' ? {load: whole(e.load_percent, 0, 99, 100) / 100} : {}), note: aiText(e.note), rest: whole(e.rest_seconds, 0, 600, 120), ss: mine, lo, hi, sets: [...Array(whole(e.sets, 1, 8, 3))].map(() => ({type: 'normal', kg: null, reps: hi}))};
     })};
   }).filter(d => d.blocks.length);
   if (!days.length) throw new Error('No usable routine came back. Try again with a bit more detail.');
@@ -59,7 +62,7 @@ async function reviewSession(session, history, context, model, send) {
 
 - Judge progress by weight and reps on working sets. One flat session is normal.
 - targets gives each exercise's rep range and smallest weight step. Top of the range on every working set: add one step next time. Otherwise keep the weight and add reps. Never add more than one step.
-- "added to bodyweight" is extra load on a bodyweight exercise.
+- "added to bodyweight" is extra load on a bodyweight exercise. An exercise planned lighter is not a drop.
 - If performance dropped, food, sleep or soreness may explain it. Mention them only when the data shows it, and say "may".
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${todayLine()}\n${JSON.stringify({session, recent_sessions_of_these_exercises: history, ...context})}`}]}], output_config: {format: {type: 'json_schema', schema: SESSION_SCHEMA}}}, send);
   return {verdict: aiText(out.verdict, 'No summary came back.'), points: aiTexts(out.points), next_time: aiObjects(out.next_time).map(n => ({exercise: aiText(n.exercise), advice: aiText(n.advice)})).filter(n => n.advice)};
