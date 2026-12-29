@@ -103,5 +103,27 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   done(9,[[80,8]]);const two=done(5,[[85,8]]),four=done(3,[[87.5,8],[90,5]]),find=id=>`training.list.find(w=>w.id==='${id}')`,heavy=()=>r.run(`${find(four)}.records.some(x=>x.kind==='weight')`);
   A(heavy());A.equal(r.run(`recordSet(blocksOf(${find(four)})[0],${find(four)}.records).kg`),90);
   r.run(`editWorkout(${find(two)});setSet(0,0,{kg:92.5});finishWorkout(false)`);A(!heavy());}
+ // ---- routines stay yours: weights and reps are kept without asking, anything else only if you say so
+ {const r=app({gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]})}),blocks=[['Bench Press (Barbell)',['warmup','normal','normal']],['Bicep Curl (Dumbbell)',['normal','normal']]].map(([ex,t],i)=>({id:'r'+i,ex,note:i?'':'Seat 3',rest:0,ss:'',sets:t.map(type=>({type,kg:40,reps:8}))}));
+  r.run(`saveRoutines([{id:'p',name:'Push',blocks:${JSON.stringify(blocks)}}])`);const start=()=>r.run("startWorkout(routines.list[0])"),changes=()=>J(r.run("routineChanges(routines.list[0],active.blocks)")),saved=()=>J(r.run('routines.list[0].blocks'));
+  start();A.equal(r.run('active.blocks[0].note'),'');A.equal(r.run('active.blocks[0].pin'),'Seat 3');r.run("setSet(0,1,{kg:50,reps:6});logSet(0,1);setSet(0,0,{kg:20,reps:10});logSet(0,0)");A.deepEqual(changes(),[]);r.run('finishWorkout(false)');
+  A.deepEqual(saved()[0].sets.map(s=>[s.kg,s.reps]),[[20,10],[50,6],[40,8]],'new weights are kept, unticked sets as they were');A.equal(saved()[0].note,'Seat 3');A.equal(saved()[0].id,'r0');
+  // a swap, an added drop set and a one-off note, then keep it as it was
+  const was=saved();start();r.run("saveActive({...active,blocks:active.blocks.map((b,i)=>i?b:{...b,ex:'Chest Press (Machine)',note:'bench taken',pin:'',sets:[...b.sets,newSet('drop')]})});setSet(0,1,{kg:60,reps:8});logSet(0,1)");
+  A.deepEqual(changes(),['Swapped Bench Press (Barbell) for Chest Press (Machine)','Chest Press (Machine): 4 sets, not 3']);r.run('finishWorkout(false)');A.deepEqual(saved(),was);A.equal(r.run("training.list.at(-1).blocks[0].note"),'bench taken');
+  start();r.run("saveActive({...active,blocks:[active.blocks[1],{...active.blocks[0],note:'today only'},newBlock('Plank')]});setSet(1,1,{kg:50,reps:8});logSet(1,1)");A.deepEqual(changes(),['Changed the order'],'an added exercise that was never done is left out');
+  r.run('finishWorkout(true)');A.deepEqual(saved().map(b=>[b.ex,b.note,b.id]),[['Bicep Curl (Dumbbell)','','r1'],['Bench Press (Barbell)','Seat 3','r0']]);
+  start();r.run("saveActive({...active,blocks:[active.blocks[0]]});setSet(0,0,{kg:10,reps:8});logSet(0,0)");A.deepEqual(changes(),['Removed Bench Press (Barbell)']);r.run('discardWorkout()');
+  // ---- rest: nothing chosen means the usual rest, longer for heavy barbell lifts. Only picking Off is off
+  const rest=b=>{r.g.b=b;return r.run('restOf(b)')};A.equal(rest({ex:'Bicep Curl (Dumbbell)',rest:0}),120);A.equal(rest({ex:'Bench Press (Barbell)',rest:0}),180);A.equal(rest({ex:'Bench Press (Barbell)',rest:0,off:true}),0);A.equal(rest({ex:'Bench Press (Barbell)',rest:90}),90);
+  r.run('saveSettings({rest:90})');A.equal(rest({ex:'Bench Press (Barbell)'}),90);r.run('saveSettings({autoRest:false,rest:120})');A.equal(rest({ex:'Bench Press (Barbell)',rest:0}),0);r.run('saveSettings({autoRest:true})');
+  start();r.run("setSet(0,0,{kg:10,reps:8});logSet(0,0)");A(r.run('active.restUntil')>Date.now()+110e3,'a routine with nothing chosen starts the timer');r.run('discardWorkout()');}
+ // ---- the set line shows a best as soon as it's logged, the same one the summary names
+ {const before=[{blocks:[{ex:'Deadlift (Barbell)',sets:[{type:'normal',kg:152.5,reps:6}]}]}],live=[{ex:'Deadlift (Barbell)',sets:[{type:'warmup',kg:200,reps:1,done:1},{type:'normal',kg:160,reps:6,done:2},{type:'normal',kg:160,reps:6,done:3},{type:'normal',kg:170,reps:2}]}];
+  const best=()=>[...W.bestSets(live,before)].map(s=>live[0].sets.indexOf(s));A.deepEqual(best(),[1]);live[0].sets[3].done=4;A.deepEqual(best().sort(),[1,3]);A.deepEqual([...W.bestSets(live,[])],[],'the first time is no record');}
+ // ---- the export has the note typed on an exercise, and questions can see every month
+ {const t=Date.now()-200*864e5,r=app({workouts:JSON.stringify({list:[{id:'o',start:t,end:t+36e5,title:'Pull',type:'strength',from:'forkcast',blocks:[{id:'b',ex:'Deadlift (Barbell)',note:'mixed grip',ss:'',sets:[{type:'normal',kg:100,reps:5},{type:'normal',kg:100,reps:5}]}]}]})});
+  const sets=J(r.run("tables().find(s=>s.name==='Sets')")),n=sets.cols.findIndex(c=>c.h==='note');A.deepEqual(sets.rows.map(x=>x[n]),['mixed grip','']);
+  A.match(r.run('snapshot()'),/Monthly bests over the whole history[^]*\d{4}-\d\d,Deadlift \(Barbell\),1,116\.7,1000/);}
  fs.writeFileSync('/tmp/f.xlsx',Buffer.from(a.g.file,'base64'));console.log('train ok');
 })().catch(e=>{console.error(e);process.exit(1)});

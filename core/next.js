@@ -5,7 +5,7 @@
 const WEEK_SETS = 10, TODAY_MOST = 9, EACH = 3; // 10 hard sets a week for each muscle is the research. CHOICE: the most sets for one muscle in a day, and sets per exercise
 const FAMILY = {Chest: 'push', Shoulders: 'push', Triceps: 'push', Lats: 'pull', 'Upper back': 'pull', Traps: 'pull', Biceps: 'pull', Forearms: 'pull', Quads: 'legs', Hamstrings: 'legs', Glutes: 'legs', Adductors: 'legs', Calves: 'legs', 'Lower back': 'legs', Core: 'core'};
 const FAMILY_NAME = {push: 'pushing', pull: 'pulling', legs: 'legs', core: 'core'};
-const setSecs = b => ((b && b.rest) || settings.rest || 90) + 40;
+const setSecs = b => ((b && restOf(b)) || settings.rest || 90) + 40;
 /** Minutes you usually train for, from your last 10 workouts. */
 function usualMinutes() { const m = tracked().filter(w => w.from === 'forkcast').slice(-10).map(w => (w.end - w.start) / 60000).filter(x => x >= 15 && x <= 240).sort((a, b) => a - b); return m.length >= 3 ? Math.round(m[Math.floor(m.length / 2)] / 5) * 5 : 60; }
 /** Returns {finish, items: [{name, sets, why, mins}], gaps, focus, minutes, mins}. minutes = time left, or null to work it out. */

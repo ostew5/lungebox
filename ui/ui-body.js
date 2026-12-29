@@ -140,6 +140,8 @@ function You() {
 /* ---------- first run: the same questions, one at a time ---------- */
 function Setup() {
   const old = profile || {}, [step, setStep] = useState(0);
+  // Leaving it any way, Skip or Back, counts as seen.
+  useEffect(() => () => saveSettings({setupDone: true}), []);
   const [p, setP] = useState({sex: '', age: '', height: '', weight: '', day: 'mix', sessions: 3, approx: true, ...old, aim: settings.aim, ...(!old.approx && lastBody('kg') ? {weight: lastBody('kg').v} : {}), fat: null, method: old.fat ? old.fat.method : '', pct: old.fat ? old.fat.pct : '', neck: '', waist: '', hip: '', ...(lastBody('tape') || {v: {}}).v, look: null});
   const set = o => setP({...p, ...o});
   // Approximate mode shows a starting value before it is touched, so use what is on screen.

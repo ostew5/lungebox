@@ -18,9 +18,9 @@ Low Cable Fly Crossovers|Chest|Cable|w|Shoulders
 Push Up|Chest|Bodyweight|b|Triceps,Shoulders
 Chest Dip|Chest|Bodyweight|b|Triceps,Shoulders
 Pullover (Dumbbell)|Chest|Dumbbell|w|Lats
-Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps
+Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps,Traps
 Overhead Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
-Seated Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps
+Seated Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps,Traps
 Shoulder Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
 Shoulder Press (Machine Plates)|Shoulders|Machine|w|Triceps
 Arnold Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
@@ -41,7 +41,7 @@ Lat Pulldown (Cable)|Lats|Cable|w|Biceps,Upper back
 Lat Pulldown (Machine)|Lats|Machine|w|Biceps,Upper back
 Lat Pulldown - Close Grip (Cable)|Lats|Cable|w|Biceps
 Straight Arm Lat Pulldown (Cable)|Lats|Cable|w|
-Bent Over Row (Barbell)|Upper back|Barbell|w|Lats,Biceps
+Bent Over Row (Barbell)|Upper back|Barbell|w|Lats,Biceps,Lower back
 Bent Over Row (Dumbbell)|Upper back|Dumbbell|w|Lats,Biceps
 Pendlay Row (Barbell)|Upper back|Barbell|w|Lats,Biceps
 Dumbbell Row|Upper back|Dumbbell|w|Lats,Biceps
@@ -51,7 +51,7 @@ Seated Row (Machine)|Upper back|Machine|w|Lats,Biceps
 Chest Supported Incline Row (Dumbbell)|Upper back|Dumbbell|w|Lats,Biceps
 T Bar Row|Upper back|Barbell|w|Lats,Biceps
 Inverted Row|Upper back|Bodyweight|b|Biceps,Lats
-Deadlift (Barbell)|Lower back|Barbell|w|Glutes,Hamstrings,Traps
+Deadlift (Barbell)|Lower back|Barbell|w|Quads,Glutes,Hamstrings,Traps
 Deadlift (Trap Bar)|Glutes|Barbell|w|Quads,Hamstrings,Lower back
 Sumo Deadlift (Barbell)|Glutes|Barbell|w|Quads,Hamstrings,Lower back
 Rack Pull (Barbell)|Lower back|Barbell|w|Traps,Glutes
@@ -83,7 +83,7 @@ Triceps Dip|Triceps|Bodyweight|b|Chest,Shoulders
 Seated Dip Machine|Triceps|Machine|w|Chest
 Bench Dip|Triceps|Bodyweight|b|Chest
 Triceps Kickback (Dumbbell)|Triceps|Dumbbell|w|
-Squat (Barbell)|Quads|Barbell|w|Glutes,Lower back
+Squat (Barbell)|Quads|Barbell|w|Glutes,Adductors,Lower back
 Front Squat|Quads|Barbell|w|Glutes,Core
 Squat (Smith Machine)|Quads|Machine|w|Glutes
 Goblet Squat|Quads|Dumbbell|w|Glutes
@@ -105,7 +105,7 @@ Single Leg Romanian Deadlift (Dumbbell)|Hamstrings|Dumbbell|w|Glutes
 Lying Leg Curl (Machine)|Hamstrings|Machine|w|
 Seated Leg Curl (Machine)|Hamstrings|Machine|w|
 Nordic Hamstrings Curls|Hamstrings|Bodyweight|b|
-Hip Thrust (Barbell)|Glutes|Barbell|w|Hamstrings
+Hip Thrust (Barbell)|Glutes|Barbell|w|Hamstrings,Quads
 Hip Thrust (Machine)|Glutes|Machine|w|Hamstrings
 Glute Bridge|Glutes|Bodyweight|b|Hamstrings
 Glute Kickback (Machine)|Glutes|Machine|w|

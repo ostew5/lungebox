@@ -85,7 +85,7 @@ const STARTERS = ['Am I eating enough to gain muscle?', 'Which lifts have stalle
 function Ask() {
   const [q, setQ] = useState(''), busy = asks.list.some(a => a.status === 'working'), send1 = x => { setQ(''); askData(x); };
   useEffect(() => { window.onDictate = t => setQ(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
-  return html`<${Sheet} title="Ask about your data"><${NeedsAi}/><p class="grey" style="margin:4px 0 14px">Uses your last 6 weeks of food, workouts and check-ins.</p>
+  return html`<${Sheet} title="Ask about your data"><${NeedsAi}/><p class="grey" style="margin:4px 0 14px">Uses your last 6 weeks of food, workouts and check-ins, and your monthly bests for each exercise.</p>
     <div class="dictate"><textarea class="text" aria-label="Question" placeholder="What do you want to know?" value=${q} onInput=${e => setQ(e.target.value)}/><button class="round" aria-label="Dictate a question" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>
     <button class="btn main" style="margin-top:10px" disabled=${!q.trim() || busy || !aiReady()} onClick=${() => send1(q.trim())}>${busy ? 'Working on it' : 'Ask'}</button>
     ${!asks.list.length && html`<h2>Try</h2>${STARTERS.map(x => html`<button class="btn lft" disabled=${busy || !aiReady()} onClick=${() => send1(x)}>${x}</button>`)}`}

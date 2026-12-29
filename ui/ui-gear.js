@@ -19,7 +19,7 @@ function GearForm({d, photo, save, text}) {
   // The gym fills itself in once it's known, unless you're editing or have typed one.
   useEffect(() => { if (!d.id && !free && settings.locate && !freshPlace()) locateGym(); }, []);
   useEffect(() => { if (!d.id && !typed && auto && auto !== g.gym) put({gym: auto}); }, [auto]);
-  const map = startMap(g.main, g.help), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
+  const map = startMap(g.main, g.help, g.type), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
   const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
     <div class="card tight"><div class="f"><label for="gn">Name</label><input id="gn" class="wide" value=${g.name} onInput=${e => put({name: e.target.value})}/></div>
@@ -62,11 +62,11 @@ function NewGear({s}) {
 function EditGear({s: {id}}) {
   const g = gear.list.find(x => x.id === id);
   if (!g) return null;
-  const top = Math.max(0, ...Object.values(g.start)), d = {...g, gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
+  const top = Math.max(0, ...Object.values(g.start)), d = {...g, step: settings.lb ? g.step : stepOf(g), gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
   const save = x => {
     const at = isFree(x) ? '' : (x.gym || '').trim(), gym = at ? gymNamed(at) : null;
     const start = startMap(x.main, x.help);
-    editGear(id, {name: x.name.trim(), gym, step: x.step, equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
+    editGear(id, {name: x.name.trim(), gym, ...(x.step !== d.step ? {step: x.step, stepSet: true} : {}), equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
   return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} save=${save} text="Save"/>
