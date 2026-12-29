@@ -66,7 +66,9 @@ function SetRow({b, bi, s, si, kind, best}) {
     // A double tap is one tick, not a tick and then an untick, even if the row has moved under the finger.
     const key = b.id + si, at = Date.now(), near = (e.clientX || e.clientY) && Math.abs(e.clientX - lastTick.x) < 30 && Math.abs(e.clientY - lastTick.y) < 30;
     if (at - lastTick.at < 500 && (key === lastTick.key || near)) return;
-    lastTick = {at, key, x: e.clientX, y: e.clientY};
+    // A tick that didn't take can be tried again straight away.
+    const took = () => { lastTick = {at, key, x: e.clientX, y: e.clientY}; };
+    if (s.done || complete(h, kind)) took();
     if (s.done) set({done: null, left: undefined, sug: undefined}); else if (!logSet(bi, si, active.editing ? active.last : active.past ? active.start : Date.now())) notice(s.bad ? TYPO[Object.keys(s.bad)[0]] : h.advice && h.advice.open ? 'Type how many you did, then tick' : 'Fill in this set first'); else if (b.ss && s.type !== 'warmup') showPartner(bi); };
   // Clears the weight and puts the cursor back in its box.
   const fix = e => { const block = e.target.closest('.block'); set({kg: null, done: null, left: undefined, sug: undefined}); setTimeout(() => block.querySelector(`[aria-label="Weight, ${tag}"]`).focus(), 30); };
