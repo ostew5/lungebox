@@ -229,6 +229,7 @@ function show(name) {
   document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   $('capture').hidden = !cam;
   $('app').hidden = cam;
+  document.documentElement.classList.toggle('cam', cam);
   if (cam) startCamera(); else { stopCamera(); if (booted) onTab(name); }
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); };
@@ -260,6 +261,7 @@ window.Native = {
   country: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('Australia/') ? 'AU' : new Intl.Locale(navigator.language).region || ''; } catch (e) { return ''; } },
   takeQueue: () => { const q = JSON.stringify(readQueue()); localStorage.removeItem('servings.queue'); return q; },
   tab: () => (tab === 'camera' ? 'me' : tab),
+  tabBar: show => document.documentElement.classList.toggle('nobar', !show),
   go: show,
   ask: () => { setMode(true); show('camera'); },
   locate: () => {

@@ -7,6 +7,7 @@ function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
   redraw = () => { tick(n => n + 1); tellGlance(); };
   useEffect(tellGlance, []);
+  useEffect(() => Native.tabBar(!mustAccept()));
   useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
   useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
   return html`<${Tab}/>${WIDE.matches && sheetOpen() && html`<div class="shade" onClick=${() => closeSheet()}/>`}${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
@@ -21,7 +22,8 @@ window.onStart = what => {
   if (r && !active) startWorkout(r);
   if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
 };
-window.onBack = () => { if (!sheetOpen()) return false; closeSheet(); return true; };
+// Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
+window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; closeSheet(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };

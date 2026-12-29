@@ -66,6 +66,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private WebView web;
     private FrameLayout stage;
     private LinearLayout nav;
+    private boolean noBar, typing; // why the tab bar might be hidden
     private CaptureScreen capture;
     private Cam cam;
     private KeyVault vault;
@@ -110,10 +111,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         // Give the keyboard the room: hide the tab bar while it is up.
         root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int b, int a1, int a2, int a3, int a4) {
-                final int vis = b - t < getResources().getDisplayMetrics().heightPixels * 0.75f ? View.GONE : View.VISIBLE;
-                if (nav.getVisibility() != vis) nav.post(new Runnable() {
-                    @Override public void run() { nav.setVisibility(vis); }
-                });
+                typing = b - t < getResources().getDisplayMetrics().heightPixels * 0.75f;
+                nav.post(new Runnable() { @Override public void run() { placeBar(); } });
             }
         });
         setContentView(root);
@@ -186,6 +185,11 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         return bar;
     }
 
+    private void placeBar() {
+        int vis = typing || noBar && !"camera".equals(tab) ? View.GONE : View.VISIBLE;
+        if (nav.getVisibility() != vis) nav.setVisibility(vis);
+    }
+
     private void show(String name) {
         tab = name;
         boolean camera = "camera".equals(name);
@@ -207,6 +211,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (web != null) web.setVisibility(camera ? View.INVISIBLE : View.VISIBLE);
         capture.setVisibility(camera ? View.VISIBLE : View.INVISIBLE);
         if (!camera) js("window.onTab&&onTab(" + JSONObject.quote(name) + ")");
+        placeBar();
         updateCamera();
     }
 
@@ -733,6 +738,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
         @JavascriptInterface public String tab() { return tab; }
 
+        @JavascriptInterface public void tabBar(final boolean show) {
+            runOnUiThread(new Runnable() { @Override public void run() { noBar = !show; placeBar(); } });
+        }
         @JavascriptInterface public void go(final String name) {
             runOnUiThread(new Runnable() { @Override public void run() { show(name); } });
         }
