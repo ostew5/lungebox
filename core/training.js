@@ -48,23 +48,29 @@ function parseHevy(text) {
 }
 
 const overlap = (a, b) => Math.abs(a.start - b.start) < HOUR / 2 || (a.start < b.end && b.start < a.end);
+/** The same session seen twice: by two sources, or two of the phone's bare times. Workouts logged here or imported are otherwise only ever replaced by id,
+ *  and a row with only a date has no time to compare. */
+const sameSession = (a, b) => !a.untimed && !b.untimed && (a.from !== b.from || a.from === 'phone') && overlap(a, b);
+/** Imports of bare dates used to be known by the date alone. */
+const sameImport = (old, w) => old.id === w.id || (!!w.untimed && old.id === `import-${w.start}` && old.title === w.title);
 /** Adds workouts without doubling up. A Hevy export has the weights, so it replaces the phone's copy of the same session. */
 function mergeWorkouts(old, more) {
   const out = [...old];
   for (const w of more) {
-    const i = out.findIndex(x => x.id === w.id || overlap(x, w));
+    let i = out.findIndex(x => sameImport(x, w));
+    if (i < 0) i = out.findIndex(x => sameSession(x, w));
     // Best copy wins: logged here, then Hevy, then the phone's bare times.
     const rank = x => (x.from === 'forkcast' ? 2 : hasSets(x) ? 1 : 0);
     if (i < 0) out.push(w); else if (rank(w) >= rank(out[i])) out[i] = {...w, ...((out[i].photos || []).length ? {photos: [...new Set([...out[i].photos, ...(w.photos || [])])]} : {})};
   }
   return out.sort((a, b) => a.start - b.start);
 }
-const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps).reduce((t, s) => t + s.kg * s.reps, 0);
+const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps, 0);
 
 /** Best effort per exercise: estimated one-rep max (Epley), or plain reps for bodyweight work. */
 function bests(w) {
   const b = {};
-  for (const s of flatSets(w)) if (!s.warm && s.reps > 0) { const v = s.kg > 0 ? e1rm(s.kg, s.reps) : s.reps, k = s.ex + (s.kg > 0 ? '' : ' (reps)'); if (v > (b[k] || 0)) b[k] = v; }
+  for (const s of flatSets(w)) if (!s.warm && s.reps > 0 && !assisted(s.ex)) { const v = s.kg > 0 ? e1rm(s.kg, s.reps) : s.reps, k = s.ex + (s.kg > 0 ? '' : ' (reps)'); if (v > (b[k] || 0)) b[k] = v; }
   return b;
 }
 /** Each workout against the same person's last three goes at the same exercises. {id: +0.03} means 3% better. */
