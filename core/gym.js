@@ -335,7 +335,9 @@ function goEasy(g, b, p) {
   if (!(older || fresh) || !here || g.kind !== 'w' || p.fast || p.lighter) return p;
   const step = stepOf(g), one = toStep(here.kg + step), most = older ? one : Math.max(one, toStep(Math.floor(here.kg * 1.2 / step) * step)), easy = saidLeft(here) > p.rest;
   if (!(p.kg > most)) return easy ? {...p, gentle: true} : p;
-  return {...p, kg: most, low: Math.min(p.low, most), high: most, same: false, gentle: true};
+  // The reps were worked out for the heavier weight, so with reps to spare they are worked out again for this one.
+  const reps = easy ? Math.max(p.reps, Math.min(p.hi, Math.round((here.kg * (1 + (here.reps + saidLeft(here)) / 30) / most - 1) * 30 - p.rest))) : p.reps;
+  return {...p, kg: most, reps, low: Math.min(p.low, most), high: most, same: false, gentle: true};
 }
 /** The last working set, today or last time, was missed (0 reps): ask for less weight, or fewer reps where there is none. */
 function comeDown(g, b, p) {

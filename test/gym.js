@@ -215,6 +215,9 @@ console.log(`thirteen sets: ${rows.length-out.length} within a rep or a step`);}
  a.run("training={list:H.map((k,i)=>({id:'w'+i,start:Date.now()-(9-i)*864e5,end:Date.now()-(9-i)*864e5+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'M',ss:'',sets:[{...newSet(),kg:k,reps:10,done:1}]}]}))}");
  a.run(`startWorkout(null);saveActive({...active,blocks:[{...newBlock('M'),sets:[{...newSet(),kg:${kg},reps:12,left:${left},done:Date.now()},newSet()]}]})`);const p=JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'));return[p,a.run('adviceWhy(active.blocks[0],adviceFor(active.blocks[0]))')]};
 for(const kg of[10,15,20,50]){const[p,why]=go(30,[],kg,12);A(p.kg<=Math.max(kg+5,kg*1.2),`new: ${kg} -> ${p.kg}`);A.match(why,/^Easy is right for today\. /)}
+// The reps go with the weight it is held to, not with the two steps it would otherwise have taken.
+{const a=app();a.run("saveProfile({sex:'m',weight:80,height:180,age:58});addGear(fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')));gear.since=0;startWorkout(null);saveActive({...active,blocks:[{...newBlock('Leg Press (Machine)'),lo:6,hi:10,sets:[{...newSet(),kg:60,reps:10,left:4,done:Date.now()},newSet()]}]})");
+ const p=JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'));A.deepEqual([p.kg,p.reps],[65,9],JSON.stringify(p));}
 const[o]=go(58,[40,40,40],50,12);A.equal(o.kg,55,'one step from 50');A.equal(go(58,[],100,12)[0].kg,105);A(!go(30,[40,40,40],50,12)[0].gentle,'someone young who has lifted before is not held back');}
 
 // ---- drop sets, to failure, half steps, warm-ups, dumbbells, walking
