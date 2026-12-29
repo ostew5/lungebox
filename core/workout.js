@@ -25,6 +25,8 @@ const loadOf = b => (b.load >= 0 && b.load < 1 ? b.load : b.load ? 1 : /\blighte
 /** Jumps, power, prehab and bodyweight work: a rep range for building muscle says nothing about these. */
 const offRangeFine = (name, kind) => kind !== 'w' || /jump|hop\b|bound|throw|slam|swing|clean|snatch|jerk|plyo|sprint|nordic|copenhagen|calf raise|band|face pull|bird dog|dead bug|pall?off|monster walk|clamshell/i.test(name);
 const hasSets = w => blocksOf(w).length > 0;
+/** How long a session really was: one typed in afterwards has a clock of a minute or two, so its timed sets count. */
+const sessionMinutes = w => Math.round(Math.max(w.end - w.start, blocksOf(w).reduce((t, b) => t + b.sets.reduce((s, x) => s + (x.secs || 0), 0), 0) * 1000) / 60000);
 /** Epley, only where it holds up: one to fifteen reps. */
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 && reps <= 15 ? (reps === 1 ? kg : kg * (1 + reps / 30)) : 0);
 

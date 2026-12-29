@@ -102,6 +102,8 @@ function Idea({i, n}) {
     const p = standing(t[k] + i[k], goalRange(k, g[k]));
     return {name: x.name, tone: p.state === 'in' ? 'good' : p.state === 'over' ? 'warn' : 'grey', text: standingText(x, p)};
   };
+  // A whole day of meals isn't something to log as one.
+  const wholeDay = i.portions.some(p => /^(breakfast|lunch|dinner|snacks?):/i.test(p));
   const lifts = [after('protein_g'), after('energy_kcal')].filter(Boolean);
   return html`<div class="card item"><strong style="font-size:18px">${i.title}</strong><p style="margin-top:4px">${i.why}</p>
     <div class="stats"><div class="stat"><small>${settings.kj ? 'Energy' : 'Calories'}</small>${energy(i.energy_kcal)}${settings.kj ? ' kJ' : ''}</div>
@@ -109,7 +111,7 @@ function Idea({i, n}) {
     <ul>${i.portions.map(p => html`<li>${p}</li>`)}</ul><p class="grey">${i.how}</p>
     ${i.to_buy.length > 0 && html`<p class="hint warn">Not seen in your photos: ${i.to_buy.join(', ')}</p>`}
     ${lifts.length > 0 && html`<div class="after"><small class="grey">${later ? `With this on ${dayName(k)}` : 'After eating this'}</small>${lifts.map(l => html`<p><span>${l.name}</span><span class=${l.tone}>${l.text}</span></p>`)}</div>`}
-    <button class="btn" style="background:var(--raise);margin-top:14px" disabled=${had} onClick=${() => eatIdea(n)}>${had ? 'Logged' : later ? "I'm eating this today" : 'I ate this'}</button>${!had && html`<p class="hint">Opens the camera so you can add photos or say what you changed.</p>`}</div>`;
+    ${wholeDay ? html`<p class="hint">A plan for the whole day. Log each meal as you eat it.</p>` : html`<button class="btn" style="background:var(--raise);margin-top:14px" disabled=${had} onClick=${() => eatIdea(n)}>${had ? 'Logged' : later ? "I'm eating this today" : 'I ate this'}</button>${!had && html`<p class="hint">Opens the camera so you can add photos or say what you changed.</p>`}`}</div>`;
 }
 function Plan() {
   const r = plan.result, busy = plan.status === 'working';
@@ -117,7 +119,7 @@ function Plan() {
     ${plan.photos.length > 0 && html`<div class="photos small">${plan.photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
     ${plan.note && html`<p class="note">${plan.note}</p>`}
     <${Seg} name="Which day is it for" items=${[...new Set([today(), shift(today(), 1), ...(plan.day > today() ? [plan.day] : [])])].map(k => [k, k === today() ? 'Today' : k === shift(today(), 1) ? 'Tomorrow' : dayName(k)])} on=${plan.day > today() ? plan.day : today()} pick=${day => savePlan({...plan, day})}/>
-    ${busy ? html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">Matching ${plan.photos.length ? 'what you have' : 'some ideas'} to where you should be by now</p></div>`
+    ${busy ? html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">Matching ${plan.photos.length ? 'what you have' : 'some ideas'} to ${plan.day > today() ? `your goals for ${dayName(plan.day).replace(/^Tomorrow$/, 'tomorrow')}` : 'where you should be by now'}</p></div>`
       : plan.status === 'failed' ? html`<p class="fail">${plan.error}</p><button class="btn main" style="margin-top:14px" onClick=${() => runPlan()}>Try again</button>`
       : html`<p class="lead" style="margin-bottom:6px">${r.summary}</p><p class="grey" style="margin-bottom:14px">${plan.day > today() ? `Compared with your goals for ${dayName(plan.day)}.` : 'Pick one. They are sized for right now, not the whole day.'}</p>${r.problem && html`<p class="hint warn">${r.problem}</p>`}
         ${r.ideas.map((i, n) => html`<${Idea} key=${n} i=${i} n=${n}/>`)}

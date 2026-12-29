@@ -31,6 +31,14 @@ A.equal(g150.source,'usda');
 const typed=P.typedItem({name:' ',energy:836.8,kj:true});
 A.equal(typed.name,'Food');A(Math.abs(typed.per_basis.energy_kcal-200)<.01);A.equal(typed.source,'manual');A.equal(typed.per_basis.protein_g,null);A.equal(P.portionText(typed),'');
 
+// only filler and amounts names no food, so nothing is suggested
+for(const t of['I ate 4','I ate four','I had some','2','200g'])A.deepEqual(P.searchFoods(t),[],t);
+// one typo is allowed for, only when nothing matched as typed
+A.match(P.searchFoods('chiken')[0].name,/^Chicken/);A.match(P.searchFoods('egs')[0].name,/^Egg/);A.match(P.searchFoods('brocoli')[0].name,/^Broccoli/);A.deepEqual(P.searchFoods('zzzz'),[]);
+A(P.searchFoods('rice').every(f=>/rice/i.test(f.name+' '+f.extra.join(' '))),'a word that matches is never treated as a typo');
+for(const t of['maccas','Maccas lunch',"macca's"])A(P.searchFoods(t).some(f=>f.name==='Cheeseburger'),t);
+A.equal(P.searchFoods('maccas').length,8,'every name on the list exists');
+
 // part days are left out of averages, and "to go" adds up to the start of the range
 const meal=(time,kcal)=>({time,items:[{quantity:1,per_basis:{energy_kcal:kcal}}]});
 A.equal(C.fullDay({meals:[meal('08:00',400)]},1800),false);A.equal(C.fullDay({meals:[meal('12:00',1400)]},1800),true);A.equal(C.fullDay({meals:[meal('08:00',100),meal('12:00',100),meal('18:00',100)]},1800),true);
@@ -42,7 +50,7 @@ A.deepEqual(C.standing(612,{lo:1620,hi:1980}),{state:'togo',by:1008});A.deepEqua
  const id=a.run('saveFoods(items)'),T=a.run('today()'),day=()=>JSON.parse(a.F[T]);
  A.equal(day().meals[0].status,'done');A(Math.abs(day().totals.energy_kcal-(rice.per100.energy_kcal*1.5+200))<.1);A.equal(day().meals[0].description,'White rice, cooked, 150 g; Food');
  a.g.items=[P.foodItem(P.findFood('Banana'),P.findFood('Banana').portions[0])];a.run(`saveFoods(items,{k:'${T}',id:'${id}'})`);A.equal(day().meals[0].items.length,3);A.equal(day().meals.length,1);
- A.equal(a.run(`portionText(usualItem(findFood('White rice, cooked')))`),'150 g');A.equal(a.run(`searchMeals('banana').length`),1);
+ A.equal(a.run(`portionText(usualItem(findFood('White rice, cooked')))`),'150 g');A.equal(a.run(`searchMeals('banana').length`),1);A.equal(a.run(`searchMeals('I ate 4').length`),0);A.equal(a.run(`searchMeals('').length`),1);
  a.run('exportAll()');const b=app();b.g.t=a.g.out;b.run('restore(t)');A.deepEqual(JSON.parse(b.F[T]).meals[0].items.map(i=>i.source),['usda','manual','usda']);
  // with no AI, what's captured opens the list: no entry that is bound to fail, and photos kept only where they can be used
  const c=app();c.g.q=[{photos:['p'],note:'spaghetti bolognese',at:Date.now()}];c.run('onQueue()');

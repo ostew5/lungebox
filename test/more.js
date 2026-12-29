@@ -62,7 +62,7 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
  a.run(`editMeal('${t0}','${id}',m=>{m.items[0].quantity=3})`);A.equal(JSON.parse(a.F[y]).meals[0].items[0].quantity,1);
  a.run(`removeMeal('${y}','1')`);A.deepEqual(del,[]);a.run(`removeMeal('${t0}','${id}')`);A.deepEqual(del,['p1']);
  // review: fixes land on the right food, bad ones are dropped, applying is reversible by hand and marks the day
- a.run(`review('${y}')`);await tick();const q=a.calls.at(-1)[1].body;A.match(q.messages[0].content.at(-1).text,/"day_is_over": true/);A(!q.tools);
+ a.run(`review('${y}')`);await tick();const q=a.calls.at(-1)[1].body;A.match(q.messages[0].content.at(-1).text,/"day_is_over":true/);A(!q.tools);
  a.g.r=JSON.stringify({content:[{type:'text',text:JSON.stringify({verdict:'Solid.',went_well:['x'],could_change:[],macros:[],fixes:[{meal:1,food:1,reason:'low',quantity:2,energy_kcal:400,protein_g:20,carbs_g:40,fat_g:10},{meal:9,food:1,reason:'no',quantity:1,energy_kcal:1,protein_g:1,carbs_g:1,fat_g:1}]})}]});
  a.run(`onApi('${a.calls.at(-1)[0]}',200,r)`);await tick();let d=JSON.parse(a.F[y]);A.equal(d.review.fixes.length,1);A.equal(a.run(`reviewStale(loadDay('${y}'))`),false);
  a.run(`applyFix('${y}',0)`);d=JSON.parse(a.F[y]);A.equal(d.totals.energy_kcal,800);A.equal(d.review.fixes[0].done,true);a.run(`editMeal('${y}','2',m=>{m.items[0].quantity=5})`);A.equal(a.run(`reviewStale(loadDay('${y}'))`),true);

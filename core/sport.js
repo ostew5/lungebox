@@ -11,6 +11,12 @@ function sportTitle(kind, name) {
   if (kind === 'field') return n ? `${n} training` : 'Field session';
   return (kind === 'class' || kind === 'other') && n ? n : kind === 'other' ? 'Session' : k.name;
 }
+/** A typed activity as a session to start from: {kind, name}. A null name leaves the usual one. */
+function sportGuess(text) {
+  const t = String(text || '').trim(), kind = (/\b(match|game)\b/i.test(t) && 'match') || (/\b(training|practice)\b/i.test(t) && 'field') || (/\b(class|yoga|pilates|spin)\b/i.test(t) && 'class') || (/\b(run|running|jog)\b/i.test(t) && 'run') || (/\b(ride|riding|cycling|bike)\b/i.test(t) && 'ride') || (/\bswim(ming)?\b/i.test(t) && 'swim') || 'other';
+  const name = kind === 'match' || kind === 'field' ? t.replace(/\b(match|game|training|practice)\b/gi, '').trim() : kind === 'class' || kind === 'other' ? t : '';
+  return {kind, name: name ? name[0].toUpperCase() + name.slice(1) : null};
+}
 /** Saves a new or edited session. If the phone already brought the same one in, the two become one. d = {id, kind, effort, start, mins, name, note} */
 function saveSession(d) {
   const old = training.list.find(w => w.id === d.id), name = d.kind === 'match' || d.kind === 'field' ? (d.name || '').trim() : d.name;

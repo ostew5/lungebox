@@ -12,10 +12,10 @@ function WhenFields({start, mins, set}) {
     <div class="f"><label for="wm">Minutes</label><input id="wm" inputmode="numeric" placeholder="How long" value=${mins || ''} onInput=${e => set(null, Math.min(1440, Math.round(parse(e.target.value) || 0)))}/></div></div>`;
 }
 
-/** s.id to edit one. */
+/** s.id to edit one. s.guess = {kind, name} starts a new one from something typed. */
 function Sport({s}) {
   const old = training.list.find(w => w.id === s.id), p = profile || {};
-  const [d, setD] = useState(() => (old ? {kind: old.sport.kind, effort: old.sport.effort, mins: minutesOf(old), start: old.start, name: old.sport.name || '', note: old.note || ''} : {kind: '', effort: '', mins: p.sportMins || 0, start: null, name: null, note: ''})), set = o => setD(x => ({...x, ...o}));
+  const [d, setD] = useState(() => (old ? {kind: old.sport.kind, effort: old.sport.effort, mins: minutesOf(old), start: old.start, name: old.sport.name || '', note: old.note || ''} : {kind: '', effort: '', mins: p.sportMins || 0, start: null, name: null, note: '', ...s.guess})), set = o => setD(x => ({...x, ...o}));
   const team = d.kind === 'match' || d.kind === 'field', named = team || d.kind === 'class' || d.kind === 'other', name = d.name ?? (team ? p.sportName || '' : '');
   // Until you say when, it has just finished.
   const start = d.start ?? Date.now() - (d.mins || 0) * 60000, ahead = start > Date.now(), ready = d.kind && d.effort && d.mins > 0;
