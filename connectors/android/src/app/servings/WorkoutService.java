@@ -220,7 +220,11 @@ public class WorkoutService extends Service {
         long from = Math.max(Math.max(last, restUntil), Math.max(usingSince, nudgedAt));
         handler.postDelayed(tooLong, Math.max(1000, from + minutes() * 60000L - System.currentTimeMillis()));
     }
-    private void opened() { due = false; notes.cancel(NUDGE); nudgedAt = System.currentTimeMillis(); watch(); }
+    private void opened() {
+        // Android can briefly resume the app behind the lock screen, for example when the glow closes. Nobody has seen it yet.
+        if (((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked()) return;
+        due = false; notes.cancel(NUDGE); nudgedAt = System.currentTimeMillis(); watch();
+    }
 
     // ---- rest ----
 

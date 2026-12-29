@@ -44,8 +44,8 @@ adb('logcat', '-c')
 sh(f'am start -W -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); shot('1-me'); alive('opens')
 until(lambda: 'Bench Press' in sh('dumpsys notification --noredact'), 'the workout notification'); alive('workout service runs')
 sh('cmd statusbar expand-notifications'); time.sleep(2); shot('2-resting'); sh('cmd statusbar collapse')
-sh('input keyevent 223'); until(glowing, 'the glow on a locked phone', 90); time.sleep(1); shot('3-glow'); alive('glows when the rest ends')
-sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time.sleep(1); shot('4-lock-screen'); alive('a tap clears it')
+sh('input keyevent 223'); until(glowing, 'the glow on a locked phone', 90); time.sleep(5); shot('3-glow'); alive('glows when the rest ends')
+sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time.sleep(3); shot('4-lock-screen'); alive('a tap clears it')
 notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
 sh('wm dismiss-keyguard'); time.sleep(1)
 # widgets, added from Settings the way a person would
