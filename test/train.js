@@ -121,6 +121,15 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   // far under for four full days: said once
   const meals=()=>`[{id:'a',time:'08:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'b',time:'12:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]},{id:'c',time:'18:00',photos:[],items:[{quantity:1,per_basis:{energy_kcal:300}}]}]`;
   for(const i of[1,2,3])s.run(`editDay('${key(-i)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),false);s.run(`editDay('${key(-4)}',d=>d.meals.push(...${meals()}))`);A.equal(s.run('lowFuel()'),true);s.run('saveSettings({lowFuelSeen:today()})');A.equal(s.run('lowFuel()'),false);}
+ // ---- a fortnight of following the app, as asked, and with a big and a small rest day: training fuel plus carry-over lands within 5% of what was meant
+ for(const aim of['lose','same','gain']){const p={sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,sport:4,sportMins:90,aim},B=require('../core/body.js'),base=B.startingGoals(p).goals;
+  for(const [hard,mins] of[[3,90],[4,90],[5,90],[4,120],[2,60]])for(const blips of[{},{9:1.4,2:0.7}]){const s=app({settings:JSON.stringify({goals:base,aim}),profile:JSON.stringify(p)});let ate=0,meant=0;
+   for(let ago=14;ago>=1;ago--){const k=key(-ago),n=(14-ago)%7;if(n<hard)s.run(`saveSession({kind:'match',effort:'hard',start:new Date('${k}T10:00').getTime(),mins:${mins}})`);
+    const g=s.run(`dayGoals('${k}').energy_kcal`),kcal=Math.round(g*(blips[ago]||1));ate+=kcal;A(g>=base.energy_kcal*0.9-10,'never cut hard');
+    s.run(`editDay('${k}',d=>d.meals.push(...['08:00','12:00','18:00'].map((time,i)=>({id:'${k}'+i,time,photos:[],items:[{quantity:1,per_basis:{energy_kcal:${kcal}/3}}]}))))`);}
+   // meant: the goal each day, plus the share of training the goal didn't assume: what each session costs over a usual one, and whole sessions over the usual number
+   const usual=B.netKcal(7,59,p.sportMins),beyond=2*(hard*Math.max(0,B.sportKcal('match','hard',59,mins)-usual)+Math.max(0,hard-p.sport)*usual);meant=14*base.energy_kcal+beyond*(aim==='lose'?0.5:1);
+   A(Math.abs(ate/meant-1)<=0.05,JSON.stringify([aim,hard,mins,blips,Math.round(ate),Math.round(meant)]));}}
  // ---- a routine's own targets come before the model's
  {const s=app();s.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Bulgarian Split Squat')));addGear({name:'Box Jump',equip:'Bodyweight',kind:'b',main:['Quads'],help:['Glutes']});addGear({name:'Nordic',equip:'Bodyweight',kind:'b',main:['Hamstrings'],help:[]});gear.since=0");
   const bl=(ex,o)=>({ex,note:'',rest:60,ss:'',sets:[{type:'normal',kg:null,reps:o.hi||null},{type:'normal',kg:null,reps:o.hi||null}],...o}),go=b=>s.run(`discardWorkout();startWorkout({id:null,name:'P',blocks:${JSON.stringify(b)}})`);

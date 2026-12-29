@@ -61,16 +61,25 @@ const EFFORTS = [{id: 'easy', name: 'Easy', rpe: 3, about: 'Could chat the whole
 const sessionLoad = (mins, effort) => Math.round(mins * ((EFFORTS.find(e => e.id === effort) || {}).rpe || 0));
 const netKcal = (met, kg, mins) => (met - 1) * kg * mins / 60;
 const sportKcal = (kind, effort, kg, mins) => netKcal((SPORT_KINDS.find(k => k.id === kind) || SPORT_KINDS[6]).met[Math.max(0, EFFORTS.findIndex(e => e.id === effort))], kg, mins);
-/** Lean mass: from a measured body fat, else a typical share. */
-const leanKg = p => p.weight * (p.fat && p.fat.pct && p.fat.method !== 'look' ? 1 - p.fat.pct / 100 : {m: 0.82, f: 0.74}[p.sex] || 0.78);
+/** Lean mass: from a measured body fat, else estimated from height, weight and sex (Janmahasatian et al. 2005, Clin Pharmacokinet 44:1051), which allows
+ *  for larger bodies carrying a bigger share as fat. Age isn't in the formula. Sex not given takes the middle. */
+function leanKg(p) {
+  if (p.fat && p.fat.pct && p.fat.method !== 'look') return p.weight * (1 - p.fat.pct / 100);
+  const bmi = p.weight / ((p.height || 170) / 100) ** 2, m = 9270 * p.weight / (6680 + 216 * bmi), f = 9270 * p.weight / (8780 + 244 * bmi);
+  return {m, f}[p.sex] ?? (m + f) / 2;
+}
 /** Training already inside the daily goal, as kcal a day: lifting (about an hour each), plus sport at a middling 7 MET. */
 const trainingPerDay = p => (p.sessions || 0) * p.weight * 0.45 + (p.sport || 0) * netKcal(7, p.weight, p.sportMins || 60) / 7;
-/** Extra for a day with a hard session: what that day's sessions cost beyond the daily average the goal already counts. Easy days take nothing away.
- *  CHOICE: someone losing weight gets half and recomposition most of it, and never more than 1,200 kcal. sessions = [{kind, effort, mins, title}] */
-function fuelBoost(sessions, p, aim) {
+/** Extra for a day with a hard session. Easy days take nothing away. Two parts: what the day costs beyond your usual session is new energy and counts in
+ *  full; a usual session is already spread across the week in the goal, so only its share above the daily average is moved onto the day, and because easy
+ *  days aren't lowered that part is held to 5% of the week's goal. CHOICE: someone losing weight gets half and recomposition most of it, never more than
+ *  1,200 kcal. sessions = [{kind, effort, mins, title}], goal = the day's calorie goal before this. */
+function fuelBoost(sessions, p, aim, goal) {
   const hard = sessions.filter(s => s.effort === 'hard' || s.effort === 'allout');
   if (!hard.length || !p || !p.weight) return {kcal: 0, what: ''};
-  const spent = sessions.reduce((t, s) => t + sportKcal(s.kind, s.effort, p.weight, s.mins), 0), kcal = Math.round(Math.min(1200, (spent - trainingPerDay(p)) * ({lose: 0.5, recomp: 0.7}[aim] || 1)) / 10) * 10;
+  const spent = sessions.reduce((t, s) => t + sportKcal(s.kind, s.effort, p.weight, s.mins), 0), avg = trainingPerDay(p), usual = p.sport > 0 ? netKcal(7, p.weight, p.sportMins || 60) : 0;
+  const beyond = Math.max(0, spent - (usual || avg)), within = usual ? Math.max(0, Math.min(spent, usual) - avg) : 0, most = goal ? 0.35 * goal / Math.max(3, p.sport || 0) : Infinity;
+  const kcal = Math.round(Math.min(1200, (Math.min(within, most) + beyond) * ({lose: 0.5, recomp: 0.7}[aim] || 1)) / 10) * 10;
   return kcal < 50 ? {kcal: 0, what: ''} : {kcal, what: hard.map(s => `${s.title.charAt(0).toLowerCase()}${s.title.slice(1)}, ${s.mins} min`).join(' and ')};
 }
 
@@ -81,17 +90,26 @@ function startingGoals(p) {
   const day = DAYS.find(d => d.id === p.day) || DAYS[1];
   /* For people who play a sport or do other training, two published checks sit on top of the formula:
      - Energy availability (energy eaten minus exercise, per kg of lean mass): about 45 kcal is what healthy function is usually matched with and under 30 is low
-       (IOC consensus on REDs, Mountjoy et al. 2023, Br J Sports Med 57:1073; Loucks et al. 2011). Staying level never goes under 45 for women, 40 otherwise (CHOICE,
-       as the evidence in men is thinner), and losing weight never under 30.
+       (IOC consensus on REDs, Mountjoy et al. 2023, Br J Sports Med 57:1073; Loucks et al. 2011). It aims for 45 for women and 40 otherwise (CHOICE, as the
+       evidence in men is thinner), or 30 when losing weight. It comes from work on lean athletes, so it is only a check on the formula: it adds at most 10%,
+       fades out between a BMI of 25 and 27, and builds up over the first 2 hours of sport a week.
      - Carbs: ACSM, Academy of Nutrition and Dietetics and Dietitians of Canada joint position (Thomas et al. 2016, Med Sci Sports Exerc 48:543): 3 to 5 g/kg for light
        training, 5 to 7 for about an hour a day. Here: at least 4 from 3 hours a week and 5 from 5 hours, the bottom of each range, and 3 when losing weight.
      Lifting alone leaves the numbers as they were. */
   const sport = p.sport > 0, extraTraining = trainingPerDay(p), hours = (p.sessions || 0) + (p.sport || 0) * (p.sportMins || 60) / 60;
-  const maintain = Math.max(rest * day.x + extraTraining, sport ? (p.sex === 'f' ? 45 : 40) * leanKg(p) + extraTraining : 0);
-  const aim = aimOf(p.aim), light = tooLight(aim.id, p.weight, p.height);
-  const extra = aim.id === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : light ? 0 : aim.id === 'recomp' ? -Math.min(300, Math.max(150, maintain * 0.1)) : aim.id === 'lose' ? -Math.min(500, maintain * 0.2) : 0;
-  const floor = Math.max(LEAST, rest, sport ? 30 * leanKg(p) + extraTraining : 0), low = extra < 0 && maintain + extra < floor, kcal = low ? to(Math.min(maintain, floor), 50) : to(maintain + extra, 50);
-  const held = (aim.id === 'lose' || aim.id === 'recomp') && light ? 'light' : low ? 'floor' : '';
+  // Cut-offs fade in over a little BMI or sport, so a kilo or a quarter hour never jumps the number.
+  const share = v => Math.max(0, Math.min(1, v)), bmi = p.weight / (p.height / 100) ** 2, check = share((27 - bmi) / 2) * share((p.sport || 0) * (p.sportMins || 60) / 120);
+  const formula = rest * day.x + extraTraining, available = k => k * leanKg(p) + extraTraining;
+  const maintain = formula + check * Math.max(0, Math.min(formula * 1.1, available(p.sex === 'f' ? 45 : 40)) - formula);
+  const aim = aimOf(p.aim), cuts = aim.id === 'lose' || aim.id === 'recomp', light = tooLight(aim.id, p.weight, p.height), ease = share((bmi - (aim.id === 'lose' ? 20 : 18.5)) / 2.5);
+  const extra = aim.id === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : aim.id === 'recomp' ? -ease * Math.min(300, Math.max(150, maintain * 0.1)) : aim.id === 'lose' ? -ease * Math.min(500, maintain * 0.2) : 0;
+  const wanted = maintain + extra, lifted = extra < 0 ? Math.min(maintain, wanted + check * Math.max(0, available(30) - wanted)) : wanted;
+  /* Never under LEAST or what you use at rest, except that a cut is never pushed above maintenance to reach LEAST: a very small body that uses less than
+     that would gain on it. Never over 15% above the formula, unless the floor asks for more. */
+  const up = v => Math.ceil(v / 50) * 50, floor = up(Math.max(LEAST, rest)), least = cuts ? Math.min(floor, Math.max(to(maintain, 50), up(rest))) : floor, most = Math.floor(formula * 1.15 / 50) * 50;
+  const kcal = Math.max(least, Math.min(most, to(lifted, 50))), low = extra < 0 && (lifted > wanted + 1 || wanted < Math.max(LEAST, rest));
+  // Just above the line the deficit is still fading in, and can round to nothing.
+  const held = cuts && (light || (!low && ease < 1 && kcal >= to(maintain, 50))) ? 'light' : low ? 'floor' : '';
   // Above a BMI of 27 protein is set from a reference weight, because fat mass doesn't raise the need for it.
   const base = Math.min(p.weight, 27 * (p.height / 100) ** 2), protein = to(base * aim.protein[0], 5);
   const carbsLeast = !sport || hours < 3 ? 0 : p.weight * (aim.id === 'lose' || aim.id === 'recomp' ? 3 : hours >= 5 ? 5 : 4);
