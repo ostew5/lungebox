@@ -121,6 +121,8 @@ async function readGear({photos = [], text = ''}, model, send) {
   const step = out.weight_step_kg > 0.4 && out.weight_step_kg <= 25 ? out.weight_step_kg : null, words = {brand: String(out.brand || '').trim().slice(0, 40), model: String(out.model || '').trim().slice(0, 40), ...(String(out.setup || '').trim() ? {setup: String(out.setup).trim().slice(0, 240)} : {})};
   // With a library match, its kind, equipment and muscles come from the library, not from the AI.
   if (lib) return {clear: true, ...words, ...fromLibrary(lib), ...(step ? {step} : {})};
+  // Not a lift, so the screen can offer to log a session of it rather than set it up as equipment.
+  if (out.sport === true) return {clear: true, sport: true, brand: '', model: '', name: String(out.name || 'Activity').trim().slice(0, 60), type: null, equip: 'Other', kind: kinds[out.logged_as] === 'd' ? 'd' : 't', main: ok(out.main_muscles), help: [], step: usualStep('Other')};
   const main = ok(out.main_muscles), equip = out.equipment || 'Machine';
   return {clear: true, ...words, name: String(out.name || 'Machine').trim().slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
 }

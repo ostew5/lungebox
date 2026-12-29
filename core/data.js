@@ -79,7 +79,7 @@ function askedAbout(question, exercises = []) {
   let back = 0, m;
   if (/all[ -]time|\bever\b|since (i )?(started|began)|whole history/.test(q)) back = 3650;
   else if (/(this|last|past) year|12 months|since last year/.test(q)) back = 366;
-  else if ((m = new RegExp(`since (${MONTH_NAMES.join('|')})`).exec(q))) { const n = MONTH_NAMES.indexOf(m[1]); back = ago(dayKey(new Date(now.getFullYear() - (n > now.getMonth() ? 1 : 0), n, 1))); }
+  else if ((m = new RegExp(`\\b(?:since|in|from|during|back to) (${MONTH_NAMES.join('|')})`).exec(q))) { const n = MONTH_NAMES.indexOf(m[1]); back = ago(dayKey(new Date(now.getFullYear() - (n > now.getMonth() ? 1 : 0), n, 1))); }
   else if ((m = /(?:last|past) (\d+|couple of|few|two|three|four|six|) ?(day|week|month|fortnight)/.exec(q))) back = (+m[1] || {'couple of': 2, two: 2, few: 3, three: 3, four: 4, six: 6}[m[1]] || 1) * {day: 1, week: 7, fortnight: 14, month: 31}[m[2]];
   else if (/this month/.test(q)) back = 31;
   else if (/\b(this|my|the) week\b|fortnight|today|yesterday/.test(q)) back = 14;
@@ -96,7 +96,8 @@ function askedAbout(question, exercises = []) {
   const weighed = /\b(body ?fat|weigh\w*|lean|waist|measure\w*|sleep|sore\w*|tired)\b|my weight/.test(q);
   // Nothing in particular named, so a bit of everything.
   const general = !food && !training && !weighed;
-  return {days: Math.min(3650, back || 42), named: new Set([...named].filter(k => k <= t)), exercises: hits, muscles, food: food || general, training: training || general, weighed: weighed || general, fine: /fibre|sugar|sodium|salt|saturated/.test(q)};
+  // A short period still gets a fortnight, so there's something to compare it with.
+  return {days: back ? Math.min(3650, Math.max(14, back)) : 42, named: new Set([...named].filter(k => k <= t)), exercises: hits, muscles, food: food || general, training: training || general, weighed: weighed || general, fine: /fibre|sugar|sodium|salt|saturated/.test(q)};
 }
 const setShort = s => `${s.type === 'warmup' ? 'warm-up ' : ''}${s.kg ? `${s.kg}×` : ''}${s.reps ?? [s.km ? `${s.km} km` : '', s.secs ? `${s.secs} s` : ''].filter(Boolean).join(' in ')}${s.rpe ? ` RPE ${s.rpe}` : s.left !== undefined && s.left !== null ? ` (${s.left} left)` : ''}`;
 /** The smallest weight jump: the equipment's, or a finer one you've really made. */
@@ -198,7 +199,8 @@ let draftPlan = null; // routines Claude suggested, until they're saved or dismi
 /** What a plan can be built from: each machine once, the most used of its twins, and the muscles none of them train. */
 function routineKit(list) {
   const kinds = {}, same = [];
-  for (const e of list) { const key = e.gear && e.gear.type ? e.gear.type : e.name; (kinds[key] = kinds[key] || []).push(e); }
+  // Only machines: two barbell variants matched to one library name are still different lifts.
+  for (const e of list) { const key = e.gear && e.gear.type && !isFree(e.gear) ? e.gear.type : e.name; (kinds[key] = kinds[key] || []).push(e); }
   const names = Object.values(kinds).map(x => { const top = [...x].sort((a, b) => ((b.used || {}).n || 0) - ((a.used || {}).n || 0))[0]; if (x.length > 1) same.push(top.name); return top.name; });
   const trained = new Set(list.flatMap(e => [e.muscle, ...(e.more || [])]));
   return {names, same, missing: trained.has('Full body') ? [] : PLAN_MUSCLES.filter(m => !trained.has(m))};

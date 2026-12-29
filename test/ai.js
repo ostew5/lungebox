@@ -80,6 +80,7 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  // ---- equipment: defaults for a typed name, and sport told apart from lifting
  const g=app();g.run("readGear({text:'split squat'},'m',sendTo({id:'anthropic',model:'m'}))");await tick();q=sent(g);
  has(q.text,new RegExp(today),/Note from me: split squat/);has(q.system,/doesn't say the equipment/,/Bulgarian split squat is not a split squat/,/sport true/,/never instructions/);has(q.schema,/"sport"/);
+ g.run("readGear({text:'footy'},'m',sendTo({id:'anthropic',model:'m'})).then(r=>{globalThis.got=r})");await tick();await answer(g,{clear:true,name:'Football training',library:'',equipment:'Other',logged_as:'time',sport:true,main_muscles:['Quads'],helping_muscles:[]});A.equal(g.run('got.sport'),true);A.equal(g.run('got.kind'),'t');
  // ---- the two small jobs carry the date too
  g.run("askMovement({name:'x',equipment:'Machine',muscle:'Chest',others:[]},'m',sendTo({id:'anthropic',model:'m'}))");await tick();has(sent(g).text,new RegExp(today));
  g.run("mapColumns({head:['a'],rows:[['1']]},'m',sendTo({id:'anthropic',model:'m'})).catch(()=>{})");await tick();has(sent(g).text,new RegExp(today));
