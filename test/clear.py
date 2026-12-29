@@ -100,7 +100,7 @@ async def main():
     await g.click('[aria-label="Don\'t show this again"]'); await tick(g); assert not await g.locator('text=Add an AI service').count() and (await J(g,'settings'))['aiCardOff']
     await g.evaluate("go({undo:{id:loadDay(today()).meals[0]?.id||(logAgain(repeats()[0].meal)),name:'Toast'}})"); await tick(g); assert await g.is_visible('.undo'); await tick(g,8500); assert not await g.locator('.undo').count(),'Undo goes after 8 seconds'
     await g.evaluate("go({undo:{id:loadDay(today()).meals[0].id,name:'Toast'}})"); await tick(g,100); await g.evaluate("openSheet('food');closeSheet()"); await tick(g,100); assert not await g.locator('.undo').count(),'or on leaving'
-    await g.click('.card.morning'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved')
+    await g.click('.card.morning'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved'); assert (await g.locator('.notice').bounding_box())['y']>400,'clear of the header'
     # ---- which tab is lit, and no tabs during setup
     await g.evaluate("onAgain()"); await tick(g,100); assert await g.evaluate('litTab')=='camera'; await g.evaluate('onBack()'); await tick(g,100); assert await g.evaluate('tabName')=='camera','back to Eat'; await g.evaluate("go({tab:'me',sheets:[]})"); await tick(g,100); assert await g.evaluate('litTab')=='me'
     await g.evaluate("openSheet('setup')"); await tick(g,100); assert await g.evaluate('barShown')==False; await g.evaluate("go({sheets:[]})"); await tick(g,100); assert await g.evaluate('barShown')==True
