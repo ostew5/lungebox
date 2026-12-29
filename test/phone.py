@@ -1,6 +1,6 @@
 """Runs the real app on an Android emulator: it opens, the rest timer lights a locked phone, a tap clears it, and widgets draw. Used by the phone job on GitHub.
    python3 test/phone.py OUTDIR   needs a booted emulator that allows adb root, and dist/Lungebox.apk"""
-import base64, io, json, pathlib, re, subprocess, sys, time
+import base64, html, io, json, pathlib, re, subprocess, sys, time
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); PKG = 'app.servings'; DATA = f'/data/data/{PKG}/files/data'
 def adb(*a, ok=True):
     r = subprocess.run(['adb', *a], capture_output=True); s = r.stdout.decode(errors='replace')
@@ -24,7 +24,7 @@ def until(f, why, secs=30):
         time.sleep(1)
     shot('stuck'); print(sh('dumpsys activity activities | grep -E "Resumed|mFocused" ')); raise SystemExit(f'Never happened: {why}')
 def find(text):
-    sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+    sh('uiautomator dump /sdcard/u.xml'); x = html.unescape(sh('cat /sdcard/u.xml').replace('&quot;', ''))
     m = re.search(r'(?:text|content-desc)="[^"]*' + re.escape(text) + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
     return [int(v) for v in m.groups()] if m else None
 def tap(text, secs=20):
@@ -47,9 +47,9 @@ sh('cmd statusbar expand-notifications'); time.sleep(2); shot('2-resting'); sh('
 sh('input keyevent 223'); until(glowing, 'the glow on a locked phone', 90); time.sleep(5); shot('3-glow'); alive('glows when the rest ends')
 sh('input tap 300 600'); until(lambda: not glowing(), 'a tap to clear it'); time.sleep(3); shot('4-lock-screen'); alive('a tap clears it')
 notes = sh('dumpsys notification --noredact'); assert 'Time for set 3' in notes, 'the banner text'; assert 'latch' in notes or str(0x7f) in notes, 'our sound'
-sh('wm dismiss-keyguard'); time.sleep(1)
+sh('wm dismiss-keyguard'); time.sleep(1); sh(f'am force-stop {PKG}'); put('active', None) # no running clock, so the screen can be read
 # widgets, added from Settings the way a person would
-sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(3)
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); find('x'); time.sleep(2); find('x'); print('sees', re.findall(r'(?:text|content-desc)="([^"]+)"', sh('cat /sdcard/u.xml'))[:60])
 for name in ("Today's food", 'Workout', 'Weight and creatine'):
     if not find('Add the ' + name):
         if find('Settings') and not find('Your data'): tap('Settings')

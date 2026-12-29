@@ -351,7 +351,7 @@ public class WorkoutService extends Service {
         JSONObject n = next(0);
         if (n == null) return;
         Notification.Builder b = builder("sets").setCategory(Notification.CATEGORY_REMINDER).setAutoCancel(true)
-                .setContentTitle(why).setContentText(n.optString("exercise") + ", " + line(n)).setShowWhen(false);
+                .setContentTitle(why).setContentText(n.optString("set").isEmpty() || !why.equals(timeFor(n)) ? n.optString("exercise") + ", " + line(n) : (n.optString("plan").isEmpty() ? "" : n.optString("plan") + ", ") + n.optString("exercise")).setShowWhen(false);
         actions(b, true);
         // Only when nobody is using the phone. Otherwise the banner drops down on its own.
         // Left out otherwise, as it would also pin the banner to the screen.
