@@ -98,12 +98,12 @@ function mergeWorkouts(old, more) {
   }
   return out.sort((a, b) => a.start - b.start);
 }
-const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps * (s.side ? 2 : 1), 0);
+const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps * (s.side || eachHand(s.ex) ? 2 : 1), 0);
 
 /** Best effort per exercise: estimated one-rep max (Epley), or plain reps for bodyweight work. */
 function bests(w) {
   const b = {};
-  for (const s of flatSets(w)) if (!s.warm && s.reps > 0 && !assisted(s.ex)) { const v = s.kg > 0 ? e1rm(s.kg, s.reps) : s.reps, k = s.ex + (s.kg > 0 ? '' : ' (reps)'); if (v > (b[k] || 0)) b[k] = v; }
+  for (const s of flatSets(w)) if (!s.warm && s.type !== 'drop' && s.reps > 0 && !assisted(s.ex)) { const v = s.kg > 0 ? e1rm(s.kg, s.reps) : s.reps, k = s.ex + (s.kg > 0 ? '' : ' (reps)'); if (v > (b[k] || 0)) b[k] = v; }
   return b;
 }
 /** Each workout against the same person's last three goes at the same exercises. {id: +0.03} means 3% better. */

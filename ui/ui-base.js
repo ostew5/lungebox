@@ -1,6 +1,6 @@
 'use strict';
 /* Shared by every screen: formatting, icons, navigation and small controls. Logic lives in core/. */
-const {html, render, useState, useEffect, useRef} = htmPreact;
+const {html, render, useState, useEffect, useLayoutEffect, useRef} = htmPreact;
 const WEB = !!Native.web;
 const WIDE = matchMedia('(min-width:1000px)'); // room for more than one column. See ui-wide.js
 

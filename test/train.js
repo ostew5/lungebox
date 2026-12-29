@@ -130,6 +130,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   A.equal(s.run('carryFor(today()).kcal'),240);A.equal(s.run("carryFor(shift(today(),1)).kcal"),0,'never on top of match day');
   s.run('saveTraining(training.list.map(w=>({...w,start:Date.now()-2*36e5,end:Date.now()-36e5})))');A.equal(s.run('toConfirm().length'),1);s.run("confirmPlanned(training.list[0].id,'allout')");A.equal(s.run('toConfirm().length'),0);A.equal(s.run('training.list[0].sport.effort'),'allout');
   A.equal(s.run("carbForward({energy_kcal:900,protein_g:105,carbs_g:325,fat_g:75}).carbs_g"),325,'macros already over the calories are left alone');
+  s.run("saveSession({kind:'walk',effort:'easy',start:Date.now()-10*864e5,mins:120})");A.equal(s.run('bigSession(shift(today(),-10))'),undefined,'a long walk is not a big day');
   // a calorie goal: carbs and fat follow; under the floor it is never lowered or praised
   s.run('setCalories(2000)');const g=J(s.run('settings.goals'));A.equal(g.protein_g,105);A(Math.abs((g.protein_g*4+g.carbs_g*4+g.fat_g*9)/2000-1)<0.05,JSON.stringify(g));
   s.run('setCalories(900)');A(s.run('myFloor()')>1400);A.equal(s.run("goalRange('energy_kcal',900).low"),true);

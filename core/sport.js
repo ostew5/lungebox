@@ -6,14 +6,14 @@ const minutesOf = w => Math.round((w.end - w.start) / 60000);
 const sessionsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k);
 const kgNow = () => (lastBody('kg') || {}).v || (profile || {}).weight;
 function sportTitle(kind, name) {
-  const n = (name || '').trim(), k = SPORT_KINDS.find(x => x.id === kind) || SPORT_KINDS[6];
+  const n = (name || '').trim(), k = SPORT_KINDS.find(x => x.id === kind) || SPORT_KINDS.find(x => x.id === 'other');
   if (kind === 'match') return n ? `${n} match` : 'Match';
   if (kind === 'field') return n ? `${n} training` : 'Field session';
   return (kind === 'class' || kind === 'other') && n ? n : kind === 'other' ? 'Session' : k.name;
 }
 /** A typed activity as a session to start from: {kind, name}. A null name leaves the usual one. */
 function sportGuess(text) {
-  const t = String(text || '').trim(), kind = (/\b(match|game)\b/i.test(t) && 'match') || (/\b(training|practice)\b/i.test(t) && 'field') || (/\b(class|yoga|pilates|spin)\b/i.test(t) && 'class') || (/\b(run|running|jog)\b/i.test(t) && 'run') || (/\b(ride|riding|cycling|bike)\b/i.test(t) && 'ride') || (/\bswim(ming)?\b/i.test(t) && 'swim') || 'other';
+  const t = String(text || '').trim(), kind = (/\b(match|game)\b/i.test(t) && 'match') || (/\b(training|practice)\b/i.test(t) && 'field') || (/\b(class|yoga|pilates|spin)\b/i.test(t) && 'class') || (/\b(run|running|jog)\b/i.test(t) && 'run') || (/\b(walk|walking)\b/i.test(t) && 'walk') || (/\b(ride|riding|cycling|bike)\b/i.test(t) && 'ride') || (/\bswim(ming)?\b/i.test(t) && 'swim') || 'other';
   const name = kind === 'match' || kind === 'field' ? t.replace(/\b(match|game|training|practice)\b/gi, '').trim() : kind === 'class' || kind === 'other' ? t : '';
   return {kind, name: name ? name[0].toUpperCase() + name.slice(1) : null};
 }
@@ -41,6 +41,13 @@ function setTimes(id, start, mins) {
   relearn();
 }
 
+/** When to suppose an untimed session was: just finished, or before a workout it would otherwise overlap. {start, before: that workout} */
+function likelyStart(mins, list = training.list, now = Date.now()) {
+  let start = now - mins * 60000, before = null;
+  for (const w of [...list].sort((a, b) => b.start - a.start)) if (w.start < start + mins * 60000 && w.end > start) { before = w; start = w.start - mins * 60000; }
+  return {start, before};
+}
+
 /* ---------- fuel follows training ---------- */
 const sportList = k => sessionsOn(k).filter(w => w.sport).map(w => ({kind: w.sport.kind, effort: w.sport.effort, mins: minutesOf(w), title: w.title}));
 /** Extra energy for a day with a hard session, logged or planned: {kcal, what}. */
@@ -60,7 +67,7 @@ function confirmPlanned(id, effort) {
 }
 const matchOn = k => sessionsOn(k).some(w => w.sport && w.sport.kind === 'match');
 /** A match, or a sport session over 90 minutes. */
-const bigSession = k => sessionsOn(k).find(w => w.sport && (w.sport.kind === 'match' || minutesOf(w) > 90));
+const bigSession = k => sessionsOn(k).find(w => w.sport && (w.sport.kind === 'match' || (w.sport.kind !== 'walk' && minutesOf(w) > 90)));
 /** A big day, or the day before one that's still planned. */
 const carbDay = k => !!(bigSession(k) || (bigSession(shift(k, 1)) || {}).planned);
 /* Team sport: 6 to 8 g of carbs per kg on the day before a match and on match day (UEFA expert group statement, Collins et al. 2021,

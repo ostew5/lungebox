@@ -121,9 +121,30 @@ function suggest1(last, block, ex) {
   return low >= hi && !hard ? {kg: top + step, reps: block.lo || Math.max(5, hi - 4), up: true} : {kg: top, reps: Math.min(hi, low + 1), up: false};
 }
 
+/* One dumbbell held by both hands, or one at a time: the number is just that dumbbell. */
+const ONE_DUMBBELL = /goblet|pullover|russian twist|triceps extension|\bsingle\b|one[- ]?(arm|hand)/i;
+/** Is the weight written for this one dumbbell of a pair? It is shown as "each hand", and totals count both. */
+const eachHand = name => ((typeof findExercise === 'function' && findExercise(name).equip === 'Dumbbell') || /\(dumbbell\)/i.test(name)) && !ONE_DUMBBELL.test(name);
+/** A lift usually done for more than 15 reps, where an estimated max means little and reps at a weight say more. */
+function highReps(history) {
+  const r = history.flatMap(x => x.sets.filter(s => !s.warm && s.type !== 'drop' && s.reps > 0 && s.kg > 0).map(s => s.reps)).sort((a, b) => a - b);
+  return r.length > 0 && r[Math.floor(r.length / 2)] > 15;
+}
+/** Best reps at the weight used most recently, now and at the last session up to `then` (or the first that used it). {kg, now, was} or null. */
+function repsAtWeight(history, then = 0) {
+  const at = (x, kg) => Math.max(0, ...x.sets.filter(s => !s.warm && s.type !== 'drop' && s.kg === kg).map(s => s.reps || 0));
+  const work = x => x.sets.filter(s => !s.warm && s.type !== 'drop' && s.kg > 0 && s.reps > 0), h = history.filter(x => work(x).length), last = h[h.length - 1];
+  if (!last) return null;
+  const kg = Math.max(...work(last).map(s => s.kg)), had = h.filter(x => x !== last && at(x, kg)), old = had.filter(x => x.t < then).pop() || had[0];
+  return {kg, now: at(last, kg), best: Math.max(...h.map(x => at(x, kg))), was: old ? at(old, kg) : null};
+}
+/** Warm-ups before a heavy barbell set, in the unit shown: about 40%, 65% and 85%, in weights the plates make. None for lighter work. */
+const warmupRamp = (w, lb) => (w >= (lb ? 135 : 60) ? [[0.4, 8], [0.65, 5], [0.85, 2]].map(([share, reps]) => ({kg: Math.round(w * share / (lb ? 10 : 5)) * (lb ? 10 : 5), reps})) : []);
+/** A drop set's weight: about a quarter less, at the step the weights come in, and always less. */
+const dropWeight = (kg, step) => Math.max(step, Math.round(Math.min(Math.round(kg * 0.75 / step), Math.ceil(kg / step) - 1) * step * 100) / 100);
 /** Records in w against everything before it. The first go at an exercise sets a baseline and isn't a record. */
 function records(w, before) {
-  const best = sets => { const r = {weight: 0, e1rm: 0, volume: 0, reps: 0, time: 0}; for (const s of sets) if (!s.warm) { r.weight = Math.max(r.weight, s.reps > 0 ? s.kg || 0 : 0); r.e1rm = Math.max(r.e1rm, e1rm(s.kg, s.reps)); r.volume = Math.max(r.volume, (s.kg || 0) * (s.reps || 0)); if (!s.kg) { r.reps = Math.max(r.reps, s.reps || 0); r.time = Math.max(r.time, s.km ? 0 : s.secs || 0); } } return r; };
+  const best = sets => { const r = {weight: 0, e1rm: 0, volume: 0, reps: 0, time: 0}; for (const s of sets) if (!s.warm) { r.weight = Math.max(r.weight, s.reps > 0 ? s.kg || 0 : 0); if (s.type !== 'drop') r.e1rm = Math.max(r.e1rm, e1rm(s.kg, s.reps)); r.volume = Math.max(r.volume, (s.kg || 0) * (s.reps || 0)); if (!s.kg) { r.reps = Math.max(r.reps, s.reps || 0); r.time = Math.max(r.time, s.km ? 0 : s.secs || 0); } } return r; };
   const old = {}, out = [];
   for (const x of before) for (const s of flatSets(x)) (old[s.ex] = old[s.ex] || []).push(s);
   for (const ex of new Set(flatSets(w).map(s => s.ex))) {
@@ -201,8 +222,8 @@ function routineChanges(routine, blocks) {
 /** Every session of one exercise, oldest first. */
 function exerciseHistory(list, ex) {
   const help = assisted(ex);
-  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), all = s.filter(x => !x.warm), work = all.filter(x => x.reps !== 0); return (help ? work : all).length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
-    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0) * (x.side ? 2 : 1), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
+  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), all = s.filter(x => !x.warm), work = all.filter(x => x.reps !== 0); return (help ? work : all).length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.filter(x => x.type !== 'drop').map(x => e1rm(x.kg, x.reps))),
+    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0) * (x.side || eachHand(ex) ? 2 : 1), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
 }
 
 /** Hard sets per muscle. Helping muscles count half. find(name) looks up an exercise. */
@@ -226,4 +247,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
