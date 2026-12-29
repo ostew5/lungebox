@@ -20,18 +20,23 @@ function rangeOf(k, goal, weight) {
 /** A low day only counts as low if it looks fully logged. Otherwise the rest was probably just not entered. */
 const looksWhole = day => { const m = day.meals.filter(x => x.items && x.items.length); return m.length >= 3 && m.some(x => x.time >= '16:00'); };
 
-/** past = finished days, any order: [{k, ago (1 = yesterday), kcal, goal, whole}]. Returns the change to today's calories and which days caused it. */
-function carryOver(past, goal) {
+/** past = finished days, any order: [{k, ago (1 = yesterday), kcal, goal, whole, train (kcal the day's training used)}]. Returns the change to today's calories and
+ *  which days caused it. opts: aim (not given = lose), hard (today has a hard session, so it is never lowered).
+ *  Unless you're losing weight, eating more on a training day is on target, and nothing is lowered while the last 7 days as a whole aren't over. */
+function carryOver(past, goal, {aim = 'lose', hard = false} = {}) {
   const from = [];
   if (!goal) return {kcal: 0, from};
+  const offBy = d => { const off = d.kcal - d.goal; return off > 0 && d.train ? (aim === 'lose' ? Math.max(0, off - d.train) : 0) : off; };
+  // A part-logged day counts here too: it's the benefit of the doubt before lowering anything.
+  const week = past.filter(d => d.ago >= 1 && d.ago <= 7 && d.goal && d.kcal).reduce((t, d) => t + offBy(d), 0);
   for (const d of past) {
     if (d.ago < 1 || d.ago > SPREAD || !d.goal || !d.kcal) continue;
-    const off = d.kcal - d.goal, beyond = Math.sign(off) * Math.max(0, Math.abs(off) - d.goal * NEAR);
+    const off = offBy(d), beyond = Math.sign(off) * Math.max(0, Math.abs(off) - d.goal * NEAR);
     if (!beyond || (off < 0 && !d.whole)) continue;
     from.push({k: d.k, off, share: -beyond / SPREAD});
   }
   let kcal = Math.max(-goal * CAP, Math.min(goal * CAP, from.reduce((s, x) => s + x.share, 0)));
-  if (kcal < 0 && goal < 1600) kcal = 0; // already low enough that cutting further isn't sensible
+  if (kcal < 0 && (goal < 1600 || hard || (aim !== 'lose' && week <= goal * NEAR))) kcal = 0; // low enough already, a hard day, or nothing to make up
   kcal = Math.round(kcal / 10) * 10;
   return Math.abs(kcal) < 50 ? {kcal: 0, from: []} : {kcal, from};
 }

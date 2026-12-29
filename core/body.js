@@ -49,22 +49,58 @@ const restEnergy = p => (p.fat && p.fat.pct && p.fat.method !== 'look' ? 370 + 2
 /** Too light for height to be eating less. */
 const tooLight = (aim, kg, height) => kg / (height / 100) ** 2 < (aim === 'lose' ? 20 : 18.5);
 
+/* ---------- training and sport: what it costs ---------- */
+/* Net energy = (MET - 1) x kg x hours: the resting 1 MET is already in the day. METs are rounded down from the 2024 Compendium of Physical Activities
+   (Herrmann et al., J Sport Health Sci 13:6; e.g. soccer 7 casual to 9.5 competitive, running 7 to 12), in the order easy, moderate, hard, all out. */
+const SPORT_KINDS = [
+  {id: 'match', name: 'Match', met: [5, 6.5, 8, 9.5]}, {id: 'field', name: 'Field session', met: [5, 6.5, 8, 9.5]}, {id: 'run', name: 'Run', met: [6, 8.5, 10, 11]},
+  {id: 'ride', name: 'Ride', met: [4, 6, 8, 10]}, {id: 'swim', name: 'Swim', met: [4.5, 6, 8, 9.5]}, {id: 'class', name: 'Class', met: [4, 5.5, 7, 8]}, {id: 'other', name: 'Other', met: [4, 5.5, 7, 8]},
+];
+/* Effort is how the whole session felt, on the 0 to 10 scale of the session-RPE method: load = minutes x effort (Foster et al. 2001, J Strength Cond Res 15:109). */
+const EFFORTS = [{id: 'easy', name: 'Easy', rpe: 3, about: 'Could chat the whole way'}, {id: 'moderate', name: 'Moderate', rpe: 5, about: 'Working, but comfortable'}, {id: 'hard', name: 'Hard', rpe: 7, about: 'Puffing, a few words at a time'}, {id: 'allout', name: 'All out', rpe: 10, about: 'Nothing left at the end'}];
+const sessionLoad = (mins, effort) => Math.round(mins * ((EFFORTS.find(e => e.id === effort) || {}).rpe || 0));
+const netKcal = (met, kg, mins) => (met - 1) * kg * mins / 60;
+const sportKcal = (kind, effort, kg, mins) => netKcal((SPORT_KINDS.find(k => k.id === kind) || SPORT_KINDS[6]).met[Math.max(0, EFFORTS.findIndex(e => e.id === effort))], kg, mins);
+/** Lean mass: from a measured body fat, else a typical share. */
+const leanKg = p => p.weight * (p.fat && p.fat.pct && p.fat.method !== 'look' ? 1 - p.fat.pct / 100 : {m: 0.82, f: 0.74}[p.sex] || 0.78);
+/** Training already inside the daily goal, as kcal a day: lifting (about an hour each), plus sport at a middling 7 MET. */
+const trainingPerDay = p => (p.sessions || 0) * p.weight * 0.45 + (p.sport || 0) * netKcal(7, p.weight, p.sportMins || 60) / 7;
+/** Extra for a day with a hard session: what that day's sessions cost beyond the daily average the goal already counts. Easy days take nothing away.
+ *  CHOICE: someone losing weight gets half and recomposition most of it, and never more than 1,200 kcal. sessions = [{kind, effort, mins, title}] */
+function fuelBoost(sessions, p, aim) {
+  const hard = sessions.filter(s => s.effort === 'hard' || s.effort === 'allout');
+  if (!hard.length || !p || !p.weight) return {kcal: 0, what: ''};
+  const spent = sessions.reduce((t, s) => t + sportKcal(s.kind, s.effort, p.weight, s.mins), 0), kcal = Math.round(Math.min(1200, (spent - trainingPerDay(p)) * ({lose: 0.5, recomp: 0.7}[aim] || 1)) / 10) * 10;
+  return kcal < 50 ? {kcal: 0, what: ''} : {kcal, what: hard.map(s => `${s.title.charAt(0).toLowerCase()}${s.title.slice(1)}, ${s.mins} min`).join(' and ')};
+}
+
 /** Starting goals, or null if there isn't enough to go on. held = why a deficit was reduced or left out, or ''. */
 function startingGoals(p) {
   if (!profileOk(p)) return null;
   const lean = p.fat && p.fat.pct && p.fat.method !== 'look', rest = restEnergy(p);
   const day = DAYS.find(d => d.id === p.day) || DAYS[1];
-  const maintain = rest * day.x + p.sessions * p.weight * 0.45; // about an hour of lifting each
+  /* For people who play a sport or do other training, two published checks sit on top of the formula:
+     - Energy availability (energy eaten minus exercise, per kg of lean mass): about 45 kcal is what healthy function is usually matched with and under 30 is low
+       (IOC consensus on REDs, Mountjoy et al. 2023, Br J Sports Med 57:1073; Loucks et al. 2011). Staying level never goes under 45 for women, 40 otherwise (CHOICE,
+       as the evidence in men is thinner), and losing weight never under 30.
+     - Carbs: ACSM, Academy of Nutrition and Dietetics and Dietitians of Canada joint position (Thomas et al. 2016, Med Sci Sports Exerc 48:543): 3 to 5 g/kg for light
+       training, 5 to 7 for about an hour a day. Here: at least 4 from 3 hours a week and 5 from 5 hours, the bottom of each range, and 3 when losing weight.
+     Lifting alone leaves the numbers as they were. */
+  const sport = p.sport > 0, extraTraining = trainingPerDay(p), hours = (p.sessions || 0) + (p.sport || 0) * (p.sportMins || 60) / 60;
+  const maintain = Math.max(rest * day.x + extraTraining, sport ? (p.sex === 'f' ? 45 : 40) * leanKg(p) + extraTraining : 0);
   const aim = aimOf(p.aim), light = tooLight(aim.id, p.weight, p.height);
   const extra = aim.id === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : light ? 0 : aim.id === 'recomp' ? -Math.min(300, Math.max(150, maintain * 0.1)) : aim.id === 'lose' ? -Math.min(500, maintain * 0.2) : 0;
-  const floor = Math.max(LEAST, rest), low = extra < 0 && maintain + extra < floor, kcal = low ? to(Math.min(maintain, floor), 50) : to(maintain + extra, 50);
+  const floor = Math.max(LEAST, rest, sport ? 30 * leanKg(p) + extraTraining : 0), low = extra < 0 && maintain + extra < floor, kcal = low ? to(Math.min(maintain, floor), 50) : to(maintain + extra, 50);
   const held = (aim.id === 'lose' || aim.id === 'recomp') && light ? 'light' : low ? 'floor' : '';
   // Above a BMI of 27 protein is set from a reference weight, because fat mass doesn't raise the need for it.
-  const base = Math.min(p.weight, 27 * (p.height / 100) ** 2), protein = to(base * aim.protein[0], 5), fat = to(kcal * 0.28 / 9, 5);
+  const base = Math.min(p.weight, 27 * (p.height / 100) ** 2), protein = to(base * aim.protein[0], 5);
+  const carbsLeast = !sport || hours < 3 ? 0 : p.weight * (aim.id === 'lose' || aim.id === 'recomp' ? 3 : hours >= 5 ? 5 : 4);
+  // Carbs come out of fat first, down to 20% of calories, never out of extra calories.
+  const fat = to(Math.max(kcal * 0.2, Math.min(kcal * 0.28, kcal - protein * 4 - carbsLeast * 4)) / 9, 5);
   const give = p.approx ? 0.15 : 0.1;
   return {maintain: to(maintain, 50), low: to(kcal * (1 - give), 50), high: to(kcal * (1 + give), 50), usesLean: !!lean, held,
     protein: [to(base * aim.protein[1], 5), to(base * aim.protein[2], 5)],
     goals: {energy_kcal: kcal, protein_g: protein, carbs_g: to((kcal - protein * 4 - fat * 9) / 4, 5), fat_g: fat, fibre_g: {m: 38, f: 28}[p.sex] || 30, saturated_fat_g: Math.floor(kcal * 0.1 / 9), sodium_mg: 2000}};
 }
 
-if (typeof module !== 'undefined') module.exports = {AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk, restEnergy, tooLight, LEAST};
+if (typeof module !== 'undefined') module.exports = {SPORT_KINDS, EFFORTS, sessionLoad, netKcal, sportKcal, leanKg, trainingPerDay, fuelBoost, AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk, restEnergy, tooLight, LEAST};

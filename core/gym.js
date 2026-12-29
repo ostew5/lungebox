@@ -178,7 +178,24 @@ function adviceFor(b) {
   if (suggestMemo.a !== active || suggestMemo.br !== br || suggestMemo.set !== settings) suggestMemo = {a: active, br, set: settings, by: {}};
   const key = b.id;
   if (key in suggestMemo.by) return suggestMemo.by[key];
-  return (suggestMemo.by[key] = br.trust || !lastTime(tracked(), b.ex) ? advise(g, b, br, active) : null);
+  return (suggestMemo.by[key] = br.trust || !lastTime(tracked(), b.ex) || loadOf(b) < 1 ? planned(g, b, advise(g, b, br, active)) : null);
+}
+/** The last time at your usual weight: a planned lighter day says nothing about what you can do. */
+const lastUsual = ex => lastTime(tracked().filter(w => !blocksOf(w).some(x => x.ex === ex && loadOf(x) < 1)), ex);
+/** A routine's own reps and weight come first: the model only fills in inside them. A first go at a bodyweight move is left open. */
+function planned(g, b, a) {
+  if (!a) return a;
+  const load = loadOf(b), own = rangeFor(g.name, b).how === 'routine', never = g.kind === 'b' && !lastTime(tracked(), g.name), did = b.sets.filter(s => s.done && s.reps > 0 && s.type !== 'warmup').pop();
+  let p = a;
+  // First time: no number until you've done a set, then build from that one, leaving 2 in the tank.
+  if (never) { const lf = did ? leftOf(did).rir : null; p = did ? {...p, kg: did.kg || null, reps: Math.max(1, did.reps + (lf === null ? 0 : Math.min(lf, 6) - 2))} : {...p, kg: null, open: true}; }
+  if (own && !p.open) p = {...p, reps: g.kind === 'b' ? (never && did ? Math.min(a.hi, p.reps) : a.hi) : Math.max(a.lo, Math.min(a.hi, p.reps))};
+  if (load < 1) {
+    const last = lastUsual(g.name), usual = last ? Math.max(0, ...last.block.sets.filter(s => s.type !== 'warmup').map(s => s.kg || 0)) : a.kg || 0, step = stepOf(g);
+    const kg = inUnit(Math.round(Math.max(load ? barOf(g) || (g.kind === 'w' ? step : 0) : 0, Math.round(usual * load / step) * step) * 100) / 100);
+    p = {...p, kg: g.kind === 'b' ? kg || null : kg, reps: p.open ? p.reps : a.hi, open: p.open && !own, lighter: true, fast: false};
+  }
+  return p;
 }
 /** The same, for an exercise when no workout is running: what to try next time. */
 function nextTime(name) {
@@ -248,7 +265,7 @@ function advise(g, b, br, a) {
 function modelAdvice(g, b, br, a) {
   const live = {t: a.start, day: dayOf(a.start), items: asItems(a.blocks.map(x => ({...x, sets: x.sets.filter(s => s.done)})), a.start)}, c = capacity(br.m, g.name, live);
   if (!c) return null;
-  const step = stepOf(g), extra = extraOn(g, a.start), work = s => s.type === 'normal' || s.type === 'failure', here = b.sets.filter(s => s.done && work(s) && s.reps > 0).pop(), last = lastTime(tracked(), g.name), old = last && last.block.sets.filter(s => work(s) && s.reps > 0), was = here || (old && old[old.length - 1]), {lo, hi} = rangeFor(g.name, b), rest = restFor(g, hi);
+  const step = stepOf(g), extra = extraOn(g, a.start), work = s => s.type === 'normal' || s.type === 'failure', here = b.sets.filter(s => s.done && work(s) && s.reps > 0).pop(), last = lastUsual(g.name), old = last && last.block.sets.filter(s => work(s) && s.reps > 0), was = here || (old && old[old.length - 1]), {lo, hi} = rangeFor(g.name, b), rest = restFor(g, hi);
   const out = {before: c.before, done: c.done, sd: c.sd, max: Math.exp(c.y) - extra, lo, hi, rest, was: was || null, here: !!here};
   // Power: a set share of your max, moved fast. The weight doesn't climb set by set.
   if (trainGoal().fast && isBig(g) && g.kind === 'w') { const top = out.max * Math.exp(c.before < 1 ? -0.8 * c.sd : 0), at = f => Math.max(barOf(g) || step, Math.round(top * f / step) * step); return {...out, kg: at(0.5), reps: Math.round((lo + hi) / 2), low: at(0.3), high: at(0.7), same: !!was && was.kg === at(0.5), fast: true}; }
@@ -280,13 +297,15 @@ const repsWith = (b, kg) => { const a = adviceFor(b), g = gearOf(b.ex); return a
 /** If you've picked a weight that doesn't fit the range, the reps it does fit. Null otherwise. */
 function offRange(b) {
   const a = adviceFor(b);
-  if (!a || a.fast) return null;
+  if (!a || a.fast || a.lighter || a.open) return null;
   const typed = b.sets.find(s => !s.done && s.type === 'normal' && s.kg > 0 && slip(b, s) === null), done = b.sets.filter(s => s.done && s.type === 'normal' && s.reps > 0 && ownChoice(s) && s.sug && s.sug.kg).pop(), n = typed ? repsWith(b, typed.kg) : done ? done.reps : null;
   return n !== null && a.before + a.done > 0 && (n < a.lo - 1 || n > a.hi + 2) ? n : null;
 }
 /** Plain reason for the suggestion. */
 function adviceWhy(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
+  if (a.lighter) return `This routine asks for a lighter one${b.load > 0 ? `, about ${Math.round(b.load * 100)}% of your usual` : ''}.`;
+  if (a.open) return 'First time here, so there is no number yet. The next set builds on this one.';
   if (b.sets.some((s, i) => asksLeft(b, i))) return 'Answer below to fine-tune this.';
   if (settings.rpe && !a.before && b.sets.some(s => s.done && s.type === 'normal' && !s.rpe)) return 'Add your RPE to fine-tune this.';
   if (a.fast) return 'About half your max. Move it as fast as you can, and stop before you slow down.';

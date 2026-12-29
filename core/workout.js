@@ -15,7 +15,13 @@ function blocksOf(w) {
   }
   return out;
 }
-const flatSets = w => blocksOf(w).flatMap(b => b.sets.map(s => ({...s, ex: b.ex, warm: s.type === 'warmup'})));
+const flatSets = w => blocksOf(w).flatMap(b => b.sets.map(s => ({...s, ex: b.ex, warm: s.type === 'warmup', ...(b.side ? {side: true} : {})})));
+/** Worked one side at a time, so reps are counted for each side. Blocks saved without the mark keep their old meaning. */
+const oneSided = name => /split squat|lunge|step[ -]?up|single[ -](leg|arm)|one[ -](leg|arm)|unilateral|copenhagen|pistol|^dumbbell row|concentration curl|side plank/i.test(name || '');
+/** A routine's own weight instruction, as a share of your usual weight: its load field, else "lighter" or "bodyweight" written in its note. */
+const loadOf = b => (b.load >= 0 && b.load < 1 ? b.load : b.load ? 1 : /\blighter\b/i.test(b.note || '') ? 0.8 : /\bbodyweight\b/i.test(b.note || '') ? 0 : 1);
+/** Jumps, power, prehab and bodyweight work: a rep range for building muscle says nothing about these. */
+const offRangeFine = (name, kind) => kind !== 'w' || /jump|hop\b|bound|throw|slam|swing|clean|snatch|jerk|plyo|sprint|nordic|copenhagen|calf raise|band|face pull|bird dog|dead bug|pall?off|monster walk|clamshell/i.test(name);
 const hasSets = w => blocksOf(w).length > 0;
 /** Epley, only where it holds up: one to fifteen reps. */
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 && reps <= 15 ? (reps === 1 ? kg : kg * (1 + reps / 30)) : 0);
@@ -103,7 +109,7 @@ function recordSet(b, records) {
 function exerciseHistory(list, ex) {
   const help = assisted(ex);
   return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), work = s.filter(x => !x.warm); return work.length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
-    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
+    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0) * (x.side ? 2 : 1), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
 }
 
 /** Hard sets per muscle. Helping muscles count half. find(name) looks up an exercise. */
@@ -127,4 +133,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {SET_TYPES, newSet, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {oneSided, loadOf, offRangeFine, SET_TYPES, newSet, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, exerciseHistory, muscleSets, plates, finished};

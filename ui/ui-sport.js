@@ -1,0 +1,61 @@
+'use strict';
+/* Sport and other sessions, and putting any session at the right time. */
+const dateText = t => dayKey(new Date(t)), timeOfDay = t => hhmm(new Date(t));
+const atTime = (date, time) => { const d = keyDate(date), [h, m] = time.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
+const MINS = [30, 45, 60, 75, 90, 120];
+const effortName = id => (EFFORTS.find(e => e.id === id) || {}).name || '';
+
+/** Date, start time and length. */
+function WhenFields({start, mins, set}) {
+  return html`<div class="card tight"><div class="f"><label for="wd">Date</label><input id="wd" class="when" type="date" value=${dateText(start)} onChange=${e => e.target.value && set(atTime(e.target.value, timeOfDay(start)), mins)}/></div>
+    <div class="f"><label for="wt">Start time</label><input id="wt" class="when" type="time" value=${timeOfDay(start)} onChange=${e => e.target.value && set(atTime(dateText(start), e.target.value), mins)}/></div>
+    <div class="f"><label for="wm">Minutes</label><input id="wm" inputmode="numeric" placeholder="How long" value=${mins || ''} onInput=${e => set(null, Math.min(1440, Math.round(parse(e.target.value) || 0)))}/></div></div>`;
+}
+
+/** s.id to edit one. */
+function Sport({s}) {
+  const old = training.list.find(w => w.id === s.id), p = profile || {};
+  const [d, setD] = useState(() => (old ? {kind: old.sport.kind, effort: old.sport.effort, mins: minutesOf(old), start: old.start, name: old.sport.name || '', note: old.note || ''} : {kind: '', effort: '', mins: p.sportMins || 0, start: null, name: null, note: ''})), set = o => setD(x => ({...x, ...o}));
+  const team = d.kind === 'match' || d.kind === 'field', named = team || d.kind === 'class' || d.kind === 'other', name = d.name ?? (team ? p.sportName || '' : '');
+  // Until you say when, it has just finished.
+  const start = d.start ?? Date.now() - (d.mins || 0) * 60000, ahead = start > Date.now(), ready = d.kind && d.effort && d.mins > 0;
+  const phone = training.list.filter(w => w.from === 'phone' && dateText(w.start) === dateText(start));
+  const save = () => { const id = saveSession({...d, id: s.id, start, name}), k = dateText(start), f = fuelFor(k); closeSheet(); notice(f.kcal && goalsOn(k).energy_kcal ? `Saved. +${energy(f.kcal)} ${energyUnit()} for ${f.what}` : ahead ? 'Saved as planned' : `Saved ${sportTitle(d.kind, name).toLowerCase()}`); };
+  return html`<${Sheet} title=${old ? 'Edit session' : 'Log sport or training'} foot=${html`<button class="btn main" disabled=${!ready} onClick=${save}>${ahead ? 'Save as planned' : 'Save'}</button>`}>
+    <h2 style="margin-top:8px">What</h2><${Pills} items=${SPORT_KINDS.map(k => [k.id, k.name])} on=${d.kind} pick=${kind => set({kind})}/>
+    ${named && html`<input class="text" style="margin-top:12px" aria-label=${team ? 'Which sport' : 'Name'} placeholder=${team ? 'Which sport? e.g. Football' : 'Name (optional)'} value=${name} onInput=${e => set({name: e.target.value})}/>`}
+    <h2>How long</h2><${Pills} items=${MINS.map(m => [m, `${m} min`])} on=${d.mins} pick=${mins => set({mins})}/>
+    <h2>How hard</h2><${Pills} items=${EFFORTS.map(e => [e.id, e.name])} on=${d.effort} pick=${effort => set({effort})}/><p class="hint">Go by how you felt over the whole session.${d.effort ? ` ${effortName(d.effort)}: ${EFFORTS.find(e => e.id === d.effort).about.toLowerCase()}.` : ''}</p>
+    <h2>When</h2>${d.start === null && html`<p class="hint" style="margin:-6px 0 10px">Just now. Change it if it was earlier, or is still to come.</p>`}<${WhenFields} start=${start} mins=${d.mins} set=${(t, mins) => set(t === null ? {mins} : {start: t})}/>
+    ${!old && phone.length > 0 && html`<p class="hint">${EXTRA.health ? EXTRA.health.name() : 'Your phone'} saw a session that day. Tap it to use its time, and the two are kept as one.</p><${Pills} style="margin-top:8px" items=${phone.map(w => [w.id, `${clock(timeOfDay(w.start))}, ${minutesOf(w)} min`])} on=${d.phone} pick=${id => { const w = phone.find(x => x.id === id); set({phone: id, start: w.start, mins: minutesOf(w)}); }}/>`}
+    <h2>Note</h2><textarea class="text" aria-label="Note" placeholder="Position, distance, anything sore" value=${d.note} onInput=${e => set({note: e.target.value})}/>
+    ${old && html`<div style="margin-top:12px"><${Sure} text="Delete session" act=${() => { removeWorkout(s.id); closeSheet(2); }}/></div>`}<//>`;
+}
+
+/** A gym session from earlier: when and how long first, then the usual tracker. */
+function Past() {
+  const [d, setD] = useState({start: Date.now() - 86400000, mins: 60}), ok = d.mins > 0 && d.start + d.mins * 60000 <= Date.now();
+  return html`<${Sheet} title="Log a past workout" foot=${html`<button class="btn main" disabled=${!ok || !!active} onClick=${() => { startPast(d.start, d.mins); swapSheet('live'); }}>Add the exercises</button>`}>
+    <p class="grey" style="margin:4px 0 12px">Say when it was and how long it took, then add what you did.</p><${WhenFields} start=${d.start} mins=${d.mins} set=${(t, mins) => setD({start: t ?? d.start, mins})}/>
+    ${active ? html`<p class="hint warn">Finish the workout you have open first.</p>` : !ok && d.mins > 0 && html`<p class="hint warn">That hasn't finished yet. Check the date and time.</p>`}
+    <button class="btn" style="margin-top:16px" onClick=${() => swapSheet('sport')}>It was sport or other training</button><//>`;
+}
+/** Change when a finished workout was, and how long it took. */
+function Times({s: {id}}) {
+  const w = training.list.find(x => x.id === id), [d, setD] = useState(() => w && {start: w.start, mins: minutesOf(w)});
+  if (!w) return html`<${Sheet} title="Date and time"><p class="grey">This workout was deleted.</p><//>`;
+  const save = () => { setTimes(id, d.start, d.mins); if (active && active.editing === id) saveActive({...active, start: d.start, last: d.start + d.mins * 60000}); closeSheet(); };
+  return html`<${Sheet} title="Date and time" foot=${html`<button class="btn main" disabled=${!(d.mins > 0)} onClick=${save}>Save</button>`}>
+    <p class="grey" style="margin:4px 0 12px">${workoutName(w)}</p><${WhenFields} start=${d.start} mins=${d.mins} set=${(t, mins) => setD({start: t ?? d.start, mins})}/><//>`;
+}
+
+/** Setup and You ask the same three things. */
+function SportFields({p, set}) {
+  return html`<h2>Do you play a sport or do other training?</h2><p class="hint" style="margin:-6px 0 10px">Sessions a week, matches included, not counting the gym.</p>
+    <div class="pills" role="group" aria-label="Sport sessions a week">${[0, 1, 2, 3, 4, 5, 6, 7].map(x => html`<button class=${'pill num ' + ((p.sport || 0) === x ? 'on' : '')} aria-pressed=${(p.sport || 0) === x} onClick=${() => set({sport: x})}>${x}</button>`)}</div>
+    ${p.sport > 0 && html`<h2>Usual minutes a session</h2><div class="pills" role="group" aria-label="Usual minutes">${MINS.map(m => html`<button class=${'pill ' + ((p.sportMins || 60) === m ? 'on' : '')} aria-pressed=${(p.sportMins || 60) === m} onClick=${() => set({sportMins: m})}>${m} min</button>`)}</div>
+      <input class="text" style="margin-top:12px" aria-label="Your sport" placeholder="Which sport? e.g. Football (optional)" defaultValue=${p.sportName || ''} onChange=${e => set({sportName: e.target.value.trim()})}/>`}`;
+}
+
+/** Said once, then not again for four weeks. */
+const LowFuel = () => (lowFuel() ? html`<div class="card warnc" role="status" style="margin-bottom:14px"><b>Eating well under what you train on</b><p>The last 4 days you logged are far below what someone training needs. If that wasn't the plan, add a meal or a snack around your sessions. If it goes on, or you feel run down, see a doctor or sports dietitian.</p><button class="blue tb" onClick=${() => saveSettings({lowFuelSeen: today()})}>OK</button></div>` : null);
