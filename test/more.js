@@ -49,8 +49,8 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
  a.g.e=JSON.stringify({error:'NoSuchMethodException: x'});a.run("onHealth('on',e)");A.match(a.run('healthNote'),/Couldn't read/);
  // profile, restore of everything
  a.run("saveProfile({sex:'m',age:25,height:178,weight:81,approx:false,day:'mix',sessions:3,aim:'gain',fat:null})");A.equal(JSON.parse(a.F.body).days[t0].kg,81);
- a.g.c=head+'\nPush,"28 Dec 2026, 17:30","28 Dec 2026, 18:20",,Bench,,,0,normal,80,8,,,';A.match(a.run('restore(c)'),/Read 1 workout from Hevy, 1 new/);A.match(a.run('restore(c)'),/^Read 1 workout from Hevy\.$/);
- a.run('exportAll()');const b=app();b.g.t=a.g.out;b.run('restore(t)');A.equal(b.run('training.list.length'),1);A.equal(b.run('profile.height'),178);A.match(b.run("restore('hello')"),/isn't a Forkcast or Hevy/);
+ a.g.c=head+'\nPush,"28 Dec 2026, 17:30","28 Dec 2026, 18:20",,Bench,,,0,normal,80,8,,,';A.equal(a.run('startImport(c)'),true);A.equal(a.run('saveImport(false)'),'Brought in 1 workout.');a.run('startImport(c)');A.equal(a.run('saveImport(false)'),'Brought in 1 workout, 0 new.');
+ a.run('exportAll()');const b=app();b.g.t=a.g.out;b.run('restore(t)');A.equal(b.run('training.list.length'),1);A.equal(b.run('profile.height'),178);A.match(b.run("restore('hello')"),/isn't a Lungebox backup/);
  A.equal(app({settings:'{}'}).run("saveProfile({approx:true,weight:80,age:30,height:170});Object.keys(body.days).length"),0);
  console.log('more ok');
 })().catch(e=>{console.error(e);process.exit(1)});

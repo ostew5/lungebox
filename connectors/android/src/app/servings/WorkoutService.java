@@ -95,7 +95,7 @@ public class WorkoutService extends Service {
         notes = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         channel("workout", "Workout in progress", 2, false);
         channel("remind", "Set reminders and rest timer", 4, true);
-        awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "forkcast:rest");
+        awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:rest");
         awake.setReferenceCounted(false);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);

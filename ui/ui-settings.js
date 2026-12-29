@@ -37,7 +37,7 @@ function Settings() {
     <h2>Your data</h2><button class="btn main" onClick=${exportXlsx}>Export to Excel</button><p class="hint" style="margin-bottom:14px">Every meal, food, set and check-in in one workbook, laid out so Claude or any other AI can analyse it straight away.</p>
     <button class="btn" onClick=${exportAll}>Make a backup</button><button class="btn" onClick=${() => Native.restore()}>Restore a backup or import from Hevy</button><p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p><p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}
-    <p class="hint" style="margin-top:28px">Forkcast ${window.APP_VERSION || ''}</p><//>`;
+    <p class="hint" style="margin-top:28px">Lungebox ${window.APP_VERSION || ''}</p><//>`;
 }
 
 /* ---------- AI services ---------- */

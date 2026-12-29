@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {diary: Diary, train: Train, feed: Feed, stats: Stats};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, routine: Routine, coach: Coach};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, editgear: EditGear, routine: Routine, coach: Coach};
 
 function App() {
   const [, tick] = useState(0), Tab = TABS[ui.tab] || Diary;
@@ -10,11 +10,12 @@ function App() {
   return html`<${Tab}/>${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
 }
 
-window.onTab = tab => { if (tab !== ui.tab || sheetOpen()) go({tab, sheets: []}); };
+/** ui.after holds screens to open once the tab has changed. */
+window.onTab = tab => { const next = tab === 'train' ? ui.after : null; if (next) ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
 window.onBack = () => { if (!sheetOpen()) return false; closeSheet(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
-window.onImport = t => notice(restore(t));
+window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
 showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
 if (!profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];

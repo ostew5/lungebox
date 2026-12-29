@@ -15,8 +15,8 @@ public class HealthNoteActivity extends Activity {
         t.setTextColor(0xFFFFFFFF);
         t.setLineSpacing(0, 1.3f);
         t.setPadding(p, p, p, p);
-        t.setText("How Forkcast uses your health data\n\nServings reads your workouts, weight, body fat and height. It uses them to set goals, show your weight trend, and compare what you ate with how you trained.\n\n"
-            + "It only reads. It never changes anything in Health Connect.\n\nThe data stays on this phone. When you ask what to eat or ask for a day review, the name and time of that day's workouts are sent to Anthropic with your food diary.\n\nYou can turn access off in Health Connect at any time.");
+        t.setText("How Lungebox uses your health data\n\nLungebox reads your workouts, weight, body fat and height. It uses them to set goals, show your weight trend, and compare what you ate with how you trained.\n\n"
+            + "It only reads. It never changes anything in Health Connect.\n\nThe data stays on this phone. When you ask what to eat or ask for a day review, the name and time of that day's workouts are sent to your AI service with your food diary.\n\nYou can turn access off in Health Connect at any time.");
         ScrollView s = new ScrollView(this);
         s.addView(t);
         setContentView(s);

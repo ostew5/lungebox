@@ -11,7 +11,7 @@ function blocksOf(w) {
   const out = [];
   for (const s of w.sets || []) {
     if (!out.length || out[out.length - 1].ex !== s.ex) out.push({id: 'b' + out.length, ex: s.ex, note: '', rest: 0, ss: '', sets: []});
-    out[out.length - 1].sets.push({...newSet(s.type || (s.warm ? 'warmup' : 'normal')), kg: s.kg, reps: s.reps, rpe: s.rpe ?? null, secs: s.secs ?? null, km: s.km ?? null});
+    out[out.length - 1].sets.push({...newSet(s.type || (s.warm ? 'warmup' : 'normal')), kg: s.kg, reps: s.reps, rpe: s.rpe ?? null, secs: s.secs ?? null, km: s.km ?? null, ...(s.left === undefined ? {} : {left: s.left})});
   }
   return out;
 }

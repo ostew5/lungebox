@@ -66,7 +66,7 @@ async def main():
     await g.evaluate("async()=>{const v=await tx('vault','readonly',s=>s.get('key:anthropic'));await tx('vault','readwrite',s=>{s.delete('key:anthropic');s.put({iv:v.iv,data:v.data},'key')})}"); assert await g.evaluate("apiKey('anthropic','https://api.anthropic.com')")=='sk-ant-secret123'
     assert 'different address' in await g.evaluate("apiKey('anthropic','https://evil.example').catch(e=>e.message)")
     # a workout survives a reload and opens straight back up
-    await g.click('[data-tab=train]'); await g.click('text=Start an empty workout'); await g.click('text=Add exercises'); await g.click('.ex >> nth=3'); await g.click('text=Add 1 exercise'); await g.wait_for_timeout(100); await g.reload(); await g.wait_for_selector('.live .block'); await g.click('text=Discard workout'); await g.click('text=Tap again to confirm')
+    await g.click('[data-tab=train]'); await g.click('text=Start an empty workout'); await g.click('text=Add exercises'); await g.click('text=Type an exercise'); await g.fill('[aria-label=Exercise]','incline db press'); await g.click('.sheet >> nth=-1 >> .ex >> nth=0'); await g.click('.sheet >> nth=-1 >> .btn.main'); await g.click('text=Add 1 exercise'); await g.wait_for_timeout(100); await g.reload(); await g.wait_for_selector('.live .block'); await g.click('text=Discard workout'); await g.click('text=Tap again to confirm')
     for w,hh in((320,568),(384,780),(1024,1366)):
       await g.set_viewport_size(dict(width=w,height=hh))
       for t in('diary','train','feed','stats','camera'): await g.click(f'[data-tab={t}]'); await g.wait_for_timeout(60); assert await g.evaluate('document.documentElement.scrollWidth')<=w,(w,t)

@@ -5,7 +5,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
 (async()=>{
  // ---- upgrade from 1.4: weigh-ins, body fat, tape and flat workouts all carry over, and the old files are left alone
  const D=864e5,old={weight:JSON.stringify({entries:{[key(-2)]:81.2,[key(-9)]:80.6},skip:{[key(-3)]:1}}),profile:JSON.stringify({sex:'m',age:24,height:178,weight:81,tape:{neck:38,waist:86},fatLog:{[key(-9)]:{pct:17,method:'tape'}}}),settings:JSON.stringify({goals:{energy_kcal:2800,protein_g:150}}),
-  workouts:JSON.stringify({list:[{id:'h',start:Date.now()-7*D,end:Date.now()-7*D+36e5,title:'Push',type:'strength',from:'hevy',sets:[{ex:'Bench Press (Barbell)',kg:40,reps:10,warm:true},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Plank',kg:null,reps:null,secs:60}]}]})};
+  gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]}),workouts:JSON.stringify({list:[{learn:true,id:'h',start:Date.now()-7*D,end:Date.now()-7*D+36e5,title:'Push',type:'strength',from:'hevy',sets:[{ex:'Bench Press (Barbell)',kg:40,reps:10,warm:true},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Plank',kg:null,reps:null,secs:60}]}]})};
  const a=app(old),b=JSON.parse(a.F.body);A.equal(b.days[key(-2)].kg,81.2);A.deepEqual(b.days[key(-9)],{kg:80.6,approx:false,fat:{pct:17,method:'tape'},tape:{neck:38,waist:86}});A.equal(b.skip[key(-3)],1);A.equal(a.F.weight,old.weight);
  a.run(`editBody('${key(0)}',{kg:85,approx:true,sleep:7.5,energy:4})`);A(!(key(0) in a.run('weights()')),'an approximate weight must not touch the trend');
  a.run(`editBody('${key(0)}',{kg:null,approx:null,sleep:null,energy:null})`);A(!(key(0) in JSON.parse(a.F.body).days));
@@ -71,7 +71,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  for(const[id,want]of[['openai',['gpt-6-astra']],['gemini',['gemini-3.6-flash']],['openrouter',['a/see']]])A.deepEqual((await P.listModels({...P.PROVIDERS[id],id,type:id},async q=>{A.equal(q.method,'GET');A.equal(q.body,null);return{status:200,body:JSON.stringify(lists[id])}})).map(m=>m.id),want);
 
  // ---- coach: made-up exercises are dropped, joined ones share a letter
- const k=app(old);k.run("planRoutines({goal:'x'})");await tick();const ex=(name,o={})=>({name,sets:3,reps_low:8,reps_high:12,rest_seconds:90,superset_with_next:false,note:'',...o});
+ const k=app(old);k.run("for(const n of['Bench Press (Barbell)','Dumbbell Row'])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)))");k.run("planRoutines({goal:'x'})");await tick();const ex=(name,o={})=>({name,sets:3,reps_low:8,reps_high:12,rest_seconds:90,superset_with_next:false,note:'',...o});
  k.g.r=JSON.stringify({content:[{type:'text',text:JSON.stringify({summary:'S',days:[{name:'A',exercises:[ex('bench press (barbell)',{superset_with_next:true}),ex('Dumbbell Row'),ex('Moon Press')]}]})}]});k.run(`onApi('${k.calls.at(-1)[0]}',200,r)`);await tick();const dp=J(k.run('draftPlan'));A.equal(dp.status,'done');A.deepEqual(dp.days[0].blocks.map(b=>[b.ex,b.ss]),[['Bench Press (Barbell)','A'],['Dumbbell Row','A']]);
  k.run("askData('how much bench?')");await tick();A.match(k.calls.at(-1)[1].body.messages[0].content[0].text,/Bench Press \(Barbell\),Chest/);k.run("reviewWorkout('h')");await tick();A.match(JSON.stringify(k.calls.at(-1)[1].body.messages),/80 kg × 12/);
 

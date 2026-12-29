@@ -1,9 +1,9 @@
 'use strict';
 /* Keeps the app working offline, and serves saved photos to the page. Built by build-web.py. */
-const CACHE = 'servings-__HASH__', FILES = __FILES__;
+const CACHE = 'lungebox-__HASH__', FILES = __FILES__;
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
-  .then(ks => Promise.all(ks.filter(k => k.startsWith('servings-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  .then(ks => Promise.all(ks.filter(k => k.startsWith('lungebox-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
 let db;
 const open = () => db || (db = new Promise((ok, no) => { const r = indexedDB.open('servings', 1); r.onsuccess = () => { r.result.onclose = () => { db = null; }; ok(r.result); }; r.onupgradeneeded = () => r.transaction.abort(); r.onerror = () => { db = null; no(r.error); }; }));

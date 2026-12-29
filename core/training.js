@@ -1,17 +1,17 @@
 'use strict';
 /* Pure training maths: reading a Hevy export, scoring workouts, and comparing them with food. Times are epoch ms.
-   workout = {id, start, end, title, type, from: 'forkcast'|'hevy'|'phone', blocks (from the tracker) or sets (imported)}. See workout.js. */
+   workout = {id, start, end, title, type, from: 'forkcast' (logged in this app, under its old name)|'hevy'|'phone', blocks (from the tracker) or sets (imported)}. See workout.js. */
 if (typeof require !== 'undefined' && typeof flatSets === 'undefined') Object.assign(globalThis, require('./workout.js'));
 const HOUR = 3600000;
 
-function parseCsv(text) {
+function parseCsv(text, sep = ',') {
   const rows = [], s = text.replace(/^\uFEFF/, '');
   let row = [], cell = '', q = false;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) { if (c !== '"') cell += c; else if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; }
     else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === sep) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.length > 1 || row[0]) rows.push(row); row = []; }
     else cell += c;
   }
