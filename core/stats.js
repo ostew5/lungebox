@@ -91,7 +91,7 @@ function goingWords(f) {
     const [lo, hi] = weightTarget(f.aim, t.avg), by = Math.abs(t.perWeek).toFixed(1), way = +by === 0 ? 'holding steady' : `${t.perWeek < 0 ? 'down' : 'up'} about ${by} kg a week`;
     pace = t.perWeek >= lo && t.perWeek <= hi ? 'good' : t.perWeek < lo ? 'fast' : 'slow';
     // "fast" means falling faster than the aim, "slow" rising more, or falling less, than it.
-    out.push(`Your weight is ${way}${pace === 'good' ? ', which is in the range you\'re after' : pace === 'fast' ? (losing ? ', faster than is wise for keeping muscle' : ', which is below your aim') : losing ? ', a bit slower than your aim' : ', which is above your aim'}.`);
+    out.push(`Your weight is ${way}${pace === 'good' ? ', which is in the range you\'re after' : losing && t.perWeek > 0 && +by ? ', and your aim is to lose' : pace === 'fast' ? (losing ? ', faster than is wise for keeping muscle' : ', which is below your aim') : losing ? ', a bit slower than your aim' : ', which is above your aim'}.`);
   } else if (t && !f.first && some) out.push("It's too early to tell which way your weight is going.");
   const good = f.records ? `You set ${tallyOf(f.records, 'record')} in the gym` : f.sport && f.gym ? 'You fitted in both gym and sport' : f.fullDays >= 3 && f.proteinDays >= f.fullDays * 0.7 ? `You got your protein on ${f.proteinDays} of ${f.fullDays} full days`
     : f.gym >= 2 ? 'You kept up your gym sessions' : f.sport ? 'You got out and played' : f.gym ? 'You got to the gym' : f.logged >= 5 ? 'You logged most days, which makes all of this more useful' : '';

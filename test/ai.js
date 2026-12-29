@@ -33,6 +33,22 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  const fri=a.run("keyDate(ideaDay('I have a match Saturday, what should I eat the day before the match (Friday)?')).getDay()");A.equal(fri,5);
  A.equal(a.run("keyDate(ideaDay('Saturday match: what on Thursday?')).getDay()"),4);A.equal(a.run("keyDate(ideaDay('what for the match on Saturday')).getDay()"),6);
 
+ // ---- only something the app needs is worth a second call, and only a service that ignores the schema is asked in words from then on
+ {const P=require('../core/providers.js'),N=require('../core/nutrition.js'),ep={id:'compatible',type:'compatible',format:'chat',url:'https://x.test/v1'};
+  const req=model=>({model,max_tokens:10,system:'s',messages:[{role:'user',content:[{type:'text',text:'t'}]}],output_config:{format:{type:'json_schema',schema:N.SCHEMA}}});
+  const run=async(model,replies)=>{const got=[];await P.askEndpoint(ep,req(model),async w=>{got.push(w.body);const o=replies[Math.min(got.length-1,replies.length-1)];return{status:200,body:JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify(o)}}]})};});return got;};
+  const whole=Object.fromEntries(N.SCHEMA.required.map(k=>[k,k==='items'?[]:'']));const {photos_show,...noList}=whole;const {items,...noItems}=whole;
+  A.equal((await run('m1',[noList])).length,1,'a missing list that can be empty');
+  A.equal((await run('m2',[noItems,whole])).length,2);A.equal((await run('m2',[whole]))[0].response_format.type,'json_schema','one gap does not change the mode');
+  A.equal((await run('m3',[{nonsense:1},whole])).length,2);A.equal((await run('m3',[whole]))[0].response_format,undefined,'ignoring the schema does');}
+ // ---- diet in words that can't be read backwards, today's flag, a big day, and a session already done
+ {const b=app({settings:JSON.stringify({goals:{energy_kcal:2400,protein_g:105,carbs_g:300,fat_g:70},diet:['vegetarian'],avoid:'mushrooms'})});b.run("saveProfile({sex:'f',age:22,height:168,weight:62,sport:4,sportMins:90})");
+  b.run(`editDay('${key(-2)}',d=>d.meals.push(${JSON.stringify(meal('a',[food(400,12)]))}));editDay(today(),d=>{d.complete=true})`);
+  b.run("askData('what did I eat?')");await tick();let q=sent(b);has(q.text,/Diet: vegetarian\. Avoids: mushrooms\./,/marked today's food as everything/);lacks(q.text,/I don't eat/,new RegExp(`Nothing logged at all[^\n]*${key(0)}`));
+  b.run("saveSession({kind:'match',effort:'hard',start:Date.now()+864e5,mins:90});startPlan({note:'',photos:[],at:Date.now()})");await tick();q=sent(b);has(q.text,/before_a_big_day/,/that_was_everything_today/);has(q.system,/easy to digest over fibre/);
+  b.run("saveTraining([...training.list,{id:'g',start:Date.now()-36e5,end:Date.now(),title:'Gym',from:'forkcast',blocks:[]}]);planRoutines({goal:'x'})");await tick();q=sent(b);has(q.text,/already_done_today/);has(q.system,/don't plan one for today/);
+  b.g.q=[{photos:[],note:'is this enough protein?',ask:false,at:Date.now()}];b.run('onQueue()');await tick();q=sent(b);has(q.system,/No food in the photos or the note/,/Don't make up a meal/);has(q.schema,/Empty if there is no food/);
+  A.equal(require('../core/nutrition.js').timeOfNote('yesterday at 9:30pm'),'21:30');}
  // ---- a day review is told what was answered about oil, and can't override it
  const y=key(-1),p=(fat,could=true)=>({could_hide_fat:could,fat});
  a.run(`editDay('${y}',d=>d.meals.push(${JSON.stringify(meal('m1',[food(400,12)],p('none')))},${JSON.stringify(meal('m2',[food(300,20),food(162,0,{name:'Oil, butter or dressing',hidden_fat:true})],p('tbsp')))},${JSON.stringify(meal('m3',[food(200,10)],p('')))}))`);

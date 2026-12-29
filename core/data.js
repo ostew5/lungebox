@@ -136,10 +136,12 @@ function snapshot(question = '') {
   const logged = new Set(days.rows.filter(r => r[col(days, 'meals_logged')] || r[col(days, 'workouts')] || body.days[r[0]] || loadDay(r[0]).meals.length).map(r => r[0]));
   const everything = [...allDays().filter(k => isLogged(loadDay(k))), ...Object.keys(body.days), ...lifts.map(at)].sort(), first = everything[0] || t;
   const start = first > from ? first : from, span = []; for (let k = start; k <= t; k = shift(k, 1)) span.push(k);
-  const gaps = span.filter(k => !logged.has(k)), p = profile || {};
-  const out = [`${todayLine()} The time is ${hhmm(new Date())}, so today is not finished.${looksAhead(question) ? `\n${comingDays()}` : ''}`,
+  // Today isn't over, so it is never one of the days with nothing logged.
+  const gaps = span.filter(k => k < t && !logged.has(k)), whole = span.filter(k => loadDay(k).complete), p = profile || {};
+  const out = [`${todayLine()} The time is ${hhmm(new Date())}, so today is not finished.${loadDay(t).complete ? ' They marked today\'s food as everything they ate.' : ''}${looksAhead(question) ? `\n${comingDays()}` : ''}`,
     `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals, ...(p.sport ? {sport: p.sportName || 'yes', sport_sessions_a_week: p.sport, usual_minutes: p.sportMins || 60} : {})})}`,
     planned.length ? `Planned, not done yet: ${planned.slice(0, 7).map(w => `${at(w)} ${w.title || w.type}, ${sessionMinutes(w)} min`).join('; ')}.` : '',
+    whole.length ? `Marked as everything eaten that day: ${dayRuns(whole)}.` : '',
     `The tables cover ${start} to ${t}. ${first < from ? `There are older records${a.training ? ', only in the monthly bests' : ', not sent'}.` : `Nothing was recorded before ${first}.`}${gaps.length ? `\nNothing logged at all (unknown, not rest days): ${dayRuns(gaps)}.` : ''}`];
   // Days, or weeks once that would run to pages.
   const nutrients = !a.food ? ['energy_kcal', 'protein_g'] : NUTRIENTS.slice(0, a.fine ? NUTRIENTS.length : 5).map(n => n.k);
@@ -210,7 +212,7 @@ const saveAsks = list => { asks = {list: list.slice(-20)}; Native.write('asks', 
 async function askData(q) {
   const id = uid(), put = o => saveAsks(asks.list.map(a => (a.id === id ? {...a, ...o} : a)));
   saveAsks([...asks.list, {id, q, at: Date.now(), status: 'working'}]);
-  try { put({...(await answerQuestion(q, snapshot(q) + (avoidText() ? `\n\nI don't eat: ${avoidText()}` : ''), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
+  try { put({...(await answerQuestion(q, snapshot(q) + (dietText() ? `\n\n${dietText()}` : ''), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
 }
 async function reviewWorkout(id) {
   const w = training.list.find(x => x.id === id), k = dayKey(new Date(w.start)), names = new Set(blocksOf(w).map(b => b.ex)), x = trainingLog().find(l => l.w.id === id);
@@ -236,6 +238,8 @@ function routineKit(list) {
 async function planRoutines(ask) {
   draftPlan = {status: 'working', ask}; redraw();
   const recent = [...new Set(tracked().slice(-20).flatMap(w => blocksOf(w).map(b => b.ex)))], context = {sex: (profile || {}).sex, age: (profile || {}).age, weight_kg: (profile || {}).weight, aim: aimOf(settings.aim).words, exercises_done_recently: recent, ...((profile || {}).sport ? {sport: profile.sportName || 'yes', sport_sessions_a_week: profile.sport} : {})};
+  const done = workoutsOn(today()).filter(w => !w.planned);
+  if (done.length) context.already_done_today = done.map(w => `${w.name}, ${w.started}`);
   const kit = routineKit(allExercises());
   try { draftPlan = {...(await buildRoutines(ask, context, kit.names, review1().model, sendTo(review1()), kit)), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
   redraw();

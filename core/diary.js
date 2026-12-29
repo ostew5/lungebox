@@ -188,6 +188,8 @@ function startPlan(q) {
 }
 /** Food preferences: the ones offered as buttons, then whatever was typed. A preference, not an allergy check. */
 const DIETS = [['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['nopork', 'No pork'], ['nodairy', 'No dairy'], ['nogluten', 'No gluten'], ['nonuts', 'No nuts']];
+/** The same, said so a model can't read "vegetarian" as something not eaten. */
+const dietText = () => [(settings.diet || []).length && `Diet: ${DIETS.filter(([id]) => settings.diet.includes(id)).map(x => x[1].toLowerCase()).join(', ')}.`, settings.avoid && `Avoids: ${settings.avoid}.`].filter(Boolean).join(' ');
 const avoidText = () => [...DIETS.filter(([id]) => (settings.diet || []).includes(id)).map(x => x[1]), settings.avoid].filter(Boolean).join(', ');
 /** The day a request for ideas is about: tomorrow or a weekday named in the note, otherwise today. A day that only names the
  *  event ("Saturday match") gives way to the day actually asked about ("what on Friday?"). */
@@ -224,10 +226,11 @@ function meanGoals(keys) {
 function todayStatus() {
   const now = new Date(), day = loadDay(dayKey(now)), frac = dayFraction(now, settings.start, settings.end);
   return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
-    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), ...(fuelFor(today()).kcal ? {goals_raised_for_training_kcal: fuelFor(today()).kcal} : {}), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
+    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), ...(fuelFor(today()).kcal ? {goals_raised_for_training_kcal: fuelFor(today()).kcal} : {}), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country(), ...(day.complete ? {that_was_everything_today: true} : {}), ...bigDay(today())};
 }
 /** Another day has no pace to be on: it gets that day's goals. */
-const planStatus = k => (k > today() ? {planning_for_another_day: namedDay(keyDate(k)), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
+const bigDay = k => (carbDay(k) ? {before_a_big_day: 'A match or long session that day or the next'} : {});
+const planStatus = k => (k > today() ? {...bigDay(k), planning_for_another_day: namedDay(keyDate(k)), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
 async function runPlan() {
   const id = plan.id, pick = rapid();
   savePlan({...plan, status: 'working', error: ''});
@@ -282,7 +285,7 @@ async function review(k, pick = review1()) {
   running.add('review' + k);
   const day = loadDay(k), sign = daySign(day), t = dayTotals(day), over = k !== today(), now = new Date();
   editDay(k, d => { d.review = {...(d.review || {}), status: 'working', error: ''}; });
-  const status = {date: k, day_is_over: over, ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
+  const status = {date: k, day_is_over: over, ...(day.complete ? {that_was_everything: true} : {}), ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
     ...(shownGoals(k).energy_kcal && shownGoals(k).energy_kcal < myFloor() ? {calorie_goal_is_very_low: 'The calorie goal is under what this body uses at rest. Never praise meeting it or eating less, and suggest talking to a doctor or dietitian.'} : {}),
     totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(shownGoals(k)[n.k] ? {goal: Math.round(shownGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
     creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(body.days[k] ? {morning_check_in: checkInBrief(k)} : {})};

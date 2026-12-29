@@ -186,8 +186,10 @@ async def main():
     for go in("onTab('train')","onTab('me')","onStart('checkin')","onAgain()","openSheet('settings')","closeSheet()"):
       await o.evaluate(go); await o.wait_for_timeout(30); assert await o.is_visible('text=Before you start'),go
     assert await o.evaluate('onBack()')==False and (await J(o,'settings'))['notice']==0; await o.click('text=I understand'); await o.wait_for_timeout(50); assert await o.evaluate('barShown')==True
-    # ---- a very low calorie goal is pointed out, naming both units, and still saved
-    await o.evaluate("go({sheets:[]});openSheet('settings')"); await o.wait_for_timeout(50); await o.fill('#energy_kcal','900'); await o.press('#energy_kcal','Tab'); await o.wait_for_timeout(60); assert await o.is_visible('text=/900 kcal \\(3,766 kJ\\) a day is very low/') and (await J(o,'settings'))['goals']['energy_kcal']==900
+    # ---- a very low calorie goal is pointed out, naming both units, and only kept on a second, deliberate tap
+    await o.evaluate("go({sheets:[]});openSheet('settings')"); await o.wait_for_timeout(50); await o.fill('#energy_kcal','900'); await o.press('#energy_kcal','Tab'); await o.wait_for_timeout(60); assert await o.is_visible('text=/900 kcal \\(3,766 kJ\\) a day is very low/') and (await J(o,'settings'))['goals'].get('energy_kcal')!=900
+    assert await o.is_visible('.low >> text=/^Use 1,[0-9]{3} kcal$/'), await o.locator('.low').inner_text()
+    await o.click('text=My doctor or dietitian set this'); await o.wait_for_timeout(60); assert (await J(o,'settings'))['goals']['energy_kcal']==900 and await o.is_visible('text=/kept because your doctor/')
     await o.locator('#energy_kcal').scroll_into_view_if_needed(); await o.screenshot(path='test/low.png')
     # ---- a weight typed far too high is asked about once, without blocking
     await o.evaluate("go({tab:'train',sheets:[]});startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)')]});saveGear({since:0});openSheet('live')"); await o.wait_for_timeout(80)
@@ -332,6 +334,30 @@ async def main():
     # an open app rolls over at midnight
     await t.evaluate("go({sheets:[],tab:'me'})"); await t.clock.run_for(9*3600000); await t.wait_for_timeout(100); assert await t.evaluate('today()')=='2026-12-29'
     await t.context.close()
+    # ---- how you're going, a planned session, a goal under the floor, amounts in the food's units, and another day
+    G=sample(); st=json.loads(G['settings']); st.update(aim='lose'); st['goals'].update(energy_kcal=900); G['settings']=json.dumps(st)
+    n=await page(G,'me',390); await n.set_viewport_size(dict(width=390,height=844))
+    await n.evaluate("saveProfile({...profile,sport:2,sportMins:90}); saveSession({kind:'match',effort:'hard',start:Date.now()+864e5,mins:90}); saveTraining([...training.list,{id:'pl',planned:true,start:Date.now()-864e5,end:Date.now()-864e5+54e5,title:'Football match',type:'sport',from:'forkcast',blocks:[],note:'',sport:{kind:'match',effort:'moderate'}}].sort((a,b)=>a.start-b.start))"); await n.wait_for_timeout(100)
+    for t in ('Your calorie goal is very low',"How you're going",'Did you play?','Match tomorrow'): assert await n.is_visible(f'text={t}'),t
+    assert await n.is_visible('text=This is under what your body uses at rest') and not await n.locator('.today >> text=On target').count()
+    await n.screenshot(path='test/n01.png'); await n.screenshot(path='test/n02.png',full_page=True)
+    await n.click('.didyou button >> text="Hard"'); await n.wait_for_timeout(60); assert not await n.locator('.didyou').count()
+    await n.click('.going >> text=OK'); await n.wait_for_timeout(60); assert not await n.locator('.going').count()
+    await n.evaluate("openSheet('week')"); await n.wait_for_timeout(80); assert await n.is_visible("text=How you're going"); await n.screenshot(path='test/n03.png')
+    await n.evaluate("go({sheets:[]});openSheet('settings',{at:'goals'})"); await n.wait_for_timeout(150); await n.screenshot(path='test/n04.png'); await n.click('.low >> text=/^Use /'); await n.wait_for_timeout(80)
+    g=(await J(n,'settings'))['goals']; assert g['energy_kcal']>=1500 and abs((g['protein_g']*4+g['carbs_g']*4+g['fat_g']*9)/g['energy_kcal']-1)<0.05,g; assert await n.is_visible('text=/Carbs and fat changed/')
+    await n.evaluate("go({sheets:[],range:'7'});openSheet('food')"); await n.wait_for_timeout(100); assert await n.is_visible('text=/your goal on each day/') and await n.locator('.trend b').count()==7; await n.screenshot(path='test/n05.png',full_page=True)
+    await n.evaluate("go({sheets:[]});openSheet('find',{q:'yesterday lamb chop',photos:[]})"); await n.wait_for_timeout(100); assert await n.input_value('#fd')=='2026-12-27'
+    await n.fill('.find','lamb chop'); await n.click('.found .l >> text=Lamb chop'); await n.click('.portion >> text=2 chops'); assert await n.input_value('[aria-label="How many"]')=='2'
+    await n.fill('[aria-label="How many"]','3'); await n.wait_for_timeout(50); assert await n.is_visible('.portion >> text=Add, 616 kcal'), await n.locator('.portion').inner_text()
+    await n.click('.portion >> text=/^Add,/'); await n.wait_for_timeout(60); assert await n.is_visible('.basket >> text=/3 chops \\(195 g\\)/'); await n.click('.basket [aria-label="More"]'); await n.wait_for_timeout(60); assert await n.is_visible('.basket >> text=/4 chops \\(260 g\\)/')
+    await n.locator('.basket').scroll_into_view_if_needed(); await n.screenshot(path='test/n06.png'); await n.click('.foot >> text=/^Save/'); await n.wait_for_timeout(80)
+    y=await J(n,'2026-12-27'); m=next(x for x in y['meals'] if 'chop' in x['name'].lower())
+    await n.evaluate(f"openMeal('2026-12-27','{m['id']}')"); await n.wait_for_timeout(80); assert await n.input_value('[aria-label="How many"]')=='4'; await n.screenshot(path='test/n07.png')
+    await n.fill('#md','2026-12-26'); await n.wait_for_timeout(80); assert any(x['id']==m['id'] for x in (await J(n,'2026-12-26'))['meals'])
+    await n.evaluate("go({sheets:[]});openSheet('checkin',{k:today()})"); await n.fill('#ck','2026-12-27'); await n.wait_for_timeout(80); assert await n.is_visible('text=Check-in, Yesterday'); await n.screenshot(path='test/n08.png')
+    await n.evaluate("go({sheets:[]});openSheet('you')"); await n.wait_for_timeout(80); assert await n.is_visible('text=/Protein is about/'); await n.locator('.why').last.scroll_into_view_if_needed(); await n.screenshot(path='test/n09.png')
+    await n.context.close()
     print('errors',E)
 try: asyncio.run(main())
 except BaseException as e:

@@ -108,6 +108,7 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
  A.match(say({gym:3,sport:1,logged:7,fullDays:7,proteinDays:6,records:2,trend:tr(-.6)}),/3 gym sessions and 1 sport session.*7 days.*range you're after.*2 records.*more of the same/);
  A.match(say({}),/Nothing was logged.*log one day/);
  A.match(say({aim:'gain',gym:3,logged:6,trend:tr(.35)}),/up about 0\.3 kg a week, which is in the range/);
+ A.match(say({logged:5,trend:tr(.3)}),/up about 0\.3 kg a week, and your aim is to lose/);
  A.match(say({gym:2,logged:5,trend:tr(-1.6)}),/faster than is wise.*add a small snack/);
  A.match(say({first:true}),/just getting started/);A.doesNotMatch(say({first:true,logged:2}),/too early/);
  A.match(say({logged:5,fullDays:2,trend:{ready:false}}),/too early to tell.*injured or resting/);

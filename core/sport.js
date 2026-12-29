@@ -70,6 +70,8 @@ const CARBS_PER_KG = [6, 8];
 function carbForward(g) {
   const kg = kgNow();
   if (!(profile || {}).sport || !kg || !g.carbs_g || !g.fat_g || !g.energy_kcal) return g;
+  // Macros that already add up to more than the calories (a very low goal set by hand) are left alone.
+  if (4 * (g.protein_g || 0) + 4 * g.carbs_g + 9 * g.fat_g > g.energy_kcal * 1.1) return g;
   const spare = Math.max(0, g.fat_g - g.energy_kcal * 0.2 / 9), add = Math.round(Math.max(0, Math.min(CARBS_PER_KG[0] * kg - g.carbs_g, spare * 9 / 4)));
   return add ? {...g, carbs_g: g.carbs_g + add, fat_g: Math.round(g.fat_g - add * 4 / 9)} : g;
 }

@@ -70,7 +70,7 @@ function LowFuel() {
 function DidYou() {
   const w = toConfirm()[0];
   if (!w) return null;
-  return html`<div class="card didyou" role="status"><b>Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?</b><p class="grey">${w.title}, ${dayName(dayKey(new Date(w.start)))}. If so, how hard was it?</p>
+  return html`<div class="card didyou" role="status"><b>Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?</b><p class="grey">${w.title}, ${dayWord(dayKey(new Date(w.start)))}. If so, how hard was it?</p>
     <div class="pills">${EFFORTS.map(e => html`<button class="pill" onClick=${() => confirmPlanned(w.id, e.id)}>${e.name}</button>`)}<button class="pill" onClick=${() => removeWorkout(w.id)}>No, remove it</button></div></div>`;
 }
 /** The day before a big one. */
