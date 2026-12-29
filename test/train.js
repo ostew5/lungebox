@@ -153,5 +153,18 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  {const t=Date.now()-200*864e5,r=app({workouts:JSON.stringify({list:[{id:'o',start:t,end:t+36e5,title:'Pull',type:'strength',from:'forkcast',blocks:[{id:'b',ex:'Deadlift (Barbell)',note:'mixed grip',ss:'',sets:[{type:'normal',kg:100,reps:5},{type:'normal',kg:100,reps:5}]}]}]})});
   const sets=J(r.run("tables().find(s=>s.name==='Sets')")),n=sets.cols.findIndex(c=>c.h==='note');A.deepEqual(sets.rows.map(x=>x[n]),['mixed grip','']);
   A.match(r.run('snapshot()'),/Monthly bests over the whole history[^]*\d{4}-\d\d,Deadlift \(Barbell\),1,116\.7,1000/);}
+ // ---- one number, one name: set names as the table shows them, loadable weights, one best and latest max, commas
+ {const sets=['warmup','warmup','normal','drop','failure'].map(type=>({type}));A.deepEqual(sets.map((x,i)=>W.setName(sets,i).name),['warm-up 1','warm-up 2','set 1','drop set','set 2']);
+  A.equal(W.setName([{type:'warmup'},{type:'normal'}],0).name,'warm-up');A.equal(W.loadable(43.75),42.5);A.equal(W.loadable(12),20);A.equal(W.loadable(97,true),95);
+  A.equal(W.maxes([]),null);A.deepEqual(W.maxes([{e1rm:116.7},{e1rm:110.8}]),{best:116.7,latest:110.8});A.equal(W.countText([{type:'warmup'},{type:'normal'}]),'1 set, plus 1 warm-up');
+  const blocks=[{sets:[{done:1},{done:null}]},{sets:[{done:2},{done:null}]},{sets:[{done:null}]}];A.deepEqual(W.nextSet(blocks),[1,1],'stays with what you last logged');
+  blocks[1].sets[1].done=3;A.deepEqual(W.nextSet(blocks),[2,0],'then down');blocks[2].sets[0].done=4;A.deepEqual(W.nextSet(blocks),[0,1],'and back to what was skipped');}
+ // ---- the finish line, what to repeat, and a warm-up's shorter rest
+ {const t=Date.now(),day=864e5,w=(id,ago,title,kg,more={})=>({id,start:t-ago*day,end:t-ago*day+36e5,title,type:'strength',from:'forkcast',blocks:[{id:'b',ex:title==='Pull'?'Deadlift (Barbell)':'Bench Press (Barbell)',note:'',rest:120,ss:'',sets:[{type:'normal',kg,reps:5,done:1}]}],...more});
+  const list=[w('1',9,'Push',100),w('2',8,'Pull',150),w('3',5,'Push',110),w('4',4,'Pull',150),w('5',0,'Push',75)],r=app({workouts:JSON.stringify({list})}),line=(x,l=list)=>r.run(`finishLine(${JSON.stringify(x)},${JSON.stringify(l)})`);
+  A.equal(line(list[4]),'175 kg less than last Push.');A.equal(line(list[0],[list[0]]),'First one done.');A.equal(line({...list[4],records:[{ex:'Bench Press (Barbell)'}]}),'New records on 1 exercise.');
+  A.equal(r.run('likelyNext().name'),'Pull','Push was done today');A.equal(r.run('kgText(1234.5)'),'1,234.5 kg');
+  A.equal(r.run("warmupKg('Bench Press (Barbell)',43.75)"),42.5);A.equal(r.run("warmupKg('Bicep Curl (Dumbbell)',7)"),7);
+  A.equal(r.run("restAfter({rest:180},{type:'warmup'})"),60);A.equal(r.run("restAfter({rest:30},{type:'warmup'})"),30);A.equal(r.run("restAfter({rest:180},{type:'normal'})"),180);}
  fs.writeFileSync('/tmp/f.xlsx',Buffer.from(a.g.file,'base64'));console.log('train ok');
 })().catch(e=>{console.error(e);process.exit(1)});

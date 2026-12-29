@@ -12,4 +12,6 @@ A.equal(o([t(1,4000,500)],{aim:'gain'}),0);A.equal(o([t(1,4000,500)],{aim:'lose'
 A.equal(o([d(1,4000)],{aim:'lose',hard:true}),0,'a hard day is never lowered');A.equal(o([d(1,1800)],{aim:'gain',hard:true}),180,'but can be raised');
 // ---- the week isn't over: one big day and one short one, even a part-logged one, lowers nothing unless you're losing
 A.equal(o([d(1,1900,false),d(2,3939)],{aim:'gain'}),0);A.equal(o([d(1,1900,false),d(2,3939)],{aim:'lose'}),-210);A.equal(o([d(2,3939)],{aim:'same'}),-210);
+// with a goal, "to go" and "over" are counted from the goal the person sees, though on target is still the range
+A.deepEqual(C.standing(165,{lo:2600,hi:3000},2800),{state:'togo',by:2635});A.deepEqual(C.standing(3100,{lo:2600,hi:3000},2800),{state:'over',by:300});A.equal(C.standing(2650,{lo:2600,hi:3000},2800).state,'in');
 console.log('carry ok');
