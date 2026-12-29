@@ -45,7 +45,7 @@ const SESSION_SCHEMA = obj({
   next_time: {type: 'array', items: obj({exercise: str('Exercise name'), advice: str('What to do next time: weight, reps or a change, in one short sentence')})},
 });
 async function reviewSession(session, history, context, model, send) {
-  const {out} = await converse({model, max_tokens: 8000, system: `You review one gym session against the person's recent sessions of the same exercises, their food and their morning check-in.
+  const {out} = await converse({model, max_tokens: 16000, system: `You review one gym session against the person's recent sessions of the same exercises, their food and their morning check-in.
 
 - Judge progress by weight and reps on working sets. One flat session is normal.
 - If performance dropped, food, sleep or soreness may explain it, but only mention them when the data supports it, and say "may".

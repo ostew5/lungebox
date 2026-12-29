@@ -82,7 +82,7 @@ const saveAsks = list => { asks = {list: list.slice(-20)}; Native.write('asks', 
 async function askData(q) {
   const id = uid(), put = o => saveAsks(asks.list.map(a => (a.id === id ? {...a, ...o} : a)));
   saveAsks([...asks.list, {id, q, at: Date.now(), status: 'working'}]);
-  try { put({...(await answerQuestion(q, snapshot(), smartModel(), send)), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
+  try { put({...(await answerQuestion(q, snapshot(), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
 }
 async function reviewWorkout(id) {
   const w = training.list.find(x => x.id === id), k = dayKey(new Date(w.start)), names = new Set(blocksOf(w).map(b => b.ex)), x = trainingLog().find(l => l.w.id === id);
@@ -90,7 +90,7 @@ async function reviewWorkout(id) {
   editSaved(id, c => { c.review = {status: 'working'}; });
   try {
     const past = training.list.filter(v => v.start < w.start && blocksOf(v).some(b => names.has(b.ex))).slice(-5).map(v => ({date: dayKey(new Date(v.start)), sets: lines(v)}));
-    const r = await reviewSession({date: k, title: w.title, minutes: Math.round((w.end - w.start) / 60000), sets: lines(w), note: w.note || ''}, past, {food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: aimOf(settings.aim).words}, smartModel(), send);
+    const r = await reviewSession({date: k, title: w.title, minutes: Math.round((w.end - w.start) / 60000), sets: lines(w), note: w.note || ''}, past, {food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: aimOf(settings.aim).words}, review1().model, sendTo(review1()));
     editSaved(id, c => { c.review = {...r, status: 'done'}; });
   } catch (e) { editSaved(id, c => { c.review = {status: 'failed', error: e.message}; }); }
 }
@@ -98,7 +98,7 @@ let draftPlan = null; // routines Claude suggested, until they're saved or dismi
 async function planRoutines(ask) {
   draftPlan = {status: 'working', ask}; redraw();
   const recent = [...new Set(tracked().slice(-20).flatMap(w => blocksOf(w).map(b => b.ex)))], context = {sex: (profile || {}).sex, age: (profile || {}).age, weight_kg: (profile || {}).weight, aim: aimOf(settings.aim).words, exercises_done_recently: recent};
-  try { draftPlan = {...(await buildRoutines(ask, context, allExercises().map(e => e.name), smartModel(), send)), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
+  try { draftPlan = {...(await buildRoutines(ask, context, allExercises().map(e => e.name), review1().model, sendTo(review1()))), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
   redraw();
 }
 training.list.filter(w => (w.review || {}).status === 'working').forEach(w => editSaved(w.id, c => { c.review = {status: 'failed', error: 'Interrupted before it finished.'}; }));

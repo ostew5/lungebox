@@ -3,7 +3,7 @@
    No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
-const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
+const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
   rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
@@ -40,19 +40,34 @@ const editMeal = (k, id, fn) => editDay(k, d => { const m = d.meals.find(m => m.
 const waiting = {}, running = new Set();
 window.onApi = (id, status, body) => { const w = waiting[id]; delete waiting[id]; if (w) w({status, body}); };
 const call = req => new Promise(ok => { const id = uid(); waiting[id] = ok; Native.api(id, JSON.stringify(req)); });
-/** The service in use, with its address, format and chosen models. */
-const endpointOf = id => { const mine = (settings.endpoints || {})[id] || {}, type = mine.type || id; return {...PROVIDERS[type], model: type === 'anthropic' ? settings.model : '', smart: '', ...mine, id, type}; };
-const endpoint = () => endpointOf(settings.endpoint);
-const aiReady = () => { const e = endpoint(); return !!e.model && (e.keyless || Native.hasKey(e.id)); };
-/** Photos use the main model. Reviews, routines and questions use the second one if it's set. */
-const mainModel = () => endpoint().model, smartModel = () => endpoint().smart || endpoint().model;
+/** A service, with its address and format. */
+const endpointOf = id => { const mine = (settings.endpoints || {})[id] || {}, type = mine.type || id; return {...PROVIDERS[type], ...mine, id, type}; };
+/* Two models, each from any service. A pick is {id: the service, model, name, blind: true if it can't see photos}.
+   rapid reads photos and does the small jobs. review does day and workout reviews, plans and questions. */
+function savedPick(kind) {
+  if (settings[kind]) return settings[kind].same ? savedPick('rapid') : settings[kind];
+  const id = settings.endpoint, old = (settings.endpoints || {})[id] || {}, main = old.model || (id === 'anthropic' ? settings.model : ''); // how it was saved up to 2.9, with both from one service
+  return {id, model: (kind === 'review' && old.smart) || main};
+}
+const connected = id => { const e = endpointOf(id); return !!e.url && (!!e.keyless || Native.hasKey(id)); };
+const works = p => !!p.model && connected(p.id);
+const rapid = () => { const a = savedPick('rapid'), b = savedPick('review'); return !works(a) && works(b) && !b.blind ? b : a; };
+const review1 = () => { const b = savedPick('review'); return works(b) ? b : rapid(); };
+const aiReady = () => works(rapid());
+const samePick = (a, b) => a.id === b.id && a.model === b.model;
 const modelName = id => ((MODELS.find(m => m.id === id) || {}).name) || (id || '').replace(/^.*\//, '');
-/** An entry read by another service can't be re-read with that service's model here. */
-const usable = id => { const e = endpoint(); return id && (id === e.model || id === e.smart || (e.type === 'anthropic' && MODELS.some(m => m.id === id))) ? id : null; };
-const stronger = id => { const e = endpoint(), now = usable(id) || e.model; if (e.smart && e.smart !== now) return e.smart; const i = MODELS.findIndex(m => m.id === now); return e.type === 'anthropic' && i >= 0 && MODELS[i + 1] ? MODELS[i + 1].id : null; };
-const send = async body => { const e = endpoint(); if (!e.model) return {status: 0, body: 'nomodel', name: e.name}; return {...(await askEndpoint(e, body, call)), name: e.name}; };
-const saveEndpoint = (id, o) => { if (id === 'anthropic' && o.model) saveSettings({model: o.model}); saveSettings({endpoints: {...settings.endpoints, [id]: {...(settings.endpoints || {})[id], ...o}}}); };
-const removeEndpoint = id => { Native.setKey(id, '', ''); const {[id]: gone, ...rest} = settings.endpoints || {}; saveSettings({endpoints: rest, ...(settings.endpoint === id ? {endpoint: 'anthropic'} : {})}); };
+const pickName = p => p.name || modelName(p.model);
+/** Something to try after the model that read this, or null. service is missing on entries from before 2.10. */
+function stronger({model, service}, photos = false) {
+  const b = review1(), same = b.model === model && (!service || service === b.id), i = MODELS.findIndex(m => m.id === model);
+  if (!same && works(b) && !(photos && b.blind)) return b;
+  return (service || 'anthropic') === 'anthropic' && i >= 0 && MODELS[i + 1] && connected('anthropic') ? {id: 'anthropic', model: MODELS[i + 1].id} : null;
+}
+const sendTo = p => async body => { const e = endpointOf(p.id); if (!p.model || !e.url) return {status: 0, body: 'nomodel', name: e.name}; return {...(await askEndpoint(e, body, call)), name: e.name}; };
+/** The first pick also pins the other model, so it doesn't move by itself. */
+const setPick = (kind, p) => { const a = savedPick('rapid'), b = savedPick('review'); saveSettings({rapid: a, review: samePick(a, b) ? {same: true} : b, [kind]: p}); };
+const saveEndpoint = (id, o) => saveSettings({endpoints: {...settings.endpoints, [id]: {...(settings.endpoints || {})[id], ...o}}});
+const removeEndpoint = id => { Native.setKey(id, '', ''); const {[id]: gone, ...rest} = settings.endpoints || {}, off = k => (settings[k] && settings[k].id === id ? {[k]: null} : {}); saveSettings({endpoints: rest, ...off('rapid'), ...off('review'), ...(settings.endpoint === id ? {endpoint: 'anthropic'} : {})}); };
 /** Another window of the same app saved something. */
 window.onStored = (name, json) => {
   if (name === 'settings') settings = {...DEFAULTS, ...JSON.parse(json)};
@@ -76,17 +91,17 @@ function keepFat(before, r) {
 const asksFat = m => !!(m.could_hide_fat && !m.fat && m.status === 'done');
 const answerFat = (k, id, f) => editMeal(k, id, m => { m.fat = f.id; if (f.g) m.items.push(fatItem(f)); });
 
-async function work(k, id, model) {
+async function work(k, id, pick = rapid()) {
   const meal = loadDay(k).meals.find(m => m.id === id);
   if (!meal || running.has(id)) return;
   running.add(id);
   editMeal(k, id, m => { m.status = 'working'; m.error = ''; });
   try {
-    const r = await analyse(meal, {model: usable(model) || mainModel(), search: settings.search && endpoint().search, country: Native.country(),
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone}, send);
+    const r = await analyse(meal, {model: pick.model, search: settings.search && endpointOf(pick.id).search, country: Native.country(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone}, sendTo(pick));
     running.delete(id);
-    const read = {at: Date.now(), model: usable(model) || mainModel(), by: endpoint().name, searches: r.searches};
-    editMeal(k, id, m => Object.assign(m, r, {status: 'done', reads: [...(m.reads || []), read], model: read.model, cover: m.coverPicked ? m.cover : r.cover, name: m.named ? m.name : r.name}, keepFat(m, r)));
+    const read = {at: Date.now(), model: pick.model, service: pick.id, by: endpointOf(pick.id).name, searches: r.searches};
+    editMeal(k, id, m => Object.assign(m, r, {status: 'done', reads: [...(m.reads || []), read], model: read.model, service: read.service, cover: m.coverPicked ? m.cover : r.cover, name: m.named ? m.name : r.name}, keepFat(m, r)));
   } catch (e) {
     running.delete(id);
     // A failed re-check keeps the numbers that were already there.
@@ -138,11 +153,11 @@ function todayStatus() {
   return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
     eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), avoid: settings.avoid || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
 }
-async function runPlan(model) {
-  const id = plan.id;
+async function runPlan() {
+  const id = plan.id, pick = rapid();
   savePlan({...plan, status: 'working', error: ''});
   let done;
-  try { done = {status: 'done', result: await suggest(plan, todayStatus(), usable(model) || mainModel(), send)}; }
+  try { done = {status: 'done', result: await suggest(plan, todayStatus(), pick.model, sendTo(pick))}; }
   catch (e) { done = {status: 'failed', error: e.message}; }
   if (plan && plan.id === id) savePlan({...plan, ...done});
 }
@@ -187,7 +202,7 @@ function removeMeal(k, id) {
 
 /* ---------- reviewing a whole day ---------- */
 const daySign = d => JSON.stringify(d.meals.map(m => [m.id, (m.items || []).map(i => [i.quantity, i.per_basis.energy_kcal, i.per_basis.protein_g])]));
-async function review(k, model) {
+async function review(k, pick = review1()) {
   if (running.has('review' + k)) return;
   running.add('review' + k);
   const day = loadDay(k), sign = daySign(day), t = dayTotals(day), over = k !== today(), now = new Date();
@@ -196,8 +211,8 @@ async function review(k, model) {
     totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(dayGoals(k)[n.k] ? {goal: Math.round(dayGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
     creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(body.days[k] ? {morning_check_in: checkInBrief(k)} : {})};
   try {
-    const r = await reviewDay(day, status, usable(model) || smartModel(), send);
-    editDay(k, d => { d.review = {...r, status: 'done', at: Date.now(), sign, model: usable(model) || smartModel()}; });
+    const r = await reviewDay(day, status, pick.model, sendTo(pick));
+    editDay(k, d => { d.review = {...r, status: 'done', at: Date.now(), sign, model: pick.model, service: pick.id}; });
   } catch (e) { editDay(k, d => { d.review = {...(d.review || {}), status: d.review && d.review.verdict ? 'done' : 'failed', error: e.message}; }); }
   running.delete('review' + k);
 }

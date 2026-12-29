@@ -1,7 +1,7 @@
 'use strict';
 /* Settings and AI services. */
 function Settings() {
-  const crash = Native.crash(), ep = endpoint(), p = profile, fat = lastBody('fat'), kg = lastBody('kg');
+  const crash = Native.crash(), a = rapid(), b = review1(), canSearch = endpointOf(a.id).search, p = profile, fat = lastBody('fat'), kg = lastBody('kg');
   const setGoal = (n, v) => {
     let x = parse(v) || 0;
     if (n.k === 'energy_kcal' && settings.kj) x /= 4.184;
@@ -9,8 +9,8 @@ function Settings() {
   };
   const shown = n => { const v = settings.goals[n.k]; return v ? String(Math.round(n.k === 'energy_kcal' && settings.kj ? v * 4.184 : v)) : ''; };
   return html`<${Sheet} title="Settings">
-    <h2>AI</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('ai')}><span class="l">${ep.name}<small class=${aiReady() ? '' : 'warn'}>${aiReady() ? `${modelName(ep.model)}${ep.smart && ep.smart !== ep.model ? `, and ${modelName(ep.smart)} for reviews` : ''}` : Native.hasKey(ep.id) || ep.keyless ? 'Pick a model' : 'Add an API key to read photos'}</small></span><${Icon} n="next" s=${18}/></button>
-      <${Check} id="ws" name="Search the web when there's no label" about=${ep.search ? 'Each search costs a little extra' : "This service can't search the web"} on=${settings.search && ep.search} set=${search => saveSettings({search})}/></div>
+    <h2>AI</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('ai')}><span class="l">Models and services<small class=${aiReady() ? '' : 'warn'}>${!aiReady() ? connected(a.id) ? 'Pick a model' : 'Add an API key to read photos' : samePick(a, b) ? pickName(a) : `${pickName(a)} for photos, ${pickName(b)} for reviews`}</small></span><${Icon} n="next" s=${18}/></button>
+      <${Check} id="ws" name="Search the web when there's no label" about=${canSearch ? 'Each search costs a little extra' : `${endpointOf(a.id).name || 'This service'} can't search the web`} on=${settings.search && canSearch} set=${search => saveSettings({search})}/></div>
     <h2>My goals</h2>
     <div class="card">${p && p.age ? html`<p><b style="font-weight:600">${aimOf(settings.aim).name}</b></p><p class="grey">${[kg ? kilos(kg.v) : `${p.approx ? 'About ' : ''}${p.weight} kg`, `${p.height} cm`, fat && `${fat.v.method === 'look' ? 'roughly ' : ''}${fat.v.pct}% body fat`].filter(Boolean).join(', ')}</p><p class="hint">${aimOf(settings.aim).hint}</p>` : html`<p>From your aim, size, day and training.</p>`}
       <button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('setup')}>Work out my goals</button></div>
@@ -41,17 +41,43 @@ function Settings() {
 
 /* ---------- AI services ---------- */
 const FIRST = ['anthropic', 'openai', 'gemini', 'openrouter'];
+const MODEL_KINDS = {rapid: ['Rapid model', 'Food photos, food ideas and equipment. Pick something fast and cheap that can see photos.'], review: ['Review model', 'Day and workout reviews, plans and questions. Pick something smarter.']};
+const allServices = () => [...FIRST, ...Object.keys(settings.endpoints || {}).filter(x => !FIRST.includes(x))];
 function Ai() {
-  const mine = [...FIRST, ...Object.keys(settings.endpoints || {}).filter(x => !FIRST.includes(x))];
-  return html`<${Sheet} title="AI service"><p class="grey" style="margin:4px 0 6px">Reads your photos, reviews your days and workouts, and answers questions.</p>
-    ${mine.map(id => { const e = endpointOf(id), key = e.keyless || Native.hasKey(id), on = settings.endpoint === id; return html`<button class=${'choice ' + (on ? 'on' : '')} aria-pressed=${on} key=${id} onClick=${() => openSheet('service', {id})}><b>${e.name}</b><small>${on ? 'In use. ' : ''}${key ? (e.model ? modelName(e.model) : 'No model picked') : e.about}</small></button>`; })}
+  const mine = allServices(), a = rapid(), b = review1();
+  return html`<${Sheet} title="AI"><p class="grey" style="margin:4px 0 10px">Mix and match: each model can come from a different service.</p>
+    <div class="card tight">${Object.entries(MODEL_KINDS).map(([k, [name, about]]) => { const p = k === 'rapid' ? a : b; return html`<button class="f lk" key=${k} onClick=${() => openSheet('model', {job: k})}><span class="l">${name}<small>${about}</small><b class=${'pk ' + (works(p) ? '' : 'warn')}>${!works(p) ? 'Not set' : k === 'review' && samePick(a, b) ? 'Same as rapid' : `${pickName(p)}, ${endpointOf(p.id).name}`}</b></span><${Icon} n="next" s=${18}/></button>`; })}</div>
+    <h2>Services</h2>${mine.map(id => { const e = endpointOf(id), on = connected(id); return html`<button class="choice" key=${id} onClick=${() => openSheet('service', {id})}><b>${e.name}</b><small class=${on ? 'good' : ''}>${on ? 'Connected' : e.about}</small></button>`; })}
     <h2>Add your own</h2>${['compatible', 'messages'].map(t => html`<${Choice} name=${PROVIDERS[t].name} about=${PROVIDERS[t].about} pick=${() => openSheet('service', {id: `own-${uid()}`, type: t})}/>`)}<//>`;
+}
+const modelLists = {}; // what each service offered, for as long as the app is open
+/** Picks the rapid or review model from any connected service. */
+function ModelPick({s: {job: kind, id: first}}) {
+  const ids = allServices().filter(connected), now = savedPick(kind), [id, setId] = useState(ids.includes(first) ? first : ids.includes(now.id) ? now.id : ids[0]), [q, setQ] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let gone = false; setErr('');
+    if (!id || modelLists[id]) { setBusy(false); return; }
+    setBusy(true);
+    listModels(endpointOf(id), call).then(l => { modelLists[id] = l; }, x => { if (!gone) setErr(x.message); }).then(() => { if (!gone) setBusy(false); });
+    return () => { gone = true; };
+  }, [id]);
+  const full = modelLists[id] || [], known = (full.length ? full : id === 'anthropic' ? MODELS : []).filter(m => kind === 'review' || !m.blind), shown = known.filter(m => `${m.id} ${m.name}`.toLowerCase().includes(q.toLowerCase())), typed = q.trim(), same = settings.review ? !!settings.review.same : samePick(savedPick('review'), savedPick('rapid'));
+  const pick = m => { setPick(kind, m); closeSheet(); }, blind = kind === 'rapid' && full.find(m => m.blind && m.id === typed);
+  return html`<${Sheet} title=${MODEL_KINDS[kind][0]}><p class="grey" style="margin:4px 0 12px">${MODEL_KINDS[kind][1]}</p>
+    ${kind === 'review' && html`<${Choice} on=${same} name="Same as rapid" pick=${() => pick({same: true})}/>`}
+    ${!ids.length ? html`<p class="hint">Connect a service first.</p><button class="btn main" style="margin-top:12px" onClick=${() => closeSheet()}>Back to services</button>` : html`
+    ${ids.length > 1 && html`<div class="scrollx" style="margin-top:12px"><${Pills} items=${ids.map(x => [x, endpointOf(x).name])} on=${id} pick=${x => { setId(x); setQ(''); }}/></div>`}
+    <input class="text" style="margin:12px 0 10px" type="search" autocapitalize="off" aria-label="Search or type a model" placeholder="Search, or type a model's exact name" value=${q} onInput=${x => setQ(x.target.value)}/>
+    ${busy && html`<p class="grey" role="status">Loading models</p>`}${err && html`<p class="fail">${err} You can still type a model's name.</p>`}
+    ${shown.slice(0, 60).map(m => html`<${Choice} key=${m.id} on=${!(kind === 'review' && same) && now.id === id && now.model === m.id} name=${m.name} about=${[m.id !== m.name && m.id, m.blind && "Can't see photos"].filter(Boolean).join('. ')} pick=${() => pick({id, model: m.id, name: id === 'anthropic' ? modelName(m.id) === m.id ? m.name : '' : m.name, ...(m.blind ? {blind: true} : {})})}/>`)}${shown.length > 60 && html`<p class="hint">Search to see more.</p>`}
+    ${blind ? html`<p class="hint warn">${blind.name} can't see photos, so it can only be the review model.</p>` : typed && !shown.some(m => m.id === typed) && html`<${Choice} name=${`Use "${typed}"`} pick=${() => pick({id, model: typed})}/>`}`}<//>`;
 }
 function Service({s: {id, type}}) {
   const e = endpointOf((settings.endpoints || {})[id] || !type ? id : type), saved = !type || !!(settings.endpoints || {})[id];
-  const [key, setKey] = useState(''), [url, setUrl] = useState(saved ? e.url : ''), [name, setName] = useState(saved ? e.name : ''), [err, setErr] = useState(''), [list, setList] = useState(null), [busy, setBusy] = useState(false), [q, setQ] = useState(''), [slot, setSlot] = useState(null);
-  const has = e.keyless || (saved && Native.hasKey(id)), inUse = settings.endpoint === id;
-  const find = async () => { setBusy(true); setErr(''); try { const l = await listModels(endpointOf(id), call); setList(l); if (!l.length) setErr('No models that can read photos were listed. Type a name instead.'); } catch (x) { setErr(x.message); setList([]); } setBusy(false); };
+  const [key, setKey] = useState(''), [url, setUrl] = useState(saved ? e.url : ''), [name, setName] = useState(saved ? e.name : ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const has = e.keyless || (saved && Native.hasKey(id));
+  // Loading the models also proves the key and address work. The first service connected goes straight on to choosing a rapid model.
+  const find = async () => { setBusy(true); setErr(''); try { modelLists[id] = await listModels(endpointOf(id), call); } catch (x) { setErr(x.message); } setBusy(false); if (!aiReady() && modelLists[id]) openSheet('model', {job: 'rapid', id}); };
   const connect = () => {
     let addr = e.url;
     if (e.custom) { const c = checkUrl(url); if (c.error) return setErr(c.error); addr = c.url; }
@@ -63,17 +89,9 @@ function Service({s: {id, type}}) {
     if (k && !Native.setKey(id, k, new URL(addr).origin)) return setErr("Couldn't save the key on this device");
     saveEndpoint(id, e.custom ? {type: e.type, name: name.trim() || new URL(addr).hostname, url: addr, keyless: !k && !(saved && Native.hasKey(id))} : {});
     setKey(''); setErr('');
-    if (!endpointOf(settings.endpoint).model || !aiReady() || !saved) saveSettings({endpoint: id});
+    delete modelLists[id];
     find();
   };
-  const pickModel = m => { saveEndpoint(id, {[slot]: m}); setSlot(null); setQ(''); };
-  const known = list && list.length ? list : e.type === 'anthropic' ? MODELS : [], shown = known.filter(m => `${m.id} ${m.name}`.toLowerCase().includes(q.toLowerCase()));
-  if (slot) return html`<${Sheet} title=${slot === 'model' ? 'Model for photos' : 'Model for reviews'} back=${() => setSlot(null)}>
-    <input class="text" style="margin:8px 0 10px" type="search" autocapitalize="off" aria-label="Search or type a model" placeholder="Search, or type a model's exact name" value=${q} onInput=${x => setQ(x.target.value)}/>${busy && html`<p class="grey" role="status">Loading models</p>`}${err && html`<p class="fail">${err}</p>`}
-    ${slot === 'smart' && html`<${Choice} on=${!e.smart} name="Same as photos" pick=${() => pickModel('')}/>`}
-    ${shown.slice(0, 60).map(m => html`<${Choice} key=${m.id} on=${e[slot] === m.id} name=${m.name} about=${m.id !== m.name && m.id} pick=${() => pickModel(m.id)}/>`)}${shown.length > 60 && html`<p class="hint">Search to see more.</p>`}
-    ${q.trim() && !shown.some(m => m.id === q.trim()) && html`<${Choice} name=${`Use "${q.trim()}"`} pick=${() => pickModel(q.trim())}/>`}<//>`;
-  const open = x => { setSlot(x); if (!list) find(); };
   return html`<${Sheet} title=${saved ? e.name : `${e.name} service`}><p class="grey" style="margin:4px 0 14px">${e.about}</p>
     ${e.custom && html`<div class="card tight"><div class="f"><label for="sn">Name</label><input id="sn" class="wide" placeholder="My server" value=${name} onInput=${x => setName(x.target.value)}/></div><div class="f"><label for="su">Address</label><input id="su" class="wide" type="url" autocapitalize="off" placeholder=${e.type === 'compatible' ? '192.168.1.20:11434/v1' : 'https://gateway.example.com'} value=${url} onInput=${x => setUrl(x.target.value)}/></div></div>`}
     ${has && !e.keyless ? html`<div class="card tight" style="margin-top:10px"><div class="f"><span class="l">Key saved<small>${WEB ? 'Encrypted in this browser' : 'Encrypted on this phone'}. Only ever sent to ${hostOf(e.url)}</small></span><button class="bad tb" onClick=${() => { Native.setKey(id, '', ''); redraw(); }}>Remove</button></div></div>` : ''}
@@ -81,10 +99,8 @@ function Service({s: {id, type}}) {
     ${err && html`<p class="fail">${err}</p>`}
     ${!has || e.custom ? html`<button class="btn main" style="margin-top:10px" disabled=${busy || (e.custom ? !url.trim() : !key.trim())} onClick=${connect}>${busy ? 'Connecting' : saved && has ? 'Save changes' : 'Connect'}</button>` : ''}
     ${!has && e.keys && html`<p class="hint">Make a key at <a href=${e.keys} target="_blank" rel="noopener noreferrer">${hostOf(e.keys)}</a>. You pay ${e.name} for what you use, so set a spending limit there too.</p>`}
-    ${e.type === 'compatible' && html`<p class="hint">The model needs to be able to see images. ${WEB ? "From a website, the server also has to allow this site's address (for Ollama, set OLLAMA_ORIGINS), and only https or this computer will work." : 'For a server at home, use its local address while on the same Wi-Fi.'}</p>`}
-    ${has && saved && html`<h2>Models</h2><div class="card tight">${[['model', 'Photos and food ideas', e.model ? modelName(e.model) : 'Pick a model'], ['smart', 'Reviews, plans and questions', e.smart ? modelName(e.smart) : 'Same as photos']].map(([k, t, v]) => html`<button class="f lk" onClick=${() => open(k)}><span class="l">${t}<small class=${k === 'model' && !e.model ? 'warn' : ''}>${v}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>
-      ${e.type === 'anthropic' && html`<p class="hint">Haiku is the cheapest. A stronger model for reviews costs more but reasons better.</p>`}
-      ${!e.search && html`<p class="hint">This service can't search the web, so foods without a label are estimated.</p>`}
-      ${inUse ? html`<p class="hint good">This is the service in use.</p>` : html`<button class="btn main" style="margin-top:14px" disabled=${!e.model} onClick=${() => saveSettings({endpoint: id})}>Use ${e.name}</button>`}`}
+    ${e.type === 'compatible' && html`<p class="hint">For example DeepSeek is api.deepseek.com and Z.ai (GLM) is api.z.ai/api/paas/v4. ${WEB ? "From a website, the server also has to allow this site's address (for Ollama, set OLLAMA_ORIGINS), and only https or this computer will work." : 'For a server at home, use its local address while on the same Wi-Fi.'}</p>`}
+    ${has && saved && html`<h2>Use it for</h2><div class="card tight">${Object.entries(MODEL_KINDS).map(([k, [name]]) => { const p = k === 'rapid' ? rapid() : review1(), ours = works(p) && p.id === id; return html`<button class="f lk" key=${k} onClick=${() => openSheet('model', {job: k, id})}><span class="l">${name}<small class=${ours ? 'good' : ''}>${ours ? `Using ${pickName(p)}` : works(p) ? `${pickName(p)} from ${endpointOf(p.id).name} now` : 'Pick a model'}</small></span><${Icon} n="next" s=${18}/></button>`; })}</div>
+      ${!e.search && html`<p class="hint">This service can't search the web, so with it as the rapid model, foods without a label are estimated.</p>`}`}
     ${e.custom && saved && html`<div style="margin-top:14px"><${Sure} text="Delete this service" act=${() => { removeEndpoint(id); closeSheet(); }}/></div>`}<//>`;
 }

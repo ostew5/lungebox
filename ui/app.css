@@ -213,3 +213,4 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 @media(min-width:1000px) and (max-width:1240px){.dash{grid-template-columns:minmax(0,1fr) 320px}.cols{grid-template-columns:minmax(0,1fr)}.train{grid-template-columns:240px minmax(0,1fr)}.hero{grid-template-columns:minmax(0,1fr) 220px}.wide .exp{grid-template-columns:300px minmax(0,1fr)}}
 @media(hover:hover){.picks>button:not(.on):hover,.card.mus:hover,.tile:hover{background:var(--raise)}}
 .exp .two label{flex:1}.prev .pill:not(.on){background:var(--raise)}.prev .pills{gap:6px}.prev .pill{padding:0 14px;min-height:40px}
+.lk .pk{display:block;font-weight:600;margin-top:6px;overflow-wrap:anywhere}

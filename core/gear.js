@@ -90,7 +90,7 @@ const GEAR_SCHEMA = () => obj({
   weight_step_kg: maybe('Gap between weights on the stack in kg, only if you can read it in the photo'),
 });
 async function readGear({photos = [], text = ''}, model, send) {
-  const {out} = await converse({model, max_tokens: 4000, system: `You identify gym equipment, usually from a photo of the instruction sticker on a machine, or an exercise from a typed description.
+  const {out} = await converse({model, max_tokens: 8000, system: `You identify gym equipment, usually from a photo of the instruction sticker on a machine, or an exercise from a typed description.
 
 - Read what is printed. The sticker's name and muscle picture beat a guess from the shape.
 - Only pick a library name if it is the same movement on the same kind of equipment.

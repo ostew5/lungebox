@@ -151,7 +151,7 @@ async function converse(req, send) {
 
 function explain(status, r, raw, name = 'The AI service') {
   if (!status) return {nokey: 'Add an AI service in Settings first', offline: 'No internet connection', timeout: 'The request timed out', nomodel: 'Pick a model in Settings first'}[raw] || raw || 'No connection';
-  const m = (r && r.error && (r.error.message || (typeof r.error === 'string' && r.error))) || '';
+  const m = (r && r.error && (r.error.message || (typeof r.error === 'string' && r.error))) || (r && typeof r.message === 'string' && r.message) || '';
   if (status === 401 || (status === 403 && !m)) return `${name} rejected the API key. Check it in Settings.`;
   if (status === 402) return `${name} says you're out of credit.`;
   if (status === 429) return 'Rate limit reached. Wait a minute and retry.';
