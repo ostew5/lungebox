@@ -25,35 +25,50 @@ function foodList() {
   });
   return foodsRead;
 }
-const FILLER = new Set(['and', 'with', 'of', 'a', 'an', 'the', 'some', 'on', 'for', 'my', 'i', 'had', 'ate', 'in', 'g', 'ml']);
+const FILLER = new Set(['and', 'with', 'of', 'a', 'an', 'the', 'some', 'on', 'for', 'my', 'i', 'had', 'ate', 'in', 'g', 'ml', 'just', 'have', 'having', 'eaten', 'eating', 'today', 'x',
+  'one', 'two', 'three', 'four', 'five', 'six', 'few', 'bit']);
+/** Fast food and nicknames the list knows by other words. */
+const NICKNAMES = {maccas: 'mcdonalds', mcds: 'mcdonalds', mackas: 'mcdonalds'};
+const MCDONALDS = ['Cheeseburger', 'Big burger, two patties', 'Chicken nuggets', 'Hot chips', 'Chicken burger', 'Fish burger', 'Hash brown', 'Double cheeseburger'];
 function foodWords(text) { return String(text).toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9%]+/).filter(Boolean); }
-const askedFor = text => { const all = foodWords(text), real = all.filter(w => !FILLER.has(w) && !/^\d+$/.test(w)); return real.length ? real : all; };
+/** The words that name a food. None when it's only filler and amounts, such as "I ate 4". */
+const askedFor = text => foodWords(text).filter(w => !FILLER.has(w) && !/^\d+(g|ml|x)?$/.test(w)).map(w => NICKNAMES[w] || w);
+/** One letter changed, missing, extra or swapped. */
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
 const singular = w => w.replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^s])s$/, '$1');
 /** 2 = the same word (or its plural), 1 = the start of one, 0 = neither. */
 const wordHit = (asked, words) => (words.some(w => w === asked || singular(w) === singular(asked)) ? 2 : words.some(w => w.startsWith(asked)) ? 1 : 0);
 
 /** Foods matching what's typed, best first. used = {name: times logged}. If nothing has every word, the closest ones. */
-function searchFoods(text, used = {}, most = 20) {
+function searchFoods(text, used = {}, most = 20, typo = false) {
   const asked = askedFor(text);
   if (!asked.length) return [];
+  if (asked.includes('mcdonalds')) return MCDONALDS.map(findFood).filter(Boolean).slice(0, most);
+  // A slip of the finger, allowed for only once nothing matched as typed. Short words would match nearly anything.
+  const hit = (w, words) => wordHit(w, words) || (typo && w.length > 2 && words.some(x => oneOff(w, x) || oneOff(w, singular(x))) ? 1 : 0);
   const whole = foodWords(text).join(' ');
   const scored = foodList().map((f, at) => {
     let score = 0, hits = 0;
     for (const w of asked) {
-      const n = wordHit(w, f.inName), e = wordHit(w, f.extra);
+      const n = hit(w, f.inName), e = hit(w, f.extra);
       if (n || e) { hits++; score += n === 2 ? 10 : n ? 6 : e === 2 ? 7 : 4; }
     }
     const name = f.inName.join(' ');
     if (name === whole) score += 30; else if (name.startsWith(whole)) score += 6;
     if (wordHit(asked[0], f.inName.slice(0, 1)) === 2) score += 3;
     // "rice" means a kind of rice before it means rice milk.
-    if (asked.some(w => wordHit(w, f.head) === 2)) score += 8;
+    if (asked.some(w => wordHit(w, f.head) === 2 || (typo && f.head.some(x => oneOff(w, x) || oneOff(w, singular(x)))))) score += 8;
     if (COMMON_FOODS.includes(f.name)) score += 10;
     // Uncooked meat, rice and pasta are rarely what was eaten.
     if (/\b(raw|dry)\b/.test(name) && !asked.includes('raw') && !asked.includes('dry')) score -= 4;
     score += Math.min(used[f.name] || 0, 5) * 3 - name.length * 0.02;
     return {f, at, hits, score};
   }).filter(x => x.hits);
+  if (!scored.length && !typo) return searchFoods(text, used, most, true);
   const full = scored.filter(x => x.hits === asked.length);
   return (full.length ? full : scored).sort((a, b) => b.hits - a.hits || b.score - a.score || a.at - b.at).slice(0, most).map(x => x.f);
 }
@@ -105,7 +120,7 @@ function usualItem(f, used = usedFoods()) {
 /** Saved meals whose name or foods match, the likeliest first. */
 function searchMeals(text, most = 3) {
   const asked = askedFor(text), all = repeats(new Date(), Infinity);
-  return (asked.length ? all.filter(x => { const words = foodWords(`${x.meal.name} ${x.meal.items.map(i => i.name).join(' ')}`); return asked.every(w => wordHit(w, words)); }) : all).slice(0, most).map(x => x.meal);
+  return (foodWords(text).length ? all.filter(x => { const words = foodWords(`${x.meal.name} ${x.meal.items.map(i => i.name).join(' ')}`); return asked.length > 0 && asked.every(w => wordHit(w, words)); }) : all).slice(0, most).map(x => x.meal);
 }
 /** Saves picked foods as a new entry now, or adds them to entry {k, id}. Returns that entry's id. */
 function saveFoods(items, {k = today(), id = null, photos = [], from = null} = {}) {
