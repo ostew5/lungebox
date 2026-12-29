@@ -44,7 +44,7 @@ function SetRow({b, bi, s, si, kind, best}) {
   const h = hintFor(b, si), set = c => setSet(bi, si, c), n = b.sets.slice(0, si + 1).filter(x => x.type === 'normal' || x.type === 'failure').length;
   const usual = slip(b, s), help = assisted(b.ex);
   const field = (k, show, read, hold, label, w = '') => html`<input class=${w} aria-label=${`${label}, set ${si + 1}`} key=${k + String(s[k])} inputmode="decimal" placeholder=${hold} defaultValue=${show(s[k])} onFocus=${e => e.target.select()} onChange=${e => set({[k]: e.target.value.trim() ? read(e.target.value) : null, ...(k === 'kg' ? {sure: undefined} : {})})}/>`;
-  const tick = () => { if (s.done) set({done: null, left: undefined, sug: undefined}); else if (!logSet(bi, si, active.editing ? active.last : Date.now())) notice('Fill in this set first'); else if (b.ss) showPartner(bi); };
+  const tick = () => { if (s.done) set({done: null, left: undefined, sug: undefined}); else if (!logSet(bi, si, active.editing ? active.last : Date.now())) notice('Fill in this set first'); else if (b.ss && s.type !== 'warmup') showPartner(bi); };
   // Clears the weight and puts the cursor back in its box.
   const fix = e => { const block = e.target.closest('.block'); set({kg: null, done: null, left: undefined, sug: undefined}); setTimeout(() => block.querySelector(`[aria-label="Weight, set ${si + 1}"]`).focus(), 30); };
   return html`<div class=${`set k${kind} ${settings.rpe ? 'rpe' : ''} ${s.done ? 'done' : ''}`}>
@@ -57,10 +57,10 @@ function SetRow({b, bi, s, si, kind, best}) {
     ${settings.rpe && html`<select aria-label=${`RPE, set ${si + 1}`} value=${s.rpe || ''} onChange=${e => set({rpe: e.target.value ? +e.target.value : null})}><option value="">–</option>${[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => html`<option value=${v}>${v}</option>`)}</select>`}
     <button class="tk" aria-pressed=${!!s.done} aria-label=${`Log set ${si + 1}`} onClick=${tick}><${Icon} n="check" s=${20}/></button></div>${best && html`<p class="pr" role="status"><${Icon} n="trophy" s=${16}/>New best: ${setText(s, kind, help)}</p>`}${usual !== null && html`<div class="slip" role="status"><p>${kgText(s.kg)} is far above your usual ${lift(usual)}. Is that right?</p><button class="blue" onClick=${fix}>Fix it</button><button class="blue" onClick=${() => set({sure: true})}>It's right</button></div>`}`;
 }
-/** In a superset, brings the exercise whose turn it is into view. */
+/** In a superset the exercises take turns, so bring the next one with sets left into view. */
 function showPartner(bi) {
-  const n = nextSet(active.blocks);
-  if (n && n[0] !== bi && active.blocks[n[0]].ss === active.blocks[bi].ss) setTimeout(() => { const el = document.querySelector(`.live [data-block="${n[0]}"]`); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 30);
+  const all = active.blocks, group = all.map((b, i) => i).filter(i => all[i].ss === all[bi].ss), turn = [...group.slice(group.indexOf(bi) + 1), ...group.slice(0, group.indexOf(bi))].find(i => all[i].sets.some(s => !s.done));
+  if (turn !== undefined) setTimeout(() => { const el = document.querySelector(`.live [data-block="${turn}"]`); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 30);
 }
 const HEADS = {w: () => [liftUnit(), 'Reps'], b: () => [`+${liftUnit()}`, 'Reps'], t: () => ['Time'], d: () => ['km', 'Time']};
 const repText = (b, kind) => `${b.lo === b.hi ? b.hi : `${b.lo} to ${b.hi}`} ${kind === 't' ? 's' : 'reps'}`;
@@ -153,7 +153,7 @@ const WSettings = () => html`<${Sheet} title="Workout settings"><div style="heig
 function Finish() {
   const a = active, [upd, setUpd] = useState(false);
   if (!a) return null;
-  const sets = a.blocks.flatMap(b => b.sets), ticked = sets.filter(s => s.done), done = ticked.length, left = sets.length - done, count = working(ticked), warm = done - count, r = !a.editing && routines.list.find(x => x.id === a.routine), changes = r && done ? routineChanges(r, a.blocks) : [];
+  const sets = a.blocks.flatMap(b => b.sets), ticked = sets.filter(s => s.done), done = ticked.length, count = working(ticked), warm = done - count, left = working(sets) - count, r = !a.editing && routines.list.find(x => x.id === a.routine), changes = r && done ? routineChanges(r, a.blocks) : [];
   const end = () => { const id = finishWorkout(upd); if (id) go({sheets: [{kind: 'workout', id, fresh: !a.editing, key: uid()}]}); };
   return html`<${Menu} title=${a.editing ? 'Save changes?' : 'Finish workout?'}>
     <p>${done ? `${plural(count, 'set')} logged${warm ? `, plus ${plural(warm, 'warm-up')}` : ''}.` : 'No sets are ticked yet, so there is nothing to save.'}${done && left ? ` The ${left} you didn't tick won't be saved.` : ''}</p>

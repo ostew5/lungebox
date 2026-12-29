@@ -48,6 +48,11 @@ function editGear(id, c) {
   saveGear({list: gear.list.map(g => (g.id === id ? {...g, ...c} : g))});
   if (c.start) relearn();
 }
+/** How close one exercise is to another, for replacing: 0 same main muscle and kind of movement, 1 same muscle, 2 anything else. */
+function likeness(of, name) {
+  const a = findExercise(of), b = findExercise(name), kind = e => movement((e.gear && e.gear.type) || e.name);
+  return a.muscle !== b.muscle ? 2 : kind(a) && kind(a) === kind(b) ? 0 : 1;
+}
 /** Takes it off your list. Anything logged on it stays, and adding the same name again picks its history back up. */
 function removeGear(id) { const g = gear.list.find(x => x.id === id); saveGear({list: gear.list.filter(x => x.id !== id)}); if (g && g.photo) Native.deletePhoto(g.photo); }
 

@@ -220,4 +220,3 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 .pr{display:flex;align-items:center;gap:6px;color:#30d158;font-size:14px;margin:2px 0 6px;padding:0 8px}
 .pr svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .changes{margin:8px 0 12px;padding-left:20px}
-.menu>div{max-height:92vh;overflow-y:auto}
