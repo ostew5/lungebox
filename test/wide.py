@@ -23,7 +23,7 @@ async def main():
     await g.click('.mus'); await g.wait_for_timeout(100); s=await g.locator('.sheet').bounding_box(); assert s['x']>=870 and s['width']<=570,s; await g.screenshot(path='test/wd2.png'); await g.mouse.click(500,500); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count()
     await g.click('[data-tab=train]'); await g.wait_for_timeout(900); assert 'Bench Press' in await g.inner_text('.hero h2') and await g.locator('tbody tr').count()>8 and await g.is_visible('text=Next time'); await g.screenshot(path='test/wd3.png'); await fits('train')
     await g.fill('[type=search]','squat') if await g.locator('.picks [type=search]').count() else None; await g.click('.picks button >> text=Squat'); await g.wait_for_timeout(300); assert 'Squat' in await g.inner_text('.hero h2')
-    await g.click('text=Start an empty workout'); await g.wait_for_timeout(200); await g.screenshot(path='test/wd4.png'); await g.evaluate('discardWorkout();go({sheets:[]})')
+    await g.click('text=Start a workout'); await g.wait_for_timeout(200); await g.screenshot(path='test/wd4.png'); await g.evaluate('discardWorkout();go({sheets:[]})')
     await g.click('[data-tab=export]'); await g.wait_for_timeout(200); await g.screenshot(path='test/wd5.png'); await fits('export')
     # food off: no food columns anywhere. Dates are kept to.
     await g.uncheck('#xfood'); await g.fill('.exp [type=date] >> nth=0','2026-12-10'); await g.fill('.exp [type=date] >> nth=1','2026-12-20'); await g.click('.seg >> text=CSV')

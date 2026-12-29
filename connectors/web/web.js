@@ -266,14 +266,16 @@ $('cmic').hidden = !Speech;
 $('cmic').onclick = () => dictate(t => { const o = $('cnote').value.trim(); $('cnote').value = o ? `${o} ${t}` : t; refresh(); typed(); }, $('cmic'));
 
 /* ---------- tabs and the back button ---------- */
+const light = name => document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 function show(name) {
   tab = name;
   const cam = name === 'camera';
-  document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  light(name);
+  if (cam && booted && window.onCapture) onCapture();
   $('capture').hidden = !cam;
   $('app').hidden = cam;
   document.documentElement.classList.toggle('cam', cam);
-  if (cam) startCamera(); else { dropAside(); stopCamera(); if (booted) onTab(name); }
+  if (cam) { resumeBar(); startCamera(); } else { dropAside(); stopCamera(); if (booted) onTab(name); }
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); };
 // Opening a sheet adds one history step, so the phone's back button closes it instead of leaving.
@@ -294,7 +296,17 @@ addEventListener('popstate', () => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { startCamera(); if (booted) onResumeApp(); } });
 
-let restTimer = 0;
+let restTimer = 0, barWorkout = null;
+/** The workout in progress stays in reach on Eat too. */
+function resumeBar() {
+  $('cresume').hidden = !barWorkout;
+  if (!barWorkout) return;
+  const left = Math.ceil((barWorkout.restUntil - Date.now()) / 1000);
+  $('cresume').querySelector('b').textContent = barWorkout.title;
+  $('cresume').querySelector('small').textContent = left > 0 ? `Rest ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '';
+}
+setInterval(() => { if (barWorkout && tab === 'camera') resumeBar(); }, 500);
+$('cresume').onclick = () => { show('train'); if (booted && window.onWorkoutOpen) onWorkoutOpen(); };
 function saveFile(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
 // No extras: a page can't light a locked phone, sit on the home screen, see the phone being picked up or read its health app.
@@ -317,6 +329,7 @@ window.Native = {
   takeQueue: () => { const q = JSON.stringify(readQueue()); localStorage.removeItem('servings.queue'); return q; },
   tab: () => (tab === 'camera' ? 'me' : tab),
   tabBar: show => document.documentElement.classList.toggle('nobar', !show),
+  lit: name => { if (tab !== 'camera') light(name); },
   go: show,
   ask: () => { setMode(true); show('camera'); },
   locate: () => {
@@ -332,6 +345,8 @@ window.Native = {
   workout: json => {  // a page can time the rest while it's open. It can't see the phone being picked up
     clearTimeout(restTimer);
     const w = json ? JSON.parse(json) : null, left = w ? w.restUntil - Date.now() : 0;
+    barWorkout = w;
+    resumeBar();
     if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); new Audio('latch.mp3').play().catch(() => {}); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
   },
   crash: () => localStorage.getItem('servings.crash'),

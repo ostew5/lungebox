@@ -22,13 +22,14 @@ body{padding-top:env(safe-area-inset-top)}
 .crow{display:flex;align-items:center;justify-content:space-between;flex:none;height:76px;position:relative}
 .crow .round{width:48px;height:48px}
 #shutter{position:absolute;left:50%;top:2px;margin-left:-36px;width:72px;height:72px;border-radius:50%;background:#fff;border:5px solid #6e6e73}#shutter:disabled{opacity:.4}
-#clog{min-width:84px;height:48px;padding:0 20px;border-radius:24px;background:#0078e0;font-weight:600}#clog:disabled{background:var(--card);color:#6e6e73}
+#clog{min-width:84px;height:48px;padding:0 20px;border-radius:24px;background:#0075da;font-weight:600}#clog:disabled{background:var(--card);color:#6e6e73}
 .listening{color:var(--bad)!important}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav) + 16px);max-width:420px;margin:auto;background:#3a3a3c;border-radius:12px;padding:12px 16px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}#toast.on{opacity:1}
 @media(max-height:480px){.view{min-height:60px}#nav{display:none}:root{--nav:0px}}
 
 #matches{display:flex;flex-direction:column;background:var(--card);border-radius:12px;flex:none}
 #matches button{min-height:48px;padding:4px 16px;text-align:left}#matches button+button{border-top:1px solid var(--line)}#matches b{display:block;font-weight:600;font-size:15px}#matches small{display:block;color:var(--grey);font-size:13px}
+#cresume{display:flex;align-items:center;gap:12px;background:#0f3a63;border-radius:12px;padding:6px 16px;min-height:48px;text-align:left;flex:none}#cresume span{flex:1;min-width:0}#cresume b{font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#cresume small{color:#b9d4ee;font-size:14px}#cresume em{font-style:normal;font-weight:600}
 #ctag{display:flex;align-items:center;background:#0f3a63;border-radius:12px;padding:8px 4px 8px 16px;flex:none}#ctag span{flex:1;min-width:0}#ctag b{font-weight:600;display:block}#ctag small{display:block;color:#b9d4ee;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .foot{bottom:0}
 @media(max-width:350px){.ctop{gap:6px}.ctop .pill{padding:0 10px}}.ctop .pill{white-space:nowrap}

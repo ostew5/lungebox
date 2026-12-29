@@ -23,8 +23,8 @@ const FEEL = {energy: ['Drained', 'Low', 'OK', 'Good', 'Great'], soreness: ['Non
 const checkLine = (d, all) => [all && d.period && 'period started', all && d.cycleDay && `cycle day ${d.cycleDay}`, d.kg && `${d.approx ? 'about ' : ''}${kilos(d.kg)}`, d.fat && `${d.fat.pct}% body fat`, d.sleep !== undefined && `slept ${d.sleep} h`, d.energy && `energy ${FEEL.energy[d.energy - 1].toLowerCase()}`, d.soreness > 1 && `soreness: ${FEEL.soreness[d.soreness - 1].toLowerCase()}`].filter(Boolean).join(', ');
 function Morning() {
   const d = body.days[today()];
-  if (d && d.at) return html`<button class="card morning did" onClick=${() => openSheet('checkin', {k: today()})}><${Icon} n="sun" s=${22}/><span><b>Morning check-in</b><small>${checkLine(d) || 'Done'}</small></span><${Icon} n="check" s=${20}/></button>`;
-  return html`<button class="card morning" onClick=${() => openSheet('checkin', {k: today()})}><${Icon} n="sun" s=${26}/><span><b>Morning check-in</b><small>${d && d.kg ? `${kilos(d.kg)} saved. Add sleep and how you feel` : 'Weight, sleep and how you feel'}</small></span><em>Start</em></button>`;
+  const done = d && d.at, said = done ? checkLine(d) : d && d.kg ? `${kilos(d.kg)} saved` : '';
+  return html`<button class=${'card morning' + (done ? ' did' : '')} onClick=${() => openSheet('checkin', {k: today()})}><${Icon} n="sun" s=${22}/><span><b>Check-in</b>${said && html`<small>${said}</small>`}</span>${done ? html`<${Icon} n="check" s=${20}/>` : html`<em>Start</em>`}</button>`;
 }
 const TAPES = [['neck', 'Neck', 20, 70], ['waist', 'Waist', 40, 200], ['hip', 'Hips', 50, 220], ['chest', 'Chest', 50, 220], ['arm', 'Upper arm', 15, 80], ['thigh', 'Thigh', 25, 120]];
 const Part = ({name, note, open, children}) => { const [o, setO] = useState(open); return html`<section class="part"><button aria-expanded=${o} onClick=${() => setO(!o)}><span><b>${name}</b><small>${note}</small></span><${Icon} n=${o ? 'close' : 'plus'} s=${20}/></button>${o && html`<div>${children}</div>`}</section>`; };
@@ -43,8 +43,9 @@ function CheckIn({s: {k}}) {
     const was = profile || {}, more = {...(sex && sex !== was.sex ? {sex} : {}), ...(d.height && !was.height ? {height: d.height} : {}), ...(pct && d.method !== 'look' && k === today() ? {fat: {pct, method: d.method}} : {})};
     if (Object.keys(more).length) saveProfile({...was, ...more});
     closeSheet();
+    notice('Check-in saved');
   };
-  return html`<${Sheet} title=${k === today() ? 'Morning check-in' : `Check-in, ${dayName(k)}`} foot=${html`<button class="btn main" disabled=${bad || badTape || badTall} onClick=${save}>Save check-in</button>`}>
+  return html`<${Sheet} title=${k === today() ? 'Check-in' : `Check-in, ${dayName(k)}`} foot=${html`<button class="btn main" disabled=${bad || badTape || badTall} onClick=${save}>Save check-in</button>`}>
     <section class="bigw"><label for="kg">Weight</label><div><button aria-label="0.1 kg less" onClick=${() => nudge(-0.1)}>−</button><span><input id="kg" inputmode="decimal" autocomplete="off" placeholder=${before ? String(before.v) : '0.0'} value=${raw} onInput=${e => { setRaw(e.target.value); set({kg: parse(e.target.value) || ''}); }}/>kg</span><button aria-label="0.1 kg more" onClick=${() => nudge(0.1)}>+</button></div>
       <p class=${bad ? 'warn' : 'grey'}>${bad ? 'Enter a weight between 30 and 300 kg' : diff !== null ? `${diff > 0 ? '+' : diff < 0 ? '−' : ''}${diff ? Math.abs(diff).toFixed(1) : 'Same'}${diff ? ' kg' : ' as'} ${diff ? 'since' : ''} ${dayName(before.k).toLowerCase()}. Day-to-day swings are mostly water` : 'Best after the toilet and before breakfast'}</p>
       <${Seg} name="How exact" items=${[['x', 'Exact'], ['a', 'About']]} on=${d.approx ? 'a' : 'x'} pick=${v => set({approx: v === 'a'})}/>${d.approx && html`<p class="hint" style="margin-top:0">Saved, but left out of your trend.</p>`}</section>
@@ -85,10 +86,10 @@ function adviceText({trend, eaten, advice}) {
 const heldText = {light: "You're already light for your height, so this keeps you at maintenance rather than cutting. If you want to lose weight, talk to a doctor or dietitian first.", floor: "This stops at the lowest that's sensible without medical advice, so any loss will be slower."};
 function WeightCard() {
   const list = weighIns(weights()), T = dayNo(today());
-  if (!list.length) return html`<h2>Weight</h2><div class="card"><p class="grey">Add your weight in a few morning check-ins a week and your trend will show here.</p></div>`;
+  if (!list.length) return html`<h2>Weight</h2><div class="card"><p class="grey">Add your weight in a few check-ins a week and your trend will show here.</p></div>`;
   const w = list.filter(x => x.d > T - 56), st = weightStatus(), avg = weekAverage(list, T), {trend, advice} = st;
   return html`<h2>Weight</h2><section class="card"><p class="read"><b>${avg ? kilos(avg) : kilos(list[list.length - 1].kg)}</b> <span class="grey">${avg ? '7-day average' : `last weigh-in, ${dayName(list[list.length - 1].k)}`}</span></p>
-      <${Line} rows=${w.map(x => ({t: x.d, v: weekAverage(list, x.d), label: dayName(x.k)}))} dots=${w.map(x => ({t: x.d, v: x.kg}))} fmt=${kilos} label="Weight, 7-day average"/>
+      <${Line} rows=${w.map(x => ({t: x.d, v: weekAverage(list, x.d), label: dayName(x.k)}))} dots=${w.map(x => ({t: x.d, v: x.kg}))} fmt=${kilos} label="Weight, 7-day average" date=${dayDate}/>
       ${w.length > 1 && html`<div class="legend"><span><i style="background:#0a8cff"/>7-day average</span><span><i style="width:7px;height:7px;border-radius:50%;background:#7c7c82"/>Weigh-ins</span></div>`}
       ${trend.ready && html`<p style="margin-top:12px"><b style="font-weight:600">${signed(trend.perWeek)} a week</b> <span class="grey">over ${trend.span + 1} days</span></p>`}
       <p class=${trend.ready ? '' : 'grey'} style="margin-top:8px">${adviceText(st)}</p>
@@ -100,9 +101,9 @@ function BodyPart() {
   const keys = Object.keys(body.days).sort(), [n, setN] = useState(10), month = shift(today(), -30), recent = keys.filter(k => k > month), avg = f => { const v = recent.map(k => body.days[k][f]).filter(x => x !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const methods = FAT_METHODS.map(m => ({m, rows: keys.filter(k => body.days[k].fat && body.days[k].fat.method === m.id).map(k => ({t: dayNo(k), v: body.days[k].fat.pct, label: dayName(k)}))})).filter(x => x.rows.length);
   const tapes = TAPES.map(([id, name]) => { const ks = keys.filter(k => (body.days[k].tape || {})[id]); return {name, ks, first: ks.length && body.days[ks[0]].tape[id], last: ks.length && body.days[ks[ks.length - 1]].tape[id]}; }).filter(x => x.ks.length), sleep = avg('sleep'), en = avg('energy');
-  return html`<button class="btn main" onClick=${() => openSheet('checkin', {k: today()})}>${(body.days[today()] || {}).at ? "Edit today's check-in" : 'Do your morning check-in'}</button>
+  return html`<button class="btn main" onClick=${() => openSheet('checkin', {k: today()})}>${(body.days[today()] || {}).at ? "Edit today's check-in" : 'Check-in'}</button>
     <${WeightCard}/>
-    ${methods.map(({m, rows}) => html`<h2>Body fat, ${m.name.toLowerCase()}</h2><div class="card"><p class="read"><b>${rows[rows.length - 1].v}%</b> <span class="grey">${rows[rows.length - 1].label}</span></p><${Line} rows=${rows} fmt=${v => `${v}%`} label="Body fat"/><p class="hint">Usually within ${m.give} points, so look for a trend over months.</p></div>`)}
+    ${methods.map(({m, rows}) => html`<h2>Body fat, ${m.name.toLowerCase()}</h2><div class="card"><p class="read"><b>${rows[rows.length - 1].v}%</b> <span class="grey">${rows[rows.length - 1].label}</span></p><${Line} rows=${rows} fmt=${v => `${v}%`} label="Body fat" date=${dayDate}/><p class="hint">Usually within ${m.give} points, so look for a trend over months.</p></div>`)}
     ${tapes.length > 0 && html`<h2>Measurements</h2><div class="card tight">${tapes.map(t => html`<div class="f"><span class="l">${t.name}<small>${dayName(t.ks[t.ks.length - 1])}</small></span><span style="text-align:right">${t.last} cm${t.ks.length > 1 && html`<small>${t.last === t.first ? 'no change' : `${t.last > t.first ? '+' : '−'}${Math.abs(t.last - t.first).toFixed(1)} cm since ${dayName(t.ks[0])}`}</small>`}</span></div>`)}</div>`}
     ${(sleep !== null || en !== null) && html`<h2>Last 30 days</h2><div class="card total three" style="margin-top:0">${sleep !== null && html`<div class="stat"><small>Sleep</small>${sleep.toFixed(1)} h</div>`}${en !== null && html`<div class="stat"><small>Energy</small>${FEEL.energy[Math.round(en) - 1]}</div>`}<div class="stat"><small>Check-ins</small>${recent.length}</div></div>`}
     ${keys.length > 0 && html`<h2>Check-ins</h2><div class="card tight">${[...keys].reverse().slice(0, n).map(k => html`<button class="f lk" key=${k} onClick=${() => openSheet('checkin', {k})}><span class="l">${dayName(k)}<small>${checkLine(body.days[k], true) || 'Measurements only'}</small></span><${Icon} n="next" s=${18}/></button>`)}${keys.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}`;
@@ -124,7 +125,7 @@ function GoalList({plan}) {
 /** A number that saves when you leave the box, and goes back to what it was if it can't be right. */
 const SavedNum = ({id, name, unit, v, lo, hi, save}) => html`<div class="f"><label for=${id}>${name}</label><input id=${id} key=${`${id}${v}`} inputmode="decimal" placeholder="Not set" defaultValue=${v ? String(v) : ''} onChange=${e => { const x = parseFloat(e.target.value.replace(',', '.')); if (x >= lo && x <= hi) save(x); else e.target.value = v ? String(v) : ''; }}/><em>${unit}</em></div>`;
 function You() {
-  const p = {sex: '', day: 'mix', sessions: 3, ...profile}, kg = lastBody('kg'), fat = lastBody('fat'), weight = kg && !p.approx ? kg.v : p.weight || (kg && kg.v), save = o => saveProfile({...p, weight, approx: false, ...o});
+  const p = {sex: '', day: 'mix', sessions: 3, ...profile}, kg = lastBody('kg'), fat = lastBody('fat'), weight = kg ? kg.v : p.weight, save = o => saveProfile({...p, weight, approx: false, ...o}, false);
   const [open, setOpen] = useState(false), [f, setF] = useState({method: fat ? fat.v.method : '', pct: fat ? fat.v.pct : '', neck: '', waist: '', hip: '', ...(lastBody('tape') || {v: {}}).v, look: null});
   const me = {...p, weight, aim: settings.aim, fat: fat ? fat.v : null}, plan = startingGoals(me), missing = ['age', 'height', 'weight'].filter(k => !me[k]);
   const goals = plan && Object.fromEntries(Object.entries(plan.goals).filter(([, v]) => v)), same = plan && Object.entries(goals).every(([k, v]) => Math.abs((settings.goals[k] || 0) - v) < 1), had = Object.values(settings.goals).some(Boolean);
@@ -134,7 +135,7 @@ function You() {
     <div class="card tight"><${SavedNum} id="page" name="Age" unit="" v=${p.age} lo=${13} hi=${100} save=${age => save({age})}/>
       <${SavedNum} id="pht" name="Height" unit="cm" v=${p.height} lo=${120} hi=${230} save=${height => save({height})}/>
       <${SavedNum} id="pwt" name="Weight" unit="kg" v=${weight} lo=${35} hi=${300} save=${x => { save({weight: x}); editBody(today(), {kg: x, approx: false}); }}/></div>
-    ${kg && !p.approx && html`<p class="hint">Weight is your latest weigh-in, ${dayName(kg.k).toLowerCase() === 'today' ? 'today' : dayName(kg.k)}. Changing it logs a new one for today.</p>`}${p.age && p.age < 18 && html`<p class="hint warn">The suggested goals are for adults. If you're under 18, set goals with a doctor or dietitian instead.</p>`}
+    ${kg && html`<p class="hint">Weight is your latest weigh-in, ${dayName(kg.k).toLowerCase() === 'today' ? 'today' : dayName(kg.k)}. Changing it logs a new one for today.</p>`}${p.age && p.age < 18 && html`<p class="hint warn">The suggested goals are for adults. If you're under 18, set goals with a doctor or dietitian instead.</p>`}
     <h2>Sex</h2><div class="pills">${[['m', 'Male'], ['f', 'Female'], ['', 'Rather not say']].map(([id, t]) => html`<button class=${'pill ' + (p.sex === id ? 'on' : '')} aria-pressed=${p.sex === id} onClick=${() => save({sex: id})}>${t}</button>`)}</div>${!p.sex && html`<${AvatarPick} on=${settings.avatar || 'male'} pick=${avatar => saveSettings({avatar})}/>`}
     <h2>Aim</h2><div class="pills">${AIMS.map(a => html`<button class=${'pill ' + (settings.aim === a.id ? 'on' : '')} key=${a.id} aria-pressed=${settings.aim === a.id} onClick=${() => saveSettings({aim: a.id})}>${a.name}</button>`)}</div><p class="hint">${aimOf(settings.aim).hint}</p>
     <h2>Anything you don't eat?</h2><${DietPicker}/>

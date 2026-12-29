@@ -148,7 +148,7 @@ function saveImport(learn) {
   if (rpe) saveSettings({rpe: true, rpeSaid: true});
   incoming = null; redraw();
   const added = training.list.length - before;
-  return `${here ? 'Learning from' : 'Brought in'} ${list.length} ${list.length === 1 ? 'workout' : 'workouts'}${!here && added < list.length ? `, ${added} new` : ''}.${rpe ? " Your history has RPE, so it's now on. You can turn it off from an exercise's menu in a workout." : ''}`;
+  return `${here ? 'Learning from' : 'Brought in'} ${list.length} ${list.length === 1 ? 'workout' : 'workouts'}${!here && added < list.length ? `, ${added} new` : ''}.${rpe ? " Your history records effort (RPE), so each set now has an RPE box. To hide it, turn RPE off in Settings." : ''}`;
 }
 
 /* ---------- feeding the model ---------- */
@@ -403,7 +403,7 @@ function adviceWhy(b, a) {
   }
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before && a.relative) return `First time here. Based on your ${a.relative.replace(/ \(.*\)$/, '').toLowerCase()}, starting on the light side.`;
-  if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other equipment, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
+  if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other machines and weights, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
   const last = lastTime(tracked(), g.name), days = Math.round((active.start - last.w.start) / 86400000), mixed = last.block.sets.some(s => s.type === 'normal' && s.kg !== a.kg);
   return days > 28 ? `It's been ${Math.round(days / 7)} weeks, so this allows for some lost strength.` : a.same ? (mixed ? 'Same weight as your last sets last time.' : 'Same weight as last time.') : 'From your recent sessions.';
 }

@@ -193,9 +193,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (nav.getVisibility() != vis) nav.setVisibility(vis);
     }
 
-    private void show(String name) {
-        tab = name;
-        boolean camera = "camera".equals(name);
+    private void light(String name) {
         for (int i = 0; i < TABS.length; i++) {
             LinearLayout b = (LinearLayout) nav.getChildAt(i);
             boolean on = TABS[i].equals(name);
@@ -208,12 +206,19 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             ((TextView) b.getChildAt(1)).setTextColor(on ? CaptureScreen.BLUE : Color.WHITE);
             b.setSelected(on);
         }
+    }
+
+    private void show(String name) {
+        tab = name;
+        boolean camera = "camera".equals(name);
+        light(name);
         View focus = getCurrentFocus();
         if (focus != null) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(), 0);
         if (!camera) { capture.dropAside(); loadWeb(); }
         if (web != null) web.setVisibility(camera ? View.INVISIBLE : View.VISIBLE);
         capture.setVisibility(camera ? View.VISIBLE : View.INVISIBLE);
         if (!camera) js("window.onTab&&onTab(" + JSONObject.quote(name) + ")");
+        else { capture.running(WorkoutService.now(this)); js("window.onCapture&&onCapture()"); }
         placeBar();
         updateCamera();
     }
@@ -408,6 +413,10 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     @Override public void torch(boolean on) { cam.setTorch(on); }
     @Override public void face(boolean front) { cam.face(front); }
     /** Meals to repeat are picked in the shared app. If it is still loading, it is told once it's ready. */
+    @Override public void resume() {
+        show("train");
+        later("window.onWorkoutOpen&&onWorkoutOpen()");
+    }
     @Override public void again() {
         show("me");
         later("window.onAgain&&onAgain()");
@@ -775,6 +784,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
         @JavascriptInterface public String tab() { return tab; }
 
+        @JavascriptInterface public void lit(final String name) {
+            runOnUiThread(new Runnable() { @Override public void run() { if (!"camera".equals(tab)) light(name); } });
+        }
         @JavascriptInterface public void tabBar(final boolean show) {
             runOnUiThread(new Runnable() { @Override public void run() { noBar = !show; placeBar(); } });
         }
@@ -794,7 +806,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
         @JavascriptInterface public void workout(final String json) {
             runOnUiThread(new Runnable() { @Override public void run() {
-                if (!WorkoutService.update(MainActivity.this, json)) return;
+                boolean on = WorkoutService.update(MainActivity.this, json);
+                capture.running(WorkoutService.now(MainActivity.this));
+                if (!on) return;
                 // Android 13 and later ask before an app may show notifications. Asked once, when the first workout starts.
                 if (android.os.Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("notify", false) && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     prefs.edit().putBoolean("notify", true).apply();

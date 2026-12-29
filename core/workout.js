@@ -48,15 +48,29 @@ function hint(block, n, last) {
 /** Enough to log this set without opening the app? */
 const complete = (h, kind) => (kind === 'w' ? h.kg !== null && h.reps > 0 : kind === 'b' ? h.reps > 0 : kind === 't' ? h.secs > 0 : h.secs > 0 || h.km > 0);
 
-/** The set to do next: supersets take turns, everything else goes top to bottom. Returns [block index, set index] or null. */
+/** The set to do next: stays with the exercise you last logged, then carries on down the list and back to anything skipped.
+ *  Supersets take turns. Returns [block index, set index] or null. */
 function nextSet(blocks) {
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i], group = b.ss ? blocks.map((x, j) => [x, j]).filter(([x]) => x.ss === b.ss) : [[b, i]];
+  let from = 0, latest = 0;
+  blocks.forEach((b, i) => b.sets.forEach(s => { if (s.done && s.done >= latest) { latest = s.done; from = i; } }));
+  for (let k = 0; k < blocks.length; k++) {
+    const i = (from + k) % blocks.length, b = blocks[i], group = b.ss ? blocks.map((x, j) => [x, j]).filter(([x]) => x.ss === b.ss) : [[b, i]];
     const open = group.map(([x, j]) => [j, x.sets.findIndex(s => !s.done)]).filter(([, n]) => n >= 0);
     if (open.length) return open.reduce((a, x) => (x[1] < a[1] ? x : a));
   }
   return null;
 }
+
+/** What a set is called: the number the table shows, with warm-ups and drop sets named. {warm, name, n, of} where n of of counts its own kind. */
+function setName(sets, i) {
+  const warm = sets[i].type === 'warmup', same = s => (s.type === 'warmup') === warm, n = sets.slice(0, i + 1).filter(same).length, of = sets.filter(same).length;
+  const name = warm ? (of > 1 ? `warm-up ${n}` : 'warm-up') : sets[i].type === 'drop' ? 'drop set' : `set ${sets.slice(0, i + 1).filter(s => s.type === 'normal' || s.type === 'failure').length}`;
+  return {warm, name, n, of};
+}
+/** A barbell weight that the plates can make: down to the nearest one, and never under the bar. kg and the result in the unit shown. */
+const loadable = (w, lb) => { const step = lb ? 5 : 2.5, bar = lb ? 45 : 20; return Math.max(bar, Math.floor(w / step + 1e-6) * step); };
+/** The best and the latest estimated max for 1 rep from exerciseHistory(), so every screen shows the same two numbers. */
+function maxes(history) { const h = history.filter(x => x.e1rm > 0); return h.length ? {best: Math.max(...h.map(x => x.e1rm)), latest: h[h.length - 1].e1rm} : null; }
 
 /** Double progression: reach the top of the rep range on every set, then add weight. */
 function suggest1(last, block, ex) {
@@ -117,6 +131,14 @@ function bestSets(blocks, before) {
   return new Set(records({blocks: list}, before).map(r => recordSet(list.find(b => b.ex === r.ex), [r])).filter(Boolean));
 }
 
+/** Warm-ups don't count as sets, here or anywhere a count is shown. */
+const working = sets => sets.filter(s => s.type !== 'warmup').length;
+/** "3 sets", "3 sets, plus 1 warm-up". */
+function countText(sets) {
+  const n = working(sets), warm = sets.length - n, many = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
+  return `${many(n, 'set')}${warm ? `, plus ${many(warm, 'warm-up')}` : ''}`;
+}
+
 /** Which routine block each block of a workout came from. Workouts started before blocks remembered it are matched by name. */
 function fromRoutine(routine, blocks) {
   if (blocks.some(b => b.from)) return blocks;
@@ -127,12 +149,12 @@ function fromRoutine(routine, blocks) {
 const forRoutine = (routine, blocks) => fromRoutine(routine, blocks).filter(b => routine.blocks.some(r => r.id === b.from) || b.sets.some(s => s.done));
 /** What a workout changed about how its routine is put together, in plain words. Weights and reps don't count. */
 function routineChanges(routine, blocks) {
-  const now = forRoutine(routine, blocks), mine = r => now.find(b => b.from === r.id), kept = routine.blocks.filter(mine), out = [], kinds = l => l.sets.map(s => s.type).join();
+  const now = forRoutine(routine, blocks), mine = r => now.find(b => b.from === r.id), kept = routine.blocks.filter(mine), out = [], kinds = l => l.sets.map(s => s.type).join(), sets = n => `${n} ${n === 1 ? 'set' : 'sets'}`;
   for (const r of routine.blocks) {
     const b = mine(r);
     if (!b) { out.push(`Removed ${r.ex}`); continue; }
     if (b.ex !== r.ex) out.push(`Swapped ${r.ex} for ${b.ex}`);
-    if (b.sets.length !== r.sets.length) out.push(`${b.ex}: ${b.sets.length} ${b.sets.length === 1 ? 'set' : 'sets'}, not ${r.sets.length}`);
+    if (working(b.sets) !== working(r.sets)) out.push(`${b.ex}: ${sets(working(b.sets))}, not ${working(r.sets)}`);
     else if (kinds(b) !== kinds(r)) out.push(`${b.ex}: set types changed`);
   }
   for (const b of now) if (!routine.blocks.some(r => r.id === b.from)) out.push(`Added ${b.ex}`);
@@ -172,4 +194,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {oneSided, loadOf, offRangeFine, SET_TYPES, newSet, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

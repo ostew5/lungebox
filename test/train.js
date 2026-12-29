@@ -13,8 +13,8 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  a.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)'),newBlock('Plank')]})");
  A.deepEqual(J(a.run("active.blocks[0].sets.map(s=>s.type)")),['warmup','normal','normal']);const h=J(a.run('hintFor(active.blocks[0],1)'));A.equal(h.kg,80);A.equal(h.reps,12);
  A.deepEqual(J(a.run("suggest1(lastTime(training.list,'Bench Press (Barbell)'),{},findExercise('Bench Press (Barbell)'))")),{kg:82.5,reps:8,up:true});
- let w=JSON.parse(a.g.wo);A.equal(w.next.length,4);A.equal(w.next[0].set,'Warm-up 1 of 3');A.equal(w.next[1].plan,'80 kg × 12');A.equal(w.next[1].ok,true);A.equal(w.next[3].reps,false);A.equal(w.nudge,true);A.equal(w.minutes,3);
- A.equal(a.run('logSet(0,0)'),true);A.equal(a.run('active.blocks[0].sets[0].kg'),40);A(a.run('active.restUntil')>Date.now()+110e3);A.equal(JSON.parse(a.g.wo).next.length,3);
+ let w=JSON.parse(a.g.wo);A.equal(w.next.length,4);A.equal(w.next[0].set,'Warm-up 1 of 1');A.equal(w.next[1].set,'Set 1 of 2');A.equal(w.next[0].rest,60);A.equal(w.next[1].plan,'80 kg × 12');A.equal(w.next[1].ok,true);A.equal(w.next[3].reps,false);A.equal(w.nudge,true);A.equal(w.minutes,3);
+ A.equal(a.run('logSet(0,0)'),true);A.equal(a.run('active.blocks[0].sets[0].kg'),40);A(a.run('active.restUntil')>Date.now()+50e3&&a.run('active.restUntil')<=Date.now()+60e3,'a warm-up gets a minute');A.equal(JSON.parse(a.g.wo).next.length,3);
  // logged from the notification: as planned, with typed reps, with typed weight, and nonsense
  a.g.logs=[{at:Date.now()-60000,said:'82.5 x 9'},{at:Date.now(),said:'10'}];a.run('onLogged()');A.deepEqual(J(a.run('active.blocks[0].sets.slice(1).map(s=>[s.kg,s.reps])')),[[82.5,9],[82.5,10]]);
  a.g.logs=[{at:1,said:'what'}];a.run('onLogged()');A.equal(a.run('active.blocks[1].sets[0].done'),undefined);
@@ -138,7 +138,7 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   A.deepEqual(saved()[0].sets.map(s=>[s.kg,s.reps]),[[20,10],[50,6],[40,8]],'new weights are kept, unticked sets as they were');A.equal(saved()[0].note,'Seat 3');A.equal(saved()[0].id,'r0');
   // a swap, an added drop set and a one-off note, then keep it as it was
   const was=saved();start();r.run("saveActive({...active,blocks:active.blocks.map((b,i)=>i?b:{...b,ex:'Chest Press (Machine)',note:'bench taken',pin:'',sets:[...b.sets,newSet('drop')]})});setSet(0,1,{kg:60,reps:8});logSet(0,1)");
-  A.deepEqual(changes(),['Swapped Bench Press (Barbell) for Chest Press (Machine)','Chest Press (Machine): 4 sets, not 3']);r.run('finishWorkout(false)');A.deepEqual(saved(),was);A.equal(r.run("training.list.at(-1).blocks[0].note"),'bench taken');
+  A.deepEqual(changes(),['Swapped Bench Press (Barbell) for Chest Press (Machine)','Chest Press (Machine): 3 sets, not 2']);r.run('finishWorkout(false)');A.deepEqual(saved(),was);A.equal(r.run("training.list.at(-1).blocks[0].note"),'bench taken');
   start();r.run("saveActive({...active,blocks:[active.blocks[1],{...active.blocks[0],note:'today only'},newBlock('Plank')]});setSet(1,1,{kg:50,reps:8});logSet(1,1)");A.deepEqual(changes(),['Changed the order'],'an added exercise that was never done is left out');
   r.run('finishWorkout(true)');A.deepEqual(saved().map(b=>[b.ex,b.note,b.id]),[['Bicep Curl (Dumbbell)','','r1'],['Bench Press (Barbell)','Seat 3','r0']]);
   start();r.run("saveActive({...active,blocks:[active.blocks[0]]});setSet(0,0,{kg:10,reps:8});logSet(0,0)");A.deepEqual(changes(),['Removed Bench Press (Barbell)']);r.run('discardWorkout()');

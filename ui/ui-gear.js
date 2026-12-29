@@ -45,7 +45,7 @@ function GearForm({d, photo, save, text}) {
 function NewGear({s}) {
   const p = s.id ? gear.pending.find(x => x.id === s.id) : null, [d, setD] = useState(null), [closing, setClosing] = useState(false), [asGear, setAsGear] = useState(false);
   if (closing) return null;
-  if (s.id && !p) return html`<${Sheet} title="Add equipment"><p class="grey">This one is already sorted.</p><//>`;
+  if (s.id && !p) return html`<${Sheet} title="Add exercise"><p class="grey">This one is already sorted.</p><//>`;
   const photo = p && p.photos[0], live = p && p.live && active && !active.editing, it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
   const save = g => {
     const name = addGear({...g, photo});
@@ -74,7 +74,7 @@ function NewGear({s}) {
   // A sport or a class isn't a lift, so the offer is to log a session of it.
   const sport = it && it.sport && !asGear, logIt = () => { setClosing(true); if (p) dropPending(p.id); swapSheet('sport', {guess: sportGuess(it.name)}); };
   return html`<${Sheet} title=${sport ? 'Sport or activity' : it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
-    ${sport ? html`<p class="lead">${it.name} isn't a lift.</p><p class="grey" style="margin-bottom:14px">Log it as a session, with how long it took and how hard it felt.</p><button class="btn main" onClick=${logIt}>Log a session</button><button class="btn" onClick=${() => setAsGear(true)}>Add it as an exercise instead</button>`
+    ${sport ? html`<p class="lead">${it.name} isn't a lift.</p><p class="grey" style="margin-bottom:14px">Log it as a session, with how long it took and how hard it felt.</p><button class="btn main" onClick=${logIt}>Log sport</button><button class="btn" onClick=${() => setAsGear(true)}>Add it as an exercise instead</button>`
       : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
       : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
       : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
@@ -93,12 +93,12 @@ function EditGear({s: {id}}) {
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
   return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} save=${save} text="Save"/>
-    <${Sure} text="Remove from my equipment" act=${() => { removeGear(id); closeSheet(2); }}/><p class="hint">Workouts you logged on it stay.</p><//>`;
+    <${Sure} text="Remove from my exercises" act=${() => { removeGear(id); closeSheet(2); }}/><p class="hint">Workouts you logged on it stay.</p><//>`;
 }
 /** The two ways in. pick is called with the new name, when a list is waiting for it. */
 const AddGear = ({pick, live, noPhoto}) => html`${!noPhoto && html`<button class="btn main snap" onClick=${snapMachine}><${Icon} n="camera" s=${20}/>Photograph a machine's sticker</button>`}
   <button class="btn" onClick=${() => openSheet('newgear', {pick, live})}>Type an exercise</button>`;
-const WaitingGear = () => gear.pending.map(p => html`<button class="card need" key=${p.id} onClick=${() => openSheet('newgear', {id: p.id})}><b>${p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine'}</b><small>${p.status === 'working' ? 'This takes a few seconds' : 'Tap to add it to your equipment'}</small></button>`);
+const WaitingGear = () => gear.pending.map(p => html`<button class="card need" key=${p.id} onClick=${() => openSheet('newgear', {id: p.id})}><b>${p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine'}</b><small>${p.status === 'working' ? 'This takes a few seconds' : 'Tap to add it to My exercises'}</small></button>`);
 
 /** Bringing in workouts from another app, and choosing whether the model learns from them. */
 function Import() {
@@ -116,7 +116,7 @@ function Import() {
         <h2>Check a workout</h2><div class="card">${briefSets(i.list[i.list.length - 1]).slice(0, 5).map(x => html`<p class="ds2">${x}</p>`)}</div>
         <h2>${plural(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${plural(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
         ${odd > 0 && html`<p class="hint">${plural(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
-        <button class="btn main" style="margin-top:18px" onClick=${() => shut(saveImport(true))}>Learn from these</button><p class="hint">Adds the exercises to your equipment and uses the history for suggestions.</p>
+        <button class="btn main" style="margin-top:18px" onClick=${() => shut(saveImport(true))}>Learn from these</button><p class="hint">Adds them to My exercises and uses the history for suggestions.</p>
         ${!i.here && html`<button class="btn" style="margin-top:14px" onClick=${() => shut(saveImport(false))}>Only show them in my feed</button>`}`}<//>`;
 }
 
@@ -149,6 +149,6 @@ function Gym({s: {id}}) {
     <p class="hint">${n ? plural(n, 'machine') : 'No machines'} here. ${g.spot ? 'Its location is saved, so it can be recognised.' : 'Its location is not saved yet.'}</p>
     <button class="btn" disabled=${!!placing} onClick=${() => { place = null; setAsked(true); locateGym(true); }}>${placing ? 'Finding where you are' : "I'm here now, save this spot"}</button>${!placing && asked && !p && placeNote && html`<p class="hint warn">${placeNote}</p>`}
     ${g.spot && html`<button class="btn" onClick=${() => { const {spot, ...rest} = g; saveGear({gyms: gear.gyms.map(x => (x.id === id ? rest : x))}); }}>Forget its location</button>`}
-    <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in your equipment.</p><//>`;
+    <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in My exercises.</p><//>`;
 }
 showGear = id => { const p = gear.pending.find(x => x.id === id); ui.after = [...(p.live && active ? [{kind: 'live', key: uid()}] : []), {kind: 'newgear', id, key: uid()}]; Native.go('train'); };

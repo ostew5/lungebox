@@ -31,6 +31,7 @@ final class CaptureScreen extends LinearLayout {
         void torch(boolean on);
         void face(boolean front);
         void again();
+        void resume();
         void log(ArrayList<String> photos, String note, boolean ask, String tag);
         void removed(String id);
         void askCamera();
@@ -86,6 +87,17 @@ final class CaptureScreen extends LinearLayout {
         top.addView(repeat, gap2);
         top.setMinimumHeight(dp(48));
         addView(top);
+
+        // A workout in progress stays in reach here too.
+        going = text("", 16, Color.WHITE, semi);
+        going.setGravity(Gravity.CENTER_VERTICAL);
+        going.setPadding(dp(16), 0, dp(16), 0);
+        going.setSingleLine();
+        going.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        going.setBackground(round(0xFF0F3A63, 12));
+        going.setVisibility(GONE);
+        going.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.resume(); } });
+        addView(going, new LayoutParams(-1, dp(48)));
 
         frame = new FrameLayout(c);
         frame.setBackground(round(CARD, 12));
@@ -245,6 +257,24 @@ final class CaptureScreen extends LinearLayout {
 
     boolean asking() { return ask; }
 
+    private TextView going;
+    private long restUntil;
+    private String workout;
+    private final Runnable tick = new Runnable() { @Override public void run() {
+        long left = (restUntil - System.currentTimeMillis() + 999) / 1000;
+        going.setText("Resume " + workout + (left > 0 ? ", rest " + left / 60 + (left % 60 < 10 ? ":0" : ":") + left % 60 : ""));
+        if (left > 0) postDelayed(this, 500);
+    } };
+    /** w is what WorkoutService.now gives: null when no workout is running. */
+    void running(org.json.JSONObject w) {
+        removeCallbacks(tick);
+        going.setVisibility(w == null ? GONE : VISIBLE);
+        if (w == null) return;
+        workout = w.optString("title");
+        restUntil = w.optLong("restUntil");
+        tick.run();
+    }
+
     /** Is there an AI service to read what's captured? Without one the button opens the food list. */
     void assist(boolean on) {
         if (ai == on) return;
@@ -322,8 +352,8 @@ final class CaptureScreen extends LinearLayout {
     void setMode(boolean asking) {
         ask = asking;
         if (ask && tag != null) { tag = null; tagRow.setVisibility(GONE); top.setVisibility(VISIBLE); search.setVisibility(VISIBLE); }
-        food.setBackground(round(ask ? CARD : 0xFF0078E0, 22));
-        fridge.setBackground(round(ask ? 0xFF0078E0 : CARD, 22));
+        food.setBackground(round(ask ? CARD : 0xFF0075DA, 22));
+        fridge.setBackground(round(ask ? 0xFF0075DA : CARD, 22));
         food.setSelected(!ask);
         fridge.setSelected(ask);
         note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : ai ? "How much? e.g. I ate 3 servings" : "What did you eat?");

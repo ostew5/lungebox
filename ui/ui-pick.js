@@ -49,8 +49,8 @@ function Find({s}) {
     if (s.id) return closeSheet();
     go({tab: 'me', sheets: [], undo: {id, name}});
   };
-  return html`<${Sheet} title=${s.id ? 'Add to this entry' : 'Add food'} foot=${basket.length > 0 && html`<button class="btn main save" onClick=${save}>Save, ${energy(total.energy_kcal)} ${energyUnit()}</button>`}>
-    ${s.ask && html`<p class="fail">Food ideas need an AI service. You can still add what you eat here.</p>`}
+  return html`<${Sheet} title=${s.id ? 'Add to this entry' : 'Log food'} back=${s.eat ? backOut : undefined} foot=${basket.length > 0 && html`<button class="btn main save" onClick=${save}>Save, ${energy(total.energy_kcal)} ${energyUnit()}</button>`}>
+    ${s.ask && html`<p class="hint">Food ideas need an AI service. You can still add what you eat here.</p>`}
     ${!aiReady() && html`<p class="hint">With an AI service added, a photo or a sentence is read for you. <button class="blue inline" onClick=${() => openSheet('settings')}>Add one</button></p>`}
     ${photos.length > 0 && html`<div class="photos small">${photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
     ${basket.length > 0 && html`<div class="card basket" role="status">${basket.map((i, n) => html`<div class="f" key=${`${i.name}${n}`}><span class="l">${i.name}<small>${itemLine(i)}</small></span><button class="round" aria-label=${`Remove ${i.name}`} onClick=${() => { setBasket(basket.filter((x, j) => j !== n)); setFrom(null); }}><${Icon} n="close" s=${18}/></button></div>`)}
