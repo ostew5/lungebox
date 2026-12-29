@@ -232,3 +232,7 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 .text,.step input,.f input:not([type=checkbox]),.f select,.weigh input,.nums input{border:1px solid var(--edge)}
 /* Narrow phones: the set table keeps its shape, with less space between columns, so "Last time" fits. */
 @media(max-width:374px){.set{padding:4px 8px;grid-template-columns:30px minmax(0,1fr) 62px 54px 44px;gap:5px}.set.rpe{grid-template-columns:28px minmax(0,1fr) 54px 42px 44px 40px;gap:4px}.pv{padding-left:2px}}
+/* Everything you tap is at least 44 px each way. */
+.wt,.routine .l{min-height:44px}.tb{min-width:44px}
+.f input:not([type=checkbox]),.f select,.nums input{height:44px;min-height:44px}
+.card.first+.btn{margin-top:10px}
