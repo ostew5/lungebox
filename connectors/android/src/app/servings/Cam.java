@@ -38,7 +38,7 @@ final class Cam implements TextureView.SurfaceTextureListener {
     private final HandlerThread thread;
     private final OrientationEventListener tilt;
     private volatile int tiltDegrees;
-    private boolean wanted, opening, torch, sawFrame;
+    private boolean wanted, opening, torch, sawFrame, front;
     private int sensorTurn;
     private CameraDevice device;
     private CameraCaptureSession session;
@@ -81,6 +81,18 @@ final class Cam implements TextureView.SurfaceTextureListener {
         h.post(new Runnable() { @Override public void run() { torch = on; preview(); } });
     }
 
+    /** Swaps between the back and front cameras. */
+    void face(final boolean toFront) {
+        h.post(new Runnable() { @Override public void run() {
+            if (front == toFront) return;
+            front = toFront;
+            torch = false;
+            if (opening) return; // onOpened notices and starts again
+            close();
+            open();
+        } });
+    }
+
     void shoot() {
         h.post(new Runnable() { @Override public void run() {
             if (session == null || device == null) { listener.onCameraError("The camera isn't ready yet"); return; }
@@ -88,7 +100,7 @@ final class Cam implements TextureView.SurfaceTextureListener {
                 CaptureRequest.Builder b = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
                 b.addTarget(reader.getSurface());
                 settings(b);
-                b.set(CaptureRequest.JPEG_ORIENTATION, (sensorTurn + tiltDegrees) % 360);
+                b.set(CaptureRequest.JPEG_ORIENTATION, (sensorTurn + (front ? 360 - tiltDegrees : tiltDegrees)) % 360);
                 b.set(CaptureRequest.JPEG_QUALITY, (byte) 92);
                 session.capture(b.build(), new CameraCaptureSession.CaptureCallback() {
                     @Override public void onCaptureFailed(CameraCaptureSession s, CaptureRequest r, android.hardware.camera2.CaptureFailure f) {
@@ -109,10 +121,11 @@ final class Cam implements TextureView.SurfaceTextureListener {
             for (String c : m.getCameraIdList()) {
                 CameraCharacteristics x = m.getCameraCharacteristics(c);
                 Integer facing = x.get(CameraCharacteristics.LENS_FACING);
-                if (id == null || (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK)) {
+                boolean right = facing != null && facing == (front ? CameraCharacteristics.LENS_FACING_FRONT : CameraCharacteristics.LENS_FACING_BACK);
+                if (id == null || right) {
                     id = c;
                     info = x;
-                    if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) break;
+                    if (right) break;
                 }
             }
             if (id == null) throw new IllegalStateException("no camera");
@@ -138,11 +151,13 @@ final class Cam implements TextureView.SurfaceTextureListener {
                 }
             }, h);
             opening = true;
+            final boolean facingFront = front;
             m.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) {
                     opening = false;
                     device = d;
                     if (!wanted) { close(); return; }
+                    if (facingFront != front) { close(); open(); return; }
                     connect();
                 }
                 @Override public void onDisconnected(CameraDevice d) { opening = false; device = d; close(); }
@@ -193,7 +208,7 @@ final class Cam implements TextureView.SurfaceTextureListener {
     private void settings(CaptureRequest.Builder b) {
         b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
         b.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON);
-        b.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        b.set(CaptureRequest.FLASH_MODE, torch && !front ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
     }
 
     private void preview() {

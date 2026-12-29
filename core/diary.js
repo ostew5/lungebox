@@ -1,6 +1,6 @@
 'use strict';
 /* The app's memory and jobs: saved days, settings, reading meals, ideas. Same on every platform.
-   No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw` and `showPlan`. */
+   No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
@@ -21,7 +21,7 @@ const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let redraw = () => {}, showPlan = () => {};
+let redraw = () => {}, showPlan = () => {}, showWorkout = () => {};
 /** Goals are kept with the date they changed, so past days can be judged against the goals of the time. */
 const saveSettings = p => {
   if (p.goals) p = {...p, goalLog: [...((settings.goalLog || []).length || !Object.values(settings.goals).some(Boolean) || !allDays().length || allDays()[0] >= today() ? settings.goalLog || [] : [{date: allDays()[0], goals: settings.goals}]).filter(x => x.date !== today()), {date: today(), goals: p.goals}]};
@@ -102,6 +102,7 @@ window.onQueue = () => {
     if (q.ask) { startPlan(q); continue; }
     const from = q.tag ? JSON.parse(q.tag) : null;
     if (from && from.gear) { gearCaptured(q, from); continue; }
+    if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
     const at = new Date(q.at), k = dayKey(at), id = uid(), idea = from && from.idea, meal = {id, time: hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
     // A suggestion eaten exactly as written already has its numbers, so there's nothing to ask.
@@ -383,7 +384,16 @@ const toRoutine = (blocks, old = []) => blocks.map(b => ({id: uid(), ex: b.ex, n
 function discardWorkout() { active = null; Native.write('active', 'null'); Native.workout(''); redraw(); }
 function editWorkout(w) { if (active) return false; saveActive({id: uid(), editing: w.id, start: w.start, title: w.title, note: w.note || '', gym: w.gym || null, routine: null, last: w.end, restUntil: 0, blocks: blocksOf(w).map(b => ({...b, id: uid(), sets: b.sets.map(s => ({...s, done: s.done || w.end}))}))}); return true; }
 const editSaved = (id, fn) => saveTraining(training.list.map(w => { if (w.id !== id) return w; const c = {...w}; fn(c); return c; }));
-const removeWorkout = id => { training = {...training, hidden: [...(training.hidden || []), id]}; saveTraining(training.list.filter(w => w.id !== id)); relearn(); };
+/* ---------- photos of a session ---------- */
+/** Opens the camera for one workout. What it takes comes back through onQueue. */
+const snapWorkout = w => Native.compose(w.title || 'Workout', 'Your photo for this session', JSON.stringify({workout: w.id}), 'Anything to remember?', 'Save');
+function workoutCaptured(q, id) {
+  if (!training.list.some(w => w.id === id)) return q.photos.forEach(p => Native.deletePhoto(p));
+  editSaved(id, w => { if (q.photos.length) w.photos = [...(w.photos || []), ...q.photos]; if (q.note) w.note = [w.note, q.note].filter(Boolean).join('. '); });
+  showWorkout(id);
+}
+const dropWorkoutPhoto = (id, p) => { editSaved(id, w => { w.photos = (w.photos || []).filter(x => x !== p); }); Native.deletePhoto(p); };
+const removeWorkout = id => { ((training.list.find(w => w.id === id) || {}).photos || []).forEach(p => Native.deletePhoto(p)); training = {...training, hidden: [...(training.hidden || []), id]}; saveTraining(training.list.filter(w => w.id !== id)); relearn(); };
 
 function weightStatus() {
   const t = today(), since = settings.goalSince, trend = weightTrend(weights(), t, since), logged = [...Array(14)].map((_, i) => loadDay(shift(t, -1 - i))).filter(d => isLogged(d) && (!since || d.date >= since));
@@ -426,7 +436,7 @@ function restore(text) {
   if (data.gear && fresh(routines.list, data.routines).length) saveRoutines([...routines.list, ...fresh(routines.list, data.routines)]);
   fresh(custom.list, data.exercises).forEach(addExercise);
   const okWorkout = w => w && w.id && isFinite(w.start) && isFinite(w.end);
-  if (Array.isArray(data.workouts) && data.workouts.some(okWorkout)) { saveTraining(mergeWorkouts(training.list, data.workouts.filter(okWorkout))); relearn(); }
+  if (Array.isArray(data.workouts) && data.workouts.some(okWorkout)) { saveTraining(mergeWorkouts(training.list, data.workouts.filter(okWorkout).map(w => (Array.isArray(w.photos) ? {...w, photos: w.photos.filter(p => Native.hasPhoto(p))} : w)))); relearn(); }
   if (data.profile && !(profile && profile.age)) saveProfile({...data.profile, approx: true});
   if (data.goals && !Object.values(settings.goals).some(Boolean)) saveSettings({goals: data.goals});
   return added || kilos ? `Restored ${[added && `${added} ${added === 1 ? 'entry' : 'entries'}`, kilos && `${kilos} ${kilos === 1 ? 'check-in' : 'check-ins'}`].filter(Boolean).join(' and ')}.` : 'Everything in that file is already here.';

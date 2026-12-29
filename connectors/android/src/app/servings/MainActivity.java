@@ -59,8 +59,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
-    private static final String[] TABS = {"diary", "train", "camera", "feed", "stats"}, NAMES = {"Today", "Train", "Add", "Feed", "Progress"};
-    private static final int[] ICONS = {R.drawable.ic_diary, R.drawable.ic_train, R.drawable.ic_camera, R.drawable.ic_feed, R.drawable.ic_stats};
+    private static final String[] TABS = {"train", "camera", "me"}, NAMES = {"Train", "Eat", "Me"};
+    private static final int[] ICONS = {R.drawable.ic_train, R.drawable.ic_eat, R.drawable.ic_me};
 
     private WebView web;
     private FrameLayout stage;
@@ -77,7 +77,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     static MainActivity current;
     static volatile boolean inFront;
     private volatile String tab = "camera";
-    private boolean resumed, dictateToWeb;
+    private boolean resumed, dictateToWeb, again, loaded;
     private long leftAt;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
 
@@ -122,7 +122,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             if (state.getString("tag") != null) capture.compose(state.getString("tagTitle"), state.getString("tagDetail"), state.getString("tag"), state.getString("tagHint"), state.getString("tagButton"));
             if (kept != null) for (String id : kept) capture.add(id, thumb(id));
         }
-        String start = state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "diary";
+        String start = state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "me";
+        if (!Arrays.asList(TABS).contains(start)) start = "me"; // saved by a version with more tabs
         show(start);
         // Normally the first camera frame triggers this; the timer covers a missing or refused camera.
         stage.postDelayed(new Runnable() { @Override public void run() { loadWeb(); } }, 1200);
@@ -264,6 +265,10 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 return serve(r.getUrl());
             }
+            @Override public void onPageFinished(WebView v, String url) {
+                loaded = true;
+                if (again) { again = false; js("window.onAgain&&onAgain()"); }
+            }
             @SuppressWarnings("deprecation")
             @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
                 if (url.startsWith("https://")) open(new Intent(Intent.ACTION_VIEW, Uri.parse(url)), 0);
@@ -369,6 +374,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     @Override public void shoot() { cam.shoot(); }
     @Override public void torch(boolean on) { cam.setTorch(on); }
+    @Override public void face(boolean front) { cam.face(front); }
+    /** Meals to repeat are picked in the shared app. If it is still loading, it is told once it's ready. */
+    @Override public void again() {
+        show("me");
+        if (loaded) js("window.onAgain&&onAgain()"); else again = true;
+    }
 
     @Override public void gallery() {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
@@ -402,7 +413,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                 prefs.edit().putString("queue", q.toString()).commit();
             } catch (org.json.JSONException e) { toast("Couldn't save that entry"); return; }
         }
-        show("diary");
+        show("me");
         js("window.onQueue&&onQueue()");
     }
 

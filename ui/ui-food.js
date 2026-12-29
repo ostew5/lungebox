@@ -1,5 +1,5 @@
 'use strict';
-/* Today, meals and food ideas. */
+/* Meals, food ideas and the day's numbers. */
 
 function Bar({have, goal, frac, p}) {
   return html`<div class="bar"><i class=${p.state === 'over' ? 'over' : p.state === 'hit' ? 'done' : ''} style=${`width:${Math.min(100, have / goal * 100)}%`}/>
@@ -20,17 +20,15 @@ function Week() {
 }
 /** The day at a glance. Everything else about the day's numbers is one tap away, so nothing is said twice. */
 function Summary({t, frac}) {
-  const g = dayGoals(today()), move = carryFor(today()), R = n => goalRange(n.k, g[n.k]), [cal, ...rest] = NUTRIENTS, macros = rest.slice(0, 3), others = rest.slice(3), [open, setOpen] = useState(false), live = frac > 0 && frac < 1;
+  const g = dayGoals(today()), move = carryFor(today()), R = n => goalRange(n.k, g[n.k]), [cal, ...rest] = NUTRIENTS, macros = rest.slice(0, 3);
   const pc = g.energy_kcal && pace(cal.kind, t.energy_kcal, g.energy_kcal, frac);
-  if (!Object.values(g).some(Boolean)) return html`<section class="card"><div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span></div><button class="more blue" onClick=${() => openSheet('setup')}>Set goals to see your pace</button></section>`;
+  if (!Object.values(g).some(Boolean)) return html`<section class="card"><div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span></div><button class="more blue" onClick=${() => openSheet('setup')}>Set goals to see your pace</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
   return html`<section class="card" aria-label="Nutrition today">
     <div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${g.energy_kcal ? `/ ${energy(g.energy_kcal)} ` : ''}${energyUnit()}</span>${pc && html`<span class=${'st ' + pc.tone}>${say(cal, pc)}</span>`}</div>
     ${pc && html`<${Bar} have=${t.energy_kcal} goal=${g.energy_kcal} frac=${frac} p=${pc}/>`}
     ${pc && html`<button class="rng" onClick=${() => openSheet('week')}>${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}${energy(R(cal).lo)} to ${energy(R(cal).hi)} is on target <${Icon} n="next" s=${15}/></button>`}
     <div class="macros">${macros.map(n => { const goal = g[n.k], z = R(n), p = goal && pace(n.kind, t[n.k], goal, frac, z.lo); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b>${goal ? html`<span class="grey"> / ${grams(goal)} g</span>` : html`<span class="grey"> g</span>`}</p>${p && html`<${Bar} have=${t[n.k]} goal=${goal} frac=${n.kind === 'flex' ? null : frac} p=${p}/><small class=${p.tone}>${p.state === 'hit' ? 'Goal hit' : p.state === 'over' ? `${grams(p.by)} g over` : t[n.k] >= z.lo ? 'In range' : `${grams(z.lo - t[n.k])} g to go`}</small>`}</div>`; })}</div>
-    ${open && html`<div class="rest">${others.map(n => { const goal = g[n.k], p = goal && pace(n.kind, t[n.k], goal, frac); return html`<div class="row"><p><span>${n.name}</span><span class=${p ? p.tone : 'grey'}>${amount(n, t[n.k])}${goal ? ` of ${amount(n, goal)}${n.kind === 'limit' ? ' max' : ''}` : ''}</span></p>${p && html`<${Bar} have=${t[n.k]} goal=${goal} frac=${null} p=${p}/>`}</div>`; })}
-      ${live && html`<p class="key grey">White marks: where you'd be by now if you ate evenly from ${clock(settings.start)} to ${clock(settings.end)}</p>`}</div>`}
-    <button class="more blue" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? 'Show less' : 'Fibre, sugar, sat fat and sodium'}</button></section>`;
+    <button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
 }
 
 const MealStats = ({m}) => { const t = totals(m.items); return html`<div class="stats">
@@ -38,31 +36,21 @@ const MealStats = ({m}) => { const t = totals(m.items); return html`<div class="
   ${NUTRIENTS.slice(1, 4).map(n => html`<div class="stat"><small>${n.name}</small>${amount(n, t[n.k])}</div>`)}</div>`; };
 const title = m => m.name || (m.photos.length ? 'New meal' : m.note || 'New meal');
 const summaryOf = m => m.description || (m.items || []).map(i => i.name).join(', ');
-const MealRow = ({m}) => html`<button class="meal" onClick=${() => openMeal(today(), m.id)}>
-  <div class="mealtop">${m.photos[0] && html`<img class="thumb" src=${`thumb/${shots(m)[0]}`} alt=""/>`}
-    <div><strong>${title(m)}</strong><small>${clock(m.time)}${m.status === 'working' ? ', working it out' : ''}</small></div>
-    ${m.status === 'working' && html`<span class="spin" role="status" aria-label="Working it out"/>`}</div>
-  ${m.items && m.items.length > 0 && html`<${MealStats} m=${m}/>`}
-  ${(m.items || []).some(i => faults(i).length) && html`<p class="hint warn">A number here looks misread. Tap to check it.</p>`}
-  ${m.error && html`<p class="fail">${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}</p>`}</button>${asksFat(m) && html`<${FatAsk} k=${today()} m=${m}/>`}`;
 const FatAsk = ({k, m}) => html`<div class="fatask"><p>Any oil, butter or sauce?</p><div class="pills">${FATS.map(f => html`<button class="pill" onClick=${() => answerFat(k, m.id, f)}>${f.label}</button>`)}</div></div>`;
+/** One tap for the day's creatine, inside the day's card. */
 function Creatine({day}) {
   const g = creatineOf(day), run = streak(today(), k => shift(k, -1), k => creatineOf(loadDay(k)) > 0);
-  return html`<button class="card creatine" aria-pressed=${g > 0} onClick=${toggleCreatine}><span class=${'tick ' + (g > 0 ? 'on' : '')}>${g > 0 && html`<${Icon} n="check" s=${20}/>`}</span>
-    <span class="l">Creatine<small>${g > 0 ? `${grams(g)} g taken` : `${grams(settings.creatine)} g, tap when you've had it`}</small></span>${run > 1 && html`<span class="grey">${run} days in a row</span>`}</button>`;
+  return html`<button class="creatine" aria-pressed=${g > 0} onClick=${toggleCreatine}><span class="l">Creatine<small>${g > 0 ? `${grams(g)} g taken${run > 1 ? `, ${run} days in a row` : ''}` : `${grams(settings.creatine)} g, tap when you've had it`}</small></span><span class=${'tick ' + (g > 0 ? 'on' : '')}>${g > 0 && html`<${Icon} n="check" s=${20}/>`}</span></button>`;
 }
+/** Eat, Repeat: meals you've had before, logged with no photo and no request. */
 function Again() {
-  const list = repeats(), u = ui.undo, had = u && loadDay(today()).meals.some(m => m.id === u.id);
-  if (!list.length) return null;
-  return html`<h2>Log it again</h2>${had && html`<div class="card undo" role="status"><span>Logged ${u.name}</span><button class="blue" onClick=${() => { removeMeal(today(), u.id); go({undo: null}); }}>Undo</button></div>`}
-    <div class="again">${list.map(({meal: m}) => html`<button key=${m.name} onClick=${() => go({undo: {id: logAgain(m), name: m.name}})}>${m.photos[0] && html`<img src=${`thumb/${shots(m)[0]}`} alt=""/>`}<span><b>${m.name}</b><small>${energy(totals(m.items).energy_kcal)} ${energyUnit()}, ${grams(totals(m.items).protein_g)} g protein</small></span></button>`)}</div>`;
+  const list = repeats(), out = () => { closeSheet(); Native.go('camera'); };
+  return html`<${Sheet} title="Repeat a meal" back=${out}>${list.length ? html`<p class="grey" style="margin:4px 0 12px">Tap one to log it now.</p><div class="again">${list.map(({meal: m}) => html`<button key=${m.name} onClick=${() => go({sheets: [], undo: {id: logAgain(m), name: m.name}})}>${m.photos[0] && html`<img src=${`thumb/${shots(m)[0]}`} alt=""/>`}<span><b>${m.name}</b><small>${energy(totals(m.items).energy_kcal)} ${energyUnit()}, ${grams(totals(m.items).protein_g)} g protein</small></span></button>`)}</div>`
+    : html`<div class="card empty" style="margin-top:12px"><p class="grey">Meals you log show up here, ready to log again.</p><button class="btn main" style="margin-top:16px" onClick=${out}>Log a meal</button></div>`}<//>`;
 }
+const Undo = () => { const u = ui.undo; return u && loadDay(today()).meals.some(m => m.id === u.id) ? html`<div class="card undo" role="status"><span>Logged ${u.name}</span><button class="blue" onClick=${() => { removeMeal(today(), u.id); go({undo: null}); }}>Undo</button></div>` : null; };
 
 /* ---------- day review ---------- */
-function ReviewButton({k, day}) {
-  const v = day.review, busy = v && v.status === 'working';
-  return html`<button class="btn" disabled=${busy} onClick=${() => { if (!v || v.status === 'failed') review(k); openSheet('review', {k}); }}>${busy ? 'Reviewing the day' : v && v.status === 'done' ? 'See the day review' : k === today() ? 'Review my day so far' : 'Review this day'}</button>`;
-}
 function Review({s: {k}}) {
   const day = loadDay(k), v = day.review || {status: 'working'}, busy = v.status === 'working', left = (v.fixes || []).filter(f => !f.done).length;
   const next = stronger(v.model || smartModel()), n = i => NUTRIENTS[i];
@@ -82,24 +70,6 @@ function Review({s: {k}}) {
       ${v.could_change.length > 0 && html`<h2>For next time</h2><ul>${v.could_change.map(x => html`<li>${x}</li>`)}</ul>`}
       <button class="btn main" style="margin-top:20px" disabled=${busy} onClick=${() => review(k, v.model)}>${busy ? 'Reviewing' : 'Review again'}</button>
       ${next && html`<button class="btn" disabled=${busy} onClick=${() => review(k, next)}>Review with ${modelName(next)} instead</button>`}`}<//>`;
-}
-
-/** Today's meals and workouts in one list, newest first. */
-const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)})), ...training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {k, w, t: d.getHours() * 60 + d.getMinutes()}; })].sort((a, b) => b.t - a.t);
-function Diary() {
-  const now = new Date(), day = loadDay(today()), t = dayTotals(day), frac = dayFraction(now, settings.start, settings.end), list = entriesOn(today());
-  const fresh = plan && dayKey(new Date(plan.at)) === today();
-  return html`<main><div class="top"><h1>Today<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${NeedsAi}/>${settings.weight && html`<${Morning}/>`}
-    <${Summary} t=${t} frac=${frac}/>
-    <button class="btn ask" style="margin-top:12px" onClick=${() => Native.ask()}><${Icon} n="fork" s=${22}/>What should I eat?</button>
-    ${fresh && html`<button class="more blue" onClick=${() => openSheet('plan')}>${plan.status === 'working' ? 'Finding ideas' : plan.status === 'failed' ? "Ideas didn't load. Open to retry" : `See your last ${plan.result.ideas.length} ideas`}</button>`}
-    ${settings.creatine > 0 && html`<${Creatine} day=${day}/>`}
-    <${Again}/>
-    <h2>Logged today</h2>
-    ${list.length ? list.map(e => (e.m ? html`<${MealRow} key=${e.m.id} m=${e.m}/>` : html`<${WorkoutRow} key=${e.w.id} w=${e.w}/>`))
-      : html`<div class="card empty"><p class="grey">Nothing logged yet</p><div class="two"><button class="btn main" onClick=${() => Native.go('camera')}>Add food</button><button class="btn" style="background:var(--raise)" onClick=${() => Native.go('train')}>Train</button></div></div>`}
-    ${day.meals.some(m => m.items && m.items.length) && html`<div style="margin-top:16px"><${ReviewButton} k=${today()} day=${day}/></div>`}</main>`;
 }
 
 /* ---------- ideas ---------- */
@@ -202,7 +172,7 @@ function Meal({s: {k, id}}) {
     <div class="dictate"><textarea class="text" aria-label="Note" placeholder="Tell it what to fix, e.g. it was 3 servings" value=${note} onInput=${e => setNote(e.target.value)}/><button class="round" aria-label="Dictate a note" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>
     <div style="margin-top:10px"><button class="btn main" disabled=${busy} onClick=${() => again(m.model)}>${busy ? 'Working it out' : 'Work it out again'}</button>
       ${up && html`<button class="btn" disabled=${busy} onClick=${() => again(up)}>Try with ${modelName(up)} instead</button>`}
-      ${m.items && m.items.length > 0 && html`<button class="btn" onClick=${() => { const n = logAgain(m); go({sheets: [], undo: {id: n, name: m.name}}); Native.go('diary'); }}>Log it again now</button>`}
+      ${m.items && m.items.length > 0 && html`<button class="btn" onClick=${() => { const n = logAgain(m); Native.go('me'); go({sheets: [], undo: {id: n, name: m.name}}); }}>Log it again now</button>`}
       <${Sure} text="Delete entry" act=${() => { removeMeal(k, m.id); closeSheet(); }}/></div><//>`;
 }
-const Photo = ({s: {p}}) => html`<div class="sheet full"><button class="round" aria-label="Back" onClick=${() => closeSheet()}><${Icon} n="back"/></button><div><img src=${`photo/${p}`} alt="Full photo"/></div></div>`;
+const Photo = ({s: {p, drop}}) => html`<div class="sheet full"><button class="round" aria-label="Back" onClick=${() => closeSheet()}><${Icon} n="back"/></button>${drop && html`<div class="dropit"><${Sure} text="Remove photo" act=${() => { drop(); closeSheet(); }}/></div>`}<div><img src=${`photo/${p}`} alt="Full photo"/></div></div>`;

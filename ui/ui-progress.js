@@ -1,5 +1,5 @@
 'use strict';
-/* Progress (food, training, body), the feed, and questions about your data. */
+/* The detail behind each tile on Me (food, training, body), and questions about your data. */
 const RANGES = [['today', 'Today', 1], ['7', '7 days', 7], ['30', '30 days', 30]];
 const RINGS = [0.1, 0.25, 0.5, 1, 2, 4, 8];
 /** Percent of each goal on a log scale, so one big number doesn't flatten the rest. The whole picture is squeezed towards the middle by the
@@ -66,7 +66,7 @@ function TrainPart() {
   const top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const h = exerciseHistory(tracked(), e.name).filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1]; return last && {e, last, up: h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null}; }).filter(Boolean);
   return html`${!list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`
     <section class="card"><p class="read"><b>${weeks[7]}</b> <span class="grey">${weeks[7] === 1 ? 'workout' : 'workouts'} in the last 7 days</span></p><div class="weeks" role="img" aria-label=${`Workouts a week for 8 weeks: ${weeks.join(', ')}`}>${weeks.map((w, i) => html`<div><b>${w || ''}</b><i class=${i === 7 ? 'now' : ''} style=${`height:${Math.max(3, w / most * 72)}px`}/></div>`)}</div><div class="xs"><span>8 weeks ago</span><span>Now</span></div></section>
-    <h2>Muscles</h2><${MuscleView}/>${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, last, up}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>Est. 1-rep max ${kgText(Math.round(last.e1rm * 10) / 10)}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`}
+    ${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, last, up}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>Est. 1-rep max ${kgText(Math.round(last.e1rm * 10) / 10)}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`}
     <h2>Food and training</h2><section class="card">
     ${!lifts ? html`<p>${list.length ? 'Your phone only shares when you trained, not the weights. Log here or import from Hevy to see how each session went.' : 'See how what you eat lines up with how you train.'}</p>`
       : pairs.length < NEED ? html`<p>${pairs.length} of ${NEED} workouts needed to compare. Each one needs food logged in the day before it, and exercises you've done before.</p>`
@@ -75,10 +75,10 @@ function TrainPart() {
     ${pairs.length >= NEED && html`<p class="hint">Each session is compared with your last three goes at the same exercises. A pattern isn't proof: sleep, stress and getting stronger all play a part.</p>`}</section>
     <h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => Native.healthAsk()}>Connect Health Connect</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
 }
-const Stats = () => html`<main><div class="top"><h1>Progress</h1><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-  <button class="card askbar" onClick=${() => openSheet('ask')}><${Icon} n="spark" s=${20}/><span>Ask about your food, training or body</span></button>
-  <${Seg} name="Section" items=${[['food', 'Food'], ['train', 'Training'], ['body', 'Body']]} on=${ui.part} pick=${part => go({part})}/>
-  <div style="height:6px"/>${ui.part === 'food' ? html`<${FoodPart}/>` : ui.part === 'train' ? html`<${TrainPart}/>` : html`<${BodyPart}/>`}</main>`;
+/** Each opens from its tile on Me. */
+const Food = () => html`<${Sheet} title="Food"><div style="height:8px"/><${FoodPart}/><//>`;
+const Training = () => html`<${Sheet} title="Training"><div style="height:8px"/><${TrainPart}/><//>`;
+const Body = () => html`<${Sheet} title="Body"><div style="height:8px"/><${BodyPart}/><//>`;
 
 /* ---------- questions ---------- */
 const STARTERS = ['Am I eating enough to gain muscle?', 'Which lifts have stalled?', 'Do I train better after more carbs?', 'What should I change this week?'];
@@ -91,43 +91,4 @@ function Ask() {
     ${!asks.list.length && html`<h2>Try</h2>${STARTERS.map(x => html`<button class="btn lft" disabled=${busy || !aiReady()} onClick=${() => send1(x)}>${x}</button>`)}`}
     ${[...asks.list].reverse().map(a => html`<div class="card item qa" key=${a.id}><b class="sb">${a.q}</b>${a.status === 'working' ? html`<p class="grey" role="status" style="margin-top:8px">Going through your data</p>` : a.status === 'failed' ? html`<p class="fail">${a.error}</p>` : html`<p style="margin-top:8px">${a.answer}</p>${a.points.length > 0 && html`<ul>${a.points.map(p => html`<li>${p}</li>`)}</ul>`}${a.caution && html`<p class="hint">${a.caution}</p>`}`}
       ${a.status !== 'working' && html`<button class="more grey" onClick=${() => saveAsks(asks.list.filter(x => x.id !== a.id))}>Remove</button>`}</div>`)}<//>`;
-}
-
-/* ---------- feed: meals and workouts together ---------- */
-function Post({k, m}) {
-  const [at, setAt] = useState(0), ps = shots(m), from = m.items ? [...new Set(m.items.map(i => (i.edited ? 'your numbers' : {label: 'the label', web: 'the web', estimate: 'an estimate'}[i.source])))] : [];
-  return html`<article class="post"><button class="posthead" onClick=${() => openMeal(k, m.id)}><strong>${title(m)}</strong>
-      <small>${clock(m.time)}${from.length ? `, from ${from.join(' and ')}` : ''}</small>${m.items ? m.items.length > 0 && html`<${MealStats} m=${m}/>` : html`<p class=${m.status === 'working' ? 'grey' : 'fail'}>${m.status === 'working' ? 'Working it out' : 'Not read yet. Tap to retry.'}</p>`}</button>
-    ${ps.length > 0 && html`<div class="swipe" onScroll=${e => setAt(Math.round(e.target.scrollLeft / e.target.clientWidth))}>
-      ${ps.map((p, i) => html`<img key=${p} loading="lazy" src=${`photo/${p}`} alt=${i ? `Photo ${i + 1}` : title(m)} onClick=${() => openMeal(k, m.id)}/>`)}</div>`}
-    ${ps.length > 1 && html`<div class="dots" aria-hidden="true">${ps.map((p, i) => html`<i class=${i === at ? 'on' : ''}/>`)}</div>`}
-    ${m.items && summaryOf(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
-}
-
-function WorkoutPost({w}) {
-  const blocks = blocksOf(w), rec = [...new Set((w.records || []).map(r => r.ex))];
-  return html`<article class="post"><button class="posthead" onClick=${() => openSheet('workout', {id: w.id})}><strong><${Icon} n="lift" s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>
-    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const kind = findExercise(b.ex).kind, s = b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0) > (m.kg || 0) * (m.reps || 1) + (m.reps || 0) + (m.secs || 0) ? x : m), null); return html`<p><span>${b.sets.length} × ${b.ex}${rec.includes(b.ex) ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, kind) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button></article>`;
-}
-function Feed() {
-  const [n, setN] = useState(12), show = ui.feed, posts = [], wk = {};
-  let more = false;
-  if (show === 'all' || show === 'train') for (const w of training.list) (wk[dayKey(new Date(w.start))] = wk[dayKey(new Date(w.start))] || []).push(w);
-  for (const k of [...new Set([...allDays(), ...Object.keys(wk)])].sort().reverse()) {
-    if (posts.length >= n) { more = true; break; }
-    posts.push(...entriesOn(k).filter(e => (e.m ? show === 'all' || show === 'food' || (show === 'photos' && e.m.photos.length) : show === 'all' || show === 'train')));
-  }
-  useEffect(() => {
-    const el = document.getElementById('more');
-    if (!el) return;
-    const o = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) setN(n + 12); }, {rootMargin: '800px'});
-    o.observe(el);
-    return () => o.disconnect();
-  }, [n, more, show]);
-  return html`<main><div class="top"><h1>Feed</h1></div><${Pills} style="margin:4px 0 8px" items=${[['all', 'All'], ['food', 'Meals'], ['train', 'Workouts'], ['photos', 'Photos']]} on=${show} pick=${feed => { setN(12); go({feed}); }}/>
-    ${!posts.length ? html`<div class="card empty" style="margin-top:12px"><p class="grey">${{all: 'Your meals and workouts will show up here', food: 'No meals yet', train: 'No workouts yet', photos: 'No meal photos yet'}[show]}</p></div>`
-      : show === 'photos' ? html`<div class="grid">${posts.map(({k, m}) => html`<button key=${m.id} aria-label=${`${title(m)}, ${dayName(k)}`} onClick=${() => openMeal(k, m.id)}><img loading="lazy" src=${`thumb/${shots(m)[0]}`} alt=""/></button>`)}</div>`
-      : posts.map((p, i) => { const first = !i || posts[i - 1].k !== p.k, d = first && loadDay(p.k), t = d && dayTotals(d), b = body.days[p.k] || {};
-        return html`${first && html`<div class="dayhead" key=${p.k}><div><b>${dayName(p.k)}</b><small>${[isLogged(d) && `${energy(t.energy_kcal)} ${energyUnit()}`, isLogged(d) && `${grams(t.protein_g)} g protein`, b.kg && kilos(b.kg)].filter(Boolean).join(', ')}</small></div>${isLogged(d) && html`<button class="pill" onClick=${() => { if (!d.review || d.review.status === 'failed') review(p.k); openSheet('review', {k: p.k}); }}>${d.review && d.review.verdict ? 'See review' : 'Review day'}</button>`}</div>`}${p.m ? html`<${Post} key=${p.m.id} k=${p.k} m=${p.m}/>` : html`<${WorkoutPost} key=${p.w.id} w=${p.w}/>`}`; })}
-    ${more && html`<div id="more" style="height:1px"/>`}</main>`;
 }

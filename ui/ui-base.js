@@ -33,11 +33,11 @@ const PATHS = {back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M
   fork: 'M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z', check: 'M5 12.5l4.5 4.5L19 7.5', mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5.5 11a6.5 6.5 0 0013 0M12 17.5V21', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 4h16v11H4zM4 19h16',
   gear: 'M12 9a3 3 0 100 6 3 3 0 000-6M19.4 13.5l1.6 1.2-1.9 3.2-1.9-.7a7.5 7.5 0 01-2 1.2L14.900 20.500h-3.800l-.3-2.100a7.500 7.500 0 01-2-1.200l-1.900.7L5 14.700l1.600-1.200a7.500 7.500 0 010-2.300L5 10l1.900-3.200 1.900.7a7.500 7.500 0 012-1.200l.3-2.100h3.800l.3 2.100a7.500 7.500 0 012 1.200l1.900-.7L21 10l-1.600 1.200a7.500 7.500 0 010 2.300z', more: 'M5 12h.01M12 12h.01M19 12h.01', plus: 'M12 5v14M5 12h14', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
   lift: 'M3 9.500v5M6 6.500v11M18 6.500v11M21 9.500v5M6 12h12', timer: 'M12 6a7.500 7.500 0 100 15 7.500 7.500 0 000-15M12 10v3.500l2 1.500M9.500 2.500h5', spark: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z', search: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13M15.500 15.500L20 20', down: 'M6 9l6 6 6-6',
-  camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 10.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7'};
+  flip: 'M4 12a8 8 0 0113.5-5.8L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.500 5.800L4 15.500M4 20v-4.500h4.500', camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 10.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7'};
 const Icon = ({n, s = 24}) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[n]}/></svg>`;
 
 /* ---------- navigation: a tab, with sheets stacked on top ---------- */
-const ui = {tab: Native.tab(), sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', part: 'food', msg: ''};
+const ui = {tab: Native.tab(), sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
 const go = p => { Object.assign(ui, p); redraw(); if (window.onNav) onNav(); if (p.tab) requestAnimationFrame(() => window.scrollTo(0, 0)); };
 const sheetOpen = () => ui.sheets.length > 0;
 const openSheet = (kind, props = {}) => go({msg: '', sheets: [...ui.sheets, {...props, kind, key: uid()}]});

@@ -1,10 +1,10 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
-const TABS = {diary: Diary, train: Train, feed: Feed, stats: Stats};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach};
+const TABS = {me: Me, train: Train};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, next: Next, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach};
 
 function App() {
-  const [, tick] = useState(0), Tab = TABS[ui.tab] || Diary;
+  const [, tick] = useState(0), Tab = TABS[ui.tab] || Me;
   redraw = () => tick(n => n + 1);
   useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
   return html`<${Tab}/>${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
@@ -12,11 +12,13 @@ function App() {
 
 /** ui.after holds screens to open once the tab has changed. */
 window.onTab = tab => { const next = tab === 'train' ? ui.after : null; if (next) ui.after = null; if (next || tab !== ui.tab || sheetOpen()) go({tab, sheets: next || []}); };
+window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', key: uid()}]});
 window.onBack = () => { if (!sheetOpen()) return false; closeSheet(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
+showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
 showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
 if (!profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];
 else if (active && ui.tab === 'train') ui.sheets = [{kind: 'live', key: uid()}];
