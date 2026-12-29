@@ -28,7 +28,8 @@ const CONNECTOR = {
   hasPhoto: 1, deletePhoto: 1,
   tab: 0, go: 1,  // current tab, and switch tab
   ask: 0,         // open the capture screen in "What should I eat?" mode
-  compose: 3,     // (title, detail, tag): open it to log this suggestion, shown on screen. Photos and a note are optional, and tag comes back in the queue
+  compose: 5,     // (title, detail, tag, hint, button): open it for one particular thing, named on screen. Photos and a note are optional, hint is the empty note's text,
+                  // button is the text on the button, and tag comes back in the queue
   dictate: 0,     // listen, then call onDictate
   export: 2,      // (filename, json): let the person save a file
   exportFile: 3,  // (filename, type, base64): the same for files that aren't text, such as Excel

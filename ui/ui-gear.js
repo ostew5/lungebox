@@ -1,0 +1,114 @@
+'use strict';
+/* Adding and looking after equipment: photograph a machine's sticker, or type an exercise. */
+const longDate = t => new Date(t).toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+const share = v => `${Math.round(v * 100)}%`;
+const shareRows = m => byShare(m).map(([name, v]) => ({name, v, text: share(v)}));
+
+/** Type what you're doing and pick the match. Nothing leaves the phone unless nothing fits. */
+function TypeBox({start = '', chose, none, noneText}) {
+  const [t, setT] = useState(start), found = matchText(t);
+  return html`<input class="text" style="margin:12px 0 10px" aria-label="Exercise" placeholder="e.g. incline dumbbell press" value=${t} onInput=${e => setT(e.target.value)}/>
+    ${found.length > 0 && html`<div>${found.map(e => html`<button class="ex" key=${e.name} onClick=${() => chose({...fromLibrary(e), by: 'text'})}><span><b>${e.name}</b><small>${[e.muscle, ...(e.more || [])].join(', ')}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>`}
+    ${t.trim().length > 2 && html`<button class="btn" style="margin-top:14px" onClick=${() => none(t.trim())}>${found.length ? 'None of these' : noneText}</button>`}`;
+}
+const blankGear = (name, equip = 'Machine') => ({name, type: null, equip, kind: 'w', main: [], help: [], step: usualStep(equip), by: 'text'});
+
+/** Check and change everything about an item before it's saved. */
+function GearForm({d, photo, save, text}) {
+  const [g, setG] = useState({gym: gymName(gear.gym), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), real = g.kind === 'w' || g.kind === 'b';
+  const map = startMap(g.main, g.help), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
+  const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
+  return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
+    <div class="card tight"><div class="f"><label for="gn">Name</label><input id="gn" class="wide" value=${g.name} onInput=${e => put({name: e.target.value})}/></div>
+      ${!free && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder="Which gym?" value=${g.gym} onInput=${e => put({gym: e.target.value})}/></div>`}
+      ${g.kind === 'w' && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}</div>
+    ${!free && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => put({gym})}/>`}
+    ${!free && html`<p class="hint">Each machine is tracked on its own, as the same kind can feel different at another gym.</p>`}${real && html`<h2>Muscles it starts on</h2>${Object.keys(map).length > 0 && html`<div class="card"><${HBars} rows=${shareRows(map)}/></div>`}
+      ${more ? html`<p class="hint">Tap once for a main muscle, twice for a helping one.</p><div class="pills">${GROUPS.map(m => html`<button class=${`pill ${g.main.includes(m) ? 'on' : g.help.includes(m) ? 'half' : ''}`} aria-label=${`${m}, ${g.main.includes(m) ? 'main' : g.help.includes(m) ? 'helping' : 'not used'}`} onClick=${() => turn(m)}>${m}</button>`)}</div>` : html`<button class="btn" style="margin-top:10px" onClick=${() => setMore(true)}>Change the muscles or type</button>`}`}
+    ${more && html`<h2>Equipment</h2><${Pills} items=${EQUIPMENT.filter(x => x !== 'None').map(x => [x, x])} on=${g.equip} pick=${equip => put({equip, step: g.step === usualStep(g.equip) ? usualStep(equip) : g.step})}/><h2>What you log</h2><${Pills} items=${Object.entries(KINDS)} on=${g.kind} pick=${kind => put({kind})}/>`}
+    ${need && html`<p class="hint warn">${need}</p>`}<button class="btn main" style="margin-top:20px" disabled=${!!need} onClick=${() => save(g)}>${text}</button>`;
+}
+
+/** After the camera, or after typing something the library doesn't have. s = {id (pending)} or {pick (called with the new name)}. */
+function NewGear({s}) {
+  const p = s.id ? gear.pending.find(x => x.id === s.id) : null, [d, setD] = useState(null), [closing, setClosing] = useState(false);
+  if (closing) return null;
+  if (s.id && !p) return html`<${Sheet} title="Add equipment"><p class="grey">This one is already sorted.</p><//>`;
+  const photo = p && p.photos[0], live = p && p.live && active && !active.editing, it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
+  const save = g => {
+    const name = addGear({...g, photo});
+    setClosing(true);
+    if (p) dropPending(p.id, photo);
+    if (live) saveActive({...active, blocks: [...active.blocks, newBlock(name)]});
+    closeSheet();
+    if (s.pick || (p && p.pick)) (s.pick || (() => {}))(name);
+    if (!live) notice(`Added ${name}`);
+  };
+  const unknown = t => { if (!aiReady()) return setD(blankGear(t, photo ? 'Machine' : 'Other'));
+    if (p) { setPending(p.id, {note: t}); identify(p.id); } else { const id = uid(); saveGear({pending: [...gear.pending, {id, photos: [], note: t, status: 'typed', live: !!s.live}]}); swapSheet('newgear', {id, pick: s.pick}); identify(id); } };
+  const back = it && !d && p ? () => setPending(p.id, {status: 'typed'}) : d ? () => setD(null) : null;
+  return html`<${Sheet} title=${it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
+    ${it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
+      : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
+      : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
+        <${TypeBox} key=${p ? p.id : 't'} start=${p ? p.note : ''} chose=${setD} none=${unknown} noneText=${aiReady() ? 'Work out what it uses' : 'Set it up yourself'}/>
+        ${photo && aiReady() && html`<button class="btn" onClick=${() => identify(p.id)}>Read the photo again</button>`}`}
+    ${p && p.status !== 'working' && html`<${Sure} text="Throw this away" act=${() => { setClosing(true); dropPending(p.id); closeSheet(); }}/>`}<//>`;
+}
+function EditGear({s: {id}}) {
+  const g = gear.list.find(x => x.id === id);
+  if (!g) return null;
+  const top = Math.max(0, ...Object.values(g.start)), d = {...g, gym: gymName(g.gym), main: Object.keys(g.start).filter(m => g.start[m] >= top - 0.001), help: Object.keys(g.start).filter(m => g.start[m] < top - 0.001)};
+  const save = x => {
+    const at = isFree(x) ? '' : (x.gym || '').trim(), had = gear.gyms.find(y => y.name.toLowerCase() === at.toLowerCase()), gym = !at ? null : had ? had.id : uid();
+    if (at && !had) saveGear({gyms: [...gear.gyms, {id: gym, name: at}]});
+    const start = startMap(x.main, x.help);
+    editGear(id, {name: x.name.trim(), gym, step: x.step, equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
+    closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
+  };
+  return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} save=${save} text="Save"/>
+    <${Sure} text="Remove from my equipment" act=${() => { removeGear(id); closeSheet(2); }}/><p class="hint">Workouts you logged on it stay.</p><//>`;
+}
+/** The two ways in. pick is called with the new name, when a list is waiting for it. */
+const AddGear = ({pick, live, noPhoto}) => html`${!noPhoto && html`<button class="btn main snap" onClick=${snapMachine}><${Icon} n="camera" s=${20}/>Photograph a machine's sticker</button>`}
+  <button class="btn" onClick=${() => openSheet('newgear', {pick, live})}>Type an exercise</button>`;
+const WaitingGear = () => gear.pending.map(p => html`<button class="card need" key=${p.id} onClick=${() => openSheet('newgear', {id: p.id})}><b>${p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine'}</b><small>${p.status === 'working' ? 'This takes a few seconds' : 'Tap to add it to your equipment'}</small></button>`);
+
+/** Bringing in workouts from another app, and choosing whether the model learns from them. */
+function Import() {
+  const i = incoming, [all, setAll] = useState(false), shut = msg => { closeSheet(); notice(msg); }, here = feedOnly().length;
+  useEffect(() => () => { incoming = null; }, []);
+  const ex = i && i.status === 'ready' ? importedExercises(i.list) : [], odd = ex.filter(x => !x.as).length;
+  return html`<${Sheet} title="Bring in workouts">
+    ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Works with a CSV or JSON file from any app that exports your sets.</p>
+        <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${plural(here, 'workout')} already in my feed</button>`}
+        <p class="hint">${HEVY}</p><p class="hint">For other apps, the headings and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
+      : i.status === 'working' ? html`<${Working} text="Working out what each column means"/>`
+      : i.status === 'unit' ? html`<p class="lead">The file doesn't say which unit its weights are in.</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
+      : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
+        ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
+        <h2>Check a workout</h2><div class="card">${briefSets(i.list[i.list.length - 1]).slice(0, 5).map(x => html`<p class="ds2">${x}</p>`)}</div>
+        <h2>${plural(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${plural(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
+        ${odd > 0 && html`<p class="hint">${plural(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
+        <button class="btn main" style="margin-top:18px" onClick=${() => shut(saveImport(true))}>Learn from these</button><p class="hint">Adds the exercises to your equipment and uses the history for suggestions.</p>
+        ${!i.here && html`<button class="btn" style="margin-top:14px" onClick=${() => shut(saveImport(false))}>Only show them in my feed</button>`}`}<//>`;
+}
+
+/** The model's view of one exercise: which muscles, how this machine compares, and why. */
+function GearStory({g}) {
+  const m = muscleMap(g), feel = modelled(g) ? machineFeel(g) : null, n = brain().m.s.seen[g.name] || 0, same2 = gear.list.filter(x => x.id !== g.id && x.type && x.type === g.type);
+  return html`${modelled(g) && html`<h2>Muscles</h2><div class="card"><${HBars} rows=${[...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])].map(x => ({name: x, v: m.now[x] || 0, text: m.moved ? `${share(m.now[x] || 0)}, started at ${share(m.start[x] || 0)}` : share(m.now[x] || 0)}))}/>
+      <p class="hint">${m.moved ? 'Adjusted from how this and your other exercises have moved together. A muscle that started at zero is linked to it, which may not mean it trains it.' : 'The starting map. It only changes once your muscles have progressed at different enough rates to tell, which usually takes months.'}</p></div>`}
+    ${modelled(g) && !isFree(g) && html`<h2>This machine</h2><div class="card"><p>${feel ? `You move about ${Math.abs(Math.round(feel.by * 100))}% ${feel.by >= 0 ? 'more' : 'less'} on it than on a typical one, give or take ${Math.round(feel.sd * 100)}%.` : `${n ? `${plural(n, 'session')} so far.` : 'Not used yet.'} After three sessions it will show how this machine compares with a typical one.`}</p>
+      ${same2.length > 0 && html`<p class="hint">Learns together with ${same2.map(x => `${x.name}${x.gym ? ` at ${gymName(x.gym)}` : ''}`).join(' and ')}.</p>`}</div>`}`;
+}
+/** Muscle strength over time, on the Progress tab. */
+function MuscleStrength() {
+  const h = strengthHistory();
+  if (h.length < 4) return html`<h2>Strength by muscle</h2><p class="grey">${4 - h.length === 4 ? 'Log 4 workouts' : `${plural(4 - h.length, 'more workout')} to go`} on your equipment to see this.</p>`;
+  const first = {}, last = h[h.length - 1].by; for (const x of h) for (const m of x.by) if (!(m.muscle in first)) first[m.muscle] = m.index;
+  const rows = last.map(m => ({...m, up: m.index / first[m.muscle] - 1})).sort((a, b) => b.up - a.up), sc = brain().score;
+  return html`<h2>Strength by muscle</h2><div class="card tight">${rows.map(r => html`<div class="f" key=${r.muscle}><span class="l">${r.muscle}</span><span class=${r.up > 0.005 ? 'good' : 'grey'}>${r.up >= 0 ? '+' : '−'}${Math.abs(r.up * 100).toFixed(1)}%</span></div>`)}</div>
+    <p class="hint">Estimated change since you first trained each one.${sc.n >= 12 ? ` Its guesses have been off by ${(sc.model * 100).toFixed(1)}% on average. Assuming you'd repeat last time would be off by ${(sc.repeat * 100).toFixed(1)}%.${brain().trust ? '' : ' So for now it suggests repeating your last weights instead.'}` : ''}</p>`;
+}
+showGear = id => { const p = gear.pending.find(x => x.id === id); ui.after = [...(p.live && active ? [{kind: 'live', key: uid()}] : []), {kind: 'newgear', id, key: uid()}]; Native.go('train'); };

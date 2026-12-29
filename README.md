@@ -20,6 +20,10 @@ There is no server. Everything stays on your device, and photos go straight to y
       body.js             starting goals and body fat
       exercises.js        the exercise library
       workout.js training.js   sets, records, supersets, Hevy import, food against performance
+      strength.js         the strength model: suggests weights, learns each machine and its muscles
+      gear.js             what a machine or typed exercise is, and which muscles it starts on
+      import.js           workouts from any app's CSV or JSON
+      gym.js              your equipment, joined to the model and your workouts
       coach.js            routines, workout reviews and questions
       diary.js            saved data, settings, the live workout, jobs, backup
       data.js xlsx.js     every table in one place, and the Excel file made from it
@@ -63,3 +67,15 @@ The goals and advice are general information for adults, not medical advice. Nut
 Uses [Preact](https://preactjs.com) (MIT), [htm](https://github.com/developit/htm) (Apache 2.0) and the Figtree font (SIL Open Font License).
 
 The Android package is still called `app.servings`, the app's first name. Changing it would make phones treat it as a different app and lose the diary.
+
+## The strength model
+
+`core/strength.js` is one Bayesian state-space model with no AI and no randomness, so the same workouts always give the same answer. Each set is evidence about what you could lift once, split into the strength of 15 muscles, the kind of exercise, the particular machine, and the day (sleep, energy, soreness, earlier sets). A Kalman filter updates it after every set. EM refits which muscles each machine uses, and a new map is only kept if it would have predicted your sets better.
+
+AI does two small jobs: reading a machine's sticker (or placing an exercise the library doesn't have), and naming the columns of an unknown app's export. Matching, muscle shares, conversion and suggestions are all plain code.
+
+Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` simulates lifters with a known truth to check changes against. If the model does worse than repeating your last weights on your own data, the app stops using it.
+
+## Changes
+
+Work goes on a branch and a pull request, which runs the tests. Merging to `main` publishes the website, and a new version in `version.json` also makes an Android release.

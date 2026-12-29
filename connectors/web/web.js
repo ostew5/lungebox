@@ -113,8 +113,10 @@ function refresh() {
   $('thumbs').hidden = !draft.photos.length;
 }
 /** A suggestion being logged, shown above the note. */
-function setTag(title, detail, tag) {
+function setTag(title, detail, tag, hint, button) {
   draft.tag = tag || '';
+  draft.hint = hint || '';
+  draft.button = button || '';
   $('ctag').hidden = !tag;
   $('ctag').querySelector('b').textContent = title || '';
   $('ctag').querySelector('small').textContent = detail || '';
@@ -125,8 +127,8 @@ function setMode(ask) {
   draft.ask = ask;
   $('mfood').classList.toggle('on', !ask); $('mask').classList.toggle('on', ask);
   $('mfood').setAttribute('aria-pressed', !ask); $('mask').setAttribute('aria-pressed', ask);
-  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? 'Anything different? Add photos too if you like' : 'How much? e.g. I ate 3 servings';
-  $('clog').textContent = ask ? 'Ask' : 'Log it';
+  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : 'How much? e.g. I ate 3 servings';
+  $('clog').textContent = ask ? 'Ask' : draft.tag ? draft.button : 'Log it';
   refresh();
 }
 function camMessage(s) { $('cammsg').hidden = !s; $('cammsg').textContent = s || ''; }
@@ -249,7 +251,7 @@ window.Native = {
   tab: () => (tab === 'camera' ? 'diary' : tab),
   go: show,
   ask: () => { setMode(true); show('camera'); },
-  compose: (title, detail, tag) => { setTag(title, detail, tag); setMode(false); show('camera'); },
+  compose: (title, detail, tag, hint, button) => { setTag(title, detail, tag, hint, button); setMode(false); show('camera'); },
   api: callApi,
   dictate: () => (Speech ? dictate(t => window.onDictate && onDictate(t)) : toast("This browser can't take dictation. Use the mic on your keyboard.")),
   hasPhoto: id => have.has(id),

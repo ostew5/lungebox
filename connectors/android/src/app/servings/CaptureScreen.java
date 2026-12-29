@@ -48,6 +48,7 @@ final class CaptureScreen extends LinearLayout {
     private final ImageView torch;
     private final TextView food, fridge;
     final TextView tagTitle, tagDetail;
+    String tagHint, tagButton;
     private final LinearLayout tagRow;
     String tag;
     private boolean torchOn, ask;
@@ -133,7 +134,7 @@ final class CaptureScreen extends LinearLayout {
         TextView drop = text("\u2715", 18, Color.WHITE, medium);
         drop.setGravity(Gravity.CENTER);
         drop.setContentDescription("Don't use this suggestion");
-        drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { compose(null, null, null); } });
+        drop.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { compose(null, null, null, null, null); } });
         tagRow.addView(drop, new LayoutParams(dp(48), dp(44)));
         tagRow.setVisibility(GONE);
         addView(tagRow, margin(new LayoutParams(-1, -2), 10));
@@ -191,7 +192,7 @@ final class CaptureScreen extends LinearLayout {
             refresh();
             boolean a = ask;
             String t = tag;
-            compose(null, null, null);
+            compose(null, null, null, null, null);
             actions.log(p, n, a, t);
         } });
         row.addView(log, new FrameLayout.LayoutParams(-2, dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
@@ -211,8 +212,10 @@ final class CaptureScreen extends LinearLayout {
     boolean asking() { return ask; }
 
     /** Logging food, or photographing the fridge to ask what to eat. */
-    void compose(String title, String detail, String t) {
+    void compose(String title, String detail, String t, String hint, String button) {
         tag = t;
+        tagHint = hint;
+        tagButton = button;
         tagTitle.setText(title == null ? "" : title);
         tagDetail.setText(detail == null ? "" : detail);
         tagRow.setVisibility(t == null ? GONE : VISIBLE);
@@ -226,8 +229,8 @@ final class CaptureScreen extends LinearLayout {
         fridge.setBackground(round(ask ? 0xFF0078E0 : CARD, 22));
         food.setSelected(!ask);
         fridge.setSelected(ask);
-        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? "Anything different? Add photos too if you like" : "How much? e.g. I ate 3 servings");
-        log.setText(ask ? "Ask" : "Log it");
+        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : "How much? e.g. I ate 3 servings");
+        log.setText(ask ? "Ask" : tag != null ? tagButton : "Log it");
         refresh();
     }
 

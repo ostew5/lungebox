@@ -1,0 +1,58 @@
+// Equipment, typed exercises, stickers, importing from any app, and suggestions, with no screen.
+const A=require('assert'),fs=require('fs'),vm=require('vm');
+const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';
+const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=(n=5)=>new Promise(r=>setTimeout(r,n)),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
+const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(o)}]});a.run(`onApi('${a.calls.at(-1)[0]}',200,r)`);await tick()};
+(async()=>{
+ // ---- blank start: old routines and exercises are set aside, old workouts stay in the feed but teach nothing
+ const old={routines:JSON.stringify({list:[{id:'r',name:'Push',blocks:[]}]}),exercises:JSON.stringify({list:[{name:'Mine',muscle:'Chest',equip:'Machine',kind:'w',more:[]}]}),workouts:JSON.stringify({list:[{id:'o',start:Date.now()-9*D,end:Date.now()-9*D+36e5,title:'Old',type:'strength',from:'forkcast',blocks:[{id:'b',ex:'Leg Extension (Machine)',sets:[{type:'normal',kg:50,reps:10}]}]}]})};
+ const a=app(old);A.equal(a.run('routines.list.length'),0);A.equal(a.run('allExercises().length'),0);A.equal(JSON.parse(a.F['before-gear']).routines[0].name,'Push');A.equal(a.run('training.list.length'),1);A.equal(a.run('tracked().length'),0);
+ A.equal(app(a.F).run('gear.since'),a.run('gear.since'),'only ever starts blank once');
+
+ // ---- typed exercises find their match with no AI
+ for(const[t,want]of[['incline db press','Incline Bench Press (Dumbbell)'],['rdl','Romanian Deadlift (Barbell)'],['dumbell rows','Dumbbell Row'],['skull crushers','Skullcrusher (Barbell)'],['lat pulldown','Lat Pulldown (Cable)'],['leg extention','Leg Extension (Machine)'],['side raises','Lateral Raise (Dumbbell)'],['tricep pushdown','Triceps Pushdown'],['pullups','Pull Up'],['bench press','Bench Press (Barbell)'],['cable fly','Cable Fly Crossovers'],['ohp','Overhead Press (Barbell)'],['hamstring curl','Lying Leg Curl (Machine)'],['bulgarian split squats','Bulgarian Split Squat'],['bicep curls','Bicep Curl (Barbell)']]){a.g.t=t;const m=J(a.run('matchText(t).map(e=>e.name)'));A.equal(m[0],want,`${t}: ${m}`)}
+ for(const t of['zercher carry thing','','underwater basket']){a.g.t=t;A.equal(a.run('matchText(t).length'),0,t)}
+
+ // ---- a sticker: one request, then the library decides the muscles
+ a.run("startWorkout(null);snapMachine()");A.equal(a.g.composed[4],'Next');const tag=a.g.composed[2],photo='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';let n=a.calls.length;
+ a.g.q=[{photos:[photo],note:'',ask:false,at:Date.now(),tag}];a.run('onQueue()');await tick();A.equal(a.calls.length,n+1);A.match(JSON.stringify(a.calls.at(-1)[1].body),new RegExp(photo));A(!a.F[key(0)],'a machine is not a meal');
+ await answer(a,{clear:true,name:'Leg Extension',brand:'Matrix',model:'G3-S71',library:'Leg Extension (Machine)',equipment:'Machine',logged_as:'weight and reps',main_muscles:['Glutes'],helping_muscles:[],weight_step_kg:null});
+ let p=J(a.run('gear.pending[0]'));A.equal(p.status,'read');A.deepEqual(p.read.main,['Quads'],'library beats the AI on muscles');A.equal(p.live,true);
+ a.g.p=p;A.equal(a.run("addGear({...p.read,photo:p.photos[0],gym:'Goodlife',by:'photo'})"),'Leg Extension (Machine)');a.run("dropPending(p.id,p.photos[0])");A.equal(a.run('gear.pending.length'),0);
+ A.equal(a.run("addGear({...p.read,gym:'Snap'})"),'Leg Extension (Machine), Matrix');A.equal(a.run("addGear({...p.read,gym:'Snap'})"),'Leg Extension (Machine), Snap');A.equal(a.run("addGear({...p.read,gym:'Snap'})"),'Leg Extension (Machine) 2');A.equal(a.run('gear.gyms.length'),2);
+ a.run("removeGear(gear.list[3].id);removeGear(gear.list[2].id)");
+ A.equal(a.run("addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Bench Press (Dumbbell)')),gym:'Snap'})"),'Bench Press (Dumbbell)');A.equal(a.run("gearOf('Bench Press (Dumbbell)').gym"),null,'dumbbells are the same everywhere');
+ A.deepEqual(J(a.run("startMap(['Chest'],['Triceps','Shoulders'])")),{Chest:.625,Triceps:.187,Shoulders:.187});
+
+ // ---- suggestions: careful first, then your own sets take over within the session
+ a.run("saveProfile({sex:'m',weight:80,height:180,age:24});saveActive({...active,blocks:[newBlock('Leg Extension (Machine)')]})");
+ const adv=()=>J(a.run('adviceFor(active.blocks[0])')),one=adv();A(one.kg>=10&&one.kg<=30&&one.kg%5===0,JSON.stringify(one));A.equal(one.before,0);
+ a.run('logSet(0,0)');A.equal(a.run('asksLeft(active.blocks[0],0)'),true);A.deepEqual(J(a.run('active.blocks[0].sets[0].sug.kg')),one.kg);a.run('setSet(0,0,{left:12})');A.equal(a.run('asksLeft(active.blocks[0],0)'),false);
+ const two=adv();A(two.kg>one.kg,'an easy set moves the next one up');a.run('logSet(0,1);setSet(0,1,{left:5});logSet(0,2);setSet(0,2,{left:2})');A(adv().sd<one.sd/2,'three sets set the factor');
+ const w=JSON.parse(a.g.wo);A(w);const id=a.run('finishWorkout(false)');await tick(50);A.equal(a.run('tracked().length'),1);A.equal(JSON.parse(a.F.workouts).list.at(-1).blocks[0].sets[1].left,5);
+ // the same kind of machine at another gym starts from what this one taught
+ a.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Leg Extension (Machine), Matrix')]})");const other=adv();A(other.sd<one.sd*.7&&other.before===0,`${other.sd} vs ${one.sd}`);a.run('discardWorkout()');
+ // renaming carries history, and the same input gives the same answer
+ a.run("editGear(gear.list[0].id,{name:'Leg Ext'})");A.equal(a.run("exerciseHistory(tracked(),'Leg Ext').length"),1);const b2=app(a.F);A.equal(b2.run("strengthHistory().at(-1).by[0].index"),a.run("strengthHistory().at(-1).by[0].index"));
+ // backup and Excel
+ a.run('exportAll();exportXlsx()');const z=app();z.g.t=a.g.out;z.run('restore(t)');A.equal(z.run('gear.list.length'),3);A.equal(z.run('tracked().length'),1);const T=J(a.run('tables()'));for(const s of['Equipment','Muscle maps','Strength'])A(T.find(x=>x.name===s).rows.length,s);for(const s of T)for(const r of s.rows)A.equal(r.length,s.cols.length,s.name);
+
+ // ---- importing: dates, numbers and odd shapes
+ const at=(s,d)=>{a.g.t=s;a.g.d=!!d;const r=a.run('anyTime(t,d)');return isFinite(r.t)?new Date(r.t).toString().slice(4,21):null};
+ A.equal(at('2026-03-04 17:05:00'),'Mar 04 2026 17:05');A.equal(at('03/04/2026',true),'Apr 03 2026 12:00');A.equal(at('03/04/2026'),'Mar 04 2026 12:00');A.equal(at('25/12/26 6:30 PM'),'Dec 25 2026 18:30');A.equal(at('4 Mar 2026, 07:10'),'Mar 04 2026 07:10');A.equal(at('March 4, 2026 7:10 AM'),'Mar 04 2026 07:10');A.equal(at('31/02/2026',true),null);A.equal(at('soon'),null);
+ for(const[t,v]of[['82,5 kg',82.5],['1,250',1250],['',null],['-',null]]){a.g.t=t;A.equal(a.run('looseNum(t)'),v,t)}
+ // a semicolon file in pounds from an unknown app, one row per exercise with a sets column
+ const f=app();f.g.t='Datum;Uhrzeit;Uebung;Gewicht;Wdh;Saetze;Notiz\n03.04.2026;18:00;Bench Press;100;8;3;ok\n03.04.2026;18:20;Lat Pulldown;80,5;10;2;\n05.04.2026;18:00;Zottman Thing;20;12;1;\nkaputt;;Bench Press;1;1;1;';
+ A.equal(f.run('startImport(t)'),true);await tick();const c=f.calls.at(-1)[1];A.match(JSON.stringify(c.body.messages),/Uebung/);
+ const map={has_sets:true,app:'GymX',date:'Datum',time:'Uhrzeit',end:null,workout:null,exercise:'Uebung',weight:'Gewicht',weight_unit_column:null,weight_unit:'unknown',reps:'Wdh',sets:'Saetze',rpe:null,reps_left:null,seconds:null,distance:null,distance_unit:'unknown',set_type:'Made up',day_first:true};
+ await answer(f,map);A.equal(f.run('incoming.status'),'unit','asks rather than guessing the unit');f.run("finishRead(incoming.table,incoming.map,'lb')");
+ let L=J(f.run('incoming'));A.equal(L.unread,1);A.equal(L.list.length,2);A.equal(L.list[0].sets.length,5);A.equal(L.list[0].sets[0].kg,45.36);A.equal(new Date(L.list[0].start).toString().slice(4,21),'Apr 03 2026 18:00');
+ A.match(f.run('saveImport(true)'),/Brought in 2 workouts\./);await tick(50);A.equal(f.run('tracked().length'),2);A.deepEqual(J(f.run("[gearOf('Bench Press').type,gearOf('Zottman Thing').type,modelled(gearOf('Zottman Thing'))]")),['Bench Press (Barbell)',null,false]);
+ f.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press')]})");const s=J(f.run('adviceFor(active.blocks[0])'));A(s.kg>=30&&s.kg<=42.5,'near the imported 45 kg, less eight months off: '+s.kg);f.run('discardWorkout()');
+ // nested JSON, with a set list inside exercises inside workouts
+ f.g.t=JSON.stringify({workouts:[{date:'2026-05-01T08:00:00',name:'A',exercises:[{name:'Squat',sets:[{weight:100,reps:5},{weight:105,reps:5}]}]}]});const tb=J(f.run('readTable(t)'));A.equal(tb.rows.length,2);A(tb.head.some(h=>/weight/.test(h))&&tb.head.some(h=>/reps/.test(h)),tb.head.join());
+ f.run('startImport("just some words")');A.equal(f.run('incoming.status'),'failed');A.equal(f.run("startImport('{\"days\":[]}')"),false);
+ // the model maths on simulated lifters
+ const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
+ console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);
+})().catch(e=>{console.error(e);process.exit(1)});

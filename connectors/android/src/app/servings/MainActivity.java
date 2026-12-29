@@ -118,7 +118,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (state != null) {
             ArrayList<String> kept = state.getStringArrayList("photos");
             capture.setMode(state.getBoolean("ask"));
-            if (state.getString("tag") != null) capture.compose(state.getString("tagTitle"), state.getString("tagDetail"), state.getString("tag"));
+            if (state.getString("tag") != null) capture.compose(state.getString("tagTitle"), state.getString("tagDetail"), state.getString("tag"), state.getString("tagHint"), state.getString("tagButton"));
             if (kept != null) for (String id : kept) capture.add(id, thumb(id));
         }
         String start = state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "diary";
@@ -281,6 +281,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         b.putBoolean("ask", capture.asking());
         b.putString("tag", capture.tag);
         b.putString("tagTitle", capture.tagTitle.getText().toString());
+        b.putString("tagHint", capture.tagHint);
+        b.putString("tagButton", capture.tagButton);
         b.putString("tagDetail", capture.tagDetail.getText().toString());
     }
 
@@ -689,8 +691,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         }
 
         /** Opens the camera to log a suggestion. */
-        @JavascriptInterface public void compose(final String title, final String detail, final String tag) {
-            runOnUiThread(new Runnable() { @Override public void run() { capture.compose(title, detail, tag); show("camera"); } });
+        @JavascriptInterface public void compose(final String title, final String detail, final String tag, final String hint, final String button) {
+            runOnUiThread(new Runnable() { @Override public void run() { capture.compose(title, detail, tag, hint, button); show("camera"); } });
         }
 
         @JavascriptInterface public void workout(final String json) {

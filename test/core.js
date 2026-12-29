@@ -4,7 +4,7 @@ const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYea
 function app(files={}){
   const F={...files},calls=[],g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise};g.window=g;
   g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>true,setKey:()=>true,api:(i,j)=>calls.push([i,JSON.parse(j)]),takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',go(){},ask(){},dictate(){},export:(n,j)=>{g.out=j},restore(){},health:()=>'none',healthAsk(){},healthRead(){},country:()=>'AU',crash:()=>null,compose:(...a)=>{g.composed=a},exportFile:(n,t,b)=>{g.file=b},workout:j=>{g.wo=j},takeLogged:()=>{const q=JSON.stringify(g.logs||[]);g.logs=[];return q}};
-  vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','workout','training','coach','xlsx','diary','data'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, missingFromConnector};\nelse if","if"),g);
+  vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','gear','workout','training','import','coach','xlsx','diary','gym','data'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, missingFromConnector};\nelse if","if"),g);
   return {F,calls,g,run:c=>vm.runInContext(c,g)};
 }
 const tick=()=>new Promise(r=>setTimeout(r,5));

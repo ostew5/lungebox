@@ -1,22 +1,24 @@
-# One codebase, two apps. Every push to main tests it, publishes the website, and builds the Android app.
+# One codebase, two apps. Pull requests are tested. Every push to main is tested, publishes the website, and builds the Android app.
 # The website needs: Settings > Pages > Source: GitHub Actions
 # The Android app needs a secret called ANDROID_KEYSTORE: the signing key as base64. Without it, that part is skipped.
 name: Publish
 on:
   push: {branches: [main]}
+  pull_request:
   workflow_dispatch:
 permissions: {contents: read}
-concurrency: {group: publish, cancel-in-progress: false}
+concurrency: {group: 'publish-${{ github.ref }}', cancel-in-progress: false}
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: for t in connectors logic logic2 core more carry train; do node test/$t.js; done
+      - run: for t in connectors logic logic2 core more carry train gym; do node test/$t.js; done
         env: {TZ: Australia/Brisbane}
 
   website:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions: {pages: write, id-token: write}
     environment: {name: github-pages, url: '${{ steps.deploy.outputs.page_url }}'}
@@ -32,6 +34,7 @@ jobs:
 
   android:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     steps:
