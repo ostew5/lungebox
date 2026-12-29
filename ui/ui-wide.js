@@ -18,7 +18,7 @@ function WideMe() {
       <aside class="card feed"><${Timeline}/></aside></div></main>`;
 }
 
-const lastSet = e => { const l = e.used && lastTime(tracked(), e.name), s = l && topSet(l.block); return s ? `${dayName(dayKey(new Date(l.w.start)))}, ${setText(s, e.kind)}` : e.muscle; };
+const lastSet = e => { const l = e.used && lastTime(tracked(), e.name), s = l && topSet(l.block); return s ? `${dayName(dayKey(new Date(l.w.start)))}, ${setText(s, e.kind, assisted(e.name))}` : e.muscle; };
 function WideTrain() {
   const [q, setQ] = useState(''), all = allExercises().sort((a, b) => ((b.used || {}).t || 0) - ((a.used || {}).t || 0)), words = q.toLowerCase().split(/\s+/).filter(Boolean), list = all.filter(e => words.every(w => `${e.name} ${e.muscle} ${e.equip}`.toLowerCase().includes(w)));
   const [name, setName] = useState(''), e = all.find(x => x.name === name) || all[0], start = r => { startWorkout(r); openLive(); };
@@ -30,14 +30,14 @@ function WideTrain() {
       ${e ? html`<${WideExercise} key=${e.name} e=${e}/>` : html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => openSheet('import')}>Bring in past workouts</button></div>`}</div></main>`;
 }
 function WideExercise({e}) {
-  const h = exerciseHistory(tracked(), e.name), {spec} = pictureOf(e.name), next = nextTime(e.name), field = {w: 'e1rm', b: 'reps', t: 'secs', d: 'secs'}[e.kind], unit = v => (field === 'e1rm' ? kgText(Math.round(v * 10) / 10) : field === 'reps' ? plural(Math.round(v), 'rep') : mmss(v)), scale = settings.lb && field === 'e1rm' ? 2.20462 : 1;
+  const h = exerciseHistory(tracked(), e.name), {spec} = pictureOf(e.name), next = nextTime(e.name), field = assisted(e.name) ? 'reps' : {w: 'e1rm', b: 'reps', t: 'secs', d: 'secs'}[e.kind], unit = v => (field === 'e1rm' ? kgText(Math.round(v * 10) / 10) : field === 'reps' ? plural(Math.round(v), 'rep') : mmss(v)), scale = settings.lb && field === 'e1rm' ? 2.20462 : 1;
   const rows = h.filter(x => x[field] > 0).map(x => ({t: x.t, v: x[field] * scale, label: dayName(dayKey(new Date(x.t)))})), what = {e1rm: 'Estimated 1-rep max', reps: 'Most reps', secs: 'Longest'}[field];
   return html`<div class="exd"><section class="card hero"><div><h2>${e.name}</h2><p class="grey">${[e.equip !== 'None' && e.equip, gymName(e.gear.gym)].filter(Boolean).join(' at ')}. ${[e.muscle, ...e.more].join(', ')}</p>
       ${next && html`<small>Next time</small><strong>${e.kind === 'b' ? `${next.reps} reps${next.kg ? ` with ${kgText(next.kg)}` : ''}` : `${kgText(next.kg)} × ${next.reps}`}</strong>`}<button class="more blue" onClick=${() => openSheet('exercise', {name: e.name})}>Muscles, rep range and settings</button></div>
       ${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}</section>
     ${rows.length > 1 && html`<section class="card"><h3>${what}, ${unit(rows[rows.length - 1].v / scale)}</h3><${Line} W=${820} rows=${rows} fmt=${v => unit(v / scale)} label=${e.name}/></section>`}
-    <section class="card">${h.length ? html`<table><thead><tr><th>Date</th><th>Sets</th><th>Top set</th>${e.kind === 'w' && html`<th>Total lifted</th>`}<th>${what}</th></tr></thead><tbody>${[...h].reverse().slice(0, 40).map(x => { const s = topSet({sets: x.sets.map(y => ({...y, type: y.warm ? 'warmup' : 'normal'}))});
-      return html`<tr key=${x.w.id}><td><button class="blue" onClick=${() => openSheet('workout', {id: x.w.id})}>${dayName(dayKey(new Date(x.t)))}</button></td><td>${x.sets.filter(y => !y.warm).length}</td><td>${s ? setText(s, e.kind) : ''}</td>${e.kind === 'w' && html`<td>${kgText(Math.round(x.volume))}</td>`}<td>${x[field] ? unit(x[field]) : '–'}</td></tr>`; })}</tbody></table>` : html`<p class="grey">Log this once to start its history.</p>`}</section></div>`;
+    <section class="card">${h.length ? html`<table><thead><tr><th>Date</th><th>Sets</th><th>Top set</th>${e.kind === 'w' && html`<th>Total lifted</th>`}<th>${what}</th></tr></thead><tbody>${[...h].reverse().slice(0, 40).map(x => { const s = topSet({ex: e.name, sets: x.sets.map(y => ({...y, type: y.warm ? 'warmup' : 'normal'}))});
+      return html`<tr key=${x.w.id}><td><button class="blue" onClick=${() => openSheet('workout', {id: x.w.id})}>${dayName(dayKey(new Date(x.t)))}</button></td><td>${x.sets.filter(y => !y.warm).length}</td><td>${s ? setText(s, e.kind, assisted(e.name)) : ''}</td>${e.kind === 'w' && html`<td>${kgText(Math.round(x.volume))}</td>`}<td>${x[field] ? unit(x[field]) : '–'}</td></tr>`; })}</tbody></table>` : html`<p class="grey">Log this once to start its history.</p>`}</section></div>`;
 }
 
 /* ---------- export ---------- */

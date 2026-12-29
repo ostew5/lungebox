@@ -44,15 +44,18 @@ const AIMS = [
 const aimOf = id => AIMS.find(a => a.id === id) || AIMS[0];
 const LEAST = 1500; // CHOICE: never suggests fewer calories than this, or than your body uses at rest
 
+/** Energy used at rest. A measured body fat gives lean mass, which predicts it better. A guess by eye would add error instead. */
+const restEnergy = p => (p.fat && p.fat.pct && p.fat.method !== 'look' ? 370 + 21.6 * p.weight * (1 - p.fat.pct / 100) : 10 * p.weight + 6.25 * p.height - 5 * p.age + ({m: 5, f: -161}[p.sex] ?? -78));
+/** Too light for height to be eating less. */
+const tooLight = (aim, kg, height) => kg / (height / 100) ** 2 < (aim === 'lose' ? 20 : 18.5);
+
 /** Starting goals, or null if there isn't enough to go on. held = why a deficit was reduced or left out, or ''. */
 function startingGoals(p) {
   if (!profileOk(p)) return null;
-  // A measured body fat gives lean mass, which predicts resting energy better. A guess by eye would add error instead.
-  const lean = p.fat && p.fat.pct && p.fat.method !== 'look' ? p.weight * (1 - p.fat.pct / 100) : null;
-  const rest = lean ? 370 + 21.6 * lean : 10 * p.weight + 6.25 * p.height - 5 * p.age + ({m: 5, f: -161}[p.sex] ?? -78);
+  const lean = p.fat && p.fat.pct && p.fat.method !== 'look', rest = restEnergy(p);
   const day = DAYS.find(d => d.id === p.day) || DAYS[1];
   const maintain = rest * day.x + p.sessions * p.weight * 0.45; // about an hour of lifting each
-  const aim = aimOf(p.aim), bmi = p.weight / (p.height / 100) ** 2, light = bmi < (aim.id === 'lose' ? 20 : 18.5);
+  const aim = aimOf(p.aim), light = tooLight(aim.id, p.weight, p.height);
   const extra = aim.id === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : light ? 0 : aim.id === 'recomp' ? -Math.min(300, Math.max(150, maintain * 0.1)) : aim.id === 'lose' ? -Math.min(500, maintain * 0.2) : 0;
   const floor = Math.max(LEAST, rest), low = extra < 0 && maintain + extra < floor, kcal = low ? to(Math.min(maintain, floor), 50) : to(maintain + extra, 50);
   const held = (aim.id === 'lose' || aim.id === 'recomp') && light ? 'light' : low ? 'floor' : '';
@@ -64,4 +67,4 @@ function startingGoals(p) {
     goals: {energy_kcal: kcal, protein_g: protein, carbs_g: to((kcal - protein * 4 - fat * 9) / 4, 5), fat_g: fat, fibre_g: {m: 38, f: 28}[p.sex] || 30, saturated_fat_g: Math.floor(kcal * 0.1 / 9), sodium_mg: 2000}};
 }
 
-if (typeof module !== 'undefined') module.exports = {AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk};
+if (typeof module !== 'undefined') module.exports = {AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk, restEnergy, tooLight, LEAST};

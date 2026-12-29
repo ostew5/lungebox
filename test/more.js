@@ -55,5 +55,21 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
  a.g.c=head+'\nPush,"28 Dec 2026, 17:30","28 Dec 2026, 18:20",,Bench,,,0,normal,80,8,,,';A.equal(a.run('startImport(c)'),true);A.equal(a.run('saveImport(false)'),'Brought in 1 workout.');a.run('startImport(c)');A.equal(a.run('saveImport(false)'),'Brought in 1 workout, 0 new.');
  a.run('exportAll()');const b=app();b.g.t=a.g.out;b.run('restore(t)');A.equal(b.run('training.list.length'),1);A.equal(b.run('profile.height'),178);A.match(b.run("restore('hello')"),/isn't a Lungebox backup/);
  A.equal(app({settings:'{}'}).run("saveProfile({approx:true,weight:80,age:30,height:170});Object.keys(body.days).length"),0);
+ // ---- workouts are never replaced by each other, only by the same one seen elsewhere
+ {const at=(id,from,min,o)=>({id,from,start:1e12+min*6e4,end:1e12+min*6e4+36e5,blocks:[],...o}),ids=(x,y)=>T.mergeWorkouts(x,y).map(w=>w.id);
+  A.deepEqual(ids([at('a','forkcast',0)],[at('b','forkcast',5)]),['a','b']);A.deepEqual(ids([at('p','phone',0)],[at('a','forkcast',5)]),['a']);A.deepEqual(ids([at('p','phone',0)],[at('q','phone',5)]),['q']);
+  A.deepEqual(ids([at('a','forkcast',0)],[at('i','import',0,{untimed:true})]),['a','i']);}
+ // ---- two workouts on one date, with no time of day, stay two, and re-importing doesn't double them
+ {const N=require('../core/nutrition.js');Object.assign(globalThis,N,T);const I=require('../core/import.js'),m={date:'Date',workout:'Workout',exercise:'Exercise',reps:'Reps',weight_unit:'kg'};
+  const rows=I.convertRows(I.readTable('Date,Workout,Exercise,Reps\n2026-11-02,Push,Bench,8\n2026-11-02,Legs,Squat,5\n'),m,'kg').list;A.equal(new Set(rows.map(w=>w.id)).size,2);A(rows.every(w=>w.untimed));
+  A.equal(T.mergeWorkouts(rows,rows).length,2);const older=rows.map(({untimed,...w})=>({...w,id:'import-'+w.start})).slice(0,1);A.equal(T.mergeWorkouts(older,rows).length,2,'ids from before still match');}
+ // ---- text cells can't run as formulas in a spreadsheet, numbers are left alone
+ {const q=app({});A.equal(q.run(`['=1+1','+cmd','-2.5','@x','Bench',-3].map(csvCell).join('|')`),"'=1+1|'+cmd|-2.5|'@x|Bench|-3");}
+ // ---- on a new install a backup brings settings and goal history, and keeps only web links
+ {const x=app({});x.run("saveSettings({goals:{energy_kcal:2000},lb:true,avoid:'peanuts'});settings.goalLog=[{date:'2026-01-01',goals:{energy_kcal:3000}},{date:'2026-06-01',goals:{energy_kcal:2000}}];Native.write('settings',JSON.stringify(settings));editDay('2026-12-01',d=>d.meals.push({id:'m',time:'08:00',note:'',photos:[],status:'done',name:'x',story:{links:[{url:'javascript:alert(1)'},{url:'https://a.au'}]},items:[{name:'y',quantity:1,per_basis:{energy_kcal:1},link:{url:'javascript:alert(1)'}}]}));exportAll()");
+  const y=app({});y.g.t=x.g.out;A.match(y.run('restore(t)'),/^Restored 1 entry\. Also your settings/);A.equal(y.run('settings.lb'),true);A.equal(y.run('settings.avoid'),'peanuts');A.equal(y.run("goalsOn('2026-02-01').energy_kcal"),3000);
+  A.equal(y.run("loadDay('2026-12-01').meals[0].items[0].link"),undefined);A.equal(y.run("loadDay('2026-12-01').meals[0].story.links.length"),1);
+  const z=app({});z.run("saveSettings({goals:{energy_kcal:2500}})");z.g.t=x.g.out;z.run('restore(t)');A.equal(z.run('settings.lb'),false,'settings in use are kept');A.equal(z.run("goalsOn(today()).energy_kcal"),2500);A.equal(z.run("goalsOn('2026-02-01').energy_kcal"),3000);
+  const w=app({});w.g.t=JSON.stringify({days:[],workouts:[{id:'w1',start:1e12,end:1e12+1e6,sets:[]}]});A.equal(w.run('restore(t)'),'Restored 1 workout.');A.match(w.run('restore(t)'),/already here/);}
  console.log('more ok');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -70,6 +70,20 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  // nested JSON, with a set list inside exercises inside workouts
  f.g.t=JSON.stringify({workouts:[{date:'2026-05-01T08:00:00',name:'A',exercises:[{name:'Squat',sets:[{weight:100,reps:5},{weight:105,reps:5}]}]}]});const tb=J(f.run('readTable(t)'));A.equal(tb.rows.length,2);A(tb.head.some(h=>/weight/.test(h))&&tb.head.some(h=>/reps/.test(h)),tb.head.join());
  f.run('startImport("just some words")');A.equal(f.run('incoming.status'),'failed');A.equal(f.run("startImport('{\"days\":[]}')"),false);
+ // ---- a slip of the thumb doesn't become the next suggestion, pounds get pound weights, and help is not weight
+ {const lifter=(sets,o)=>{const p=app(o);p.run("addGear({name:'Bench',equip:'Barbell',kind:'w',main:['Chest'],help:['Triceps'],type:'Bench Press (Barbell)'});gear.since=0");p.g.S=sets;
+    p.run("training={list:S.map((s,i)=>({id:'w'+i,start:Date.now()-s[0]*86400000,end:Date.now()-s[0]*86400000+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'Bench',ss:'',sets:s[1].map(x=>({...newSet(),kg:x[0],reps:x[1],done:1}))}]}))}");return p};
+  const at=(ago,kg)=>[ago,[[kg,10],[kg,10],[kg,10]]],base=[at(12,60),at(9,60),at(6,60)],next=s=>J(lifter(s).run("nextTime('Bench')")),max=s=>lifter(s).run("Math.exp(capacity(brain().m,'Bench',{t:Date.now(),day:{},items:[]}).y)");
+  const usual=next(base);for(const typo of[[[60,10],[600,10],[60,10]],[[60,10],[60,10],[600,10]]]){const s=[...base,[2,typo]];A(next(s).kg<=usual.kg+2.5,JSON.stringify(next(s)));A(max(s)<max(base)*1.05)}
+  A(max([...base,[2,[[60,10],[60,10],[69,10]]]])>max(base),'a real best still counts');A(max([...base,at(2,90)])>max(base)*1.1,'and so does a jump that every set agrees on');
+  const q=lifter(base);q.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench')]});setSet(0,0,{kg:600,reps:10})");A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),60);
+  q.run('setSet(0,0,{sure:true})');A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),null);q.run('setSet(0,0,{kg:70,sure:undefined})');A.equal(q.run('slip(active.blocks[0],active.blocks[0].sets[0])'),null);
+  for(const[equip,gap]of[['Barbell',5],['Dumbbell',5],['Machine',10],['Cable',10]]){const p=app({settings:'{"lb":true}'});p.run(`addGear({name:'X',equip:'${equip}',kind:'w',main:['Chest'],help:[]});startWorkout(null);saveActive({...active,blocks:[newBlock('X')]})`);const lb=p.run('adviceFor(active.blocks[0]).kg')*2.20462;A(Math.abs(lb/gap-Math.round(lb/gap))<0.01,equip+' '+lb)}
+  const h=app();h.run("addGear({name:'Pull Up (Assisted)',equip:'Machine',kind:'w',main:['Lats'],help:[]});gear.since=0");h.g.old=[{id:'o',start:1e12,end:1e12+1,from:'forkcast',blocks:[{ex:'Pull Up (Assisted)',sets:[{type:'normal',kg:40,reps:8}]}]}];
+  const rec=(kg,reps)=>J(h.run(`records({blocks:[{ex:'Pull Up (Assisted)',sets:[{type:'normal',kg:${kg},reps:${reps}}]}]},old)`)).map(r=>r.kind);
+  A.deepEqual(rec(50,8),[]);A.deepEqual(rec(35,8),['help']);A.deepEqual(rec(40,9),['helpreps']);A.equal(h.run('volume(old[0])'),0);A.equal(h.run("modelled(gearOf('Pull Up (Assisted)'))"),false);
+  A.equal(h.run("suggest1({block:{sets:[{type:'normal',kg:40,reps:12}]}},{},findExercise('Pull Up (Assisted)')).kg"),35);
+  A.equal(h.run("setText({kg:40,reps:8},'w',true)"),'40 kg help × 8');}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);

@@ -26,7 +26,7 @@ async def main():
     await c.route('https://api.anthropic.com/**',api)
     g=await c.new_page(); E=[]
     def hook(g): g.on('pageerror',lambda e:E.append('page '+str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' else None)
-    hook(g); await g.goto(U); await g.click('text=I understand'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('text=Models and services'); await g.click('.choice >> text=Anthropic >> nth=0')
+    hook(g); await g.goto(U); await g.wait_for_selector('text=Before you start'); assert not await g.is_visible('#nav'),'no tabs until it is accepted'; await g.click('text=I understand'); await g.wait_for_selector('#nav'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.click('text=Add an AI service'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.click('text=Models and services'); await g.click('.choice >> text=Anthropic >> nth=0')
     await g.fill('input[type=password]','sk-ant-secret123'); await g.click('text=Connect'); await g.wait_for_selector('text=Key saved')
     # each sheet is one step back
     await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==2; await g.go_back(); await g.wait_for_timeout(100); assert await g.locator('.sheet').count()==1; await g.go_back(); await g.wait_for_timeout(100); assert not await g.locator('.sheet').count() and g.url==U

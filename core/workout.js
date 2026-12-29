@@ -20,6 +20,9 @@ const hasSets = w => blocksOf(w).length > 0;
 /** Epley, only where it holds up: one to fifteen reps. */
 const e1rm = (kg, reps) => (kg > 0 && reps > 0 && reps <= 15 ? (reps === 1 ? kg : kg * (1 + reps / 30)) : 0);
 
+/** On an assisted machine the number is help, so less of it is better and none of it is weight lifted. */
+const assisted = name => /\bassist(ed|ance)?\b/i.test(name || '');
+
 /** The last time this exercise was done: {w, block}, or null. */
 function lastTime(list, ex) {
   for (let i = list.length - 1; i >= 0; i--) { const b = blocksOf(list[i]).filter(x => x.ex === ex && x.sets.length); if (b.length) return {w: list[i], block: {...b[0], sets: b.flatMap(x => x.sets)}}; }
@@ -47,10 +50,17 @@ function nextSet(blocks) {
 
 /** Double progression: reach the top of the rep range on every set, then add weight. */
 function suggest1(last, block, ex) {
+  if (last && assisted(ex.name)) {
+    // Step the help down once every set reaches the top of the range.
+    const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.reps > 0), hi = block.hi || 12;
+    if (!work.length) return null;
+    const least = Math.min(...work.map(s => s.kg || 0)), low = Math.min(...work.filter(s => (s.kg || 0) === least).map(s => s.reps)), up = least > 0 && low >= hi && !work.some(s => s.rpe >= 10);
+    return up ? {kg: Math.max(0, Math.round((least - (ex.step || 5)) * 1000) / 1000), reps: block.lo || Math.max(5, hi - 4), up} : {kg: least, reps: Math.min(hi, low + 1), up};
+  }
   if (!last || ex.kind !== 'w') return null;
   const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.kg > 0 && s.reps > 0);
   if (!work.length) return null;
-  const top = Math.max(...work.map(s => s.kg)), at = work.filter(s => s.kg === top), hi = block.hi || 12, step = ['Quads', 'Hamstrings', 'Glutes', 'Lower back'].includes(ex.muscle) && ex.equip === 'Barbell' ? 5 : 2.5;
+  const top = Math.max(...work.map(s => s.kg)), at = work.filter(s => s.kg === top), hi = block.hi || 12, step = ex.step || (['Quads', 'Hamstrings', 'Glutes', 'Lower back'].includes(ex.muscle) && ex.equip === 'Barbell' ? 5 : 2.5);
   const low = Math.min(...at.map(s => s.reps)), hard = at.some(s => s.rpe >= 10);
   return low >= hi && !hard ? {kg: top + step, reps: block.lo || Math.max(5, hi - 4), up: true} : {kg: top, reps: Math.min(hi, low + 1), up: false};
 }
@@ -62,16 +72,38 @@ function records(w, before) {
   for (const x of before) for (const s of flatSets(x)) (old[s.ex] = old[s.ex] || []).push(s);
   for (const ex of new Set(flatSets(w).map(s => s.ex))) {
     if (!old[ex]) continue;
+    if (assisted(ex)) { out.push(...helpRecords(ex, flatSets(w).filter(s => s.ex === ex), old[ex])); continue; }
     const a = best(flatSets(w).filter(s => s.ex === ex)), b = best(old[ex]);
     for (const k of Object.keys(a)) if (b[k] > 0 && a[k] > b[k] + 0.001) out.push({ex, kind: k, value: a[k], old: b[k]});
   }
   return out;
 }
 
+/** With help, a record is less of it, or more reps with the same amount. */
+function helpRecords(ex, now, before) {
+  const work = l => l.filter(s => !s.warm && s.reps > 0), a = work(now), b = work(before), help = s => s.kg || 0;
+  if (!a.length || !b.length) return [];
+  const least = Math.min(...a.map(help)), was = Math.min(...b.map(help));
+  if (least < was - 0.01) return [{ex, kind: 'help', value: least, old: was}];
+  for (const kg of [...new Set(a.map(help))].sort((x, y) => x - y)) {
+    const reps = l => Math.max(0, ...l.filter(s => Math.abs(help(s) - kg) < 0.01).map(s => s.reps)), old = reps(b);
+    if (old && reps(a) > old) return [{ex, kind: 'helpreps', value: reps(a), old}];
+  }
+  return [];
+}
+
+/** The set in a block that made one of the workout's records, or null. */
+function recordSet(b, records) {
+  const near = (x, y) => Math.abs(x - y) < 0.001, made = {weight: (s, v) => near(s.kg || 0, v), help: (s, v) => near(s.kg || 0, v), e1rm: (s, v) => near(e1rm(s.kg, s.reps), v), volume: (s, v) => near((s.kg || 0) * (s.reps || 0), v), reps: (s, v) => !s.kg && s.reps === v, helpreps: (s, v) => s.reps === v, time: (s, v) => !s.km && s.secs === v};
+  for (const r of records || []) if (r.ex === b.ex) { const s = b.sets.find(x => x.type !== 'warmup' && made[r.kind](x, r.value)); if (s) return s; }
+  return null;
+}
+
 /** Every session of one exercise, oldest first. */
 function exerciseHistory(list, ex) {
-  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), work = s.filter(x => !x.warm); return work.length ? {w, t: w.start, sets: s, top: Math.max(0, ...work.map(x => x.kg || 0)), e1rm: Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
-    volume: work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
+  const help = assisted(ex);
+  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), work = s.filter(x => !x.warm); return work.length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
+    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
 }
 
 /** Hard sets per muscle. Helping muscles count half. find(name) looks up an exercise. */
@@ -95,4 +127,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {SET_TYPES, newSet, blocksOf, flatSets, hasSets, e1rm, lastTime, hint, complete, nextSet, suggest1, records, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {SET_TYPES, newSet, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, exerciseHistory, muscleSets, plates, finished};

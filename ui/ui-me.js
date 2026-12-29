@@ -36,11 +36,12 @@ function Post({k, m}) {
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}<${Swipe} ps=${ps} name=${title(m)} open=${open}/>
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }
-const topSet = b => b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0) > (m.kg || 0) * (m.reps || 1) + (m.reps || 0) + (m.secs || 0) ? x : m), null);
+/** The best set of an exercise. With help, that's the least of it. */
+const topSet = b => { const score = x => (assisted(b.ex) ? (x.reps || 0) - (x.kg || 0) * 1000 : (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0)); return b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || score(x) > score(m) ? x : m), null); };
 function WorkoutPost({w}) {
-  const blocks = blocksOf(w), rec = [...new Set((w.records || []).map(r => r.ex))], open = () => openSheet('workout', {id: w.id});
+  const blocks = blocksOf(w), open = () => openSheet('workout', {id: w.id});
   return html`<article class="post"><button class="posthead" onClick=${open}><strong><${Icon} n="lift" s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>
-    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const s = topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${rec.includes(b.ex) ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
+    ${blocks.length > 0 && html`<div class="lifts">${blocks.slice(0, 6).map(b => { const made = recordSet(b, w.records), s = made || topSet(b); return html`<p><span>${b.sets.length} × ${b.ex}${made ? html`<em class="good">Record</em>` : ''}</span><span class="grey">${s ? setText(s, findExercise(b.ex).kind, assisted(b.ex)) : ''}</span></p>`; })}${blocks.length > 6 && html`<p class="grey">and ${blocks.length - 6} more</p>`}</div>`}</button>
     <${Swipe} ps=${w.photos || []} name=${workoutName(w)} open=${open}/>${w.note && html`<p class="cap">${w.note}</p>`}</article>`;
 }
 function DayHead({k}) {

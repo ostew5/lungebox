@@ -91,5 +91,17 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  // ---- backup round trip, and the Excel file
  a.run("saveRoutines([{id:'r1',name:'Push',blocks:[]}]);addExercise({name:'My Press',muscle:'Chest',equip:'Machine',kind:'w'});exportAll();exportXlsx()");const z=app();z.g.t=a.g.out;z.run('restore(t)');
  A.equal(z.run('training.list.length'),a.run('training.list.length'));A.equal(z.run('routines.list[0].name'),'Push');A.equal(z.run("findExercise('My Press').equip"),'Machine');A.equal(z.run(`body.days['${key(-9)}'].fat.pct`),17);A.equal(z.run('training.list[0].blocks[0].sets[1].kg'),85);
+ // ---- finishing two close together keeps both, and records follow edits and deletes of earlier ones
+ {const r=app();r.run("addGear({name:'Bench',equip:'Barbell',kind:'w',main:['Chest'],help:[]});gear.since=0");
+  const done=(min,kg)=>r.run(`startWorkout(null);saveActive({...active,start:Date.now()-${min}*60000,blocks:[newBlock('Bench')]});setSet(0,0,{kg:${kg},reps:8});logSet(0,0);finishWorkout(false)`);
+  const one=done(20,60),two=done(2,70);A.equal(r.run('training.list.length'),2);const rec=()=>r.run(`training.list.find(w=>w.id==='${two}').records.length`);A(rec()>0);
+  r.run(`editWorkout(training.list.find(w=>w.id==='${one}'));setSet(0,0,{kg:100});finishWorkout(false)`);A.equal(rec(),0);r.run(`removeWorkout('${one}')`);A.equal(rec(),0);
+  r.run(`training={...training,list:[{id:'f',start:1,end:2,from:'forkcast',blocks:[{ex:'Bench',sets:[{type:'normal',kg:50,reps:8}]}]},...training.list]};gear={...gear,since:0};rerecord(0)`);A(rec()>0);}
+ // ---- raising an earlier weight takes away a later record it beats, and the feed names the set that made a record
+ {const r=app();r.run("addGear({name:'Bench',equip:'Barbell',kind:'w',main:['Chest'],help:[]});gear.since=0");
+  const done=(daysAgo,sets)=>r.run(`startWorkout(null);saveActive({...active,start:Date.now()-${daysAgo}*864e5,blocks:[{...newBlock('Bench'),sets:${JSON.stringify(sets)}.map(([kg,reps])=>({...newSet(),kg,reps,done:Date.now()}))}]});finishWorkout(false)`);
+  done(9,[[80,8]]);const two=done(5,[[85,8]]),four=done(3,[[87.5,8],[90,5]]),find=id=>`training.list.find(w=>w.id==='${id}')`,heavy=()=>r.run(`${find(four)}.records.some(x=>x.kind==='weight')`);
+  A(heavy());A.equal(r.run(`recordSet(blocksOf(${find(four)})[0],${find(four)}.records).kg`),90);
+  r.run(`editWorkout(${find(two)});setSet(0,0,{kg:92.5});finishWorkout(false)`);A(!heavy());}
  fs.writeFileSync('/tmp/f.xlsx',Buffer.from(a.g.file,'base64'));console.log('train ok');
 })().catch(e=>{console.error(e);process.exit(1)});

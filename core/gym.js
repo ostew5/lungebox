@@ -130,7 +130,7 @@ function saveImport(learn) {
     saveGear({list: [...gear.list, ...more]});
   }
   const mark = w => (learn ? {...w, learn: true} : w);
-  saveTraining(here ? training.list.map(w => (ids.has(w.id) ? mark(w) : w)) : mergeWorkouts(training.list, list.map(w => { const old = training.list.find(x => x.id === w.id); return old && old.learn ? {...w, learn: true} : mark(w); })));
+  saveTraining(here ? training.list.map(w => (ids.has(w.id) ? mark(w) : w)) : mergeWorkouts(training.list, list.map(w => { const old = training.list.find(x => sameImport(x, w)); return old && old.learn ? {...w, learn: true} : mark(w); })));
   if (learn) relearn();
   incoming = null; redraw();
   const added = training.list.length - before;
@@ -141,12 +141,13 @@ function saveImport(learn) {
 /** Your weight and sex as they were first known. Only the first guess on new equipment uses them, so they stay fixed. */
 function person() { const k = Object.keys(body.days).filter(x => okWeight(body.days[x].kg)).sort()[0]; return {kg: k ? body.days[k].kg : (profile || {}).weight || 75, sex: (profile || {}).sex, known: !!(k || (profile || {}).weight)}; }
 const kgOn = t => { const b = lastBody('kg', dayKey(new Date(t))); return b ? b.v : person().kg; };
-const modelled = g => !!g && (g.kind === 'w' || g.kind === 'b') && Object.keys(g.start).length > 0;
+// Assisted machines are left out, as the number on them is help rather than load.
+const modelled = g => !!g && (g.kind === 'w' || g.kind === 'b') && Object.keys(g.start).length > 0 && !assisted(g.name);
 const extraOn = (g, t) => (g.kind === 'b' ? kgOn(t) * bodyPart(g) : 0);
 /** Reps you had left: the quick question after a set, or RPE. */
 const leftOf = s => (s.left !== null && s.left !== undefined ? {rir: s.left, more: s.left >= 12} : s.rpe ? {rir: 10 - s.rpe, more: s.rpe <= 6} : {rir: null});
 const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: d.sleep, energy: d.energy, soreness: d.soreness}; };
-const asItems = (blocks, t) => blocks.map(b => { const g = gearOf(b.ex); return modelled(g) ? {ex: b.ex, sets: b.sets.filter(s => s.done !== null && s.reps > 0 && !(s.fast && leftOf(s).rir === null)).map(s => ({load: (s.kg || 0) + extraOn(g, t), reps: s.reps, type: s.type, ...leftOf(s)}))} : null; }).filter(x => x && x.sets.length);
+const asItems = (blocks, t) => blocks.map(b => { const g = gearOf(b.ex); return modelled(g) ? {ex: b.ex, sets: b.sets.filter(s => s.done !== null && s.reps > 0 && !(s.fast && leftOf(s).rir === null)).map(s => ({load: (s.kg || 0) + extraOn(g, t), reps: s.reps, type: s.type, ...(s.sure ? {sure: true} : {}), ...leftOf(s)}))} : null; }).filter(x => x && x.sets.length);
 const modelSessions = () => tracked().map(w => ({t: w.start, day: dayOf(w.start), items: asItems(blocksOf(w), w.start)})).filter(s => s.items.length).sort((a, b) => a.t - b.t);
 const modelExercises = () => { const p = person(); return Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, {type: g.type || `own ${g.id}`, muscles: g.start, base: baseOf(g, p.kg, p.sex), free: isFree(g)}])); };
 let brainMemo = null, suggestMemo = {};
@@ -225,24 +226,54 @@ function setRange(name, range, lock = false) {
   saveGear({list: gear.list.map(x => (x.id !== g.id ? x : range ? {...x, range: {lo: range[0], hi: range[1], t: training1() ? active.start : Date.now(), lock}} : {...x, range: undefined}))});
 }
 const restFor = (g, hi) => leftFor(trainGoal(), isBig(g), hi);
+/** The gap between weights, in kg. With pounds showing, the gaps that exist in pounds, unless you set your own. */
+const stepOf = g => (settings.lb && g.step === usualStep(g.equip) ? (g.equip === 'Machine' || g.equip === 'Cable' ? 10 : 5) / 2.20462 : g.step);
+/** The lightest the bar itself can be, in kg. */
+const barOf = g => { const kg = lightest(g); return settings.lb && kg ? (kg === 20 ? 45 : 25) / 2.20462 : kg; };
+/** A weight that reads cleanly in pounds, stored the way a typed one is, so the two compare as equal. */
+const inUnit = kg => (settings.lb && kg ? Math.round(Math.round(kg * 2.20462 * 10) / 10 / 2.20462 * 1000) / 1000 : kg);
+/** modelAdvice() with a ceiling: never far past what the model reckons you can do for those reps, whatever was typed last time. */
 function advise(g, b, br, a) {
+  let p = modelAdvice(g, b, br, a);
+  if (!p) return null;
+  const extra = extraOn(g, a.start), reps = Math.max(p.lo, Math.min(p.hi, p.reps)), est = (p.max + extra) / (1 + (reps + p.rest) / 30) - extra, step = stepOf(g);
+  if (!p.fast && p.kg > 0 && p.kg > Math.max(est * 1.1, barOf(g) || step)) {
+    let kg = Math.round(est / step) * step;
+    if (kg > est * 1.1) kg -= step;
+    kg = Math.max(barOf(g) || (g.kind === 'b' ? 0 : step), Math.round(kg * 100) / 100);
+    p = {...p, kg: g.kind === 'b' ? kg || null : kg, reps, same: !!p.was && p.was.kg === kg, low: Math.min(p.low ?? kg, kg), high: Math.min(p.high ?? kg, Math.max(kg, est * 1.1))};
+  }
+  return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
+}
+function modelAdvice(g, b, br, a) {
   const live = {t: a.start, day: dayOf(a.start), items: asItems(a.blocks.map(x => ({...x, sets: x.sets.filter(s => s.done)})), a.start)}, c = capacity(br.m, g.name, live);
   if (!c) return null;
-  const extra = extraOn(g, a.start), work = s => s.type === 'normal' || s.type === 'failure', here = b.sets.filter(s => s.done && work(s) && s.reps > 0).pop(), last = lastTime(tracked(), g.name), old = last && last.block.sets.filter(s => work(s) && s.reps > 0), was = here || (old && old[old.length - 1]), {lo, hi} = rangeFor(g.name, b), rest = restFor(g, hi);
+  const step = stepOf(g), extra = extraOn(g, a.start), work = s => s.type === 'normal' || s.type === 'failure', here = b.sets.filter(s => s.done && work(s) && s.reps > 0).pop(), last = lastTime(tracked(), g.name), old = last && last.block.sets.filter(s => work(s) && s.reps > 0), was = here || (old && old[old.length - 1]), {lo, hi} = rangeFor(g.name, b), rest = restFor(g, hi);
   const out = {before: c.before, done: c.done, sd: c.sd, max: Math.exp(c.y) - extra, lo, hi, rest, was: was || null, here: !!here};
   // Power: a set share of your max, moved fast. The weight doesn't climb set by set.
-  if (trainGoal().fast && isBig(g) && g.kind === 'w') { const top = out.max * Math.exp(c.before < 1 ? -0.8 * c.sd : 0), at = f => Math.max(lightest(g) || g.step, Math.round(top * f / g.step) * g.step); return {...out, kg: at(0.5), reps: Math.round((lo + hi) / 2), low: at(0.3), high: at(0.7), same: !!was && was.kg === at(0.5), fast: true}; }
+  if (trainGoal().fast && isBig(g) && g.kind === 'w') { const top = out.max * Math.exp(c.before < 1 ? -0.8 * c.sd : 0), at = f => Math.max(barOf(g) || step, Math.round(top * f / step) * step); return {...out, kg: at(0.5), reps: Math.round((lo + hi) / 2), low: at(0.3), high: at(0.7), same: !!was && was.kg === at(0.5), fast: true}; }
   if (g.kind === 'b') {
     const added = (was && was.kg) || 0, r = Math.floor(repsAt(c, extra + added, rest));
-    return r > hi + 2 && added > 0 ? {...out, ...pickWeight(c, {lo, hi, step: g.step, was: added, extra, rest})} : {...out, kg: added || null, reps: Math.max(1, Math.min(30, c.before + c.done ? r : Math.floor(r * 0.7))), same: true};
+    return r > hi + 2 && added > 0 ? {...out, ...pickWeight(c, {lo, hi, step, was: added, extra, rest})} : {...out, kg: added || null, reps: Math.max(1, Math.min(30, c.before + c.done ? r : Math.floor(r * 0.7))), same: true};
   }
-  const p = pickWeight(c, {lo, hi, step: g.step, was: was && was.kg > 0 ? was.kg : null, did: was && !here && leftOf(was).rir === null && a.start - last.w.start < 28 * 86400000 ? was.reps : null, rest}), min = lightest(g) || g.step;
+  const p = pickWeight(c, {lo, hi, step, was: was && was.kg > 0 ? was.kg : null, did: was && !here && leftOf(was).rir === null && a.start - last.w.start < 28 * 86400000 ? was.reps : null, rest}), min = barOf(g) || step;
   // A set at or next to failure inside your range is never a reason to add weight, whatever the average says.
   const lf = here ? leftOf(here).rir : null; if (lf !== null && lf < 1 && here.reps <= hi && p.kg > here.kg) return {...out, kg: here.kg, reps: Math.max(1, Math.min(hi, here.reps)), low: p.low, high: p.high, same: true};
   // The top of your range with reps clearly to spare is reason enough to go up one step, even if the average is still catching up.
   const lw = was && was.kg > 0 && (here || a.start - last.w.start < 28 * 86400000) ? leftOf(was).rir : null;
-  if (lw !== null && was.reps >= hi && lw >= rest + 1 && p.kg <= was.kg) return {...out, ...p, kg: Math.round((was.kg + g.step) * 100) / 100, reps: lo, same: false};
+  if (lw !== null && was.reps >= hi && lw >= rest + 1 && p.kg <= was.kg) return {...out, ...p, kg: Math.round((was.kg + step) * 100) / 100, reps: lo, same: false};
   return {...out, ...p, kg: Math.max(min, p.kg), low: Math.max(min, p.low), high: Math.max(min, p.high), ...(p.kg < min ? {reps: Math.max(1, Math.min(hi, Math.round(repsAt(c, min, rest))))} : {})};
+}
+/** The weight you usually use, when a typed one is so far above what you can do that it's probably a slip. Null otherwise. */
+function slip(b, s) {
+  const g = gearOf(b.ex);
+  if (!active || !(s.kg > 0) || s.sure || s.type === 'warmup' || !modelled(g) || g.kind !== 'w') return null;
+  const past = exerciseHistory(tracked().filter(w => w.id !== active.editing), b.ex);
+  if (past.length < 2) return null;
+  const middle = l => l.sort((x, y) => x - y)[Math.floor((l.length - 1) / 2)], usual = middle(past.slice(-3).map(x => middle(x.sets.filter(y => !y.warm).map(y => y.kg || 0))));
+  if (!(usual > 0 && s.kg > usual * 1.5)) return null;
+  const c = capacity(brain().m, b.ex, {t: active.start, day: dayOf(active.start), items: []});
+  return c && s.kg > Math.exp(c.y) / (1 + ((s.reps || 8) + REST) / 30) * 1.5 ? usual : null;
 }
 /** Reps to expect at a weight you chose yourself. */
 const repsWith = (b, kg) => { const a = adviceFor(b), g = gearOf(b.ex); return a && !a.fast && kg > 0 && g.kind === 'w' ? Math.max(1, Math.min(40, Math.round((a.max / kg - 1) * 30 - a.rest))) : null; };
@@ -250,7 +281,7 @@ const repsWith = (b, kg) => { const a = adviceFor(b), g = gearOf(b.ex); return a
 function offRange(b) {
   const a = adviceFor(b);
   if (!a || a.fast) return null;
-  const typed = b.sets.find(s => !s.done && s.type === 'normal' && s.kg > 0), done = b.sets.filter(s => s.done && s.type === 'normal' && s.reps > 0 && ownChoice(s) && s.sug && s.sug.kg).pop(), n = typed ? repsWith(b, typed.kg) : done ? done.reps : null;
+  const typed = b.sets.find(s => !s.done && s.type === 'normal' && s.kg > 0 && slip(b, s) === null), done = b.sets.filter(s => s.done && s.type === 'normal' && s.reps > 0 && ownChoice(s) && s.sug && s.sug.kg).pop(), n = typed ? repsWith(b, typed.kg) : done ? done.reps : null;
   return n !== null && a.before + a.done > 0 && (n < a.lo - 1 || n > a.hi + 2) ? n : null;
 }
 /** Plain reason for the suggestion. */
