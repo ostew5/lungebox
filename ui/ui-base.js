@@ -2,6 +2,7 @@
 /* Shared by every screen: formatting, icons, navigation and small controls. Logic lives in core/. */
 const {html, render, useState, useEffect, useRef} = htmPreact;
 const WEB = !!Native.web;
+const WIDE = matchMedia('(min-width:1000px)'); // room for more than one column. See ui-wide.js
 
 /* ---------- formatting ---------- */
 const energy = kcal => Math.round(settings.kj ? kcal * 4.184 : kcal).toLocaleString();
@@ -69,13 +70,13 @@ function Num({id, name, unit, v, set, approx, step, start, lo, hi}) {
 const HBars = ({rows}) => { const max = Math.max(...rows.map(r => r.v), 1); return html`<div class="hb">${rows.map(r => html`<div><p><span>${r.name}</span><span class="grey">${r.text}</span></p><i style=${`width:${r.v / max * 100}%`}/></div>`)}</div>`; };
 
 /** A line over time. rows = [{t (any number that grows), v, label}]. dots draws faint raw readings behind it. */
-function Line({rows, dots = [], fmt, label}) {
+function Line({rows, dots = [], fmt, label, W = 340}) {
   const [at, setAt] = useState(null);
   if (rows.length < 2) return null;
-  const all = [...rows, ...dots], W = 340, H = 160, L = 40, t0 = Math.min(...all.map(r => r.t)), t1 = Math.max(...all.map(r => r.t)), vs = all.map(r => r.v), a = Math.min(...vs), b = Math.max(...vs), room = (b - a) * 0.12 || Math.max(1, b * 0.05), lo = Math.max(0, a - room), hi = b + room;
+  const all = [...rows, ...dots], H = 160, L = 40, t0 = Math.min(...all.map(r => r.t)), t1 = Math.max(...all.map(r => r.t)), vs = all.map(r => r.v), a = Math.min(...vs), b = Math.max(...vs), room = (b - a) * 0.12 || Math.max(1, b * 0.05), lo = Math.max(0, a - room), hi = b + room;
   const X = t => L + (t - t0) / (t1 - t0 || 1) * (W - L - 12), Y = v => 10 + (hi - v) / (hi - lo) * (H - 20), s = at !== null && rows[at] ? rows[at] : null;
   const near = e => { const r = e.currentTarget.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W; setAt(rows.reduce((m, p, i) => (Math.abs(X(p.t) - x) < Math.abs(X(rows[m].t) - x) ? i : m), 0)); };
-  return html`<p class="grey pt">${s ? html`<b>${fmt(s.v)}</b> ${s.label}` : 'Tap the chart for a day'}</p>
+  return html`<p class="grey pt">${s ? html`<b>${fmt(s.v)}</b> ${s.label}` : WIDE.matches ? 'Click the chart for a day' : 'Tap the chart for a day'}</p>
     <svg class="plot" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`${label}, from ${fmt(rows[0].v)} to ${fmt(rows[rows.length - 1].v)}`} onPointerDown=${near}>
       ${[lo + (hi - lo) * 0.08, (lo + hi) / 2, hi - (hi - lo) * 0.08].map(v => html`<line x1=${L} x2=${W - 12} y1=${Y(v)} y2=${Y(v)} style="stroke:#3a3a3c;stroke-width:1"/><text class="v" x=${L - 6} y=${Y(v) + 4} text-anchor="end">${+v.toFixed(hi - lo < 10 ? 1 : 0)}</text>`)}
       ${dots.map(d => html`<circle cx=${X(d.t)} cy=${Y(d.v)} r="3" style="fill:#7c7c82;stroke:none"/>`)}

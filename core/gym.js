@@ -179,6 +179,11 @@ function adviceFor(b) {
   if (key in suggestMemo.by) return suggestMemo.by[key];
   return (suggestMemo.by[key] = br.trust || !lastTime(tracked(), b.ex) ? advise(g, b, br, active) : null);
 }
+/** The same, for an exercise when no workout is running: what to try next time. */
+function nextTime(name) {
+  const g = gearOf(name);
+  return !g || !modelled(g) || !lastTime(tracked(), name) ? null : advise(g, newBlock(name), brain(), {start: Date.now(), blocks: []});
+}
 /* ---------- rep ranges ---------- */
 const trainGoal = () => goalById(settings.trainGoal || ({gain: 'muscle', recomp: 'muscle', lose: 'cut'}[settings.aim] || 'general'));
 /** A new goal starts every range again from what suits it, except the ones you fixed. */

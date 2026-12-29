@@ -6,8 +6,11 @@ const round = (v, p = 1) => (v === null || v === undefined || !isFinite(v) ? nul
 
 /** A total is unknown, not zero, when no food in it has a number. */
 const sumOf = (items, k) => { const v = items.filter(i => i.per_basis[k] !== null && i.per_basis[k] !== undefined); return v.length ? round(v.reduce((t, i) => t + i.per_basis[k] * i.quantity, 0)) : null; };
-/** from: first day to include, or '' for everything. */
-function tables(from = '') {
+const EXPORTS = {food: ['Meals', 'Foods', 'Goals'], training: ['Workouts', 'Sets', 'Equipment', 'Muscle maps'], body: ['Body'], strength: ['Strength']};
+/** Which part of the export a column of Days or Workouts belongs to. */
+const partOf = (sheet, h) => (sheet === 'Days' ? (/^(date|weekday)$/.test(h) ? '' : /^(workouts|training_|hard_sets)/.test(h) ? 'training' : /^(weight_kg|body_fat|sleep|energy_1|soreness)/.test(h) ? 'body' : 'food') : sheet === 'Workouts' && /carbs_|kcal_|since_meal/.test(h) ? 'food' : '');
+/** from, to: first and last day to include, or '' for no limit. parts: which of EXPORTS to include, or null for all. */
+function tables(from = '', to = '', parts = null) {
   const keys = allDays().filter(k => k >= from), N = NUTRIENTS, log = Object.fromEntries(trainingLog().map(x => [x.w.id, x])), lifts = training.list.filter(w => dayKey(new Date(w.start)) >= from);
   const every = [...new Set([...keys, ...Object.keys(body.days).filter(k => k >= from), ...lifts.map(w => dayKey(new Date(w.start)))])].sort();
   const c = (h, t, d, w) => ({h, t, d, w});
@@ -46,7 +49,11 @@ function tables(from = '') {
   Object.keys(body.days).filter(k => k >= from).sort().map(k => { const b = body.days[k], tp = b.tape || {}; return [k, b.kg, b.kg ? (b.approx ? 'yes' : 'no') : '', b.height, b.fat && b.fat.pct, b.fat ? b.fat.method : '', ...T.map(x => tp[x]), b.sleep, b.energy, b.soreness, b.note || '']; }));
   const goalSheet = sheet('Goals', 'Every goal, with the date it was set.', [c('set_on', 'date', 'Day the goal was set', 12), c('nutrient', 'text', 'Column name in Days', 18), c('goal', 'num', 'Daily amount'), c('kind', 'text', 'target = land near it, reach = at least, limit = at most, flex = a guide')],
   ((settings.goalLog || []).length ? settings.goalLog : [{date: today(), goals: settings.goals}]).flatMap(x => N.filter(n => x.goals[n.k]).map(n => [x.date, n.k, round(x.goals[n.k]), n.kind])));
-  const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, goalSheet];
+  const wanted = s => !parts || s.name === 'Days' || parts.some(p => EXPORTS[p].includes(s.name));
+  const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, goalSheet].filter(wanted).map(s => {
+    const d = s.cols.findIndex(x => x.h === 'date'), keep = s.cols.map((x, i) => i).filter(i => { const p = partOf(s.name, s.cols[i].h); return !parts || !p || parts.includes(p); });
+    return {...s, cols: keep.map(i => s.cols[i]), rows: s.rows.filter(r => !to || d < 0 || r[d] <= to).map(r => keep.map(i => r[i]))};
+  });
   const p = profile || {};
   const about = {name: 'About', cols: [c('item', 'text', '', 26), c('detail', 'text', '', 110)], rows: [['Exported', `${today()} ${hhmm(new Date())}, times are local (${Intl.DateTimeFormat().resolvedOptions().timeZone})`], ['Units', 'kg, cm, km, kcal, grams, and milligrams for sodium'], ['Blank cells', 'Not recorded. Never zero'],
     ['Photo nutrition', 'Numbers with source "estimate" are the least certain, and photo estimates tend to run low'], ['Person', [p.sex === 'm' ? 'male' : p.sex === 'f' ? 'female' : '', p.age ? `${p.approx ? 'about ' : ''}${p.age} years` : '', p.height ? `${p.height} cm` : '', `aim: ${aimOf(settings.aim).words}`].filter(Boolean).join(', ')],
@@ -56,6 +63,8 @@ function tables(from = '') {
 }
 
 const csvCell = v => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+/** Every table as its own CSV, in one zip. */
+const csvZip = list => zipFiles(Object.fromEntries(list.map(s => [`${s.name}.csv`, [s.cols.map(c => c.h), ...s.rows.map(r => r.map((v, i) => (s.cols[i].t === 'datetime' && v ? `${dayKey(new Date(v))} ${hhmm(new Date(v))}` : v)))].map(r => r.map(csvCell).join(',')).join('\n')])));
 /** The same tables as compact text for Claude: recent weeks, without ids, links or notes on every row. */
 function snapshot(daysBack = 42) {
   const skip = {Days: [], Meals: ['meal_id', 'read_by', 'photos', 'repeat', 'description'], Workouts: ['workout_id', 'from'], Sets: ['workout_id', 'equipment', 'exercise_order', 'superset'], Equipment: ['added', 'brand', 'model'], Strength: [], Body: []}, all = tables(shift(today(), -daysBack));
