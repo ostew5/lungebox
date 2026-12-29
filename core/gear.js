@@ -33,16 +33,38 @@ function matchText(text, list = LIBRARY) {
 /* ---------- muscles ---------- */
 const HELP = 0.3; // CHOICE: a helping muscle starts at 0.3 of a main one
 const WHOLE = ['Quads', 'Glutes', 'Hamstrings', 'Lower back', 'Shoulders', 'Traps'];
-/** The starting map, as shares that add up to 1. */
-function startMap(main, help = []) {
+/* Shares for the big compound lifts, read from EMG and training studies. The exact split is judgement (CHOICE). The first is the main muscle. */
+const SHARES = {
+  'Deadlift (Barbell)': {'Lower back': 0.3, Quads: 0.2, Glutes: 0.2, Hamstrings: 0.2, Traps: 0.1}, // Martin-Fuentes et al 2020, PLoS One review: back and quads work hardest
+  'Romanian Deadlift (Barbell)': {Hamstrings: 0.45, Glutes: 0.35, 'Lower back': 0.2}, // McAllister et al 2014, JSCR: hamstring exercises compared
+  'Romanian Deadlift (Dumbbell)': {Hamstrings: 0.45, Glutes: 0.35, 'Lower back': 0.2}, // as above
+  'Squat (Barbell)': {Quads: 0.5, Glutes: 0.25, Adductors: 0.15, 'Lower back': 0.1}, // Kubo et al 2019, Eur J Appl Physiol: quads, glutes and adductors grew, hamstrings didn't
+  'Bench Press (Barbell)': {Chest: 0.55, Triceps: 0.25, Shoulders: 0.2}, // Stastny et al 2017, PLoS One review
+  'Overhead Press (Barbell)': {Shoulders: 0.6, Triceps: 0.3, Traps: 0.1}, // Saeterbakken and Fimland 2013, JSCR
+  'Seated Overhead Press (Barbell)': {Shoulders: 0.6, Triceps: 0.3, Traps: 0.1}, // as above
+  'Bent Over Row (Barbell)': {'Upper back': 0.4, Lats: 0.3, Biceps: 0.2, 'Lower back': 0.1}, // Fenwick et al 2009, JSCR
+  'Pull Up': {Lats: 0.55, Biceps: 0.25, 'Upper back': 0.2}, // Youdas et al 2010, JSCR
+  'Chin Up': {Lats: 0.5, Biceps: 0.3, 'Upper back': 0.2}, // as above
+  'Chest Dip': {Chest: 0.45, Triceps: 0.4, Shoulders: 0.15}, // McKenzie et al 2022, IJERPH
+  'Triceps Dip': {Triceps: 0.55, Chest: 0.25, Shoulders: 0.2}, // as above
+  'Hip Thrust (Barbell)': {Glutes: 0.65, Hamstrings: 0.2, Quads: 0.15}, // Neto et al 2019, J Sports Sci Med review
+};
+/** The starting map, as shares that add up to 1. type = the library name, for lifts with their own shares. */
+function startMap(main, help = [], type = null) {
+  const own = SHARES[type], chosen = [...main, ...help];
+  if (own && chosen.length === Object.keys(own).length && chosen.every(g => g in own)) return {...own};
   const m = {};
   for (const g of main.flatMap(x => (x === 'Full body' ? WHOLE : [x]))) if (GROUPS.includes(g)) m[g] = 1;
   for (const g of help) if (GROUPS.includes(g) && !m[g]) m[g] = HELP;
   const t = Object.values(m).reduce((a, b) => a + b, 0);
   return Object.fromEntries(Object.entries(m).map(([g, v]) => [g, Math.round(v / t * 1000) / 1000]));
 }
-const mapOf = e => startMap([e.muscle], e.more || []);
+const mapOf = e => startMap([e.muscle], e.more || [], e.name);
 const byShare = m => Object.entries(m || {}).sort((a, b) => b[1] - a[1]);
+
+/** The kind of movement, from the name. Exercises of one kind stand in for each other. */
+const MOVEMENTS = [['leg curl', /leg curl|nordic/i], ['calf', /calf/i], ['knee extension', /leg extension/i], ['triceps', /pushdown|skullcrusher|triceps (extension|kickback)|overhead triceps/i], ['curl', /curl/i], ['fly', /fly|crossover/i], ['raise', /raise/i], ['row', /\brow\b|face pull/i], ['pulldown', /pulldown|pull up|chin up/i], ['hinge', /deadlift|good morning|hip thrust|glute bridge|back extension|pull through|swing|rack pull/i], ['squat', /squat|leg press|lunge|step up/i], ['press', /press|push up|\bdip/i]];
+const movement = name => (MOVEMENTS.find(m => m[1].test(name)) || [''])[0];
 
 /* ---------- where a beginner starts ---------- */
 /* Rough one-rep max over bodyweight for a man new to it. Only used for the first weight on something you've never done:
@@ -121,4 +143,4 @@ async function readGear({photos = [], text = ''}, model, send) {
   return {clear: true, ...words, name: String(out.name || 'Machine').trim().slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
 }
 const fromLibrary = e => ({name: e.name, type: e.name, equip: e.equip, kind: e.kind, main: e.muscle === 'Full body' ? WHOLE : GROUPS.includes(e.muscle) ? [e.muscle] : [], help: (e.more || []).filter(m => GROUPS.includes(m)), step: usualStep(e.equip)});
-if (typeof module !== 'undefined') module.exports = {matchText, startMap, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, usualStep, STARTER, starterPlan};
+if (typeof module !== 'undefined') module.exports = {matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, usualStep, STARTER, starterPlan};
