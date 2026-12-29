@@ -10,6 +10,17 @@ if (!gear) {
   gear = {since: active ? active.start : Date.now(), gyms: [], gym: null, list: [], pending: []};
   Native.write('gear', JSON.stringify(gear));
 }
+/** Saved data as it should have been: an older version could save an exercise called "undefined" from a damaged file. Written back only when something changes. */
+function tidySaved() {
+  const list = l => (Array.isArray(l) ? l : []), write = (name, was, now) => { if (JSON.stringify(was) !== JSON.stringify(now)) Native.write(name, JSON.stringify(now)); return now; };
+  const names = l => list(l).filter(x => isObj(x) && named(x.name)).map(x => ({...x, name: named(x.name)}));
+  training = write('workouts', training, {...training, list: tidyWorkouts(training.list)});
+  routines = write('routines', routines, {...routines, list: list(routines.list).filter(isObj).map(r => ({r, t: tidyShape(r)})).filter(({r, t}) => t.blocks && (t.blocks.length || !list(r.blocks).length)).map(x => ({...x.t, name: x.t.name || 'Routine'}))});
+  custom = write('exercises', custom, {...custom, list: names(custom.list)});
+  if (active) active = write('active', active, isObj(active) && Number.isFinite(active.start) ? {...tidyShape(active), blocks: tidyShape(active).blocks || []} : null);
+  gear = write('gear', gear, {...gear, gyms: list(gear.gyms).filter(isObj), list: names(gear.list), pending: list(gear.pending).filter(isObj)});
+}
+tidySaved();
 const saveGear = c => { gear = {...gear, ...c}; Native.write('gear', JSON.stringify(gear)); redraw(); };
 const gearOf = name => gear.list.find(g => g.name === name) || null;
 const gymName = id => (gear.gyms.find(g => g.id === id) || {}).name || '';
@@ -111,7 +122,9 @@ const setIncoming = o => { incoming = o; redraw(); };
 function startImport(text) {
   if (/^\s*\{/.test(text)) { try { if (Array.isArray(JSON.parse(text).days)) return false; } catch (e) { /* not a backup */ } }
   const hevy = /^\s*[{[]/.test(text) ? null : parseHevy(text);
-  if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy});
+  const redo = dayFirst => setIncoming({status: 'ready', app: 'Hevy', ...parseHevy(text, dayFirst), dayFirst, redo});
+  if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy, dayFirst: !!hevy.order && hevy.order.dayFirst, redo});
+  else if (hevy && hevy.unread) setIncoming({status: 'failed', error: `None of the rows could be read: each needs an exercise name, a date and a number. ${hevy.unread} left out.`});
   else readOther(text);
   return true;
 }
@@ -122,7 +135,12 @@ async function readOther(text) {
   setIncoming({status: 'working'});
   try { const map = await mapColumns(table, rapid().model, sendTo(rapid())); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
 }
-function finishRead(table, map, unit) { const r = convertRows(table, map, unit); setIncoming(r.list.length ? {status: 'ready', app: map.app, ...r} : {status: 'failed', error: "None of the rows had a date and exercise that could be read."}); }
+function finishRead(table, map, unit, dayFirst) {
+  const order = dateOrder(table.rows.map(r => r[table.head.indexOf(map.date)]));
+  if (dayFirst === undefined && order) dayFirst = order.dayFirst;
+  const r = convertRows(table, dayFirst === undefined ? map : {...map, day_first: dayFirst}, unit);
+  setIncoming(r.list.length ? {status: 'ready', app: map.app, ...r, order, dayFirst, redo: d => finishRead(table, map, unit, d)} : {status: 'failed', error: "None of the rows had a date and exercise that could be read."});
+}
 /** Workouts with sets that are only in the feed, such as an earlier import. */
 const feedOnly = () => { const t = new Set(tracked()); return training.list.filter(w => hasSets(w) && !t.has(w)); };
 const useFeed = () => setIncoming({status: 'ready', app: '', list: feedOnly(), unread: 0, here: true});
@@ -300,7 +318,16 @@ function advise(g, b, br, a) {
   }
   if (!b.starter) p = nearRelative(g, p, br, a); // a first session stays light
   p = withinShown(g, b, p, extra);
+  p = comeDown(g, b, p);
   return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
+}
+/** The last working set, today or last time, was missed (0 reps): ask for less weight, or fewer reps where there is none. */
+function comeDown(g, b, p) {
+  const work = s => s.type === 'normal' || s.type === 'failure', last = lastUsual(g.name), set = b.sets.filter(s => s.done && work(s)).pop() || (last && last.block.sets.filter(work).pop());
+  if (!set || set.reps !== 0 || p.open) return p;
+  if (g.kind === 'b' && !set.kg) return {...p, kg: null, reps: Math.max(1, p.reps - 2), missed: true};
+  const step = stepOf(g), kg = Math.round(Math.max(g.kind === 'b' ? 0 : barOf(g) || step, Math.min(p.kg || set.kg, set.kg - step)) * 100) / 100;
+  return {...p, kg: g.kind === 'b' ? kg || null : kg, reps: Math.max(p.lo, Math.min(p.hi, p.reps)), low: Math.min(p.low ?? kg, kg), high: set.kg, same: false, missed: true};
 }
 /** Once a set is logged today, never ask for more than the best of them showed. A set with no word on reps left is compared rep for rep;
  *  one you answered for (or gave RPE) counts those reps, against the usual reserve on the suggestion. Weight comes down first only if fewer reps in range won't do. */
@@ -391,6 +418,7 @@ function offRange(b) {
 function adviceWhy(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
   if (a.lighter) return `This routine asks for a lighter one${b.load > 0 ? `, about ${Math.round(b.load * 100)}% of your usual` : ''}.`;
+  if (a.missed) return 'The last set was missed, so come down a little.';
   if (a.open) return 'First time here, so there is no number yet. The next set builds on this one.';
   if (b.sets.some((s, i) => asksLeft(b, i))) return 'Answer below to fine-tune this.';
   if (settings.rpe && !a.before && b.sets.some(s => s.done && s.type === 'normal' && !s.rpe)) return 'Add your RPE to fine-tune this.';
@@ -410,7 +438,7 @@ function adviceWhy(b, a) {
 /** Should the app ask how many more reps you had? Never if you track RPE, which says the same thing. Otherwise on every set while a machine is new, then on the last set only. */
 function asksLeft(b, si) {
   const g = gearOf(b.ex), s = b.sets[si];
-  if (settings.rpe || s.rpe || settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
+  if (settings.rpe || s.rpe || settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.reps === 0 || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
   const c = (brain().m.s.seen[b.ex] || 0), newest = b.sets.reduce((m, x, i) => (x.done && (m < 0 || x.done >= b.sets[m].done) ? i : m), -1);
   return newest === si && (c < 1 || si === b.sets.length - 1);
 }

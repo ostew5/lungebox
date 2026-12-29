@@ -27,8 +27,9 @@ const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
 function Pending() {
   const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
-  return html`${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : aiReady() ? '. Tap to try again' : '. Tap to pick it from the food list'}</small></button>`)}
-    ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : 'Open to try again'}</small></button>`}`;
+  const picked = (drafts().new || {}).items;
+  return html`${picked && html`<button class="card need pending" onClick=${() => openSheet('find', {photos: []})}><b>${plural(picked.length, 'food')} picked, not saved</b><small>${entryName(picked)}. Tap to save or clear</small></button>`}${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : x.offline ? x.error : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : !aiReady() ? '. Tap to pick it from the food list' : x.offline ? '. Tap to try now' : '. Tap to try again'}</small></button>`)}
+    ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : `${ideas.error ? `${ideas.error.replace(/[.]$/, '')}. ` : ''}Open to try again`}</small></button>`}`;
 }
 
 /* ---------- the timeline ---------- */
@@ -48,7 +49,7 @@ function Post({k, m}) {
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }
 /** The best set of an exercise. With help, that's the least of it. */
-const topSet = b => { const score = x => (assisted(b.ex) ? (x.reps || 0) - (x.kg || 0) * 1000 : (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0)); return b.sets.filter(x => x.type !== 'warmup').reduce((m, x) => (!m || score(x) > score(m) ? x : m), null); };
+const topSet = b => { const score = x => (assisted(b.ex) ? (x.reps || 0) - (x.kg || 0) * 1000 : (x.kg || 0) * (x.reps || 1) + (x.reps || 0) + (x.secs || 0)); return b.sets.filter(x => x.type !== 'warmup' && x.reps !== 0).reduce((m, x) => (!m || score(x) > score(m) ? x : m), null); };
 function WorkoutPost({w}) {
   const blocks = blocksOf(w), open = () => openSheet('workout', {id: w.id});
   return html`<article class="post"><button class="posthead" onClick=${open}><strong><${Icon} n=${w.sport ? 'timer' : 'lift'} s=${22}/>${workoutName(w)}</strong><small>${clock(hhmm(new Date(w.start)))}, ${workoutLine(w)}</small>

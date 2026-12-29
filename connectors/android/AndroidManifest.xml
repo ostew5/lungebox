@@ -3,6 +3,8 @@
     android:versionCode="__CODE__" android:versionName="__NAME__">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- Only to know when the connection is back, so what was waiting for it can be tried again. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.CAMERA"/>
   <!-- Only to recognise your gym, once per check, while the app is open. Off until you turn it on. -->
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>

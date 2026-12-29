@@ -140,4 +140,44 @@ function saveFoods(items, {k = today(), id = null, photos = [], from = null} = {
   return fresh;
 }
 
-if (typeof module !== 'undefined') module.exports = {foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};
+/* ---------- what a typed goal or amount may be ---------- */
+/** The least and most a daily goal can be: wide enough for anyone, narrow enough to catch a slip. */
+const GOAL_BOUNDS = {energy_kcal: [500, 10000], protein_g: [10, 500], carbs_g: [10, 1500], fat_g: [10, 500], fibre_g: [5, 150], sugar_g: [5, 500], saturated_fat_g: [3, 200], sodium_mg: [100, 20000]};
+/** The least, the most that needs no checking, and the most of an amount of food. */
+const AMOUNTS = {servings: [0.01, 50, 10000], grams: [0.1, 5000, 100000], kcal: [0, 5000, 100000], macro: [0, 1000, 100000]};
+/** "2,200", "1,5" or "12.5" as a number. NaN for anything else, a minus sign included. */
+const typedNumber = text => { const t = String(text).trim().replace(/^(\d{1,3}),(\d{3})$/, '$1$2').replace(',', '.'); return /^(\d+(\.\d*)?|\.\d+)$/.test(t) ? +t : NaN; };
+/** A typed goal: {value} to save (0 when the box is emptied, which clears it) or {error}. kj: the energy goal is typed in kilojoules. */
+function readGoal(k, text, kj = false) {
+  if (!String(text).trim()) return {value: 0};
+  const x = typedNumber(text), f = k === 'energy_kcal' && kj ? 4.184 : 1, [lo, hi] = GOAL_BOUNDS[k], unit = k === 'energy_kcal' ? (kj ? 'kJ' : 'kcal') : k === 'sodium_mg' ? 'mg' : 'g';
+  return x / f >= lo - 0.5 && x / f <= hi + 0.5 ? {value: x / f} : {error: `Type ${Math.round(lo * f).toLocaleString('en-AU')} to ${Math.round(hi * f).toLocaleString('en-AU')} ${unit}, or leave it empty for no goal.`};
+}
+/** A typed amount of food: {value}, {value, ask} when it's possible but unlikely, or {error}. */
+function readAmount(kind, text) {
+  const x = typedNumber(text), [lo, usual, hi] = AMOUNTS[kind], words = {servings: ' servings', grams: ' g', kcal: ' kcal', macro: ' g'}[kind];
+  if (!(x >= lo)) return {error: lo > 0 ? 'Type a number above 0.' : 'Type a number, 0 or more.'};
+  if (x > hi) return {error: `The most is ${hi.toLocaleString('en-AU')}${words}.`};
+  return x > usual ? {value: x, ask: `${x.toLocaleString('en-AU')}${words} is a lot. Is that right?`} : {value: x};
+}
+/** Food added again is more of it, not another line. */
+function addItems(list, more) {
+  const out = list.map(i => ({...i}));
+  for (const i of more) {
+    const had = out.find(x => x.name === i.name && x.basis === i.basis && JSON.stringify(x.per_basis) === JSON.stringify(i.per_basis));
+    if (had) had.quantity = Math.round((had.quantity + i.quantity) * 100) / 100; else out.push({...i});
+  }
+  return out;
+}
+
+/* ---------- foods picked and not saved yet, by where they're going: 'new', or an entry's day and id ---------- */
+const drafts = () => (typeof readJson === 'function' ? readJson('draft', {}) : {});
+const draftKey = (k, id) => (id ? `${k}/${id}` : 'new');
+/** d = {items, photos, from}, or null to clear it. */
+function saveDraft(key, d) {
+  const all = drafts(), had = JSON.stringify(all);
+  if (d && d.items.length) all[key] = d; else delete all[key];
+  if (JSON.stringify(all) !== had) { Native.write('draft', JSON.stringify(all)); redraw(); }
+}
+
+if (typeof module !== 'undefined') module.exports = {GOAL_BOUNDS, readGoal, readAmount, addItems, foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};

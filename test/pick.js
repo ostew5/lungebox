@@ -71,5 +71,9 @@ A.deepEqual(C.standing(612,{lo:1620,hi:1980}),{state:'togo',by:1008});A.deepEqua
  g.run("saveSettings({goals:{energy_kcal:2500,protein_g:150}})");
  const days=g.run('tables().find(s=>s.name==="Days")'),col=h=>days.cols.findIndex(c=>c.h===h),row=days.rows.find(r=>r[0]===y);
  A.equal(row[col('goal_energy_kcal')],2000);A.equal(row[col('goal_protein_g')],100);
+ // goals and amounts have sensible bounds, and food added again is more of it
+ A.equal(P.readGoal('energy_kcal','').value,0);for(const t of ['0','-500','99999999','abc'])A(P.readGoal('energy_kcal',t).error,t);A.equal(P.readGoal('energy_kcal','900').value,900);A.equal(P.readGoal('energy_kcal','2,200').value,2200);A.equal(Math.round(P.readGoal('energy_kcal','8368',true).value),2000);A(P.readGoal('protein_g','5').error);
+ A(P.readAmount('servings','0').error);A(P.readAmount('servings','-1').error);A(P.readAmount('servings','99999999').error);A(P.readAmount('servings','9999').ask);A.equal(P.readAmount('servings','2').ask,undefined);A(P.readAmount('grams','200000').error);
+ {const i={name:'Banana',basis:'1',quantity:1,per_basis:{energy_kcal:90}},l=P.addItems(P.addItems([],[i]),[i]);A.equal(l.length,1);A.equal(l[0].quantity,2);A.equal(i.quantity,1);}
  console.log('pick ok');
 })();

@@ -13,8 +13,8 @@ function planNext(minutes = null) {
   const now = Date.now(), D = 86400000, blocks = active ? active.blocks : [], here = gymNow(), list = tracked();
   const finish = blocks.map(b => ({name: b.ex, sets: b.sets.filter(s => !s.done && s.type !== 'warmup').length, b})).filter(x => x.sets), todo = finish.reduce((t, x) => t + x.sets * setSecs(x.b), 0) / 60;
   const time = minutes === null ? Math.max(0, usualMinutes() - (active ? (now - active.start) / 60000 : 0)) : minutes;
-  const count = muscleSets([...list, {start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps || 1}))}))}], now - 7 * D, now + 1, findExercise);
-  const todaySets = muscleSets([{start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps || 1}))}))}], 0, now + 1, findExercise), before = dayKey(new Date(now)), last = {};
+  const count = muscleSets([...list, {start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], now - 7 * D, now + 1, findExercise);
+  const todaySets = muscleSets([{start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], 0, now + 1, findExercise), before = dayKey(new Date(now)), last = {};
   for (const w of list) for (const b of blocksOf(w)) { const m = findExercise(b.ex).muscle; last[m] = Math.max(last[m] || 0, w.start); }
   const daysOff = m => (last[m] ? Math.round((keyDate(before) - keyDate(dayKey(new Date(last[m])))) / D) : 99), need = m => Math.max(0, WEEK_SETS - (count[m] || 0)) / WEEK_SETS;
   const cand = allExercises().filter(e => FAMILY[e.muscle] && (e.kind === 'w' || e.kind === 'b' || e.kind === 't') && (!e.gear.gym || !here || e.gear.gym === here) && !blocks.some(b => b.ex === e.name || (e.gear.type && gearOf(b.ex) && gearOf(b.ex).type === e.gear.type)));

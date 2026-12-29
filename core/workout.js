@@ -3,6 +3,33 @@
    block = {id, ex, note, rest (seconds, 0 = off), ss (superset letter or ''), lo, hi (rep range), sets: [set]}
    set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent} */
 const SET_TYPES = [['normal', 'Normal'], ['warmup', 'Warm-up'], ['drop', 'Drop set'], ['failure', 'To failure']];
+/** A name as safe text: control characters from a damaged file are dropped. Empty when there is no real name. */
+const named = v => { const n = typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[\u0000-\u001f\u007f-\u009f\ufffd]+/g, ' ').trim() : ''; return n === 'undefined' || n === 'null' ? '' : n; };
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A stored number, or null if it is anything but a number from 0 up. */
+const storedNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+function tidySet(s) {
+  const out = {...s};
+  for (const k of ['kg', 'reps', 'secs', 'km', 'rpe', 'done', 'left']) if (out[k] !== undefined && out[k] !== null && storedNum(out[k]) === null) out[k] = null;
+  if (out.rpe !== undefined && out.rpe !== null && !(out.rpe >= 1 && out.rpe <= 10)) out.rpe = null;
+  return out;
+}
+/** A saved workout or routine with nothing in it that can break a screen. Sets and blocks without an exercise name go. */
+function tidyShape(w) {
+  const out = {...w};
+  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined && typeof out[k] !== 'string') out[k] = named(out[k]);
+  if (w.sets !== undefined) out.sets = (Array.isArray(w.sets) ? w.sets : []).filter(s => isObj(s) && named(s.ex)).map(s => ({...tidySet(s), ex: named(s.ex)}));
+  if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(b => ({...b, ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
+  return out;
+}
+/** Saved workouts as they should have been. An import with no set left is dropped altogether. */
+function tidyWorkouts(list) {
+  return (Array.isArray(list) ? list : []).filter(w => isObj(w) && w.id && Number.isFinite(w.start)).map(w => {
+    const t = tidyShape(w);
+    if (!Number.isFinite(t.end)) t.end = t.start;
+    return (t.from === 'hevy' || t.from === 'import') && (t.sets || []).length === 0 && (w.sets || []).length > 0 ? null : t;
+  }).filter(Boolean);
+}
 const newSet = (type = 'normal') => ({type, kg: null, reps: null, rpe: null, secs: null, km: null});
 
 /** Imported workouts hold a flat list of sets, so group them the way the tracker shows them. */
@@ -42,11 +69,13 @@ function lastTime(list, ex) {
 function hint(block, n, last) {
   const s = block.sets[n], same = x => (x.type === 'warmup') === (s.type === 'warmup'), nth = block.sets.slice(0, n).filter(same).length;
   const old = last ? last.block.sets.filter(same) : [], prev = old[nth] || null, above = block.sets.slice(0, n).filter(x => same(x) && x.done).pop();
-  const pick = k => { for (const src of [above && k === 'kg' ? above : null, prev, old[old.length - 1], above]) if (src && src[k] !== null && src[k] !== undefined) return src[k]; return null; };
-  return {prev, kg: s.kg ?? pick('kg'), reps: s.reps ?? (block.hi && !prev ? block.hi : pick('reps')), secs: s.secs ?? pick('secs'), km: s.km ?? pick('km')};
+  // A missed set says nothing about what to do next: its zero is never copied, and nor is the weight that was missed.
+  const pick = k => { for (const src of [above && k === 'kg' ? above : null, prev, old[old.length - 1], above]) if (src && src[k] !== null && src[k] !== undefined && (k === 'kg' ? src.reps !== 0 : src[k] !== 0)) return src[k]; return null; };
+  const missed = (above || prev || {}).reps === 0 ? above || prev : null, down = missed && missed.kg > 0 ? Math.max(0, missed.kg + (assisted(block.ex) ? 5 : -2.5)) : null;
+  return {prev, ...(s.bad ? {bad: s.bad} : {}), kg: s.kg ?? down ?? pick('kg'), reps: s.reps ?? (block.hi && !prev ? block.hi : pick('reps')), secs: s.secs ?? pick('secs'), km: s.km ?? pick('km')};
 }
 /** Enough to log this set without opening the app? */
-const complete = (h, kind) => (kind === 'w' ? h.kg !== null && h.reps > 0 : kind === 'b' ? h.reps > 0 : kind === 't' ? h.secs > 0 : h.secs > 0 || h.km > 0);
+const complete = (h, kind) => { const n = Number.isFinite; return !h.bad && (kind === 'w' ? n(h.kg) && n(h.reps) : kind === 'b' ? n(h.reps) : kind === 't' ? n(h.secs) : n(h.secs) || n(h.km)); };
 
 /** The set to do next: stays with the exercise you last logged, then carries on down the list and back to anything skipped.
  *  Supersets take turns. Returns [block index, set index] or null. */
@@ -76,16 +105,19 @@ function maxes(history) { const h = history.filter(x => x.e1rm > 0); return h.le
 function suggest1(last, block, ex) {
   if (last && assisted(ex.name)) {
     // Step the help down once every set reaches the top of the range.
-    const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.reps > 0), hi = block.hi || 12;
+    const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.reps >= 0 && s.reps !== null), hi = block.hi || 12;
     if (!work.length) return null;
     const least = Math.min(...work.map(s => s.kg || 0)), low = Math.min(...work.filter(s => (s.kg || 0) === least).map(s => s.reps)), up = least > 0 && low >= hi && !work.some(s => s.rpe >= 10);
+    // Missed altogether: take more help.
+    if (!low) return {kg: least + (ex.step || 5), reps: block.lo || Math.max(5, hi - 4), up: false};
     return up ? {kg: Math.max(0, Math.round((least - (ex.step || 5)) * 1000) / 1000), reps: block.lo || Math.max(5, hi - 4), up} : {kg: least, reps: Math.min(hi, low + 1), up};
   }
   if (!last || ex.kind !== 'w') return null;
-  const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.kg > 0 && s.reps > 0);
+  const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.kg > 0 && s.reps >= 0 && s.reps !== null);
   if (!work.length) return null;
   const top = Math.max(...work.map(s => s.kg)), at = work.filter(s => s.kg === top), hi = block.hi || 12, step = ex.step || (['Quads', 'Hamstrings', 'Glutes', 'Lower back'].includes(ex.muscle) && ex.equip === 'Barbell' ? 5 : 2.5);
   const low = Math.min(...at.map(s => s.reps)), hard = at.some(s => s.rpe >= 10);
+  if (!low) return {kg: Math.max(0, top - step), reps: block.lo || Math.max(5, hi - 4), up: false};
   return low >= hi && !hard ? {kg: top + step, reps: block.lo || Math.max(5, hi - 4), up: true} : {kg: top, reps: Math.min(hi, low + 1), up: false};
 }
 
@@ -119,7 +151,7 @@ function helpRecords(ex, now, before) {
 /** The set in a block that made one of the workout's records, or null. */
 function recordSet(b, records) {
   const near = (x, y) => Math.abs(x - y) < 0.001, made = {weight: (s, v) => near(s.kg || 0, v), help: (s, v) => near(s.kg || 0, v), e1rm: (s, v) => near(e1rm(s.kg, s.reps), v), volume: (s, v) => near((s.kg || 0) * (s.reps || 0), v), reps: (s, v) => !s.kg && s.reps === v, helpreps: (s, v) => s.reps === v, time: (s, v) => !s.km && s.secs === v};
-  for (const r of records || []) if (r.ex === b.ex) { const s = b.sets.find(x => x.type !== 'warmup' && made[r.kind](x, r.value)); if (s) return s; }
+  for (const r of records || []) if (r.ex === b.ex) { const s = b.sets.find(x => x.type !== 'warmup' && x.reps !== 0 && made[r.kind](x, r.value)); if (s) return s; }
   return null;
 }
 
@@ -169,7 +201,7 @@ function routineChanges(routine, blocks) {
 /** Every session of one exercise, oldest first. */
 function exerciseHistory(list, ex) {
   const help = assisted(ex);
-  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), work = s.filter(x => !x.warm); return work.length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
+  return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), all = s.filter(x => !x.warm), work = all.filter(x => x.reps !== 0); return (help ? work : all).length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.map(x => e1rm(x.kg, x.reps))),
     ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0) * (x.side ? 2 : 1), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
 }
 
@@ -178,7 +210,7 @@ function muscleSets(list, from, to, find) {
   const out = {};
   for (const w of list) if (w.start >= from && w.start < to) for (const s of flatSets(w)) {
     const e = find(s.ex);
-    if (s.warm || !e || e.muscle === 'Cardio') continue;
+    if (s.warm || s.reps === 0 || !e || e.muscle === 'Cardio') continue;
     out[e.muscle] = (out[e.muscle] || 0) + 1;
     for (const m of e.more || []) out[m] = (out[m] || 0) + 0.5;
   }
@@ -194,4 +226,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

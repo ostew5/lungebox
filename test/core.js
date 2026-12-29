@@ -44,5 +44,8 @@ const ans=(fat,it=raw())=>JSON.stringify({stop_reason:'end_turn',content:[{type:
  {const flat={ready:true,perWeek:0,avg:48},say=(profile,o)=>W.weightAdvice({trend:flat,aim:'lose',goal:2100,eaten:2100,days:14,profile,...o});
   A.deepEqual(say({age:25,height:170,sex:'f'}),{kind:'held',why:'light'});A.deepEqual(say({age:16,height:150,sex:'f'}),{kind:'held',why:'young'});A.equal(say({age:25,height:170,sex:'f'},{eaten:2400}).kind,'held');
   A.equal(say({age:25,height:190,sex:'m'},{trend:{...flat,avg:110},goal:2200,eaten:2200}).kind,'fast','not under what the body uses at rest');}
+ // offline: says so, and has another go when the connection is back
+ {const o=app();o.g.q=[{photos:[],note:'toast',ask:false,at:Date.now()}];o.run('onQueue()');await tick();o.run(`onApi('${o.calls[0][0]}',0,'offline')`);await tick();const m=()=>JSON.parse(o.F[key(0)]).meals[0];
+  A.equal(m().error,"No internet. It will try again when you're back online");A.equal(m().status,'failed');o.run('onOnline()');await tick();A.equal(o.calls.length,2);A.equal(m().status,'working');o.run(`onApi('${o.calls[1][0]}',200,${JSON.stringify(ans(false))})`);await tick();A.equal(m().status,'done');o.run('onOnline()');await tick();A.equal(o.calls.length,2);}
  console.log('core ok');
 })().catch(e=>{console.error(e);process.exit(1)});

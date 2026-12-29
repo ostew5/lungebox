@@ -69,16 +69,16 @@ function convertRows(table, m, unit) {
   const at = Object.fromEntries(table.head.map((h, i) => [h, i])), get = (r, k) => (m[k] ? String(r[at[m[k]]] === undefined ? '' : r[at[m[k]]]).trim() : ''), days = {}, HOURMS = 3600000;
   let unread = 0;
   for (const r of table.rows) {
-    const d = anyTime(m.time ? `${get(r, 'date')} ${get(r, 'time')}` : get(r, 'date'), m.day_first), ex = get(r, 'exercise');
+    const d = anyTime(m.time ? `${get(r, 'date')} ${get(r, 'time')}` : get(r, 'date'), m.day_first), ex = named(get(r, 'exercise'));
     const reps = looseNum(get(r, 'reps')), secs = looseSecs(get(r, 'seconds')), far = looseNum(get(r, 'distance')), w = looseNum(get(r, 'weight'));
-    if (!isFinite(d.t) || d.t > Date.now() + 86400000 || !ex || !(reps > 0 || secs > 0 || far > 0) || reps > 1000 || w > 2000) { unread++; continue; }
+    if (!isFinite(d.t) || d.t > Date.now() + 86400000 || !ex || !(reps >= 0 && reps !== null || secs >= 0 && secs !== null || far > 0) || reps < 0 || secs < 0 || reps > 1000 || w > 2000) { unread++; continue; }
     const u = /lb|pound/i.test(get(r, 'weight_unit_column')) || /lb/i.test(get(r, 'weight')) ? 'lb' : /kg|kilo/i.test(get(r, 'weight_unit_column')) || /kg/i.test(get(r, 'weight')) ? 'kg' : m.weight_unit === 'unknown' ? unit : m.weight_unit;
-    const day = new Date(d.t).toDateString(), key = `${day}|${get(r, 'workout')}`, o = days[key] || (days[key] = {t0: d.t, t1: d.t, end: NaN, timed: false, title: get(r, 'workout'), sets: []});
+    const day = new Date(d.t).toDateString(), key = `${day}|${get(r, 'workout')}`, o = days[key] || (days[key] = {t0: d.t, t1: d.t, end: NaN, timed: false, title: named(get(r, 'workout')), sets: []});
     o.timed = o.timed || d.timed;
     o.t0 = Math.min(o.t0, d.t); o.t1 = Math.max(o.t1, d.t);
     const e = m.end ? anyTime(get(r, 'end'), m.day_first).t : NaN; if (isFinite(e)) o.end = e;
     const kind = get(r, 'set_type'), type = /warm|^w$/i.test(kind) ? 'warmup' : /drop|^d$/i.test(kind) ? 'drop' : /fail|^f$/i.test(kind) ? 'failure' : 'normal', left = looseNum(get(r, 'reps_left')), rpe = looseNum(get(r, 'rpe'));
-    const set = {ex, kg: w > 0 ? Math.round(w * (u === 'lb' ? 0.45359237 : 1) * 100) / 100 : null, reps: reps > 0 ? Math.round(reps) : null, type, warm: type === 'warmup', rpe: rpe >= 1 && rpe <= 10 ? rpe : null, secs: secs > 0 ? secs : null, km: far > 0 ? far * ({m: 0.001, mi: 1.609344}[m.distance_unit] || 1) : null, ...(left !== null && left >= 0 && left <= 12 ? {left} : {})};
+    const set = {ex, kg: w >= 0 && w !== null ? Math.round(w * (u === 'lb' ? 0.45359237 : 1) * 100) / 100 : null, reps: reps > 0 ? Math.round(reps) : reps === 0 && !(secs > 0 || far > 0) ? 0 : null, type, warm: type === 'warmup', rpe: rpe >= 1 && rpe <= 10 ? rpe : null, secs: secs > 0 ? secs : secs === 0 && !(reps >= 0 && reps !== null) && !(far > 0) ? 0 : null, km: far > 0 ? far * ({m: 0.001, mi: 1.609344}[m.distance_unit] || 1) : null, ...(left !== null && left >= 0 && left <= 12 ? {left} : {})};
     for (let i = 0, n = Math.min(20, Math.max(1, looseNum(get(r, 'sets')) || 1)); i < n; i++) o.sets.push({...set});
   }
   const list = Object.values(days).map(o => ({id: `import-${o.t0}${!o.timed && o.title ? `-${o.title}` : ''}`, ...(o.timed ? {} : {untimed: true}), start: o.t0, end: o.end > o.t0 && o.end - o.t0 < 12 * HOURMS ? o.end : Math.max(o.t0 + HOURMS / 2, o.t1), title: /[a-z]/i.test(o.title) && !isFinite(anyTime(o.title).t) ? o.title.slice(0, 60) : 'Workout', type: 'strength', from: 'import', app: m.app || '', sets: o.sets})).sort((a, b) => a.start - b.start);

@@ -237,4 +237,10 @@ main.wide{max-width:1360px;padding:20px 28px 28px}.wide .top{gap:12px;margin-bot
 .wt,.routine .l{min-height:44px}.tb{min-width:44px}
 .f input:not([type=checkbox]),.f select,.nums input{height:44px;min-height:44px}
 .card.first+.btn{margin-top:10px}
+/* A set value that couldn't be read. */
+input.wrong{border:2px solid #ff6961 !important}.typo{margin:2px 4px 8px}
+/* One line, so a row is the same height before and after it's added. */
+.found .l small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.found small.added{color:var(--good)}
+/* The workout note grows with what's typed, and keeps its lines. */
+textarea.note{display:block;width:100%;margin-top:12px;background:var(--raise);resize:none;overflow:hidden;min-height:44px}.post .cap,.note-said{white-space:pre-line}
 body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .notice{bottom:calc(var(--nav,0px) + 172px)}
