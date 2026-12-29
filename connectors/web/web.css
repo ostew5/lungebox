@@ -41,3 +41,4 @@ body{padding-top:env(safe-area-inset-top)}
   #capture{left:200px;padding:20px 24px 24px;max-width:760px}#toast{left:200px}
 }
 #dropping{position:fixed;inset:12px;border:3px dashed var(--blue);border-radius:20px;background:rgba(0,20,40,.8);z-index:20;display:grid;place-items:center;font-size:24px;font-weight:600;pointer-events:none}
+#capture.aside .ctop { display: none; }

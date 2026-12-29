@@ -121,7 +121,22 @@ function setTag(title, detail, tag, hint, button) {
   $('ctag').querySelector('b').textContent = title || '';
   $('ctag').querySelector('small').textContent = detail || '';
 }
-$('ctag').querySelector('button').onclick = () => { setTag(); setMode(false); };
+/* A photo that isn't food (a machine, a workout) hides the food buttons, and cancelling it goes back to where it started. */
+let aside = null; // {tab, had: photos already waiting}
+function setAside(a) { aside = a; $('capture').classList.toggle('aside', !!a); }
+/** Forgets the photo being taken for something else. Returns where it was asked from, or null. */
+function dropAside() {
+  const a = aside;
+  if (!a) return null;
+  setAside(null);
+  [...$('thumbs').children].slice(a.had).forEach(b => b.click());
+  $('cnote').value = '';
+  setTag();
+  setMode(false);
+  return a;
+}
+function cancelAside() { const a = dropAside(); if (!a) return; if (window.onComposeCancel) onComposeCancel(); show(a.tab); }
+$('ctag').querySelector('button').onclick = () => { if (aside) return cancelAside(); setTag(); setMode(false); };
 function setMode(ask) {
   if (ask) setTag();
   draft.ask = ask;
@@ -150,8 +165,7 @@ async function startCamera() {
       t.onended = () => { stopCamera(); startCamera(); };
     }
   } catch (e) {
-    camMessage(e.name === 'NotAllowedError' ? "Camera access is off. Allow it for this site in your browser, then tap here.\n\nYou can also use the photo button or type what you ate."
-      : "The camera is unavailable. Tap to try again.\n\nYou can also use the photo button or type what you ate.");
+    camMessage(`${e.name === 'NotAllowedError' ? 'Camera access is off. Allow it for this site in your browser, then tap here.' : 'The camera is unavailable. Tap to try again.'}\n\nYou can also use the photo button${aside ? '' : ' or type what you ate'}.`);
   }
   starting = false;
   refresh();
@@ -195,6 +209,7 @@ $('clog').onclick = () => {
   draft.photos = [];
   $('thumbs').textContent = '';
   $('cnote').value = '';
+  setAside(null);
   setTag();
   front = false;
   setMode(false);
@@ -229,16 +244,25 @@ function show(name) {
   document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   $('capture').hidden = !cam;
   $('app').hidden = cam;
-  if (cam) startCamera(); else { stopCamera(); if (booted) onTab(name); }
+  if (cam) startCamera(); else { dropAside(); stopCamera(); if (booted) onTab(name); }
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); };
-// Opening a meal or ideas adds one history step, so the phone's back button closes it instead of leaving.
+// Opening a sheet adds one history step, so the phone's back button closes it instead of leaving.
+// history.back() only happens later, so until it has, nothing else touches history. Asking twice would walk out of the app.
+let unwinding = 0;
+const unwound = () => { clearTimeout(unwinding); unwinding = 0; window.onNav(); };
 window.onNav = () => {
+  if (unwinding) return;
   const open = sheetOpen(), marked = !!(history.state && history.state.sheet);
   if (open && !marked) history.pushState({sheet: true}, '');
-  else if (!open && marked) history.back();
+  else if (!open && marked) { unwinding = setTimeout(unwound, 1000); history.back(); }
 };
-addEventListener('popstate', () => { if (booted && !(history.state && history.state.sheet)) onBack(); });
+addEventListener('popstate', () => {
+  if (unwinding) return unwound(); // our own step back has landed
+  if (!booted || (history.state && history.state.sheet)) return;
+  if (aside && tab === 'camera') cancelAside(); else onBack();
+  window.onNav(); // a sheet may still be open underneath
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { startCamera(); if (booted) onResumeApp(); } });
 
 let restTimer = 0;
@@ -267,7 +291,7 @@ window.Native = {
     if (!navigator.geolocation) return setTimeout(tell, 0, 'none', null);
     navigator.geolocation.getCurrentPosition(p => tell('ok', JSON.stringify({lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy)})), e => tell(e.code === 1 ? 'denied' : 'none', null), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
   },
-  compose: (title, detail, tag, hint, button) => { setTag(title, detail, tag, hint, button); setMode(false); show('camera'); },
+  compose: (title, detail, tag, hint, button) => { const from = tab; setTag(title, detail, tag, hint, button); setMode(false); setAside(/^\{"(gear|workout)"/.test(tag || '') ? {tab: from, had: draft.photos.length} : null); show('camera'); },
   api: callApi,
   dictate: () => (Speech ? dictate(t => window.onDictate && onDictate(t)) : toast("This browser can't take dictation. Use the mic on your keyboard.")),
   hasPhoto: id => have.has(id),
