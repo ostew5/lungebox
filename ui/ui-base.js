@@ -110,3 +110,13 @@ function Line({rows, dots = [], fmt, label, date, W = 340}) {
       ${s && html`<circle cx=${X(s.t)} cy=${Y(s.v)} r="6" style="fill:#fff;stroke:#0a8cff;stroke-width:3"/>`}
       ${date && [[t0, 'start'], [(t0 + t1) / 2, 'middle'], [t1, 'end']].map(([t, anchor]) => html`<text class="v day" x=${X(t)} y=${H + 12} text-anchor=${anchor}>${date(t)}</text>`)}</svg>`;
 }
+/* A button that removes something must never turn up, or arm, under a finger that was tapping something else.
+   So a tap on one is ignored until it has been where it is, saying what it says, for a moment. */
+const STILL_MS = 600;
+if (typeof MutationObserver !== 'undefined') {
+  const seen = new WeakMap(), place = el => { let y = el.getBoundingClientRect().top; for (let p = el.parentElement; p; p = p.parentElement) y += p.scrollTop; return Math.round(y / 4); };
+  const look = () => { for (const el of document.querySelectorAll('button.bad')) { const mark = `${place(el)} ${el.textContent}`; if ((seen.get(el) || {}).mark !== mark) seen.set(el, {mark, at: Date.now()}); } };
+  new MutationObserver(look).observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true});
+  for (const e of ['load', 'animationend', 'transitionend', 'toggle']) document.addEventListener(e, look, true);
+  document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('button.bad'); if (!el) return; look(); if (Date.now() - seen.get(el).at < STILL_MS) { e.stopPropagation(); e.preventDefault(); } }, true);
+}

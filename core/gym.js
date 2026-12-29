@@ -318,7 +318,16 @@ function advise(g, b, br, a) {
   }
   if (!b.starter) p = nearRelative(g, p, br, a); // a first session stays light
   p = withinShown(g, b, p, extra);
+  p = comeDown(g, b, p);
   return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
+}
+/** The last working set, today or last time, was missed (0 reps): ask for less weight, or fewer reps where there is none. */
+function comeDown(g, b, p) {
+  const work = s => s.type === 'normal' || s.type === 'failure', last = lastUsual(g.name), set = b.sets.filter(s => s.done && work(s)).pop() || (last && last.block.sets.filter(work).pop());
+  if (!set || set.reps !== 0 || p.open) return p;
+  if (g.kind === 'b' && !set.kg) return {...p, kg: null, reps: Math.max(1, p.reps - 2), missed: true};
+  const step = stepOf(g), kg = Math.round(Math.max(g.kind === 'b' ? 0 : barOf(g) || step, Math.min(p.kg || set.kg, set.kg - step)) * 100) / 100;
+  return {...p, kg: g.kind === 'b' ? kg || null : kg, reps: Math.max(p.lo, Math.min(p.hi, p.reps)), low: Math.min(p.low ?? kg, kg), high: set.kg, same: false, missed: true};
 }
 /** Once a set is logged today, never ask for more than the best of them showed. A set with no word on reps left is compared rep for rep;
  *  one you answered for (or gave RPE) counts those reps, against the usual reserve on the suggestion. Weight comes down first only if fewer reps in range won't do. */
@@ -409,6 +418,7 @@ function offRange(b) {
 function adviceWhy(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
   if (a.lighter) return `This routine asks for a lighter one${b.load > 0 ? `, about ${Math.round(b.load * 100)}% of your usual` : ''}.`;
+  if (a.missed) return 'The last set was missed, so come down a little.';
   if (a.open) return 'First time here, so there is no number yet. The next set builds on this one.';
   if (b.sets.some((s, i) => asksLeft(b, i))) return 'Answer below to fine-tune this.';
   if (settings.rpe && !a.before && b.sets.some(s => s.done && s.type === 'normal' && !s.rpe)) return 'Add your RPE to fine-tune this.';
@@ -428,7 +438,7 @@ function adviceWhy(b, a) {
 /** Should the app ask how many more reps you had? Never if you track RPE, which says the same thing. Otherwise on every set while a machine is new, then on the last set only. */
 function asksLeft(b, si) {
   const g = gearOf(b.ex), s = b.sets[si];
-  if (settings.rpe || s.rpe || settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
+  if (settings.rpe || s.rpe || settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.reps === 0 || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
   const c = (brain().m.s.seen[b.ex] || 0), newest = b.sets.reduce((m, x, i) => (x.done && (m < 0 || x.done >= b.sets[m].done) ? i : m), -1);
   return newest === si && (c < 1 || si === b.sets.length - 1);
 }

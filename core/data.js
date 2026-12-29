@@ -164,7 +164,7 @@ function snapshot(question = '') {
   }
   const by = {};
   for (const w of mine) for (const b of blocksOf(w)) if (b.sets.length) (by[b.ex] = by[b.ex] || []).push({date: at(w), sets: b.sets, note: b.note, side: b.side});
-  const best = x => { const work = x.sets.filter(s => s.type !== 'warmup'), help = work.length ? work : x.sets; return setShort(help.reduce((m, s) => (!m || (s.kg || 0) > (m.kg || 0) || ((s.kg || 0) === (m.kg || 0) && (s.reps || s.secs || 0) > (m.reps || m.secs || 0)) ? s : m), null)); };
+  const best = x => { const work = x.sets.filter(s => s.type !== 'warmup'), good = work.filter(s => s.reps !== 0), help = good.length ? good : x.sets; return setShort(help.reduce((m, s) => (!m || (s.kg || 0) > (m.kg || 0) || ((s.kg || 0) === (m.kg || 0) && (s.reps || s.secs || 0) > (m.reps || m.secs || 0)) ? s : m), null)); };
   const lines = Object.entries(by).map(([ex, list]) => {
     const e = findExercise(ex), full = a.exercises.includes(ex), some = full ? list.slice(-150) : list.filter(x => a.named.has(x.date));
     if (!a.training && !some.length) return '';
