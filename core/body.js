@@ -54,13 +54,13 @@ const tooLight = (aim, kg, height) => kg / (height / 100) ** 2 < (aim === 'lose'
    (Herrmann et al., J Sport Health Sci 13:6; e.g. soccer 7 casual to 9.5 competitive, running 7 to 12), in the order easy, moderate, hard, all out. */
 const SPORT_KINDS = [
   {id: 'match', name: 'Match', met: [5, 6.5, 8, 9.5]}, {id: 'field', name: 'Field session', met: [5, 6.5, 8, 9.5]}, {id: 'run', name: 'Run', met: [6, 8.5, 10, 11]},
-  {id: 'ride', name: 'Ride', met: [4, 6, 8, 10]}, {id: 'swim', name: 'Swim', met: [4.5, 6, 8, 9.5]}, {id: 'class', name: 'Class', met: [4, 5.5, 7, 8]}, {id: 'other', name: 'Other', met: [4, 5.5, 7, 8]},
+  {id: 'ride', name: 'Ride', met: [4, 6, 8, 10]}, {id: 'swim', name: 'Swim', met: [4.5, 6, 8, 9.5]}, {id: 'walk', name: 'Walk', met: [3, 3.5, 4, 4.5]}, {id: 'class', name: 'Class', met: [4, 5.5, 7, 8]}, {id: 'other', name: 'Other', met: [4, 5.5, 7, 8]},
 ];
 /* Effort is how the whole session felt, on the 0 to 10 scale of the session-RPE method: load = minutes x effort (Foster et al. 2001, J Strength Cond Res 15:109). */
 const EFFORTS = [{id: 'easy', name: 'Easy', rpe: 3, about: 'Could chat the whole way'}, {id: 'moderate', name: 'Moderate', rpe: 5, about: 'Working, but comfortable'}, {id: 'hard', name: 'Hard', rpe: 7, about: 'Puffing, a few words at a time'}, {id: 'allout', name: 'All out', rpe: 10, about: 'Nothing left at the end'}];
 const sessionLoad = (mins, effort) => Math.round(mins * ((EFFORTS.find(e => e.id === effort) || {}).rpe || 0));
 const netKcal = (met, kg, mins) => (met - 1) * kg * mins / 60;
-const sportKcal = (kind, effort, kg, mins) => netKcal((SPORT_KINDS.find(k => k.id === kind) || SPORT_KINDS[6]).met[Math.max(0, EFFORTS.findIndex(e => e.id === effort))], kg, mins);
+const sportKcal = (kind, effort, kg, mins) => netKcal((SPORT_KINDS.find(k => k.id === kind) || SPORT_KINDS.find(k => k.id === 'other')).met[Math.max(0, EFFORTS.findIndex(e => e.id === effort))], kg, mins);
 /** Lean mass: from a measured body fat, else estimated from height, weight and sex (Janmahasatian et al. 2005, Clin Pharmacokinet 44:1051), which allows
  *  for larger bodies carrying a bigger share as fat. Age isn't in the formula. Sex not given takes the middle. */
 function leanKg(p) {

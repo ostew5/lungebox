@@ -162,3 +162,79 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  {const b=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[{id:'g',name:'Squat',kind:'w',start:{Quads:1},equip:'Barbell'}]}),workouts:JSON.stringify({list:[{id:'w',start:5,end:9,from:'forkcast',blocks:[{id:'a',ex:'Squat',sets:[{type:'normal',kg:50,reps:5,done:1}]},{id:'b',ex:'Squat',sets:[{type:'normal',kg:50,reps:5,done:2}]}]}]})});A.equal(b.run('allExercises()[0].used.n'),1);}
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);
 })().catch(e=>{console.error(e);process.exit(1)});
+
+// ---- what to lift next, from thirteen real sets that were suggested too timidly or moved on too little. Within a rep or a step counts.
+{const {app}=(()=>{const src=require('fs').readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');return eval('(()=>{'+src.slice(i,j)+';return{app,key}})()')})();
+// Each set is [kg, reps, RPE or nothing]. Earlier sessions are oldest first.
+const OHP='Overhead Press (Barbell)',PUSH='Incline Chest Press (Machine)',PULL='Lat Pulldown (Cable)',CURL='Bicep Curl (Dumbbell)',RDL='Romanian Deadlift (Barbell)',PRESS='Leg Press (Machine)',BENCH='Bench Press (Barbell)';
+const past={
+ [OHP]:[[[50,7,7.5],[50,9,9],[50,7,8.5],[50,7,9]],[[50,10,7],[50,7,7.5],[50,9,7],[50,8,8]]],
+ [PULL]:[[[70,12,7],[70,10,7.5],[70,10,8.5],[70,10,7]],[[72.5,9,9],[72.5,9,8.5],[72.5,10,8.5],[72.5,10,8]]],
+ [CURL]:[[[15,11],[15,11],[15,11]],[[17.5,9],[17.5,10],[17.5,10]]],
+ [RDL]:[[[102.5,10,8],[102.5,9,7],[102.5,7,9],[102.5,9,8.5]],[[102.5,7,8.5],[102.5,9,7.5],[102.5,8,9],[102.5,6,9]]],
+ [PRESS]:[[[202.5,12,7.5],[202.5,9,8],[202.5,11,8.5]],[[205,10,8.5],[205,11,9],[205,8,7]]],
+ [BENCH]:[[[87.5,10,7],[87.5,7,7.5],[87.5,7,9],[87.5,7,8.5]],[[87.5,9,8],[87.5,8,8.5],[87.5,7,9],[87.5,6,10]]]};
+// The later rows follow one more session.
+const then={[BENCH]:past[BENCH],[OHP]:[past[OHP][1],[[52.5,8,9],[52.5,7,9],[50,8,9],[50,7,9.5]]]};
+const advise=(ex,hist,done)=>{const a=app();a.g.X=ex;a.g.H=hist;a.g.S=done;
+ a.run("saveSettings({rpe:true,aim:'gain'});saveProfile({sex:'m',weight:80,height:180,age:28});addGear(fromLibrary(LIBRARY.find(e=>e.name===X)));gear.since=0");
+ a.run("training={list:H.map((s,i)=>({id:'w'+i,start:Date.now()-(H.length-i)*5*864e5,end:Date.now()-(H.length-i)*5*864e5+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:X,ss:'',sets:s.map(x=>({...newSet(),kg:x[0],reps:x[1],rpe:x[2]||null,done:1}))}]}))}");
+ a.run("startWorkout(null);saveActive({...active,blocks:[{...newBlock(X),sets:[...S.map(x=>({...newSet(),kg:x[0],reps:x[1],rpe:x[2],done:Date.now()})),newSet(),newSet()]}]})");
+ return JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'))};
+// A new machine has nothing behind it, so give it the history of someone who lifts.
+const other=[[[90,10,8],[90,10,8]],[[90,10,8],[90,10,8]]];
+const newMachine=()=>{const a=app();a.g.H=other;a.g.X=PUSH;
+ a.run("saveSettings({rpe:true,aim:'gain'});saveProfile({sex:'m',weight:80,height:180,age:28});addGear(fromLibrary(LIBRARY.find(e=>e.name==='Bench Press (Barbell)')));addGear(fromLibrary(LIBRARY.find(e=>e.name===X)));gear.since=0");
+ a.run("training={list:H.map((s,i)=>({id:'w'+i,start:Date.now()-(H.length-i)*5*864e5,end:Date.now()-(H.length-i)*5*864e5+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'Bench Press (Barbell)',ss:'',sets:s.map(x=>({...newSet(),kg:x[0],reps:x[1],rpe:x[2],done:1}))}]}))}");
+ a.run("startWorkout(null);saveActive({...active,blocks:[{...newBlock(X),sets:[{...newSet(),kg:40,reps:12,rpe:6,done:Date.now()},newSet()]}]})");return JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'))};
+// [what, result, wanted kg, fewest reps, most reps, step]
+const rows=[
+ ['OHP first set',advise(OHP,past[OHP],[]),50,9,10,2.5],
+ ['new machine after an easy 40 x 12',newMachine(),55,8,14,5],
+ ['pulldown first set',advise(PULL,past[PULL],[]),72.5,10,10,2.5],
+ ['pulldown after 11 at RPE 8',advise(PULL,past[PULL],[[72.5,11,8]]),72.5,10,11,2.5],
+ ['curl first set',advise(CURL,past[CURL],[]),17.5,10,10,2.5],
+ ['curl after 10 at RPE 9',advise(CURL,past[CURL],[[17.5,10,9]]),17.5,9,10,2.5],
+ ['RDL after an easy 10',advise(RDL,past[RDL],[[102.5,10,7]]),105,8,9,2.5],
+ ['RDL after 105 x 6',advise(RDL,past[RDL],[[102.5,10,7],[105,6,8],[105,6,8.5]]),105,5,8,0],
+ ['leg press after 12',advise(PRESS,past[PRESS],[[205,12,7.5]]),205,11,12,2.5],
+ ['bench first set',advise(BENCH,then[BENCH],[]),87.5,8,9,0],
+ ['bench after an easy 10',advise(BENCH,then[BENCH],[[87.5,10,7.5]]),90,8,8,0],
+ ['bench after 90 x 6',advise(BENCH,then[BENCH],[[87.5,10,7.5],[90,6,8],[90,6,8.5]]),90,5,7,0],
+ ['OHP after a hard day',advise(OHP,then[OHP],[]),50,8,8,0]];
+const out=rows.filter(([what,p,kg,lo,hi,step])=>!(Math.abs(p.kg-kg)<=step&&p.reps>=lo-1&&p.reps<=hi+1));
+A(rows.length-out.length>=11,out.map(([what,p])=>`${what}: ${p.kg} x ${p.reps}`).join('; '));
+// The directions that were complained about hold exactly.
+const got=Object.fromEntries(rows.map(([what,p])=>[what,p]));
+for(const w of ['RDL after 105 x 6','bench first set','bench after an easy 10','bench after 90 x 6','OHP after a hard day','curl first set'])A(got[w].kg===rows.find(r=>r[0]===w)[2],`${w}: ${got[w].kg} x ${got[w].reps}`);
+A(got['RDL after an easy 10'].reps>=8,'the reps follow the set just done, not the bottom of the range');A(got['pulldown after 11 at RPE 8'].reps>=10);A(got['new machine after an easy 40 x 12'].kg>=50);
+console.log(`thirteen sets: ${rows.length-out.length} within a rep or a step`);}
+
+// ---- older or new people go up gently, however easy it felt
+{const go=(age,history,kg,left,step=5)=>{const a=app();a.g.H=history;a.run(`saveProfile({sex:'m',weight:90,height:178,age:${age}});addGear({name:'M',equip:'Machine',kind:'w',main:['Chest'],help:[],step:${step}});gear.since=0`);
+ a.run("training={list:H.map((k,i)=>({id:'w'+i,start:Date.now()-(9-i)*864e5,end:Date.now()-(9-i)*864e5+36e5,from:'forkcast',title:'t',blocks:[{id:'b',ex:'M',ss:'',sets:[{...newSet(),kg:k,reps:10,done:1}]}]}))}");
+ a.run(`startWorkout(null);saveActive({...active,blocks:[{...newBlock('M'),sets:[{...newSet(),kg:${kg},reps:12,left:${left},done:Date.now()},newSet()]}]})`);const p=JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'));return[p,a.run('adviceWhy(active.blocks[0],adviceFor(active.blocks[0]))')]};
+for(const kg of[10,15,20,50]){const[p,why]=go(30,[],kg,12);A(p.kg<=Math.max(kg+5,kg*1.2),`new: ${kg} -> ${p.kg}`);A.match(why,/^Easy is right for today\. /)}
+// The reps go with the weight it is held to, not with the two steps it would otherwise have taken.
+{const a=app();a.run("saveProfile({sex:'m',weight:80,height:180,age:58});addGear(fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')));gear.since=0;startWorkout(null);saveActive({...active,blocks:[{...newBlock('Leg Press (Machine)'),lo:6,hi:10,sets:[{...newSet(),kg:60,reps:10,left:4,done:Date.now()},newSet()]}]})");
+ const p=JSON.parse(a.run('JSON.stringify(adviceFor(active.blocks[0]))'));A.deepEqual([p.kg,p.reps],[65,9],JSON.stringify(p));}
+const[o]=go(58,[40,40,40],50,12);A.equal(o.kg,55,'one step from 50');A.equal(go(58,[],100,12)[0].kg,105);A(!go(30,[40,40,40],50,12)[0].gentle,'someone young who has lifted before is not held back');}
+
+// ---- drop sets, to failure, half steps, warm-ups, dumbbells, walking
+{const a=app();a.run("saveProfile({sex:'m',weight:80,height:180,age:28});addGear(fromLibrary(LIBRARY.find(e=>e.name==='Lateral Raise (Dumbbell)')));startWorkout(null);saveActive({...active,blocks:[{...newBlock('Lateral Raise (Dumbbell)'),sets:[{...newSet(),kg:10,reps:16,done:1},newSet('drop'),newSet('failure')]}]})");
+ const drop=a.run('hintFor(active.blocks[0],1).kg');A(drop>=7&&drop<=8,'a drop set is about a quarter lighter: '+drop);A(a.run('!!hintFor(active.blocks[0],2).advice'),'to failure keeps the suggestion');
+ A.equal(a.run('dropWeight(22.5,5)'),15);A.equal(a.run('dropWeight(100,2.5)'),75);A.equal(a.run('dropWeight(2.5,2.5)'),2.5);
+ a.run("logSet(0,1);active.blocks[0].sets[2].kg=null");a.run("finishWorkout(false)");
+ const h=a.run("JSON.stringify(exerciseHistory(tracked(),'Lateral Raise (Dumbbell)')[0])");A.equal(JSON.parse(h).e1rm,0,'a drop set of 12 is no estimate when the rest are over 15');
+ A.equal(a.run("highReps(exerciseHistory(tracked(),'Lateral Raise (Dumbbell)'))"),true);A.equal(a.run("repsAtWeight(exerciseHistory(tracked(),'Lateral Raise (Dumbbell)')).kg"),10);
+ A.equal(a.run('volume(training.list[0])'),2*(10*16+drop*a.run('training.list[0].blocks[0].sets[1].reps')),'both dumbbells count');
+ for(const[n,v]of[['Goblet Squat',false],['Bicep Curl (Dumbbell)',true],['Dumbbell Row',true],['Triceps Extension (Dumbbell)',false],['Bench Press (Barbell)',false]]){a.g.t=n;A.equal(a.run('eachHand(t)'),v,n)}
+ A.equal(a.run("setText({kg:30,reps:10},'w',false,false,true)"),'30 kg each hand × 10');
+ A.equal(a.run('gapIn([22.5,25])'),2.5);A.equal(a.run('gapIn([20,25])'),null);
+ for(const n of['Triceps Pushdown','Face Pull']){a.g.t=n;a.run("addGear(fromLibrary(LIBRARY.find(e=>e.name===t)));training={list:[{id:'h',start:5,end:9,from:'forkcast',learn:true,blocks:[{ex:t,sets:[{type:'normal',kg:22.5,reps:12},{type:'normal',kg:25,reps:12}]}]}]}");A.equal(a.run('stepOf(gearOf(t))'),2.5,n)}
+ A.deepEqual(JSON.parse(a.run('JSON.stringify(warmupRamp(152.5,false))')),[{kg:60,reps:8},{kg:100,reps:5},{kg:130,reps:2}]);A.equal(a.run('warmupRamp(50,false).length'),0);A(JSON.parse(a.run('JSON.stringify(warmupRamp(315,true))')).every(w=>w.kg%10===0));
+ A.equal(a.run("sportTitle('walk')"),'Walk');A.equal(a.run("sportKcal('walk','easy',80,60)"),160);A.equal(a.run("sportKcal('walk','allout',80,60)"),280);A.equal(a.run("sportGuess('walking the dog').kind"),'walk');
+ // a walk logged just after the gym is supposed to have been before it
+ const now=Date.now();a.g.L=[{id:'g',start:now-70*6e4,end:now-5*6e4}];a.g.N=now;A.equal(a.run('likelyStart(35,L,N).start'),now-105*6e4);A.equal(a.run('likelyStart(35,[],N).start'),now-35*6e4);
+ // repeated workouts can become routines
+ a.g.W=[1,2,3].map(i=>({id:'r'+i,start:i*864e5,end:i*864e5+36e5,title:'Push',from:'hevy',sets:[{ex:'Bench Press (Barbell)',kg:80+i,reps:8}]}));A.deepEqual(JSON.parse(a.run('JSON.stringify(toRepeat(W).map(r=>[r.name,r.times,r.blocks[0].sets[0].kg]))')),[['Push',3,83]]);A.equal(a.run('toRepeat(W.slice(0,2)).length'),0);}

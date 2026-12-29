@@ -102,9 +102,15 @@ const WaitingGear = () => gear.pending.map(p => html`<button class="card need" k
 
 /** Bringing in workouts from another app, and choosing whether the model learns from them. */
 function Import() {
-  const i = incoming, [all, setAll] = useState(false), shut = msg => { closeSheet(); notice(msg); }, here = feedOnly().length;
+  const i = incoming, [all, setAll] = useState(false), [offer, setOffer] = useState(null), here = feedOnly().length;
+  // Workouts that come round again can become routines straight away.
+  const shut = msg => { const again = toRepeat(training.list); if (again.length) setOffer({msg, again}); else { closeSheet(); notice(msg); } };
+  const make = () => { saveRoutines([...routines.list, ...offer.again.map(r => ({id: uid(), name: r.name, blocks: r.blocks}))]); closeSheet(); notice(`Saved ${plural(offer.again.length, 'routine')}. They're on the Train tab.`); };
   useEffect(() => () => { incoming = null; }, []);
   const ex = i && i.status === 'ready' ? importedExercises(i.list) : [], odd = ex.filter(x => !x.as).length;
+  if (offer) return html`<${Sheet} title="Make routines?"><p class="lead" role="status">${offer.msg}</p><p class="grey" style="margin:4px 0 14px">You repeat ${offer.again.length === 1 ? 'this workout' : 'these workouts'}. A routine starts it with your usual exercises and sets.</p>
+    ${offer.again.map(r => html`<div class="card item"><b class="sb">${r.name}</b><p class="why">Done ${r.times} times. ${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</p></div>`)}
+    <button class="btn main" style="margin-top:14px" onClick=${make}>Make ${plural(offer.again.length, 'routine')}</button><button class="btn" onClick=${() => { closeSheet(); notice(offer.msg); }}>Not now</button><//>`;
   return html`<${Sheet} title="Bring in workouts">
     ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Works with a CSV or JSON file from any app that exports your sets.</p>
         <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${plural(here, 'workout')} already in my feed</button>`}
@@ -114,6 +120,7 @@ function Import() {
       : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
         ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
         ${i.order && i.order.ambiguous && html`<p class="hint" role="status">Dates read as ${i.dayFirst ? 'day/month/year' : 'month/day/year'}.</p><button class="btn" onClick=${() => i.redo(!i.dayFirst)}>Read as ${i.dayFirst ? 'month/day/year' : 'day/month/year'}</button>`}
+        ${ex.some(x => eachHand(x.ex)) && html`<p class="hint">Dumbbell weights are kept as they are in the file and read as each hand. Totals count both hands.</p>`}
         <h2>Check a workout</h2><div class="card">${briefSets(i.list[i.list.length - 1]).slice(0, 5).map(x => html`<p class="ds2">${x}</p>`)}</div>
         <h2>${plural(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${plural(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
         ${odd > 0 && html`<p class="hint">${plural(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
