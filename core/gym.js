@@ -299,7 +299,27 @@ function advise(g, b, br, a) {
     if (kg !== p.kg) p = {...p, kg: g.kind === 'b' ? kg || null : kg, reps, same: !!p.was && p.was.kg === kg, low: Math.min(p.low ?? kg, kg), high: Math.min(p.high ?? kg, Math.max(kg, est * 1.1))};
   }
   if (!b.starter) p = nearRelative(g, p, br, a); // a first session stays light
+  p = withinShown(g, b, p, extra);
   return {...p, kg: inUnit(p.kg), low: inUnit(p.low), high: inUnit(p.high)};
+}
+/** Once a set is logged today, never ask for more than the best of them showed. A set with no word on reps left is compared rep for rep;
+ *  one you answered for (or gave RPE) counts those reps, against the usual reserve on the suggestion. Weight comes down first only if fewer reps in range won't do. */
+function withinShown(g, b, p, extra) {
+  const done = b.sets.filter(s => s.done && s.reps > 0 && (s.type === 'normal' || s.type === 'failure') && (s.kg || 0) + extra > 0);
+  if (!done.length || p.fast) return p;
+  const max = (kg, reps) => (kg + extra) * (1 + reps / 30), said = s => (s.type === 'failure' ? 0 : leftOf(s).rir);
+  const fits = (kg, reps) => done.some(s => { const left = said(s); return max(kg || 0, reps + (left === null ? 0 : p.rest)) <= max(s.kg || 0, s.reps + (left || 0)) * 1.0005; });
+  // Reps to spare on the last set are the reason to go past it, so the model's own step up stands.
+  if (said(done[done.length - 1]) > p.rest || fits(p.kg, p.reps)) return p;
+  const step = stepOf(g), floor = g.kind === 'b' ? 0 : barOf(g) || step, fewest = Math.min(p.lo, p.reps);
+  let kg = p.kg || 0, reps = p.reps;
+  for (;;) {
+    while (reps > fewest && !fits(kg, reps)) reps--;
+    if (fits(kg, reps) || kg <= floor) break;
+    kg = Math.max(floor, Math.round((kg - step) * 100) / 100); reps = Math.min(p.reps, p.lo + 1);
+  }
+  while (reps > 1 && !fits(kg, reps)) reps--; // nothing lighter to go to
+  return {...p, kg: g.kind === 'b' ? kg || null : kg, reps, same: !!p.was && p.was.kg === kg, low: Math.min(p.low ?? kg, kg), high: Math.min(p.high ?? kg, Math.max(kg, p.kg || 0))};
 }
 /** New to a free-weight lift, but well practised at a close one (same tool, main muscle and movement): the guess from muscles alone runs far too light,
  *  so start no lower than 85% of what the close one suggests. CHOICE: 85%, and three sessions to count as well known. */

@@ -133,6 +133,15 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
   r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Fly (Machine)')));addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')))");
   A.deepEqual(J(r.run("['Triceps Rope Pushdown','Chest Fly (Machine)','Chest Press (Machine)','Incline Bench Press (Barbell)'].map(n=>likeness('Bench Press (Barbell)',n))")),[2,1,0,0]);
   A.deepEqual(J(r.run("['Chest Press (Machine)','Incline Bench Press (Barbell)','Lat Pulldown (Cable)','Deadlift (Barbell)'].map(movement)")),['press','press','pulldown','hinge']);}
+ // ---- within a session, a suggestion never needs more than the best set today showed
+ {const r=app({gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]})});r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Bench Press (Barbell)')))");
+  r.run("for(const d of [12,9,6,3]){startWorkout(null);saveActive({...active,start:Date.now()-d*864e5,blocks:[{...newBlock('Bench Press (Barbell)'),sets:[0,1,2].map(()=>({...newSet(),kg:82.5,reps:8,done:Date.now()}))}]});finishWorkout(false)}");
+  const after=(kg,reps,left)=>{r.g.s={kg,reps,...(left===undefined?{}:{left})};r.run("discardWorkout();startWorkout(null);saveActive({...active,blocks:[{...newBlock('Bench Press (Barbell)'),lo:7,hi:10,sets:[{...newSet(),...s,done:Date.now()},newSet(),newSet()]}]})");return J(r.run('adviceFor(active.blocks[0])'))};
+  const e=(kg,reps)=>kg*(1+reps/30);
+  let p=after(100,6);A(e(p.kg,p.reps)<=e(100,6)*1.001&&p.kg<100&&p.kg>=90&&p.reps>=7,`heavier, fewer reps: ${p.kg}x${p.reps}`);
+  p=after(60,15);A(e(p.kg,p.reps)<=e(60,15)*1.001,`lighter, more reps: ${p.kg}x${p.reps}`);
+  p=after(82.5,8,4);A(e(p.kg,p.reps+p.rest)<=e(82.5,12)*1.001&&p.kg>=82.5,`4 left never comes down: ${p.kg}x${p.reps}`);
+  p=after(82.5,8);A.equal(p.kg,82.5,'a matched set keeps the weight');A(p.reps<=8);}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);
