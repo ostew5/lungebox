@@ -62,12 +62,12 @@ async def main():
     await g.click('[aria-label^="Options for Bench"]'); await g.click('text=Plate calculator'); await g.wait_for_timeout(50); await shot(g,'s11',None,False); await g.evaluate('onBack()')
     await g.click('[aria-label=Minimise]'); await g.wait_for_timeout(50); assert await g.is_visible('.livebar'); await g.evaluate("onTab('me')"); await g.wait_for_timeout(50); await shot(g,'s12',None,False)
     await g.evaluate("logs=[{at:Date.now(),said:'70 x 10'}];onLogged()"); a=await J(g,'active'); assert a['blocks'][1]['sets'][0]['kg']==70,a['blocks'][1]
-    await g.evaluate('onWorkoutOpen()'); await g.wait_for_timeout(50); await g.click('.live >> text=Finish'); await g.wait_for_timeout(50); await shot(g,'s13',None,False); await g.click('.menu .btn.main'); await g.wait_for_timeout(80); assert await g.is_visible('text=/New records on 1 exercise/'); await g.click('text=Add a photo (optional)'); c=await g.evaluate('calls.at(-1)'); assert c[0]=='compose' and c[5]=='Save'; await g.evaluate("t=>{onTab('me');queue=[{photos:['a','b'],note:'Felt strong',at:Date.now(),tag:t}];onQueue()}",c[3]); await g.wait_for_timeout(80); assert await top(g).locator('.photos img').count()==2 and await g.is_visible('text=Felt strong'); await g.click('.photos img >> nth=1'); await g.click('text=Remove photo'); await g.click('text=Tap again to confirm'); await g.wait_for_timeout(50); assert (await J(g,'workouts'))['list'][-1]['photos']==['a']; assert await g.is_visible('text=/New records on 1 exercise/'); assert await g.is_visible('text=RPE 8.5'); await shot(g,'s14',1500)
+    await g.evaluate('onWorkoutOpen()'); await g.wait_for_timeout(50); await g.click('.live >> text=Finish'); await g.wait_for_timeout(50); await shot(g,'s13',None,False); await g.click('.menu .btn.main'); await g.wait_for_timeout(80); assert await g.is_visible('text=/New records on 1 exercise/'); await g.click('text=Add a photo (optional)'); c=await g.evaluate('calls.at(-1)'); assert c[0]=='compose' and c[5]=='Save'; await g.evaluate("t=>{onTab('me');queue=[{photos:['a','b'],note:'Felt strong',at:Date.now(),tag:t}];onQueue()}",c[3]); await g.wait_for_timeout(80); assert await top(g).locator('.photos img').count()==2 and await g.is_visible('text=Felt strong'); await g.click('.photos img >> nth=1'); await g.wait_for_timeout(650); await g.click('text=Remove photo'); await g.wait_for_timeout(650); await g.click('text=Tap again to confirm'); await g.wait_for_timeout(50); assert (await J(g,'workouts'))['list'][-1]['photos']==['a']; assert await g.is_visible('text=/New records on 1 exercise/'); assert await g.is_visible('text=RPE 8.5'); await shot(g,'s14',1500)
     w=(await J(g,'workouts'))['list'][-1]; assert [len(b['sets']) for b in w['blocks']]==[2,1]; assert w['blocks'][0]['sets'][1]['sug']['kg']>0
     await g.click('text=Save as a routine'); await g.wait_for_timeout(50); await g.click('text=How did this session go?'); await answer(g,dict(verdict='Good session, bench is up.',points=['85 kg x 8 beats your last three.'],next_time=[dict(exercise='Bench Press (Barbell)',advice='Stay at 85 kg and aim for 9.')])); assert await g.is_visible('text=Stay at 85 kg'); await g.click('.exl >> nth=0'); await g.wait_for_timeout(50); await shot(g,'s15',1100)
     await g.evaluate("go({tab:'train',sheets:[]})"); await g.wait_for_timeout(50); assert await g.is_visible('.routine'); await g.click('.routine .l'); await g.click('[aria-label^="Options for Bench"]'); await g.wait_for_timeout(50); await shot(g,'s16',900); await g.evaluate('onBack()')
     await g.click('text=Make me a plan'); await g.wait_for_timeout(50); await shot(g,'s17',1200); await g.click('text=Make my plan'); await answer(g,dict(summary='Three full-body days.',gaps='Nothing here trains your calves, so add a calf raise.',days=[dict(name='Full body A',exercises=[dict(name='Squat (Barbell)',sets=3,reps_low=6,reps_high=10,rest_seconds=150,superset_with_next=False,note='Brace first')])])); assert await top(g).locator('text=Nothing here trains your calves').count(); await shot(g,'s18'); await g.click('text=Save 1 routine'); await g.wait_for_timeout(50); assert await g.locator('.routine').count()==2
-    await g.click('[aria-label="Start Full body A"]'); await g.wait_for_timeout(50); assert 5<=int(await g.get_attribute('.set input >> nth=1','placeholder'))<=10; await g.click('[aria-label="Workout menu"]'); await g.click('text=Discard workout'); await g.click('text=Tap again to confirm'); await g.wait_for_timeout(50); assert await g.evaluate('F.active')=='null' and await g.evaluate('wo')==''
+    await g.click('[aria-label="Start Full body A"]'); await g.wait_for_timeout(50); assert 5<=int(await g.get_attribute('.set input >> nth=1','placeholder'))<=10; await g.click('[aria-label="Workout menu"]'); await g.wait_for_timeout(650); await g.click('text=Discard workout'); await g.wait_for_timeout(650); await g.click('text=Tap again to confirm'); await g.wait_for_timeout(50); assert await g.evaluate('F.active')=='null' and await g.evaluate('wo')==''
 
     # ---- feed, progress, ask
     await g.evaluate("go({tab:'me',sheets:[]})"); await g.wait_for_timeout(100); assert await g.locator('.post >> text=Evening workout').count()+await g.locator('.post >> text=Afternoon workout').count(); await shot(g,'s19',1500,False); await g.click('.pills >> text=Workouts'); await g.wait_for_timeout(50); assert await g.locator('.swipe').count()==1; await g.click('.pills >> text=Photos'); await g.wait_for_timeout(50); assert await g.locator('.grid img').count()
@@ -299,6 +299,39 @@ async def main():
     await s.evaluate("go({sheets:[]});openSheet('you')"); await shot(s,'sp12',2200); await s.evaluate("go({sheets:[]});openSheet('settings')"); await shot(s,'sp13',2600)
     await s.set_viewport_size(dict(width=320,height=640))
     for q in("'sport'","'logpast'","'past'","'times',{id:training.list[0].id}","'week'","'you'","'coach'"): await s.evaluate(f"go({{sheets:[]}});openSheet({q})"); await s.wait_for_timeout(60); r=await s.evaluate("(x=>[x.scrollWidth,x.clientWidth])([...document.querySelectorAll('.sheet')].pop())"); assert r[0]<=r[1],(q,r)
+
+    # ---- hard to break: quick double taps, taps as things move, and typed nonsense
+    t=await page({'settings':F['settings'],'gear':F['gear'],'workouts':F['workouts']},'train')
+    await t.evaluate("startWorkout(null);saveActive({...active,blocks:[newBlock('Plank'),newBlock('Bench Press (Barbell)')]});openSheet('live')"); await t.wait_for_timeout(100)
+    tick=t.locator('[data-block="1"] [aria-label="Log set 1"]'); await t.fill('[data-block="1"] [aria-label="Weight, set 1"]','80'); await t.fill('[data-block="1"] [aria-label="Reps, set 1"]','0')
+    await tick.dblclick(); await t.wait_for_timeout(60); x=(await J(t,'active'))['blocks'][1]['sets'][0]; assert x['done'] and x['reps']==0 and x['kg']==80,x # a double tap is one tick, and 0 stays 0
+    box='[data-block="0"] [aria-label$="set 1"] >> nth=0'; secs=t.locator('[data-block="0"] input').first
+    await secs.fill('abc'); await secs.press('Tab'); await t.wait_for_timeout(60); assert await t.is_visible('text=Type a time like 45s') and await secs.input_value()=='abc'
+    await t.click('[data-block="0"] [aria-label="Log set 1"]'); await t.wait_for_timeout(600); assert not (await J(t,'active'))['blocks'][0]['sets'][0].get('done')
+    for typed,n in(('1h',3600),('1h30',5400),('90m',5400),('45s',45),('1:30',90),('1:02:03',3723)):
+      await secs.fill(typed); await secs.press('Tab'); await t.wait_for_timeout(60); v=(await J(t,'active'))['blocks'][0]['sets'][0]['secs']; assert v==n,(typed,v)
+    # a button that removes something ignores a tap just as it turns up, or just as it arms
+    await t.click('[data-block="0"] .ty >> nth=0'); await t.click('text=Delete set'); assert len((await J(t,'active'))['blocks'][0]['sets'])==3
+    await t.wait_for_timeout(700); await t.click('text=Delete set'); await t.wait_for_timeout(60); assert len((await J(t,'active'))['blocks'][0]['sets'])==2
+    await t.evaluate("go({sheets:[]});openSheet('live')"); await t.click('.live >> text=Finish'); note=t.locator('[aria-label="Workout note"]'); a=(await note.bounding_box())['height']; await note.fill('one\ntwo\nthree\nfour'); assert (await note.bounding_box())['height']>a+40
+    await t.evaluate("discardWorkout();go({sheets:[],tab:'me'});editDay(today(),d=>d.meals.push({id:'dt',time:'12:00',note:'',photos:[],status:'done',name:'Toast',items:[{name:'Toast',quantity:1,basis:'1 slice',source:'manual',per_basis:{energy_kcal:80}}]}));openSheet('meal',{k:today(),id:'dt'})"); await t.wait_for_timeout(700)
+    await t.click('text=Delete entry'); await t.click('text=Tap again to confirm'); await t.wait_for_timeout(60); assert len((await J(t,'2026-12-28'))['meals'])==1
+    await t.wait_for_timeout(700); await t.click('text=Tap again to confirm'); await t.wait_for_timeout(60); assert not (await J(t,'2026-12-28'))['meals']
+    # goals and amounts that can't be right say so beside the box
+    await t.evaluate("go({sheets:[]});openSheet('settings')"); await t.wait_for_timeout(100); was=(await J(t,'settings'))['goals']['energy_kcal']
+    for typed in('0','-500','99999999'):
+      await t.fill('#energy_kcal',typed); await t.press('#energy_kcal','Tab'); await t.wait_for_timeout(60); assert await t.is_visible('text=Not saved') and (await J(t,'settings'))['goals']['energy_kcal']==was,typed
+    await t.click('#lbu'); await t.wait_for_timeout(60); assert (await J(t,'settings'))['lb']
+    # adding food keeps the list still, repeat taps add more, and what's picked waits until it's saved or cleared
+    await t.evaluate("go({sheets:[]});saveSettings({lb:false});openSheet('find',{photos:[]})"); await t.wait_for_timeout(100); plus=t.locator('.found .plus').first; a=await plus.bounding_box(); name=await plus.get_attribute('aria-label')
+    for _ in range(3): await t.mouse.click(a['x']+a['width']/2,a['y']+a['height']/2); await t.wait_for_timeout(80)
+    b=await plus.bounding_box(); assert abs(a['y']-b['y'])<1 and await plus.get_attribute('aria-label')==name,(a,b)
+    assert await t.locator('.basket .f').count()==1; d=(await J(t,'draft'))['new']['items']; assert len(d)==1 and d[0]['quantity']>=3*0.5,d
+    await t.evaluate("go({sheets:[],tab:'train'})"); await t.wait_for_timeout(60); await t.evaluate("go({tab:'me'})"); await t.click('text=1 food picked, not saved'); await t.wait_for_timeout(100); assert await t.locator('.basket .f').count()==1; await shot(t,'h1',844,False)
+    await t.click('text=Clear these'); await t.wait_for_timeout(100); assert not (await J(t,'draft')) and not await t.locator('.basket').count()
+    # an open app rolls over at midnight
+    await t.evaluate("go({sheets:[],tab:'me'})"); await t.clock.run_for(9*3600000); await t.wait_for_timeout(100); assert await t.evaluate('today()')=='2026-12-29'
+    await t.context.close()
     print('errors',E)
 try: asyncio.run(main())
 except BaseException as e:
