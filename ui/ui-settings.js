@@ -1,5 +1,12 @@
 'use strict';
 /* Settings and AI services. */
+/** Changes the aim, and offers calories and protein to match it. */
+function AimPicker() {
+  const a = aimOf(settings.aim), kg = lastBody('kg'), plan = profile && startingGoals({...profile, aim: a.id, weight: kg ? kg.v : profile.weight}), g = plan && plan.goals, fits = g && Math.abs((settings.goals.energy_kcal || 0) - g.energy_kcal) < 125 && Math.abs((settings.goals.protein_g || 0) - g.protein_g) < 15;
+  const use = () => { const {energy_kcal, ...rest} = g; saveProfile({...profile, aim: a.id}, false); saveSettings({goals: {...settings.goals, ...rest}}); setCalories(energy_kcal); notice('Goals updated'); };
+  return html`<${Pills} items=${AIMS.map(x => [x.id, x.name])} on=${a.id} pick=${aim => saveSettings({aim})}/><p class="hint">${a.hint}</p>
+    ${g && !fits && html`<div class="card" style="margin-top:10px"><p>Starting point for this aim: <b style="font-weight:600">${energy(g.energy_kcal)} ${energyUnit()}</b> and <b style="font-weight:600">${g.protein_g} g protein</b>.</p>${plan.held && html`<p class="warn" style="margin-top:6px">${heldText[plan.held]}</p>`}<button class="btn" style="background:var(--raise);margin-top:12px" onClick=${use}>Use these goals</button></div>`}`;
+}
 function Settings() {
   const crash = Native.crash(), ep = endpoint(), p = profile, fat = lastBody('fat'), kg = lastBody('kg');
   const setGoal = (n, v) => {
@@ -14,6 +21,7 @@ function Settings() {
     <h2>About you</h2>
     <div class="card">${p && p.age ? html`<p>${[kg ? kilos(kg.v) : `${p.approx ? 'About ' : ''}${p.weight} kg`, `${p.height} cm`, fat && `${fat.v.method === 'look' ? 'roughly ' : ''}${fat.v.pct}% body fat`].filter(Boolean).join(', ')}</p>` : html`<p>Work out goals from your size, day and training.</p>`}
       <button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('setup')}>${p && p.age ? 'Update and redo my goals' : 'Work out my goals'}</button></div>
+    <h2>Aim</h2><${AimPicker}/>
     <h2>Daily goals</h2>
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
       <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>`)}</div>
@@ -21,8 +29,6 @@ function Settings() {
     <h2>Workouts</h2><${WorkoutSettings}/>
     <h2>Morning check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Show it on Today" on=${settings.weight} set=${weight => saveSettings({weight})}/></div>
-    <${Pills} style="margin-top:12px" items=${[['gain', 'Gain muscle'], ['same', 'Stay the same']]} on=${settings.aim} pick=${aim => saveSettings({aim})}/>
-    <p class="hint">${settings.aim === 'gain' ? 'Aims for 0.25 to 0.5% of your weight a week. Faster than that tends to add fat, not extra muscle.' : 'Aims to keep your weekly average steady.'}</p>
     <h2>Creatine</h2>
     <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0})}/></div>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>

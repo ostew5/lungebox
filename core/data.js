@@ -49,7 +49,7 @@ function tables(from = '') {
   const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, goalSheet];
   const p = profile || {};
   const about = {name: 'About', cols: [c('item', 'text', '', 26), c('detail', 'text', '', 110)], rows: [['Exported', `${today()} ${hhmm(new Date())}, times are local (${Intl.DateTimeFormat().resolvedOptions().timeZone})`], ['Units', 'kg, cm, km, kcal, grams, and milligrams for sodium'], ['Blank cells', 'Not recorded. Never zero'],
-    ['Photo nutrition', 'Numbers with source "estimate" are the least certain, and photo estimates tend to run low'], ['Person', [p.sex === 'm' ? 'male' : p.sex === 'f' ? 'female' : '', p.age ? `${p.approx ? 'about ' : ''}${p.age} years` : '', p.height ? `${p.height} cm` : '', settings.aim === 'gain' ? 'aim: gain muscle slowly' : 'aim: stay the same weight'].filter(Boolean).join(', ')],
+    ['Photo nutrition', 'Numbers with source "estimate" are the least certain, and photo estimates tend to run low'], ['Person', [p.sex === 'm' ? 'male' : p.sex === 'f' ? 'female' : '', p.age ? `${p.approx ? 'about ' : ''}${p.age} years` : '', p.height ? `${p.height} cm` : '', `aim: ${aimOf(settings.aim).words}`].filter(Boolean).join(', ')],
     ['', ''], ...data.map(s => [`Sheet: ${s.name}`, `${s.about} ${s.rows.length} rows.`])]};
   const dict = {name: 'Columns', cols: [c('sheet', 'text', '', 12), c('column', 'text', '', 24), c('type', 'text', '', 11), c('meaning', 'text', '', 90)], rows: data.flatMap(s => s.cols.map(x => [s.name, x.h, {num: 'number', int: 'whole number'}[x.t] || x.t, x.d]))};
   return [about, ...data, dict];
@@ -59,7 +59,7 @@ const csvCell = v => (v === null || v === undefined ? '' : /[",\n]/.test(String(
 /** The same tables as compact text for Claude: recent weeks, without ids, links or notes on every row. */
 function snapshot(daysBack = 42) {
   const skip = {Days: [], Meals: ['meal_id', 'read_by', 'photos', 'repeat', 'description'], Workouts: ['workout_id', 'from'], Sets: ['workout_id', 'equipment', 'exercise_order', 'superset'], Equipment: ['added', 'brand', 'model'], Strength: [], Body: []}, all = tables(shift(today(), -daysBack));
-  const p = profile || {}, out = [`Today is ${today()} ${hhmm(new Date())}. The tables cover the last ${daysBack} days. Today is not finished.`, `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: settings.aim, goals: settings.goals})}`];
+  const p = profile || {}, out = [`Today is ${today()} ${hhmm(new Date())}. The tables cover the last ${daysBack} days. Today is not finished.`, `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals})}`];
   for (const s of all) if (skip[s.name] && s.rows.length) {
     const keep = s.cols.map((c, i) => i).filter(i => !skip[s.name].includes(s.cols[i].h) && s.rows.some(r => r[i] !== null && r[i] !== undefined && r[i] !== ''));
     out.push(`\n${s.name}: ${s.about}\n${keep.map(i => s.cols[i].h).join(',')}\n${s.rows.slice(-600).map(r => keep.map(i => csvCell(s.cols[i].t === 'datetime' && r[i] ? hhmm(new Date(r[i])) : r[i])).join(',')).join('\n')}`);
@@ -81,14 +81,14 @@ async function reviewWorkout(id) {
   editSaved(id, c => { c.review = {status: 'working'}; });
   try {
     const past = training.list.filter(v => v.start < w.start && blocksOf(v).some(b => names.has(b.ex))).slice(-5).map(v => ({date: dayKey(new Date(v.start)), sets: lines(v)}));
-    const r = await reviewSession({date: k, title: w.title, minutes: Math.round((w.end - w.start) / 60000), sets: lines(w), note: w.note || ''}, past, {food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: settings.aim}, smartModel(), send);
+    const r = await reviewSession({date: k, title: w.title, minutes: Math.round((w.end - w.start) / 60000), sets: lines(w), note: w.note || ''}, past, {food_before: x.fuel ? {carbs_g_in_4h: Math.round(x.fuel.carbs4), kcal_in_24h: Math.round(x.fuel.kcal24), hours_since_meal: round(x.fuel.since)} : 'not enough logged', morning_check_in: checkInBrief(k), aim: aimOf(settings.aim).words}, smartModel(), send);
     editSaved(id, c => { c.review = {...r, status: 'done'}; });
   } catch (e) { editSaved(id, c => { c.review = {status: 'failed', error: e.message}; }); }
 }
 let draftPlan = null; // routines Claude suggested, until they're saved or dismissed
 async function planRoutines(ask) {
   draftPlan = {status: 'working', ask}; redraw();
-  const recent = [...new Set(tracked().slice(-20).flatMap(w => blocksOf(w).map(b => b.ex)))], context = {sex: (profile || {}).sex, age: (profile || {}).age, weight_kg: (profile || {}).weight, aim: settings.aim, exercises_done_recently: recent};
+  const recent = [...new Set(tracked().slice(-20).flatMap(w => blocksOf(w).map(b => b.ex)))], context = {sex: (profile || {}).sex, age: (profile || {}).age, weight_kg: (profile || {}).weight, aim: aimOf(settings.aim).words, exercises_done_recently: recent};
   try { draftPlan = {...(await buildRoutines(ask, context, allExercises().map(e => e.name), smartModel(), send)), status: 'done', ask}; } catch (e) { draftPlan = {status: 'failed', error: e.message, ask}; }
   redraw();
 }

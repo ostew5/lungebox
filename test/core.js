@@ -30,6 +30,7 @@ const ans=(fat,it=raw())=>JSON.stringify({stop_reason:'end_turn',content:[{type:
  A.equal(W.weightTrend({},key(0)).ready,false);A.equal(W.weightTrend(E(.3,10),key(0)).ready,false);
  let t=W.weightTrend(E(.3),key(0));A(t.ready&&Math.abs(t.perWeek-.3)<.06,t.perWeek);A.equal(W.weightTrend(E(.3),key(0),key(-5)).ready,false);
  const v=(per,o)=>W.weightAdvice({trend:W.weightTrend(E(per),key(0)),aim:'gain',goal:2800,eaten:2800,days:14,creatineNew:false,...o});
+ {const L=(per,o)=>v(per,{aim:'lose',goal:2100,eaten:2100,...o}),C=(per,o)=>v(per,{aim:'recomp',goal:2300,eaten:2300,...o});A.equal(L(-.5).kind,'good');A.deepEqual(L(0),{kind:'lower',to:1950});A.deepEqual(L(-1.2),{kind:'raise',to:2250});A.equal(L(-1.2,{eaten:1700}).kind,'eat');A.equal(L(0,{goal:1600,eaten:1600}).kind,'fast','never cut below 1500');A.equal(C(-.2).kind,'good');A.equal(C(0).kind,'good');A.equal(C(-.8).kind,'raise');A.equal(C(.4).kind,'lower')}
  A.equal(v(.3).kind,'good');A.deepEqual(v(0),{kind:'raise',to:2950});A.equal(v(0,{eaten:2300}).kind,'eat');A.equal(v(0,{days:4}).kind,'log');A.equal(v(1,{creatineNew:true}).kind,'water');A.deepEqual(v(1),{kind:'lower',to:2650});A.equal(v(1,{eaten:3200}).kind,'over');A.equal(v(1,{goal:1850,eaten:1850}).kind,'fast');A.equal(v(0,{goal:0}).kind,'slow');A.equal(v(0,{aim:'same'}).kind,'good');
  // weight storage, goal change restarts the trend, backup round trip, old data opens
  const e=E(0),b=app({settings:JSON.stringify({goals:{energy_kcal:2800}}),weight:JSON.stringify({entries:e})});

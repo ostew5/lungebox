@@ -60,20 +60,27 @@ function CheckIn({s: {k}}) {
 
 /* ---------- weight trend ---------- */
 const signed = v => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} kg`;
+/** The weekly change you're after, in words. */
+function aimText(kg) {
+  const [lo, hi] = weightTarget(settings.aim, kg), n = v => Math.abs(v).toFixed(1);
+  return {gain: `gaining ${n(lo)} to ${n(hi)} kg a week`, lose: `losing ${n(hi)} to ${n(lo)} kg a week`, recomp: `holding steady or losing up to ${n(lo)} kg a week`}[settings.aim] || 'staying about the same';
+}
 function adviceText({trend, eaten, advice}) {
-  const [lo, hi] = weightTarget(settings.aim, trend.ready ? trend.avg : 0), aim = settings.aim === 'gain' ? `${lo.toFixed(1)} to ${hi.toFixed(1)} kg a week` : 'staying about the same', kc = v => `${energy(v)} ${energyUnit()}`;
+  const aim = aimText(trend.ready ? trend.avg : 0), kc = v => `${energy(v)} ${energyUnit()}`, losing = settings.aim === 'lose' || settings.aim === 'recomp', low = losing ? 'Losing faster than your aim of' : 'Below your aim of', high = settings.aim === 'lose' ? 'Losing slower than your aim of' : settings.aim === 'recomp' ? 'Gaining, when your aim is' : 'Faster than your aim of';
   return {
     wait: `Weigh in a few times a week. The trend needs ${[trend.needCount && `${trend.needCount} more ${trend.needCount === 1 ? 'weigh-in' : 'weigh-ins'}`, trend.needDays && `${trend.needDays} more ${trend.needDays === 1 ? 'day' : 'days'}`].filter(Boolean).join(' over ')}.`,
-    good: `Right on track. You're aiming for ${aim}, so keep your calories where they are.`,
-    slow: `Below your aim of ${aim}. Set a calorie goal and it can suggest a change.`, fast: `Faster than your aim of ${aim}.`,
+    good: `Right on track. You're aiming for ${aim}, so keep your calories where they are.${settings.aim === 'recomp' ? " Muscle up and fat down can cancel out on the scale, so check your waist and your lifts too." : ''}`,
+    slow: `${low} ${aim}. Set a calorie goal and it can suggest a change.`, fast: `${high} ${aim}.`,
     log: `Outside your aim of ${aim}, but only ${advice.days} of the last 14 days are logged. Log a few more before changing anything.`,
-    eat: `Below your aim of ${aim}, but you're averaging ${kc(eaten)}, under your ${kc(settings.goals.energy_kcal || 0)} goal. Try reaching that first.`,
-    over: `Faster than your aim of ${aim}. You're averaging ${kc(eaten)}, over your goal, so try sticking closer to it first.`,
-    raise: `Below your aim of ${aim}, even though you're reaching your calories. A small increase should help.`,
-    lower: `Faster than your aim of ${aim}. The extra is more likely to be fat than muscle, so a small cut makes sense.`,
-    water: `Faster than your aim of ${aim}, but creatine can add water weight in the first month. Give it time before changing anything.`,
+    eat: `${low} ${aim}, and you're averaging ${kc(eaten)}, under your ${kc(settings.goals.energy_kcal || 0)} goal. Try reaching that first.`,
+    over: `${high} ${aim}. You're averaging ${kc(eaten)}, over your goal, so try sticking closer to it first.`,
+    raise: losing ? `${low} ${aim}, even though you're eating to your goal. Eating a little more helps keep your muscle.` : `${low} ${aim}, even though you're reaching your calories. A small increase should help.`,
+    lower: losing ? `${high} ${aim}, even though you're eating to your goal. A small cut should help.` : `${high} ${aim}. The extra is more likely to be fat than muscle, so a small cut makes sense.`,
+    water: `${high} ${aim}, but creatine can add water weight in the first month. Give it time before changing anything.`,
   }[advice.kind];
 }
+/** Why a calorie goal isn't as low as the aim would suggest. */
+const heldText = {light: "You're already light for your height, so this keeps you at maintenance rather than cutting. If you want to lose weight, talk to a doctor or dietitian first.", floor: "This stops at the lowest that's sensible without medical advice, so any loss will be slower."};
 function WeightCard() {
   const list = weighIns(weights()), T = dayNo(today());
   if (!list.length) return html`<h2>Weight</h2><div class="card"><p class="grey">Add your weight in a few morning check-ins a week and your trend will show here.</p></div>`;
@@ -117,7 +124,7 @@ function Setup() {
   };
   return html`<div class="sheet"><main><div class="top"><button class="round" aria-label="Back" onClick=${() => (step ? setStep(step - 1) : closeSheet())}><${Icon} n="back"/></button><h1 style="font-size:22px">${steps[step]}</h1><button class="grey" style="min-height:44px;padding:0 4px" onClick=${() => closeSheet()}>Skip</button></div>
     <div class="prog" aria-label=${`Step ${step + 1} of 5`}>${steps.map((x, i) => html`<i class=${i <= step ? 'on' : ''}/>`)}</div>
-    ${step === 0 && html`<${Choice} on=${p.aim === 'gain'} name="Gain muscle" about="A small calorie surplus, enough to grow without much extra fat" pick=${() => set({aim: 'gain'})}/><${Choice} on=${p.aim === 'same'} name="Stay the same weight" about="Eat about what you burn" pick=${() => set({aim: 'same'})}/>`}
+    ${step === 0 && AIMS.map(a => html`<${Choice} key=${a.id} on=${p.aim === a.id} name=${a.name} about=${a.about} pick=${() => set({aim: a.id})}/>`)}
     ${step === 1 && html`<div class="seg" role="group" aria-label="How exact"><button aria-pressed=${p.approx} class=${p.approx ? 'on' : ''} onClick=${() => set({approx: true})}>Approximate</button><button aria-pressed=${!p.approx} class=${p.approx ? '' : 'on'} onClick=${() => set({approx: false, ...(p.approx ? {age: me.age, height: me.height, weight: me.weight} : {})})}>Exact</button></div>
       <p class="hint" style="margin:0 0 14px">${p.approx ? 'Rough numbers are fine to start. Your weight trend corrects them later.' : 'Your weight is also saved as today\'s weigh-in.'}</p>
       ${(found.weight || found.height) && html`<button class="btn" style="margin-bottom:14px" onClick=${() => set({approx: false, age: me.age, height: found.height || me.height, weight: found.weight || me.weight})}>Use ${[found.height && `${found.height} cm`, found.weight && `${found.weight} kg`].filter(Boolean).join(' and ')} from Health Connect</button>`}
@@ -129,7 +136,8 @@ function Setup() {
     ${step === 2 && html`<p class="grey" style="margin-bottom:12px">Outside the gym, most days are</p>${DAYS.map(d => html`<${Choice} on=${p.day === d.id} name=${d.name} about=${d.about} pick=${() => set({day: d.id})}/>`)}
       <h2>Gym sessions a week</h2><div class="pills">${[0, 1, 2, 3, 4, 5, 6, 7].map(x => html`<button class=${'pill num ' + (p.sessions === x ? 'on' : '')} aria-pressed=${p.sessions === x} onClick=${() => set({sessions: x})}>${x}</button>`)}</div>`}
     ${step === 3 && html`<p class="grey" style="margin-bottom:12px">Optional. A measured number sharpens your calorie estimate a little.</p><${FatPicker} v=${p} set=${set} sex=${p.sex} height=${me.height} ask=${!me.sex} none="Skip this"/>`}
-    ${step === 4 && (plan ? html`<div class="card"><p class="grey">Daily calories</p><p class="read" style="margin:4px 0"><b style="font-size:34px">${energy(plan.goals.energy_kcal)}</b> <span class="grey">${energyUnit()}</span></p><p class="grey">Likely between ${energy(plan.low)} and ${energy(plan.high)}. Staying the same weight should take about ${energy(plan.maintain)}.</p></div>
+    ${step === 4 && (plan ? html`<div class="card"><p class="grey">Daily calories</p><p class="read" style="margin:4px 0"><b style="font-size:34px">${energy(plan.goals.energy_kcal)}</b> <span class="grey">${energyUnit()}</span></p><p class="grey">Likely between ${energy(plan.low)} and ${energy(plan.high)}. Staying the same weight should take about ${energy(plan.maintain)}.</p>${plan.held && html`<p class="warn" style="margin-top:8px">${heldText[plan.held]}</p>`}</div>
+        ${p.aim === 'recomp' && html`<p class="hint">This only works with regular lifting${p.sessions < 2 ? ', so aim for at least 2 sessions a week' : ''}. Expect slow changes. If you get lean or stall for a couple of months, switch to one aim at a time. Research: <a href="https://link.springer.com/article/10.1007/s00421-026-06209-6" target="_blank" rel="noopener noreferrer">2026 trial</a>, <a href="https://doi.org/10.1080/15502783.2026.2743880" target="_blank" rel="noopener noreferrer">2026 review</a></p>`}
         <div class="card tight" style="margin-top:12px">${NUTRIENTS.slice(1).filter(x => plan.goals[x.k]).map(x => html`<div class="f"><span class="l">${x.name}<small>${{protein_g: `Anywhere from ${plan.protein[0]} to ${plan.protein[1]} g works`, carbs_g: 'Flexible, fills the rest', fat_g: 'About 28% of calories', fibre_g: 'Australian target. Build up gradually', saturated_fat_g: 'Under 10% of calories', sodium_mg: 'Australian target'}[x.k]}</small></span>${settings.goals[x.k] && Math.round(settings.goals[x.k]) !== plan.goals[x.k] ? html`<span class="grey">${amount(x, settings.goals[x.k])} →</span>` : ''}<b style="font-weight:600">${amount(x, plan.goals[x.k])}</b></div>`)}</div>
         <p class="hint">${plan.usesLean ? 'Based on your lean mass (Cunningham formula), your day and your training.' : 'Based on your size and age (Mifflin-St Jeor formula), your day and your training.'} It's a starting point. After two weeks of weigh-ins, your own trend is better than any formula.</p>
         <p class="hint">If you're pregnant, have a kidney condition or diabetes, or have had an eating disorder, talk to your doctor or a dietitian before using these.</p>

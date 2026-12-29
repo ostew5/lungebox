@@ -28,7 +28,23 @@ const DAYS = [{id: 'sit', name: 'Mostly sitting', about: 'Desk, study, driving',
 const to = (v, step) => Math.round(v / step) * step;
 const profileOk = p => !!p && p.age >= 18 && p.age <= 100 && p.height >= 120 && p.height <= 230 && p.weight >= 35 && p.weight <= 300;
 
-/** Starting goals, or null if there isn't enough to go on. */
+/* What you're after. rate = weekly weight change to look for, as a share of body weight. protein = grams per kg: the goal, and the range that works.
+   Recomposition (muscle up, fat down) rests on a 10-week trial from 2026 (30 trained lifters, about 250 kcal under maintenance or right at it, 2.5 g/kg protein)
+   and a 2026 review (modest deficit, 1.6 to 2.4 g/kg, works best for people new to lifting or with more fat to lose).
+   A bigger deficit gets in the way: around 500 kcal a day cancelled muscle gain in a 2021 meta-analysis, so losing weight stops there. */
+const AIMS = [
+  {id: 'gain', name: 'Gain muscle', about: 'A small calorie surplus, enough to grow without much extra fat', words: 'gain muscle slowly in a small surplus', rate: [0.0025, 0.005], protein: [1.8, 1.6, 2.2],
+    hint: 'Aims for 0.25 to 0.5% of your weight a week. Faster than that tends to add fat, not extra muscle.'},
+  {id: 'recomp', name: 'Gain muscle and lose weight', about: 'About 10% under what you burn, with high protein and regular lifting. Works best if you\'re new to lifting or have fat to lose', words: 'gain muscle and lose fat at the same time (body recomposition): a small deficit, high protein, lifting', rate: [-0.005, 0.001], protein: [2.2, 1.6, 2.4],
+    hint: 'Your weight should hold steady or drift down slowly. The scale can miss progress here, so watch your waist and your lifts too.'},
+  {id: 'lose', name: 'Lose weight', about: 'About 20% under what you burn, with high protein to protect muscle', words: 'lose weight steadily while keeping muscle: moderate deficit, high protein', rate: [-0.01, -0.003], protein: [2.2, 1.8, 2.7],
+    hint: 'Aims to lose 0.3 to 1% of your weight a week. Faster than that costs more muscle.'},
+  {id: 'same', name: 'Stay the same weight', about: 'Eat about what you burn', words: 'stay the same weight', rate: [-0.002, 0.002], protein: [1.8, 1.6, 2.2], hint: 'Aims to keep your weekly average steady.'},
+];
+const aimOf = id => AIMS.find(a => a.id === id) || AIMS[0];
+const LEAST = 1500; // CHOICE: never suggests fewer calories than this, or than your body uses at rest
+
+/** Starting goals, or null if there isn't enough to go on. held = why a deficit was reduced or left out, or ''. */
 function startingGoals(p) {
   if (!profileOk(p)) return null;
   // A measured body fat gives lean mass, which predicts resting energy better. A guess by eye would add error instead.
@@ -36,13 +52,16 @@ function startingGoals(p) {
   const rest = lean ? 370 + 21.6 * lean : 10 * p.weight + 6.25 * p.height - 5 * p.age + ({m: 5, f: -161}[p.sex] ?? -78);
   const day = DAYS.find(d => d.id === p.day) || DAYS[1];
   const maintain = rest * day.x + p.sessions * p.weight * 0.45; // about an hour of lifting each
-  const extra = p.aim === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : 0, kcal = to(maintain + extra, 50);
+  const aim = aimOf(p.aim), bmi = p.weight / (p.height / 100) ** 2, light = bmi < (aim.id === 'lose' ? 20 : 18.5);
+  const extra = aim.id === 'gain' ? Math.min(350, Math.max(150, maintain * 0.09)) : light ? 0 : aim.id === 'recomp' ? -Math.min(300, Math.max(150, maintain * 0.1)) : aim.id === 'lose' ? -Math.min(500, maintain * 0.2) : 0;
+  const floor = Math.max(LEAST, rest), low = extra < 0 && maintain + extra < floor, kcal = low ? to(Math.min(maintain, floor), 50) : to(maintain + extra, 50);
+  const held = (aim.id === 'lose' || aim.id === 'recomp') && light ? 'light' : low ? 'floor' : '';
   // Above a BMI of 27 protein is set from a reference weight, because fat mass doesn't raise the need for it.
-  const base = Math.min(p.weight, 27 * (p.height / 100) ** 2), protein = to(base * 1.8, 5), fat = to(kcal * 0.28 / 9, 5);
+  const base = Math.min(p.weight, 27 * (p.height / 100) ** 2), protein = to(base * aim.protein[0], 5), fat = to(kcal * 0.28 / 9, 5);
   const give = p.approx ? 0.15 : 0.1;
-  return {maintain: to(maintain, 50), low: to(kcal * (1 - give), 50), high: to(kcal * (1 + give), 50), usesLean: !!lean,
-    protein: [to(base * 1.6, 5), to(base * 2.2, 5)],
+  return {maintain: to(maintain, 50), low: to(kcal * (1 - give), 50), high: to(kcal * (1 + give), 50), usesLean: !!lean, held,
+    protein: [to(base * aim.protein[1], 5), to(base * aim.protein[2], 5)],
     goals: {energy_kcal: kcal, protein_g: protein, carbs_g: to((kcal - protein * 4 - fat * 9) / 4, 5), fat_g: fat, fibre_g: {m: 38, f: 28}[p.sex] || 30, saturated_fat_g: Math.floor(kcal * 0.1 / 9), sodium_mg: 2000}};
 }
 
-if (typeof module !== 'undefined') module.exports = {tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk};
+if (typeof module !== 'undefined') module.exports = {AIMS, aimOf, tapeFat, FAT_METHODS, lookFat, DAYS, startingGoals, profileOk};
