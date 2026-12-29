@@ -197,20 +197,20 @@ function capacity(m, ex, live) {
   const z = [...dayZ(live.day || {}), done, Math.min(3, r.w.reduce((t, w, g) => t + w * tired[g], 0) / 6)], g = guess(L, s, look(L, r, z));
   return {y: g.y + r.base, sd: Math.sqrt(g.v), before, done};
 }
-const REST = 2; // CHOICE: aim to finish a set with about two reps left
-const repsAt = (c, load) => (Math.exp(c.y) / load - 1) * 30 - REST;
+const REST = 2; // aim to finish a set with about two reps left, unless the goal says otherwise
+const repsAt = (c, load, rest = REST) => (Math.exp(c.y) / load - 1) * 30 - rest;
 /** The weight for the next set. was = the weight last used, extra = bodyweight already being lifted.
  *  did = reps done with it last time, if you didn't say how hard it was. Then the only way to find out is to ask for one more. */
-function pickWeight(c, {lo, hi, step, was = null, extra = 0, did = null}) {
+function pickWeight(c, {lo, hi, step, was = null, extra = 0, did = null, rest = REST}) {
   const care = c.before < 1 ? 0.8 : c.before < 2 ? 0.4 : 0, // CHOICE: how far below its best guess to stay while a machine is new
-     at = (k, reps) => Math.exp(c.y + k * c.sd) / (1 + (reps + REST) / 30) - extra;
+     at = (k, reps) => Math.exp(c.y + k * c.sd) / (1 + (reps + rest) / 30) - extra;
   const snap = (v, f = Math.round) => Math.max(0, Math.round(f(v / step) * step * 100) / 100), low = snap(at(-1, hi)), high = snap(at(1, lo));
-  if (was !== null) { const r = repsAt(c, was + extra), more = did === null ? r : Math.max(r, did + 1); if ((r >= lo - 0.5 || (did !== null && did >= lo)) && r < hi + 1 && more < hi + 1) return {kg: was, reps: Math.max(lo, Math.min(hi, Math.round(more))), low, high, same: true}; }
+  if (was !== null) { const r = repsAt(c, was + extra, rest), more = did === null ? r : Math.max(r, did + 1); if ((r >= lo - 0.5 || (did !== null && did >= lo)) && r < hi + 1 && more < hi + 1) return {kg: was, reps: Math.max(lo, Math.min(hi, Math.round(more))), low, high, same: true}; }
   // Moving up starts at the bottom of the rep range, moving down or starting out in the middle of it.
-  const up = was !== null && Math.max(repsAt(c, was + extra), did === null ? 0 : did + 1) >= hi + 1, reps = up ? lo : Math.round((lo + hi) / 2);
+  const up = was !== null && Math.max(repsAt(c, was + extra, rest), did === null ? 0 : did + 1) >= hi + 1, reps = up ? lo : Math.round((lo + hi) / 2);
   let kg = snap(at(-care, reps), care ? Math.floor : Math.round);
   if (up && kg <= was) kg = snap(was + step);
-  const r = repsAt({...c, y: c.y - care * c.sd}, Math.max(step, kg + extra));
+  const r = repsAt({...c, y: c.y - care * c.sd}, Math.max(step, kg + extra), rest);
   return {kg, reps: Math.max(1, up ? lo : lo - 3, Math.min(hi, Math.round(r))), low, high, same: false};
 }
 

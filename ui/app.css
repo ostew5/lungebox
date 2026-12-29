@@ -187,3 +187,6 @@ main:has(~.livebar){padding-bottom:96px}
 .bodies{display:flex;justify-content:center;gap:8px}.bodies figure{flex:1;max-width:170px;text-align:center}.bodies svg{width:100%}.bodies figcaption{color:var(--grey);font-size:14px;margin-top:4px}.bodies .tap{cursor:pointer}
 .scale{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--grey);margin:14px 0 10px}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#48484a 0 6%,rgb(36,82,129) 6%,rgb(120,200,255))}
 .gymb{text-align:left;min-height:44px}.live main>.gymb{display:flex;align-items:center;gap:4px;font-weight:600}.gadd{display:flex;gap:10px;margin-top:12px;align-items:stretch}.gadd input{flex:1;min-width:0}.gadd .btn{width:auto;margin:0;padding:0 20px}
+.rr{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 10px;font-size:14px}.rr button{color:var(--blue);min-height:36px;font-weight:600}.rr.off{background:rgba(255,159,10,.12);border-radius:12px;margin:0 16px 10px;padding:10px 14px;justify-content:space-between}.rr.off p{flex:1;min-width:150px}
+.goalc button{display:flex;align-items:center;width:100%;text-align:left}.goalc button span{flex:1}.goalc small{display:block;color:var(--grey)}.warnc{margin-top:12px;border-left:3px solid var(--warn)}.warnc p{margin-top:4px}.hint a{color:var(--blue)}
+.nx{padding:10px 0}
