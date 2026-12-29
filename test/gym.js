@@ -144,5 +144,21 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
   p=after(82.5,8);A.equal(p.kg,82.5,'a matched set keeps the weight');A(p.reps<=8);}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
+ // ---- a damaged file: rows with no name, date or number are counted and left out, and nothing is called "undefined"
+ {const b=app({settings:'{}'});b.g.t='title,start_time,end_time,exercise_title,set_type,weight_kg,reps,rpe\n"Broke","3 Feb 2026, 10:00","","Broken Press","normal","50","5","12"\n"Broke","4 Feb 2026, 10:00","4 Fe\n\u0000\u0001garbage,,,\n"Broke","notadate","x","Broken Press","normal","abc","-3",""\n"Broke","5 Feb 2026, 10:00","","Broken Press","normal","abc","-3",""';
+  b.run('startImport(t)');A.equal(b.run('incoming.unread'),4);A.equal(b.run('incoming.list.length'),1);A.equal(b.run('incoming.list[0].sets[0].rpe'),null,'RPE over 10 is dropped');b.run('saveImport(true)');
+  A.deepEqual(J(b.run('gear.list.map(g=>g.name)')),['Broken Press']);A(!/undefined/.test(b.run("snapshot('bench press progress')")));
+  b.g.t='title,start_time,exercise_title,weight_kg,reps\nx,notadate,Press,50,5';b.run('startImport(t)');A.equal(b.run('incoming.status'),'failed');A.match(b.run('incoming.error'),/1 left out/);}
+ // ---- what an older version saved from such a file is cleaned up on the way in
+ {const b=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[{id:'u',name:'undefined',kind:'w',start:{}},{id:'g',name:'Squat',kind:'w',start:{},equip:'Barbell'}]}),workouts:JSON.stringify({list:[{id:'bad',start:1,end:2,from:'hevy',sets:[{kg:null,reps:-3}]},{id:'ok',start:5,end:9,from:'hevy',sets:[{ex:'Squat',kg:-5,reps:5},{reps:5}]}]})});
+  A.deepEqual(J(b.run('gear.list.map(g=>g.name)')),['Squat']);const w=JSON.parse(b.F.workouts).list;A.deepEqual(w.map(x=>x.id),['ok']);A.equal(w[0].sets.length,1);A.equal(w[0].sets[0].kg,null);
+  A.equal(b.run('csvCell({toString:1})'),'"{""toString"":1}"');b.run('tables()');}
+ // ---- day or month first: a part over 12 settles the column, otherwise the locale, and it can be switched
+ {const head='title,start_time,exercise_title,weight_kg,reps\n',rows=l=>head+l.map(d=>`x,${d} 10:00,Date Press,50,5`).join('\n'),b=app(),days=()=>J(b.run('incoming.list.map(w=>new Date(w.start).toDateString().slice(4,10))'));
+  b.g.t=rows(['13/01/2026','05/02/2026','01/25/2026']);b.run('startImport(t)');A.deepEqual(days(),['Jan 13','Jan 25','Feb 05']);A.equal(b.run('incoming.order.ambiguous'),false);
+  b.g.t=rows(['05/02/2026']);b.run('startImport(t)');A.equal(b.run('incoming.order.ambiguous'),true);const was=days();b.run('incoming.redo(!incoming.dayFirst)');A.notDeepEqual(days(),was);
+  A.equal(b.run("dateOrder(['05/02/2026'],'en-AU').dayFirst"),true);A.equal(b.run("dateOrder(['05/02/2026'],'en-US').dayFirst"),false);}
+ // ---- a workout with an exercise in it twice counts it once
+ {const b=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[{id:'g',name:'Squat',kind:'w',start:{Quads:1},equip:'Barbell'}]}),workouts:JSON.stringify({list:[{id:'w',start:5,end:9,from:'forkcast',blocks:[{id:'a',ex:'Squat',sets:[{type:'normal',kg:50,reps:5,done:1}]},{id:'b',ex:'Squat',sets:[{type:'normal',kg:50,reps:5,done:2}]}]}]})});A.equal(b.run('allExercises()[0].used.n'),1);}
  console.log(`gym ok. Simulated lifters: off by ${(me/6*100).toFixed(1)}%, repeating last time ${(rep/6*100).toFixed(1)}%`);
 })().catch(e=>{console.error(e);process.exit(1)});

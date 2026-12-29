@@ -175,5 +175,12 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   A.equal(r.run('likelyNext().name'),'Pull','Push was done today');A.equal(r.run('kgText(1234.5)'),'1,234.5 kg');
   A.equal(r.run("warmupKg('Bench Press (Barbell)',43.75)"),42.5);A.equal(r.run("warmupKg('Bicep Curl (Dumbbell)',7)"),7);
   A.equal(r.run("restAfter({rest:180},{type:'warmup'})"),60);A.equal(r.run("restAfter({rest:30},{type:'warmup'})"),30);A.equal(r.run("restAfter({rest:180},{type:'normal'})"),180);}
+ // ---- a typed 0 is a missed set: kept as 0, no volume or record, and the weight comes down
+ {const gear=JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[{id:'g',name:'Squat (Barbell)',type:'Squat (Barbell)',kind:'w',equip:'Barbell',start:{Quads:1},step:2.5}]}),m=app({gear,settings:'{}'}),B=(reps,o={})=>({type:'normal',kg:100,reps,done:1,...o});
+  m.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Squat (Barbell)')]})");m.run('Object.assign(active.blocks[0].sets[0],{kg:100,reps:0})');A.equal(m.run('logSet(0,0)'),true);A.equal(m.run('active.blocks[0].sets[0].reps'),0);
+  A(m.run('hintFor(active.blocks[0],1).kg<100'),'the next set asks for less');A.notEqual(m.run('hintFor(active.blocks[0],1).reps'),0);A.equal(m.run('asksLeft(active.blocks[0],0)'),false);
+  A.equal(m.run("setText(active.blocks[0].sets[0],'w')"),'100 kg × 0');A.equal(W.complete({kg:0,reps:0},'w'),true);A.equal(W.complete({secs:0},'t'),true);A.equal(W.complete({reps:null},'b'),false);A.equal(W.complete({reps:5,bad:{reps:'x'}},'b'),false);
+  m.run('finishWorkout(false)');A.equal(m.run('volume(training.list[0])'),0);A.equal(m.run('Object.keys(bests(training.list[0])).length'),0);A.equal(m.run('training.list[0].blocks[0].sets[0].reps'),0);
+  const last={block:{sets:[B(0)]}};A(W.suggest1(last,{hi:8},{kind:'w',name:'Squat'}).kg<100);A(W.suggest1({block:{sets:[B(0,{kg:20})]}},{hi:8},{kind:'w',name:'Assisted Pull Up'}).kg>20);}
  fs.writeFileSync('/tmp/f.xlsx',Buffer.from(a.g.file,'base64'));console.log('train ok');
 })().catch(e=>{console.error(e);process.exit(1)});

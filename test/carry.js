@@ -14,4 +14,7 @@ A.equal(o([d(1,4000)],{aim:'lose',hard:true}),0,'a hard day is never lowered');A
 A.equal(o([d(1,1900,false),d(2,3939)],{aim:'gain'}),0);A.equal(o([d(1,1900,false),d(2,3939)],{aim:'lose'}),-210);A.equal(o([d(2,3939)],{aim:'same'}),-210);
 // with a goal, "to go" and "over" are counted from the goal the person sees, though on target is still the range
 A.deepEqual(C.standing(165,{lo:2600,hi:3000},2800),{state:'togo',by:2635});A.deepEqual(C.standing(3100,{lo:2600,hi:3000},2800),{state:'over',by:300});A.equal(C.standing(2650,{lo:2600,hi:3000},2800).state,'in');
+// a day with a meal still being worked out isn't complete yet, whatever it was marked
+{const meal=(status,items)=>({time:'18:00',status,...(items?{items:[{quantity:1,per_basis:{energy_kcal:3000}}]}:{})}),done=meal('done',true);
+ A.equal(C.looksWhole({complete:true,meals:[done,meal('working')]}),false);A.equal(C.fullDay({meals:[done,meal('working')]},2000),false);A.equal(C.fullDay({meals:[done,meal('failed')]},2000),false);A.equal(C.looksWhole({complete:true,meals:[done,meal('failed')]}),true);A.equal(C.fullDay({meals:[done]},2000),true);}
 console.log('carry ok');
