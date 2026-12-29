@@ -11,11 +11,13 @@ const herePlace = () => { const p = freshPlace(); return p ? {lat: Math.round(p.
 const training1 = () => !!active && !active.editing;
 /** The gym of the workout in progress, or the last one used. */
 const gymNow = () => (active ? active.gym || null : gear.gym);
-function locateGym() { if (placing) return; placing = 'yes'; placeNote = ''; redraw(); Native.locate(); }
+/** asked: you pressed a button to say this is about where you are now, so a gym you name next is here even without a workout running. */
+function locateGym(asked) { if (placing) return; placing = asked === true ? 'asked' : 'yes'; placeNote = ''; redraw(); Native.locate(); }
 window.onPlace = (status, json) => {
+  const asked = placing === 'asked';
   placing = '';
   if (status === 'ok') {
-    place = {...JSON.parse(json), at: Date.now()};
+    place = {...JSON.parse(json), at: Date.now(), asked};
     const g = place.acc <= 500 ? gymAt(place, gear.gyms) : null;
     if (place.acc > 500) placeNote = 'Only a rough location came back. Allow precise location, or pick your gym above.';
     else if (g) placeNote = `Looks like ${g.name}.`;
@@ -31,7 +33,7 @@ function pickGym(id) {
   placeNote = '';
   const spot = herePlace(), g = gear.gyms.find(x => x.id === id);
   if (training1()) saveActive({...active, gym: id, gymPicked: true}); else if (active) saveActive({...active, gym: id});
-  saveGear({gym: id, ...(g && !g.spot && spot && training1() ? {gyms: gear.gyms.map(x => (x.id === id ? {...x, spot} : x))} : {})});
+  saveGear({gym: id, ...(g && !g.spot && spot && (training1() || place.asked) ? {gyms: gear.gyms.map(x => (x.id === id ? {...x, spot} : x))} : {})});
 }
 /** Adds a gym by name, or finds the one already called that. Returns its id. */
 function gymNamed(name) {

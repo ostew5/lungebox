@@ -15,14 +15,18 @@ const blankGear = (name, equip = 'Machine') => ({name, type: null, equip, kind: 
 
 /** Check and change everything about an item before it's saved. */
 function GearForm({d, photo, save, text}) {
-  const [g, setG] = useState({gym: gymName(gymNow()), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), real = g.kind === 'w' || g.kind === 'b';
+  const [g, setG] = useState({gym: gymName(gymNow()), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), auto = gymName(gymNow()), [typed, setTyped] = useState(false), real = g.kind === 'w' || g.kind === 'b';
+  // The gym fills itself in once it's known, unless you're editing or have typed one.
+  useEffect(() => { if (!d.id && !free && settings.locate && !freshPlace()) locateGym(); }, []);
+  useEffect(() => { if (!d.id && !typed && auto && auto !== g.gym) put({gym: auto}); }, [auto]);
   const map = startMap(g.main, g.help), turn = m => put(g.main.includes(m) ? {main: g.main.filter(x => x !== m), help: [...g.help, m]} : g.help.includes(m) ? {help: g.help.filter(x => x !== m)} : {main: [...g.main, m]});
   const need = !g.name.trim() ? 'Give it a name' : real && !g.main.length ? 'Pick at least one main muscle' : '';
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
     <div class="card tight"><div class="f"><label for="gn">Name</label><input id="gn" class="wide" value=${g.name} onInput=${e => put({name: e.target.value})}/></div>
-      ${!free && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder="Which gym?" value=${g.gym} onInput=${e => put({gym: e.target.value})}/></div>`}
+      ${!free && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder=${placing ? 'Finding your gym' : 'Which gym?'} value=${g.gym} onInput=${e => { setTyped(true); put({gym: e.target.value}); }}/></div>`}
       ${g.kind === 'w' && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}</div>
-    ${!free && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => put({gym})}/>`}
+    ${!free && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => { setTyped(true); put({gym}); }}/>`}
+    ${!free && !d.id && !g.gym && html`<button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${() => { if (!settings.locate) saveSettings({locate: true}); locateGym(true); }}>${placing ? 'Finding where you are' : 'Use my location'}</button>${placeNote ? html`<p class="hint" role="status">${placeNote}</p>` : !settings.locate && html`<p class="hint">Name this gym once and it will be recognised when you come back.</p>`}`}
     ${!free && html`<p class="hint">Each machine is tracked on its own, as the same kind can feel different at another gym.</p>`}${real && html`<h2>Muscles it starts on</h2>${Object.keys(map).length > 0 && html`<div class="card"><${HBars} rows=${shareRows(map)}/></div>`}
       ${more ? html`<p class="hint">Tap once for a main muscle, twice for a helping one.</p><div class="pills">${GROUPS.map(m => html`<button class=${`pill ${g.main.includes(m) ? 'on' : g.help.includes(m) ? 'half' : ''}`} aria-label=${`${m}, ${g.main.includes(m) ? 'main' : g.help.includes(m) ? 'helping' : 'not used'}`} onClick=${() => turn(m)}>${m}</button>`)}</div>` : html`<button class="btn" style="margin-top:10px" onClick=${() => setMore(true)}>Change the muscles or type</button>`}`}
     ${more && html`<h2>Equipment</h2><${Pills} items=${EQUIPMENT.filter(x => x !== 'None').map(x => [x, x])} on=${g.equip} pick=${equip => put({equip, step: g.step === usualStep(g.equip) ? usualStep(equip) : g.step})}/><h2>What you log</h2><${Pills} items=${Object.entries(KINDS)} on=${g.kind} pick=${kind => put({kind})}/>`}
@@ -108,8 +112,8 @@ function Gyms() {
   return html`<${Sheet} title=${active ? 'Which gym?' : 'My gyms'}>
     ${gear.gyms.length > 0 && html`<div class="card tight" style="margin-top:8px">${gear.gyms.map(g => html`<div class="f" key=${g.id}><button class="l gymb" aria-pressed=${on === g.id} onClick=${() => pickGym(g.id)}>${g.name}<small>${g.spot ? 'Recognised by location' : 'Location not saved'}</small></button>${on === g.id && html`<${Icon} n="check" s=${20}/>`}<button class="blue tb" aria-label=${`Edit ${g.name}`} onClick=${() => openSheet('gym', {id: g.id})}>Edit</button></div>`)}</div>`}
     <div class="gadd"><input class="text" aria-label="New gym" placeholder=${gear.gyms.length ? 'Add another gym' : 'Name your gym'} value=${t} onInput=${e => setT(e.target.value)}/><button class="btn main" disabled=${!t.trim()} onClick=${add}>Add</button></div>
-    <h2>Location</h2><div class="card tight"><${Check} id="loc" name="Find my gym when I start a workout" about="You can still change it" on=${!!settings.locate} set=${locate => { saveSettings({locate}); if (locate) locateGym(); }}/></div>
-    <button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${locateGym}>${placing ? 'Finding where you are' : 'Check where I am now'}</button>
+    <h2>Location</h2><div class="card tight"><${Check} id="loc" name="Find my gym when I start a workout" about="You can still change it" on=${!!settings.locate} set=${locate => { saveSettings({locate}); if (locate) locateGym(true); }}/></div>
+    <button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${() => locateGym(true)}>${placing ? 'Finding where you are' : 'Check where I am now'}</button>
     ${placeNote && html`<p class="hint" role="status">${placeNote}</p>`}
     <p class="hint">Your location is only checked then, never in the background. Each gym's spot stays on this device and in the backups you save. It isn't sent to your AI service.</p><//>`;
 }
@@ -119,7 +123,7 @@ function Gym({s: {id}}) {
   if (!g) return html`<${Sheet} title="Gym"><p class="grey">This gym was removed.</p><//>`;
   return html`<${Sheet} title=${g.name}><div class="card tight" style="margin-top:8px"><div class="f"><label for="gy">Name</label><input id="gy" class="wide" defaultValue=${g.name} onChange=${e => e.target.value.trim() && editGym(id, {name: e.target.value.trim()})}/></div></div>
     <p class="hint">${n ? plural(n, 'machine') : 'No machines'} here. ${g.spot ? 'Its location is saved, so it can be recognised.' : 'Its location is not saved yet.'}</p>
-    <button class="btn" disabled=${!!placing} onClick=${() => { place = null; setAsked(true); locateGym(); }}>${placing ? 'Finding where you are' : "I'm here now, save this spot"}</button>${!placing && asked && !p && placeNote && html`<p class="hint warn">${placeNote}</p>`}
+    <button class="btn" disabled=${!!placing} onClick=${() => { place = null; setAsked(true); locateGym(true); }}>${placing ? 'Finding where you are' : "I'm here now, save this spot"}</button>${!placing && asked && !p && placeNote && html`<p class="hint warn">${placeNote}</p>`}
     ${g.spot && html`<button class="btn" onClick=${() => { const {spot, ...rest} = g; saveGear({gyms: gear.gyms.map(x => (x.id === id ? rest : x))}); }}>Forget its location</button>`}
     <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in your equipment.</p><//>`;
 }
