@@ -1,6 +1,7 @@
 'use strict';
 /* Settings and AI services. */
-function Settings() {
+function Settings({s = {}}) {
+  useEffect(() => { if (s.at === 'goals') requestAnimationFrame(() => document.getElementById('goals').scrollIntoView()); }, []);
   const crash = Native.crash(), a = rapid(), b = review1(), canSearch = endpointOf(a.id).search, p = profile, fat = lastBody('fat'), kg = lastBody('kg');
   const setGoal = (n, v) => {
     let x = parse(v) || 0;
@@ -12,7 +13,7 @@ function Settings() {
     <div class="card tight" style="margin-top:4px"><button class="f lk" onClick=${() => openSheet('you')}><span class="l">You<small>${p && p.age ? [`${p.age}`, `${p.height} cm`, kg ? kilos(kg.v) : `${p.weight} kg`, fat && `${fat.v.pct}% body fat`, aimOf(settings.aim).name.toLowerCase()].filter(Boolean).join(', ') : 'Your size, aim and training, to suggest goals'}</small></span><${Icon} n="next" s=${18}/></button></div>
     <h2>AI</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('ai')}><span class="l">Models and services<small class=${aiReady() ? '' : 'warn'}>${!aiReady() ? connected(a.id) ? 'Pick a model' : 'Add an API key to read photos' : samePick(a, b) ? pickName(a) : `${pickName(a)} for photos, ${pickName(b)} for reviews`}</small></span><${Icon} n="next" s=${18}/></button>
       <${Check} id="ws" name="Search the web when there's no label" about=${canSearch ? 'Each search costs a little extra' : `${endpointOf(a.id).name || 'This service'} can't search the web`} on=${settings.search && canSearch} set=${search => saveSettings({search})}/></div>
-    <h2>Daily goals</h2>
+    <h2 id="goals">Daily goals</h2>
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
       <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>`)}</div>
     <div class="card tight" style="margin-top:12px"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button></div>
@@ -23,9 +24,7 @@ function Settings() {
     <h2>Creatine</h2>
     <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0})}/></div>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>
-    <h2>Foods you avoid</h2>
-    <input class="text" aria-label="Foods you avoid" placeholder="Allergies, dislikes, diet" defaultValue=${settings.avoid} onChange=${e => saveSettings({avoid: e.target.value.trim()})}/>
-    <p class="hint">Used when it suggests what to eat.</p>
+    <h2>Foods you don't eat</h2><${DietPicker}/>
     <h2>Eating day</h2>
     <div class="card tight"><div class="f"><label for="st">First food</label><input id="st" type="time" value=${settings.start} onChange=${e => e.target.value && saveSettings({start: e.target.value})}/></div>
       <div class="f"><label for="en">Last food</label><input id="en" type="time" value=${settings.end} onChange=${e => e.target.value && saveSettings({end: e.target.value})}/></div></div>

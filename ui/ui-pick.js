@@ -39,7 +39,7 @@ function Find({s}) {
   useEffect(() => { if (!s.q && !s.pick && box.current) box.current.focus(); }, []);
   const used = usedFoods(), counts = Object.fromEntries(Object.entries(used).map(([k, v]) => [k, v.n])), asked = q.trim();
   const first = !!food0 && !basket.length && !asked; // the one they tapped, until it's added
-  const found = asked ? searchFoods(q, counts) : first ? [food0] : [...new Set([...Object.keys(used).sort((a, b) => used[b].n - used[a].n).slice(0, 8), ...COMMON_FOODS])].map(findFood).filter(Boolean).slice(0, 14);
+  const found = asked ? searchFoods(q, counts) : first ? [food0] : [...new Set([...Object.keys(used).sort((a, b) => used[b].n - used[a].n).slice(0, 8), ...suggestedFoods(settings.diet, settings.avoid)])].map(findFood).filter(Boolean).slice(0, 14);
   const meals = searchMeals(q, asked ? 3 : 4), photos = s.photos || [], total = totals(basket);
   const add = item => { setBasket(b => [...b, item]); setFrom(null); setOpen(null); setTyping(false); setQ(''); };
   const addMeal = m => { setFrom(basket.length ? null : m); setBasket(b => [...b, ...m.items.map(i => ({...i}))]); setQ(''); };

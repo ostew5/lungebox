@@ -9,7 +9,8 @@ function Bar({have, goal, p}) {
 const carryWhy = ({from}) => { const big = [...from].sort((a, b) => Math.abs(b.share) - Math.abs(a.share))[0], name = dayName(big.k).toLowerCase(); return from.length > 1 ? 'the last few days' : `a ${big.off > 0 ? 'big' : 'small'} day ${name === 'yesterday' ? name : `on ${dayName(big.k)}`}`; };
 /** The last seven finished days that are complete enough to average. */
 const fullDays = () => span(shift(today(), -1), 7).filter(k => fullDay(loadDay(k), goalsOn(k).energy_kcal));
-const FULL_DAY = 'A day counts once it has three entries with one after 4 pm, or reaches most of your calorie goal.';
+const FULL_DAY = 'A day counts once it has three entries with one after 4 pm, reaches most of your calorie goal, or you say it was everything.';
+const setComplete = (k, on) => editDay(k, d => { if (on) d.complete = true; else delete d.complete; });
 /** The week behind today's numbers: what moved, what didn't, and how close is close enough. */
 function Week() {
   const T = today(), base = goalsOn(T), now = dayGoals(T), move = carryFor(T), days = span(shift(T, -1), 7).map(k => ({k, d: loadDay(k)})).map(x => ({...x, kcal: dayTotals(x.d).energy_kcal, goal: goalsOn(x.k).energy_kcal, on: isLogged(x.d), full: fullDay(x.d, x.goal)}));
@@ -17,11 +18,17 @@ function Week() {
   const dayLine = x => { if (!x.on) return ['grey', 'Not logged']; if (!x.goal) return ['grey', `${energy(x.kcal)} ${u}`]; const p = standing(x.kcal, rangeOf(cal.k, x.goal)); return p.state === 'in' ? ['good', 'On target'] : p.state === 'togo' ? ['grey', x.full ? `${energy(p.by)} ${u} under` : 'Part logged'] : ['warn', `${energy(p.by)} ${u} over`]; };
   return html`<${Sheet} title="Your week"><p class="lead" style="margin-bottom:14px">${move.kcal ? `Today's goal is ${energy(now.energy_kcal)} ${u}, ${energy(Math.abs(move.kcal))} ${move.kcal > 0 ? 'more' : 'less'} than usual, after ${carryWhy(move)}.` : settings.carry ? "Nothing to make up today. Your usual goal stands." : "Each day stands on its own."}</p>
     <div class="card"><p class="read"><b>${avg === null ? 'No full days yet' : `${energy(avg)} ${u}`}</b> ${avg !== null && html`<span class="grey">a day, over ${plural(full.length, 'full day')} this week</span>`}</p>
-      ${days.map(x => { const [tone, words] = dayLine(x); return html`<p class="wk"><span>${dayName(x.k)}</span><span class=${tone}>${words}</span></p>`; })}
+      ${days.map(x => { const [tone, words] = dayLine(x); return html`<p class="wk"><span>${dayName(x.k)}</span><span class=${tone}>${words}${x.on && !x.full && html` <button class="blue inline" aria-label=${`${dayName(x.k)}: that was everything`} onClick=${() => setComplete(x.k, true)}>That was all</button>`}</span></p>`; })}
       <p class="hint">Days logged only in part are left out of the average. ${FULL_DAY}</p></div>
     <h2>On target today</h2><div class="card tight">${NUTRIENTS.filter(n => now[n.k]).map(n => html`<div class="f"><span class="l">${n.name}<small>${{energy_kcal: 'Moves with your week', carbs_g: 'Moves with calories', fat_g: 'Moves with calories', protein_g: 'The same every day', fibre_g: 'The same every day'}[n.k] || "A day over is fine if most aren't"}</small></span><span style="text-align:right">${rangeText(n, goalRange(n.k, now[n.k]))}</span></div>`)}</div>
     <h2>How it works</h2><ul><li>Landing within about 10% of your calories counts as a hit. Your logged numbers aren't more exact than that anyway.</li><li>Anything beyond that is shared over the next 4 days, never more than 10% off a day. One big meal doesn't need fixing the next morning.</li><li>A very small day adds a little back the same way, but only if it looks fully logged.</li><li>Protein doesn't carry over. Extra yesterday doesn't cover today.</li><li>Your weight often jumps for a day or two after a big or salty day. That is mostly water and food, not fat.</li></ul>
     <div class="card tight" style="margin-top:16px"><${Check} id="carry" name="Let days follow on" about="Turn off if you'd rather start fresh each day" on=${settings.carry} set=${carry => saveSettings({carry})}/></div><//>`;
+}
+/** A light day only counts in averages and carry-over once you say it was all of it. */
+function DayDone() {
+  const d = loadDay(today());
+  if (d.complete) return html`<p class="hint">Marked as everything you ate today. <button class="blue inline" onClick=${() => setComplete(today(), false)}>Undo</button></p>`;
+  return isLogged(d) && !fullDay(d, goalsOn(today()).energy_kcal) && html`<button class="more blue" style="display:block" onClick=${() => setComplete(today(), true)}>That was everything today</button>`;
 }
 /** The day at a glance. Everything else about the day's numbers is one tap away, so nothing is said twice. */
 function Summary({t}) {
@@ -36,7 +43,7 @@ function Summary({t}) {
     ${c && bar(t.energy_kcal, c)}
     ${c && html`<button class="rng" onClick=${() => openSheet('week')}>${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}On target is ${rangeText(cal, c.z)} <${Icon} n="next" s=${15}/></button>`}
     <div class="macros">${macros.map(n => { const w = g[n.k] && where(n, t[n.k]); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b><span class="grey"> g</span></p>${w && html`<small class="grey aim">Aim ${rangeText(n, w.z).replace(/ (g|mg)\b/, '\u00a0$1')}</small>${bar(t[n.k], w)}<small class=${w.tone}>${standingText(n, w.p)}</small>`}</div>`; })}</div>
-    <button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
+    <${DayDone}/><button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
 }
 
 const MealStats = ({m}) => { const t = totals(m.items); return html`<div class="stats">
@@ -83,7 +90,7 @@ function Review({s: {k}}) {
 
 /* ---------- ideas ---------- */
 function Idea({i, n}) {
-  const had = plan.eaten.includes(n), t = dayTotals(loadDay(today())), g = dayGoals(today());
+  const had = plan.eaten.includes(n), k = plan.day > today() ? plan.day : today(), later = k !== today(), t = dayTotals(loadDay(k)), g = dayGoals(k);
   const after = k => {
     const x = NUTRIENTS.find(x => x.k === k);
     if (!g[k] || had) return null;
@@ -96,20 +103,21 @@ function Idea({i, n}) {
       ${NUTRIENTS.slice(1, 4).map(x => html`<div class="stat"><small>${x.name}</small>${amount(x, i[x.k])}</div>`)}</div>
     <ul>${i.portions.map(p => html`<li>${p}</li>`)}</ul><p class="grey">${i.how}</p>
     ${i.to_buy.length > 0 && html`<p class="hint warn">Not seen in your photos: ${i.to_buy.join(', ')}</p>`}
-    ${lifts.length > 0 && html`<div class="after"><small class="grey">After eating this</small>${lifts.map(l => html`<p><span>${l.name}</span><span class=${l.tone}>${l.text}</span></p>`)}</div>`}
-    <button class="btn" style="background:var(--raise);margin-top:14px" disabled=${had} onClick=${() => eatIdea(n)}>${had ? 'Logged' : 'I ate this'}</button>${!had && html`<p class="hint">Opens the camera so you can add photos or say what you changed.</p>`}</div>`;
+    ${lifts.length > 0 && html`<div class="after"><small class="grey">${later ? `With this on ${dayName(k)}` : 'After eating this'}</small>${lifts.map(l => html`<p><span>${l.name}</span><span class=${l.tone}>${l.text}</span></p>`)}</div>`}
+    <button class="btn" style="background:var(--raise);margin-top:14px" disabled=${had} onClick=${() => eatIdea(n)}>${had ? 'Logged' : later ? "I'm eating this today" : 'I ate this'}</button>${!had && html`<p class="hint">Opens the camera so you can add photos or say what you changed.</p>`}</div>`;
 }
 function Plan() {
   const r = plan.result, busy = plan.status === 'working';
   return html`<${Sheet} title="What to eat">
     ${plan.photos.length > 0 && html`<div class="photos small">${plan.photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
     ${plan.note && html`<p class="note">${plan.note}</p>`}
+    <${Seg} name="Which day is it for" items=${[...new Set([today(), shift(today(), 1), ...(plan.day > today() ? [plan.day] : [])])].map(k => [k, k === today() ? 'Today' : k === shift(today(), 1) ? 'Tomorrow' : dayName(k)])} on=${plan.day > today() ? plan.day : today()} pick=${day => savePlan({...plan, day})}/>
     ${busy ? html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">Matching ${plan.photos.length ? 'what you have' : 'some ideas'} to where you should be by now</p></div>`
       : plan.status === 'failed' ? html`<p class="fail">${plan.error}</p><button class="btn main" style="margin-top:14px" onClick=${() => runPlan()}>Try again</button>`
-      : html`<p class="lead" style="margin-bottom:6px">${r.summary}</p><p class="grey" style="margin-bottom:14px">Pick one. They are sized for right now, not the whole day.</p>${r.problem && html`<p class="hint warn">${r.problem}</p>`}
+      : html`<p class="lead" style="margin-bottom:6px">${r.summary}</p><p class="grey" style="margin-bottom:14px">${plan.day > today() ? `Compared with your goals for ${dayName(plan.day)}.` : 'Pick one. They are sized for right now, not the whole day.'}</p>${r.problem && html`<p class="hint warn">${r.problem}</p>`}
         ${r.ideas.map((i, n) => html`<${Idea} key=${n} i=${i} n=${n}/>`)}
         ${r.foods_seen.length > 0 && html`<h2>Spotted in your photos</h2><p class="grey">${r.foods_seen.join(', ')}</p>`}
-        <p class="hint">Written by AI, so it can be wrong. Numbers are estimates. ${settings.avoid ? `Avoiding: ${settings.avoid}. It can miss allergens, so always read the packet.` : 'Add allergies or foods you avoid in Settings.'}</p>
+        <p class="hint">Written by AI, so it can be wrong. Numbers are estimates. ${avoidText() ? `Avoiding: ${avoidText()}. It's a preference, not an allergy check, so always read the packet.` : "Add foods you don't eat in Settings."}</p>
         <button class="btn" style="margin-top:14px" onClick=${() => Native.ask()}>Ask again with new photos</button>`}<//>`;
 }
 

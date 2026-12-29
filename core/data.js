@@ -17,11 +17,11 @@ function tables(from = '', to = '', parts = null) {
   const sheet = (name, about, cols, rows) => ({name, about, cols, rows});
   const src = {label: 'label', web: 'web', estimate: 'estimate', usda: 'usda', manual: 'manual'};
   const days = sheet('Days', 'One row per day, joining food, training and the morning check-in. Start here.', [c('date', 'date', 'Calendar day', 12), c('weekday', 'text', 'Mon to Sun'), c('meals_logged', 'int', 'Entries with food. A low number means the day is probably incomplete'),
-    ...N.map(n => c(n.k, 'num', `${n.name} eaten`)), ...N.slice(0, 5).map(n => c(`goal_${n.k}`, 'num', `${n.name} goal on that day`)), c('goal_change_kcal', 'int', 'How much the calorie goal moved that day because of the days before. Already excluded from goal_energy_kcal'), c('first_meal', 'time', 'Time of the first entry'), c('last_meal', 'time', 'Time of the last entry'), c('creatine_g', 'num', 'Creatine taken'),
+    ...N.map(n => c(n.k, 'num', `${n.name} eaten`)), ...N.slice(0, 5).map(n => c(`goal_${n.k}`, 'num', `${n.name} goal on that day`)), c('goal_change_kcal', 'int', 'How much the calorie goal moved that day because of the days before. Already included in goal_energy_kcal'), c('first_meal', 'time', 'Time of the first entry'), c('last_meal', 'time', 'Time of the last entry'), c('creatine_g', 'num', 'Creatine taken'),
     c('workouts', 'int', 'Number of workouts'), c('training_minutes', 'int', 'Total workout time'), c('training_volume_kg', 'num', 'Weight times reps over working sets'), c('hard_sets', 'int', 'Working sets, warm-ups excluded'),
     c('weight_kg', 'num', 'Exact morning weight'), c('body_fat_pct', 'num', 'Body fat'), c('sleep_hours', 'num', 'Sleep the night before'), c('energy_1_5', 'int', 'Self-rated, 5 is best'), c('soreness_1_5', 'int', 'Self-rated, 5 is most sore')],
-  every.map(k => { const d = loadDay(k), m = d.meals.filter(x => x.items && x.items.length), b = body.days[k] || {}, ws = lifts.filter(w => dayKey(new Date(w.start)) === k), g = goalsOn(k);
-    return [k, keyDate(k).toLocaleDateString('en-AU', {weekday: 'short'}), m.length, ...N.map(n => sumOf(m.flatMap(x => x.items), n.k)), ...N.slice(0, 5).map(n => g[n.k] || null), carryFor(k).kcal || null, m.length ? m[0].time : null, m.length ? m[m.length - 1].time : null, creatineOf(d) || null,
+  every.map(k => { const d = loadDay(k), m = d.meals.filter(x => x.items && x.items.length), b = body.days[k] || {}, ws = lifts.filter(w => dayKey(new Date(w.start)) === k), g = shownGoals(k);
+    return [k, keyDate(k).toLocaleDateString('en-AU', {weekday: 'short'}), m.length, ...N.map(n => sumOf(m.flatMap(x => x.items), n.k)), ...N.slice(0, 5).map(n => g[n.k] || null), g.change || null, m.length ? m[0].time : null, m.length ? m[m.length - 1].time : null, creatineOf(d) || null,
       ws.length, ws.length ? ws.reduce((s, w) => s + Math.round((w.end - w.start) / 60000), 0) : null, ws.some(hasSets) ? round(ws.reduce((s, w) => s + volume(w), 0)) : null, ws.some(hasSets) ? ws.reduce((s, w) => s + flatSets(w).filter(x => !x.warm).length, 0) : null,
       b.approx ? null : b.kg, b.fat && b.fat.pct, b.sleep, b.energy, b.soreness]; }));
   const each = keys.flatMap(k => loadDay(k).meals.filter(m => m.items && m.items.length).map(m => ({k, m})));
@@ -82,7 +82,7 @@ const saveAsks = list => { asks = {list: list.slice(-20)}; Native.write('asks', 
 async function askData(q) {
   const id = uid(), put = o => saveAsks(asks.list.map(a => (a.id === id ? {...a, ...o} : a)));
   saveAsks([...asks.list, {id, q, at: Date.now(), status: 'working'}]);
-  try { put({...(await answerQuestion(q, snapshot(), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
+  try { put({...(await answerQuestion(q, snapshot() + (avoidText() ? `\n\nI don't eat: ${avoidText()}` : ''), review1().model, sendTo(review1()))), status: 'done'}); } catch (e) { put({status: 'failed', error: e.message}); }
 }
 async function reviewWorkout(id) {
   const w = training.list.find(x => x.id === id), k = dayKey(new Date(w.start)), names = new Set(blocksOf(w).map(b => b.ex)), x = trainingLog().find(l => l.w.id === id);

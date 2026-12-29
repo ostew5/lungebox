@@ -14,9 +14,6 @@ const dayName = k => {
   const t = dayKey(new Date());
   return k === t ? 'Today' : k === shift(t, -1) ? 'Yesterday' : keyDate(k).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
 };
-const WORDS = {hit: () => 'Goal hit', on: () => 'On pace', over: b => `${b} over`, under: b => `${b} left`,
-  togo: b => `${b} to go`, behind: b => `${b} behind pace`, ahead: b => `${b} ahead of pace`, short: b => `${b} short`};
-const say = (n, p) => WORDS[p.state](amount(n, p.by));
 /** A goal as the range that counts, worded the same everywhere: "132 g or more", "264 to 396 g", "up to 30 g". */
 const rangeText = (n, z) => (z.hi === null ? `${amount(n, z.lo)} or more` : z.lo ? `${n.k === 'energy_kcal' ? energy(z.lo) : grams(z.lo)} to ${amount(n, z.hi)}` : `up to ${amount(n, z.hi)}`);
 /** How far to go, or over, from that range. */

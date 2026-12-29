@@ -49,5 +49,19 @@ A.deepEqual(C.standing(612,{lo:1620,hi:1980}),{state:'togo',by:1008});A.deepEqua
  A.deepEqual(c.run('allDays()').length,0);A.equal(c.found[0].q,'spaghetti bolognese');A.equal(c.found[0].photos.join(),'p');
  c.g.q=[{photos:['x'],note:'',ask:true,at:Date.now()}];c.run('onQueue()');A.equal(c.found[1].ask,true);A.equal(c.gone.join(),'x');
  const d=app({},true);d.g.q=[{photos:[],note:'toast',at:Date.now()}];d.run('onQueue()');A.equal(d.found.length,0);A.equal(d.run('loadDay(today()).meals.length'),1);
+ // preferences shape what is offered, and reach the requests as words
+ A(!P.suggestedFoods(['vegetarian']).some(n=>/chicken|beef|bolognese/i.test(n)));A(P.suggestedFoods(['vegan']).includes('Tofu, firm'));A(!P.suggestedFoods(['vegan']).some(n=>/egg|milk|cheese/i.test(n)));A.equal(P.foodFits('Egg, boiled',[],'eggs'),false);
+ const e=app();e.run("saveSettings({diet:['vegetarian'],avoid:'mushrooms'})");A.equal(e.run('avoidText()'),'Vegetarian, mushrooms');A.equal(e.run('todayStatus().avoid'),'Vegetarian, mushrooms');
+ // ideas are for the day that was asked about
+ A.equal(e.run("ideaDay('what for tomorrow?')"),e.run('shift(today(),1)'));A.equal(e.run("ideaDay('dinner')"),e.run('today()'));A.equal(e.run("ideaDay('I ate a lot last friday')"),e.run('today()'));
+ A.equal(e.run("planStatus(shift(today(),1)).daily_goals!==undefined"),true);
+ // a light day counts once it's said to be everything
+ A.equal(C.fullDay({meals:[meal('08:00',400)],complete:true},1800),true);A.equal(C.looksWhole({meals:[],complete:true}),true);
+ // past days keep the goals they were shown with, through a change of goals and into the export
+ const g=app();g.run("saveSettings({goals:{energy_kcal:2000,protein_g:100},carry:false})");const y=g.run('shift(today(),-1)');
+ g.run(`editDay('${y}',d=>d.meals.push({id:'y',time:'12:00',note:'',photos:[],status:'done',name:'x',items:[{name:'x',basis:'1',quantity:1,per_basis:{energy_kcal:500}}]}))`);
+ g.run("saveSettings({goals:{energy_kcal:2500,protein_g:150}})");
+ const days=g.run('tables().find(s=>s.name==="Days")'),col=h=>days.cols.findIndex(c=>c.h===h),row=days.rows.find(r=>r[0]===y);
+ A.equal(row[col('goal_energy_kcal')],2000);A.equal(row[col('goal_protein_g')],100);
  console.log('pick ok');
 })();

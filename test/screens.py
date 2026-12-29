@@ -203,7 +203,14 @@ async def main():
     await f.click('text=Enter calories myself'); await f.fill('#tn','Garlic butter'); await f.fill('#te','300'); await f.click('.typed .seg >> text=kJ'); await f.click('.typed .btn'); await f.wait_for_timeout(50); await shot(f,'f2',None,False); await f.click('.save'); await f.wait_for_timeout(100)
     m=(await J(f,'2026-12-28'))['meals']; assert len(m)==1 and [i['source'] for i in m[0]['items']]==['usda','usda','manual'] and '150 g' in m[0]['description'],m
     assert await f.is_visible('text=from USDA food data and your numbers') and await f.is_visible('text=/kcal to go/') and await f.is_visible('text=On target is 1,620 to 1,980 kcal') and await f.is_visible('text=No full days'); await shot(f,'f3')
-    await f.evaluate("openSheet('food')"); await f.wait_for_timeout(100); assert await top(f).locator('.lead >> text=/So far today: [\\d,]+ kcal to go/').count(); assert await f.evaluate("()=>{const s=[...document.querySelectorAll('.sheet h2')].map(x=>x.textContent);return s.indexOf('All goals at once')>s.indexOf('Today so far')}"); await shot(f,'f4')
+    await f.evaluate("openSheet('food')"); await f.wait_for_timeout(100); assert await top(f).locator('.lead >> text=/So far today: [\\d,]+ kcal to go/').count(); assert await f.evaluate("()=>{const s=[...document.querySelectorAll('.sheet h2')].map(x=>x.textContent);return s.includes('Today so far')&&!s.includes('All goals at once')}"); await shot(f,'f4')
+    # ---- a light day counts once said to be all of it; ideas are for a day; what you don't eat; goals you set yourself
+    await f.evaluate("go({sheets:[]})"); await f.click('text=That was everything today'); await f.wait_for_timeout(50); assert (await J(f,'2026-12-28'))['complete'] and await f.is_visible('text=Marked as everything you ate today')
+    await f.evaluate("savePlan({id:'p',at:Date.now(),photos:[],note:'',status:'done',eaten:[],result:{summary:'Try this.',problem:'',foods_seen:[],ideas:[{title:'Tofu bowl',portions:['150 g tofu'],how:'Fry.',why:'Protein.',to_buy:[],energy_kcal:1200,protein_g:40,carbs_g:50,fat_g:20,fibre_g:5}]}});openSheet('plan')"); await f.wait_for_timeout(50); assert await top(f).locator('text=/kcal over/').count()
+    await top(f).locator('.seg >> text=Tomorrow').click(); await f.wait_for_timeout(50); assert await top(f).locator('text=/With this on/').count() and not await top(f).locator('text=/kcal over/').count(); await shot(f,'f5')
+    o=await page({},'me',key='false'); await o.click('text=Next'); await o.click('.pill >> text=Vegetarian'); await shot(o,'f6',1100)
+    for _ in range(3): await o.click('.btn >> text=Next')
+    await o.click('.btn >> text=set my own'); await o.wait_for_timeout(200); assert await o.is_visible('#goals') and await o.is_visible('#energy_kcal') and (await J(o,'settings'))['diet']==['vegetarian']; await shot(o,'f7',None,False)
     print('errors',E)
 try: asyncio.run(main())
 except BaseException as e:

@@ -6,6 +6,13 @@ if (typeof require !== 'undefined') Object.assign(globalThis, require('./foods.j
 /** The everyday pick when several foods match, and what's offered before anything is typed. */
 const COMMON_FOODS = ['Egg, boiled', 'White bread', 'Wheat biscuits', 'Milk, full cream', 'Banana', 'Apple', 'Chicken breast, cooked', 'White rice, cooked', 'Pasta, cooked', 'Spaghetti bolognese', 'Flat white', 'Yoghurt, Greek full fat',
   'Cheese, cheddar', 'Beef mince lean, cooked', 'Potato, boiled', 'Wholemeal bread'];
+/** Plainer choices that step in when a preference rules some of the everyday ones out. */
+const SPARE_FOODS = ['Tofu, firm', 'Lentils, cooked', 'Chickpeas, canned', 'Peanut butter', 'Avocado', 'Orange'];
+const NOT_FOR = {meat: /chicken|beef|mince|bolognese|pork|lamb|ham\b|bacon|salami|sausage|turkey|fish|tuna|salmon|prawn/i, pork: /pork|ham\b|bacon|salami/i, dairy: /milk|yoghurt|cheese|flat white/i, egg: /egg/i, gluten: /bread|wheat|pasta|spaghetti/i, nuts: /nut|almond|cashew/i};
+const DIET_RULES = {vegetarian: ['meat'], vegan: ['meat', 'dairy', 'egg'], halal: ['pork'], nopork: ['pork'], nodairy: ['dairy'], nogluten: ['gluten'], nonuts: ['nuts']};
+/** Whether a food is worth suggesting to someone. Searching still finds everything, since it may have been eaten. */
+const foodFits = (name, diet = [], avoid = '') => !diet.some(d => (DIET_RULES[d] || []).some(r => NOT_FOR[r].test(name))) && !String(avoid).toLowerCase().split(/[,;]+/).some(w => w.trim().length > 2 && name.toLowerCase().includes(w.trim().replace(/s$/, '')));
+const suggestedFoods = (diet, avoid) => [...COMMON_FOODS, ...SPARE_FOODS].filter(n => foodFits(n, diet, avoid)).slice(0, COMMON_FOODS.length);
 let foodsRead = null;
 /** The list, unpacked the first time it's needed. Numbers are per 100 g, null where unknown. */
 function foodList() {
@@ -118,4 +125,4 @@ function saveFoods(items, {k = today(), id = null, photos = [], from = null} = {
   return fresh;
 }
 
-if (typeof module !== 'undefined') module.exports = {foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS};
+if (typeof module !== 'undefined') module.exports = {foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};

@@ -309,8 +309,8 @@ window.Native = {
     if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); new Audio('latch.mp3').play().catch(() => {}); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
   },
   crash: () => localStorage.getItem('servings.crash'),
-  export: (name, json) => saveFile(name, new Blob([json], {type: 'application/json'})),
-  exportFile: (name, type, data) => saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})),
+  export: (name, json) => { saveFile(name, new Blob([json], {type: 'application/json'})); toast(`Saved ${name} to your downloads`); },
+  exportFile: (name, type, data) => { saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})); toast(`Saved ${name} to your downloads`); },
   restore: () => $('fjson').click(),
 };
 $('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.onImport) onImport(await f.text()); };

@@ -3,7 +3,7 @@
    No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
-const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 5, avoid: '', weight: true, aim: 'gain', goalSince: '', goalLog: [],
+const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', creatine: 5, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
   rpe: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
@@ -25,7 +25,15 @@ let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = (
 /** Goals are kept with the date they changed, so past days can be judged against the goals of the time. */
 const saveSettings = p => {
   if (p.goals) p = {...p, goalLog: [...((settings.goalLog || []).length || !Object.values(settings.goals).some(Boolean) || !allDays().length || allDays()[0] >= today() ? settings.goalLog || [] : [{date: allDays()[0], goals: settings.goals}]).filter(x => x.date !== today()), {date: today(), goals: p.goals}]};
+  if ((p.goals || 'carry' in p) && Object.values(settings.goals).some(Boolean)) keepShownGoals();
   settings = {...settings, ...p}; Native.write('settings', JSON.stringify(settings)); redraw(); };
+/** Before the goals change, past days keep the ones they were shown with. */
+function keepShownGoals() {
+  for (const k of allDays().filter(k => k < today())) {
+    const d = loadDay(k);
+    if (!d.shown) { d.shown = shownGoals(k); Native.write(k, JSON.stringify(d, null, 1)); }
+  }
+}
 function editDay(k, fn) {
   const day = loadDay(k);
   fn(day);
@@ -137,9 +145,19 @@ let plan = readJson('plan', null);
 const savePlan = p => { plan = p; Native.write('plan', JSON.stringify(p)); redraw(); };
 function startPlan(q) {
   if (plan) plan.photos.forEach(p => q.photos.includes(p) || Native.deletePhoto(p));
-  savePlan({id: uid(), at: q.at, photos: q.photos, note: q.note, status: 'working', eaten: []});
+  savePlan({id: uid(), day: ideaDay(q.note), at: q.at, photos: q.photos, note: q.note, status: 'working', eaten: []});
   showPlan();
   runPlan();
+}
+/** Food preferences: the ones offered as buttons, then whatever was typed. A preference, not an allergy check. */
+const DIETS = [['vegetarian', 'Vegetarian'], ['vegan', 'Vegan'], ['halal', 'Halal'], ['nopork', 'No pork'], ['nodairy', 'No dairy'], ['nogluten', 'No gluten'], ['nonuts', 'No nuts']];
+const avoidText = () => [...DIETS.filter(([id]) => (settings.diet || []).includes(id)).map(x => x[1]), settings.avoid].filter(Boolean).join(', ');
+/** The day a request for ideas is about: tomorrow or a weekday named in the note, otherwise today. */
+function ideaDay(note) {
+  const t = today(), text = String(note || '').toLowerCase();
+  if (/\btomorrow\b/.test(text)) return shift(t, 1);
+  const m = /(last )?\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(text);
+  return !m || m[1] ? t : shift(t, (['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(m[2]) - keyDate(t).getDay() + 7) % 7);
 }
 const goalsOn = k => { const log = (settings.goalLog || []).filter(x => x.date <= k); return log.length ? log[log.length - 1].goals : (settings.goalLog || []).length ? settings.goalLog[0].goals : settings.goals; };
 /** What the last few days ask of this one. */
@@ -150,17 +168,21 @@ function carryFor(k) {
 }
 /** That day's goals after any carry-over. */
 const dayGoals = k => shiftGoals(goalsOn(k), carryFor(k).kcal);
+/** A day's goals as they were shown: kept on the day once a later settings change would alter them. change = the carry-over in it. */
+const shownGoals = k => (k < today() && loadDay(k).shown) || {...dayGoals(k), change: carryFor(k).kcal};
 const goalRange = (n, goal) => rangeOf(n, goal, (Object.entries(weights()).sort().pop() || [0, (profile || {}).weight])[1]);
 function todayStatus() {
   const now = new Date(), day = loadDay(dayKey(now)), frac = dayFraction(now, settings.start, settings.end);
   return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
-    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), avoid: settings.avoid || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
+    eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country()};
 }
+/** Another day has no pace to be on: it gets that day's goals. */
+const planStatus = k => (k > today() ? {planning_for_another_day: keyDate(k).toLocaleDateString('en-AU', {weekday: 'long'}), daily_goals: dayGoals(k), avoid: avoidText() || 'nothing listed', country: Native.country()} : todayStatus());
 async function runPlan() {
   const id = plan.id, pick = rapid();
   savePlan({...plan, status: 'working', error: ''});
   let done;
-  try { done = {status: 'done', result: await suggest(plan, todayStatus(), pick.model, sendTo(pick))}; }
+  try { done = {status: 'done', result: await suggest(plan, planStatus(plan.day || today()), pick.model, sendTo(pick))}; }
   catch (e) { done = {status: 'failed', error: e.message}; }
   if (plan && plan.id === id) savePlan({...plan, ...done});
 }
@@ -210,7 +232,7 @@ async function review(k, pick = review1()) {
   running.add('review' + k);
   const day = loadDay(k), sign = daySign(day), t = dayTotals(day), over = k !== today(), now = new Date();
   editDay(k, d => { d.review = {...(d.review || {}), status: 'working', error: ''}; });
-  const status = {date: k, day_is_over: over, ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words,
+  const status = {date: k, day_is_over: over, ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
     totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(dayGoals(k)[n.k] ? {goal: Math.round(dayGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
     creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(body.days[k] ? {morning_check_in: checkInBrief(k)} : {})};
   try {

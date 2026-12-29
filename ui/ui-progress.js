@@ -16,13 +16,12 @@ function Radar({rows, prev, names, frac}) {
       ${was && html`<polygon points=${bent(i => prev[i].pct)} style="stroke:#98989f;stroke-width:1.5"/>`}
       <polygon points=${bent(i => rows[i].pct)} style="fill:#0a8cff;fill-opacity:.22;stroke:#0a8cff;stroke-width:2"/>
       <polygon points=${bent(() => 1)} style="stroke:#fff;stroke-width:2"/>
-      ${live && frac > 0 && frac < 1 && html`<polygon points=${bent(() => frac)} style="stroke:#fff;stroke-width:2;stroke-dasharray:3 5"/>`}
       ${[...rings, 1].map(v => { const [x, y] = tag(v); return html`<text class=${`rg ${v === 1 ? 'one' : ''}`} x=${x} y=${y + 3.2} text-anchor="middle">${v * 100}</text>`; })}
       ${rows.map((r, i) => { const [x, y] = at(i, len(keep(r.pct))); return html`<circle cx=${x} cy=${y} r="4.5" style=${`fill:${over(r) ? '#ff9f0a' : '#0a8cff'};stroke:#1c1c1e;stroke-width:2`}/>`; })}
       ${rows.map((r, i) => { const [x, y] = at(i, R * 1.13), c = (x - cx) / R, anchor = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle', dy = y < cy - 60 ? -10 : y > cy + 60 ? 8 : 0;
         return html`<text x=${x} y=${y + dy} text-anchor=${anchor}>${SHORT[r.n.k] || r.n.name}<tspan x=${x} dy="16" class=${over(r) ? 'o' : 'v'}>${pc(r.pct)}</tspan></text>`; })}
     </svg><div class="legend"><span><i style="background:#0a8cff"/>${names[0]}</span><span><i style="background:#fff"/>${live ? '100% for the day' : '100% of goal'}</span>
-      ${live && frac > 0 && frac < 1 && html`<span><i class="dash w"/>100% by now (${pc(frac)})</span>`}${was && html`<span><i style="background:#98989f"/>${names[1]}</span>`}</div>`;
+      ${was && html`<span><i style="background:#98989f"/>${names[1]}</span>`}</div>`;
 }
 function Trend({keys, n, goal}) {
   const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k]}; });
@@ -51,7 +50,8 @@ function foodSentence(rows, live, days) {
 function FoodPart() {
   const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(d => fullDay(d, goalsOn(d.date).energy_kcal));
   const days = live ? [loadDay(T)] : get(span(y, len)), prev = live ? [] : track(get(span(shift(y, -len), len)), settings), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : settings.goals;
-  const rows = track(days, {...settings, goals}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => standing(dayTotals(d)[r.n.k], goalRange(r.n.k, r.goal)).state === 'in').length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
+  const takes = allDays().some(k => creatineOf(loadDay(k)) > 0);
+  const rows = track(days, {...settings, goals, creatine: takes ? settings.creatine : 0}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => standing(dayTotals(d)[r.n.k], goalRange(r.n.k, r.goal)).state === 'in').length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
   const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => (r.once ? amount(r.n, r.goal) : rangeText(r.n, goalRange(r.n.k, r.goal))));
   const ks = span(T, live ? 7 : len), took = ks.map(k => creatineOf(loadDay(k)) > 0), run = streak(T, k => shift(k, -1), k => creatineOf(loadDay(k)) > 0), t = live ? dayTotals(days[0]) : null;
   const value = x => { const r = rows.find(r => r.n.k === x.k), v = r ? r.avg : live ? t[x.k] : days.reduce((s, d) => s + dayTotals(d)[x.k], 0) / (days.length || 1); return {r, v}; };
@@ -96,14 +96,14 @@ const Training = () => html`<${Sheet} title="Training"><div style="height:8px"/>
 const Body = () => html`<${Sheet} title="Body"><div style="height:8px"/><${BodyPart}/><//>`;
 
 /* ---------- questions ---------- */
-const STARTERS = ['Am I eating enough to gain muscle?', 'Which lifts have stalled?', 'Do I train better after more carbs?', 'What should I change this week?'];
+const STARTERS = () => [{gain: 'Am I eating enough to gain muscle?', lose: 'Am I getting enough protein while I lose weight?', recomp: 'Am I eating enough protein to build muscle?'}[settings.aim] || 'Am I eating enough protein?', 'Which lifts have stalled?', 'Do I train better after more carbs?', 'What should I change this week?'];
 function Ask() {
   const [q, setQ] = useState(''), busy = asks.list.some(a => a.status === 'working'), send1 = x => { setQ(''); askData(x); };
   useEffect(() => { window.onDictate = t => setQ(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
   return html`<${Sheet} title="Ask about your data"><${NeedsAi}/><p class="grey" style="margin:4px 0 14px">Uses your last 6 weeks of food, workouts and check-ins.</p>
     <div class="dictate"><textarea class="text" aria-label="Question" placeholder="What do you want to know?" value=${q} onInput=${e => setQ(e.target.value)}/><button class="round" aria-label="Dictate a question" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>
     <button class="btn main" style="margin-top:10px" disabled=${!q.trim() || busy || !aiReady()} onClick=${() => send1(q.trim())}>${busy ? 'Working on it' : 'Ask'}</button>
-    ${!asks.list.length && html`<h2>Try</h2>${STARTERS.map(x => html`<button class="btn lft" disabled=${busy || !aiReady()} onClick=${() => send1(x)}>${x}</button>`)}`}
+    ${!asks.list.length && html`<h2>Try</h2>${STARTERS().map(x => html`<button class="btn lft" disabled=${busy || !aiReady()} onClick=${() => send1(x)}>${x}</button>`)}`}
     ${[...asks.list].reverse().map(a => html`<div class="card item qa" key=${a.id}><b class="sb">${a.q}</b>${a.status === 'working' ? html`<p class="grey" role="status" style="margin-top:8px">Going through your data</p>` : a.status === 'failed' ? html`<p class="fail">${a.error}</p>` : html`<p style="margin-top:8px">${a.answer}</p>${a.points.length > 0 && html`<ul>${a.points.map(p => html`<li>${p}</li>`)}</ul>`}${a.caution && html`<p class="hint">${a.caution}</p>`}<${ByAi} more="Not medical advice."/>`}
       ${a.status !== 'working' && html`<button class="more grey" onClick=${() => saveAsks(asks.list.filter(x => x.id !== a.id))}>Remove</button>`}</div>`)}<//>`;
 }
