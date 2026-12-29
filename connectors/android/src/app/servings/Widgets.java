@@ -132,7 +132,7 @@ public final class Widgets {
         long left = now == null ? 0 : now.optLong("restUntil") - System.currentTimeMillis();
         String start = o.optString("nextId");
         boolean set = now != null && !now.optString("exercise").isEmpty();
-        v.setTextViewText(R.id.small, now == null ? "Next workout" : set ? now.optString("exercise") + ", " + now.optString("set").toLowerCase() : now.optString("title"));
+        v.setTextViewText(R.id.small, now == null ? "Next workout" : set ? now.optString("set") + ", " + now.optString("exercise").replaceAll(" \\(.*\\)$", "") : now.optString("title"));
         v.setTextViewText(R.id.big, now == null ? (o.optString("next").isEmpty() ? "Train" : o.optString("next")) : !set ? "All sets logged" : now.optString("plan").isEmpty() ? "Your call" : now.optString("plan"));
         v.setViewVisibility(R.id.rest, left > 0 ? View.VISIBLE : View.GONE);
         // The countdown runs by itself, with no updates.

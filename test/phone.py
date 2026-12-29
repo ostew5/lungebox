@@ -64,6 +64,7 @@ got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.
 # the same widgets in the middle of a workout, and its button working with the app closed
 sh(f'am force-stop {PKG}'); live(int(sh('date +%s')) * 1000, 90000); sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); sh('input keyevent 3'); time.sleep(2); shot('8-workout')
 before = sh('dumpsys notification --noredact'); assert 'Set 3 of 4' in before
-if not find('Did it'): sh('input swipe 100 1200 900 1200 200'); time.sleep(2)
-tap('Did it'); time.sleep(2); shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
+sh('input swipe 100 1200 900 1200 200'); time.sleep(3)
+sh('input tap 250 1338'); time.sleep(3) # Did it. The countdown never sits still long enough for the screen to be read
+shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
 print('phone ok')
