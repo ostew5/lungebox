@@ -148,6 +148,13 @@ async def main():
     await o.set_viewport_size(dict(width=320,height=640))
     for q in("'live'","'next'","'traingoal'","'reps',{name:'Bench Press (Barbell)',bi:0}","'exercise',{name:'Bench Press (Barbell)'}","'wsettings'"): await o.evaluate(f"go({{sheets:[]}});openSheet({q})"); await o.wait_for_timeout(60); await fit2(o,q)
 
+    # ---- aims: chosen in setup, changed in settings, with goals to match
+    w=await page({},'diary',key='false'); assert await w.is_visible('text=Gain muscle and lose weight'); await w.click('text=Gain muscle and lose weight'); await shot(w,'am1',1000); await w.click('text=Next'); await w.click('text=Male >> nth=0'); await w.click('text=Next'); await w.click('text=Next'); await w.click('text=Next'); await w.wait_for_timeout(50); assert await w.is_visible('text=/regular lifting/'); await shot(w,'am2',1500); await w.click('text=Use these goals'); await w.wait_for_timeout(80); one=(await J(w,'settings')); assert one['aim']=='recomp' and one['goals']['protein_g']>=160
+    await w.evaluate("openSheet('settings')"); assert await w.is_visible('text=Gain muscle and lose weight'); await w.click('text=Work out my goals'); assert await w.locator('.sheet >> nth=-1 >> text=Your aim').count(); await w.click('.sheet >> nth=-1 >> text="Lose weight"')
+    for _ in range(4): await w.click('.sheet >> nth=-1 >> text=Next')
+    await w.click('text=Use these goals'); await w.wait_for_timeout(80); two=(await J(w,'settings')); assert two['goals']['energy_kcal']<one['goals']['energy_kcal'] and two['aim']=='lose'
+    for a in('gain','recomp','lose','same'): await w.evaluate(f"go({{sheets:[]}});saveSettings({{aim:'{a}'}});Native.go('stats')"); await w.wait_for_timeout(50)
+
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
     async def fits(x,n):

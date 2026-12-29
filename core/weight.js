@@ -20,8 +20,8 @@ function weightTrend(entries, today, since) {
   return {ready: true, perWeek: slope * 7, percent: slope * 7 / mk * 100, avg: mk, count: w.length, span};
 }
 
-/** Weekly change to aim for, in kg. Gaining 0.25 to 0.5% a week is the usual advice for newer lifters. */
-const weightTarget = (aim, kg) => (aim === 'gain' ? [kg * 0.0025, kg * 0.005] : [-kg * 0.002, kg * 0.002]);
+/** Weekly change to aim for, in kg, lowest first. Negative is losing. */
+const weightTarget = (aim, kg) => aimOf(aim).rate.map(r => r * kg);
 
 /** What to do about it: {kind, to?}. eaten is the average intake over logged days, days is how many there were. */
 function weightAdvice({trend, aim, goal, eaten, days, creatineNew}) {
@@ -34,7 +34,8 @@ function weightAdvice({trend, aim, goal, eaten, days, creatineNew}) {
   if (trend.perWeek < lo) return eaten < goal * 0.93 ? {kind: 'eat', eaten} : {kind: 'raise', to: goal + WEIGHT_STEP};
   if (creatineNew) return {kind: 'water'};
   if (eaten > goal * 1.07) return {kind: 'over', eaten};
-  return goal - WEIGHT_STEP >= 1800 ? {kind: 'lower', to: goal - WEIGHT_STEP} : {kind: 'fast'};
+  return goal - WEIGHT_STEP >= (aim === 'lose' ? 1500 : 1800) ? {kind: 'lower', to: goal - WEIGHT_STEP} : {kind: 'fast'};
 }
 
+if (typeof module !== 'undefined' && typeof aimOf === 'undefined') global.aimOf = require('./body.js').aimOf;
 if (typeof module !== 'undefined') module.exports = {weighIns, weekAverage, weightTrend, weightTarget, weightAdvice};

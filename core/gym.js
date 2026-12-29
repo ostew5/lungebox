@@ -160,7 +160,7 @@ function adviceFor(b) {
   return (suggestMemo.by[key] = br.trust || !lastTime(tracked(), b.ex) ? advise(g, b, br, active) : null);
 }
 /* ---------- rep ranges ---------- */
-const trainGoal = () => goalById(settings.trainGoal || (settings.aim === 'gain' ? 'muscle' : 'general'));
+const trainGoal = () => goalById(settings.trainGoal || ({gain: 'muscle', recomp: 'muscle', lose: 'cut'}[settings.aim] || 'general'));
 /** A new goal starts every range again from what suits it, except the ones you fixed. */
 const setTrainGoal = id => { if (id !== trainGoal().id || !settings.trainGoal) saveSettings({trainGoal: id, ...(id !== trainGoal().id ? {repGoalAt: Date.now()} : {})}); };
 /** A big lift: works more than one muscle, led by a large one. */
