@@ -183,3 +183,7 @@ main:has(~.livebar){padding-bottom:96px}
 .bn.adv{color:var(--grey)}.bn.adv b{display:block;color:var(--good,#30d158);font-weight:600;font-size:16px}
 .left{padding:8px 16px 12px;background:var(--card)}.left p{font-size:15px;margin-bottom:8px}.left div{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.left button{min-height:44px;border-radius:10px;background:var(--raise);font-weight:600}
 .btn.snap{display:flex;align-items:center;justify-content:center;gap:10px}
+.plot .rg{fill:#98989f;font-size:9.5px;stroke:#1c1c1e;stroke-width:4;paint-order:stroke}.plot .one{fill:#fff}
+.bodies{display:flex;justify-content:center;gap:8px}.bodies figure{flex:1;max-width:170px;text-align:center}.bodies svg{width:100%}.bodies figcaption{color:var(--grey);font-size:14px;margin-top:4px}.bodies .tap{cursor:pointer}
+.scale{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--grey);margin:14px 0 10px}.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#48484a 0 6%,rgb(36,82,129) 6%,rgb(120,200,255))}
+.gymb{text-align:left;min-height:44px}.live main>.gymb{display:flex;align-items:center;gap:4px;font-weight:600}.gadd{display:flex;gap:10px;margin-top:12px;align-items:stretch}.gadd input{flex:1;min-width:0}.gadd .btn{width:auto;margin:0;padding:0 20px}

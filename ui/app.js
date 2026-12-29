@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {diary: Diary, train: Train, feed: Feed, stats: Stats};
-const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, editgear: EditGear, routine: Routine, coach: Coach};
+const SHEETS = {meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, settings: Settings, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, gyms: Gyms, gym: Gym, editgear: EditGear, routine: Routine, coach: Coach};
 
 function App() {
   const [, tick] = useState(0), Tab = TABS[ui.tab] || Diary;

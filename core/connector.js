@@ -13,6 +13,7 @@
      onDictate(text)           dictated words, when a screen asked for them
      onImport(text)            contents of a file picked after restore()
      onHealth(status, json)    after healthAsk (json null) or healthRead (json with workouts, weights, fat, height, or error)
+     onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
    It also serves photo/ID and thumb/ID as JPEGs, and shows its own capture screen. */
 const CONNECTOR = {
@@ -39,6 +40,7 @@ const CONNECTOR = {
   workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes}. Time the rest,
                   // keep the workout visible, and remind the person to log a set where the platform can
   takeLogged: 0,  // -> JSON array of sets logged outside the app, [{at, said}], removing them
+  locate: 0,      // find where the phone is, once, asking permission if needed. Never in the background. Answers through onPlace
   country: 0,     // -> two-letter country code or ''
   crash: 0,       // -> last crash text or null
 };

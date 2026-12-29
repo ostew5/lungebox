@@ -37,6 +37,21 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  // backup and Excel
  a.run('exportAll();exportXlsx()');const z=app();z.g.t=a.g.out;z.run('restore(t)');A.equal(z.run('gear.list.length'),3);A.equal(z.run('tracked().length'),1);const T=J(a.run('tables()'));for(const s of['Equipment','Muscle maps','Strength'])A(T.find(x=>x.name===s).rows.length,s);for(const s of T)for(const r of s.rows)A.equal(r.length,s.cols.length,s.name);
 
+ // ---- which gym: off by default, learns a spot when you name it, recognises it later, never overrules you
+ const h=app();const here=(lat,lon,acc=20)=>{h.g.j=JSON.stringify({lat,lon,acc});h.run("onPlace('ok',j)")};h.run('startWorkout(null)');A.equal(h.g.located,undefined,'no location unless turned on');h.run("discardWorkout();saveSettings({locate:true});startWorkout(null)");A.equal(h.g.located,1);
+ here(-27.4698,153.0251);A.equal(h.run('active.gym'),null);h.run("pickGym(gymNamed('Goodlife'))");A.deepEqual(J(h.run('gear.gyms[0].spot')),{lat:-27.4698,lon:153.0251});h.run('discardWorkout()');
+ h.run('startWorkout(null)');here(-27.4801,153.0251);A.equal(h.run('active.gym'),null,'a kilometre away is somewhere else');h.run("addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')),gym:'Snap'})");A.equal(h.run('gymName(active.gym)'),'Snap');A(h.run('!!gear.gyms[1].spot'));h.run('discardWorkout()');
+ h.run('startWorkout(null)');A.equal(h.run('gymName(active.gym)'),'Snap','starts on the last one');here(-27.4699,153.0258);A.equal(h.run('gymName(active.gym)'),'Goodlife','70 m from the saved spot');h.run('pickGym(gear.gyms[1].id)');here(-27.4699,153.0258);A.equal(h.run('gymName(active.gym)'),'Snap','your choice stands');A.equal(h.run('gear.gyms[1].spot.lat'),-27.4801,'and does not move its spot');
+ h.run("onPlace('denied',null)");A.match(h.run('placeNote'),/isn't allowed/);here(-27.4699,153.0258,2500);A.match(h.run('placeNote'),/rough/);
+ // a machine from the other gym offers the one here, and the gym is saved with the workout but the spot isn't in anything for AI or Excel
+ h.run("pickGym(gear.gyms[0].id);addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')),gym:'Goodlife'})");A.equal(h.run("sameHere('Leg Press (Machine)').name"),'Leg Press (Machine), Goodlife');A.equal(h.run("sameHere('Leg Press (Machine), Goodlife')"),undefined);
+ h.run("saveActive({...active,blocks:[newBlock('Leg Press (Machine), Goodlife')]});logSet(0,0);finishWorkout(false)");A.equal(h.run('gymName(training.list[0].gym)'),'Goodlife');A(!/27\.4|153\.0/.test(JSON.stringify(h.run('tables()'))));
+ h.run('removeGym(gear.gyms[0].id)');A.equal(h.run('gear.list.length'),2);A.equal(h.run('gear.gyms.length'),1);
+
+ // ---- RPE already says how many reps were left, so it's never asked twice, and it teaches the model the same thing
+ const rp=app();const go=(rpe,after)=>{rp.run(`saveSettings({rpe:${rpe}});startWorkout(null)`);if(!rp.run('gear.list.length'))rp.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')))");rp.run("saveActive({...active,blocks:[newBlock('Leg Press (Machine)')]});setSet(0,0,{kg:60,reps:10});logSet(0,0)");const q=rp.run('asksLeft(active.blocks[0],0)');rp.run(`setSet(0,0,${after})`);const k=rp.run('adviceFor(active.blocks[0]).max'),q2=rp.run('asksLeft(active.blocks[0],0)');rp.run('discardWorkout()');return[q,q2,k]};
+ const byRpe=go(true,'{rpe:8}'),byLeft=go(false,'{left:2}');A.deepEqual(byRpe.slice(0,2),[false,false]);A.deepEqual(byLeft.slice(0,2),[true,false]);A.equal(byRpe[2],byLeft[2]);
+
  // ---- importing: dates, numbers and odd shapes
  const at=(s,d)=>{a.g.t=s;a.g.d=!!d;const r=a.run('anyTime(t,d)');return isFinite(r.t)?new Date(r.t).toString().slice(4,21):null};
  A.equal(at('2026-03-04 17:05:00'),'Mar 04 2026 17:05');A.equal(at('03/04/2026',true),'Apr 03 2026 12:00');A.equal(at('03/04/2026'),'Mar 04 2026 12:00');A.equal(at('25/12/26 6:30 PM'),'Dec 25 2026 18:30');A.equal(at('4 Mar 2026, 07:10'),'Mar 04 2026 07:10');A.equal(at('March 4, 2026 7:10 AM'),'Mar 04 2026 07:10');A.equal(at('31/02/2026',true),null);A.equal(at('soon'),null);

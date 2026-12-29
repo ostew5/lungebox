@@ -251,6 +251,11 @@ window.Native = {
   tab: () => (tab === 'camera' ? 'diary' : tab),
   go: show,
   ask: () => { setMode(true); show('camera'); },
+  locate: () => {
+    const tell = (s, j) => window.onPlace && onPlace(s, j);
+    if (!navigator.geolocation) return setTimeout(tell, 0, 'none', null);
+    navigator.geolocation.getCurrentPosition(p => tell('ok', JSON.stringify({lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy)})), e => tell(e.code === 1 ? 'denied' : 'none', null), {enableHighAccuracy: true, timeout: 15000, maximumAge: 60000});
+  },
   compose: (title, detail, tag, hint, button) => { setTag(title, detail, tag, hint, button); setMode(false); show('camera'); },
   api: callApi,
   dictate: () => (Speech ? dictate(t => window.onDictate && onDictate(t)) : toast("This browser can't take dictation. Use the mic on your keyboard.")),

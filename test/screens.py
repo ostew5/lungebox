@@ -111,7 +111,25 @@ async def main():
     for z in(x,): await z.set_viewport_size(dict(width=320,height=640))
     async def fit2(x,n):
       r=await x.evaluate("()=>{const s=[...document.querySelectorAll('.sheet')].pop()||document.documentElement;return [s.scrollWidth,s.clientWidth]}"); assert r[0]<=r[1],(n,r)
-    for q in("'live'","'exercises'","'newgear'","'import'","'exercise',{name:'Leg ext'}","'editgear',{id:gear.list[0].id}"): await x.evaluate(f"go({{sheets:[]}});openSheet({q})"); await x.wait_for_timeout(60); await fit2(x,q)
+    for q in("'muscles'","'live'","'exercises'","'newgear'","'import'","'exercise',{name:'Leg ext'}","'editgear',{id:gear.list[0].id}"): await x.evaluate(f"go({{sheets:[]}});openSheet({q})"); await x.wait_for_timeout(60); await fit2(x,q)
+
+    # ---- the radar stays readable with one huge value, and the muscle viewer
+    r=await page(F,'stats'); await r.wait_for_timeout(100)
+    await r.evaluate("()=>{const v={kcal:.28,protein:.5,carbs:.01,fat:.61,fibre:0,sugar:.02,satfat:.12,sodium:.39,creatine:3},ks=Object.keys(v),el=document.createElement('div');el.id='rt';el.className='card';document.querySelector('main').prepend(el);const rows=ks.map((k,i)=>({n:{k,name:['Calories','Protein','Carbs','Fat','Fibre','Sugar','Sat fat','Sodium','Creatine'][i],kind:k==='creatine'?'reach':'x'},pct:v[k]}));render(html`<${Radar} rows=${rows} prev=${[]} names=${['Eaten so far']} frac=${.39}/>`,el)}")
+    q=await r.evaluate("()=>[...document.querySelectorAll('#rt circle')].map(c=>Math.hypot(c.getAttribute('cx')-170,c.getAttribute('cy')-158))"); assert q[0]>35 and q[3]>q[1]>q[0]>q[6]>q[5]>q[4]==0 and abs(q[8]-106)<.5,q
+    await r.locator('#rt').screenshot(path=R+'/test/r1.png')
+    await r.evaluate("()=>{const el=document.getElementById('rt'),mk=a=>a.map((p,i)=>({n:{k:'x'+i,name:'N'+i,kind:i%2?'cap':'reach'},pct:p}));render(html`<${Radar} rows=${mk([.9,1.1,.8,1.3,.6,.95])} prev=${mk([.7,.9,1,1.1,.5,.8])} names=${['Last 7 days','Before']} frac=${null}/>`,el)}"); await r.locator('#rt').screenshot(path=R+'/test/r2.png'); await r.evaluate("()=>document.getElementById('rt').remove()")
+    await r.click('.seg >> text=Training'); await r.wait_for_timeout(100); assert await r.locator('.bodies figure').count()==2; await shot(r,'mu1',1500)
+    await r.click('[aria-label="Chest, front"] >> path >> nth=0'); await r.wait_for_timeout(50); assert await r.is_visible('text=Exercises that use it') and await r.get_attribute('[aria-label="Chest, front"]','aria-pressed')=='true'; await shot(r,'mu2',1200)
+    await r.click('text=All muscles'); await r.click('.seg >> text=Last trained'); await r.wait_for_timeout(50); await shot(r,'mu3',1200); await r.click('.seg >> text=Strength'); await r.wait_for_timeout(50); await shot(r,'mu4',1200)
+    u=await page({'settings':F['settings']},'train'); await u.click('.card.rec >> text=Muscles'); await u.click('.seg >> text=Strength'); await u.wait_for_timeout(50); assert await u.is_visible('text=/4 workouts to go/'); await u.click('[aria-label="Glutes, back"] >> path >> nth=0'); await u.wait_for_timeout(50); assert await u.is_visible('text=Nothing in your equipment trains this yet.')
+
+    # ---- which gym
+    k=await page({'settings':F['settings']},'train'); await k.click('text=Start an empty workout'); await k.click('text=Set your gym'); await k.wait_for_timeout(50); assert not await k.evaluate("calls.some(c=>c[0]==='locate')")
+    await k.check('#loc'); assert await k.evaluate("calls.some(c=>c[0]==='locate')"); assert await k.is_visible('text=Finding where you are'); await k.evaluate("onPlace('ok','{\"lat\":-27.47,\"lon\":153.02,\"acc\":15}')"); await k.fill('[aria-label="New gym"]','Goodlife'); await k.click('.gadd .btn'); await k.wait_for_timeout(50); assert await k.is_visible('text=Recognised by location'); await shot(k,'gy1',900)
+    await k.click('[aria-label="Edit Goodlife"]'); await k.wait_for_timeout(50); await shot(k,'gy2',800); await k.evaluate("history.length;closeSheet(2)"); await k.wait_for_timeout(50); assert await k.is_visible('text=At Goodlife'); await shot(k,'gy3',600)
+    await k.set_viewport_size(dict(width=320,height=640))
+    for q in("'gyms'","'gym',{id:gear.gyms[0].id}","'live'"): await k.evaluate(f"go({{sheets:[]}});openSheet({q})"); await k.wait_for_timeout(60); await fit2(k,q)
 
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
