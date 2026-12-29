@@ -5,9 +5,12 @@ const lowGoal = kcal => kcal > 0 && (settings.kj ? kcal * 4.184 < 5000 : kcal < 
 function Settings({s = {}}) {
   useEffect(() => { if (s.at === 'goals') requestAnimationFrame(() => document.getElementById('goals').scrollIntoView()); }, []);
   const crash = Native.crash(), a = rapid(), b = review1(), canSearch = endpointOf(a.id).search, p = profile, fat = lastBody('fat'), kg = lastBody('kg');
+  const [wrong, setWrong] = useState({});
   const setGoal = (n, v) => {
-    let x = parse(v) || 0;
-    if (n.k === 'energy_kcal' && settings.kj) x /= 4.184;
+    // A goal that can't be right is said so beside its box, and the old one stays.
+    const {value: x, error} = readGoal(n.k, v, settings.kj);
+    setWrong(w => ({...w, [n.k]: error}));
+    if (error) return;
     if (n.k === 'energy_kcal') setCalories(x); else saveSettings({goals: {...settings.goals, [n.k]: x}});
   };
   const shown = n => { const v = settings.goals[n.k]; return v ? String(Math.round(n.k === 'energy_kcal' && settings.kj ? v * 4.184 : v)) : ''; };
@@ -17,9 +20,9 @@ function Settings({s = {}}) {
       <${Check} id="ws" name="Search the web when there's no label" about=${canSearch ? 'Each search costs a little extra' : `${endpointOf(a.id).name || 'This service'} can't search the web`} on=${settings.search && canSearch} set=${search => saveSettings({search})}/></div>
     <h2 id="goals">Daily goals</h2>
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
-      <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>${n.k === 'energy_kcal' && lowGoal(settings.goals.energy_kcal) && html`<p class="hint warn" role="status" style="margin:0;padding:0 0 10px">${Math.round(settings.goals.energy_kcal).toLocaleString()} kcal (${Math.round(settings.goals.energy_kcal * 4.184).toLocaleString()} kJ) a day is very low. Check you typed it in ${energyUnit()}.</p>`}`)}</div>
+      <input id=${n.k} key=${n.k + settings.kj} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>${wrong[n.k] && html`<p class="fail" role="alert" style="margin:0;padding:0 0 10px">${wrong[n.k]} Not saved.</p>`}${n.k === 'energy_kcal' && lowGoal(settings.goals.energy_kcal) && html`<p class="hint warn" role="status" style="margin:0;padding:0 0 10px">${Math.round(settings.goals.energy_kcal).toLocaleString()} kcal (${Math.round(settings.goals.energy_kcal * 4.184).toLocaleString()} kJ) a day is very low. Check you typed it in ${energyUnit()}.</p>`}`)}</div>
     <div class="card tight" style="margin-top:12px"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button><${FuelCheck}/></div>
-    <h2>Workouts</h2><${WorkoutSettings}/>
+    <h2>Workouts</h2><${WorkoutSettings} units=${false}/>
     ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => EXTRA.widgets.add(id)}>Add</button></div>`)}</div>`}
     <h2>Check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Show it on Me" on=${settings.weight} set=${weight => saveSettings({weight})}/><${Check} id="cyc" name="Note my cycle" about="Adds period and cycle day to the check-in. Kept on this device, and only sent to your AI service when you ask about training or energy" on=${!!settings.cycle} set=${cycle => saveSettings({cycle})}/></div>
@@ -31,7 +34,7 @@ function Settings({s = {}}) {
     <div class="card tight"><div class="f"><label for="st">First food</label><input id="st" type="time" value=${settings.start} onChange=${e => e.target.value && saveSettings({start: e.target.value})}/></div>
       <div class="f"><label for="en">Last food</label><input id="en" type="time" value=${settings.end} onChange=${e => e.target.value && saveSettings({end: e.target.value})}/></div></div>
     <p class="hint">${minutes(settings.end) <= minutes(settings.start) ? 'Last food needs to be later than first food.' : 'Pace is a rough guide from an even spread across these hours. What counts is the day\'s total, so it only flags a gap late in the day.'}</p>
-    <h2>Units</h2><div class="card tight"><${Check} id="kj" name="Show kilojoules" on=${settings.kj} set=${kj => saveSettings({kj})}/></div>
+    <h2>Units</h2><div class="card tight"><${Check} id="kj" name="Show kilojoules" on=${settings.kj} set=${kj => saveSettings({kj})}/><${Check} id="lbu" name="Weights in pounds" about="Lifting weights. Body weight stays in kg" on=${settings.lb} set=${lb => saveSettings({lb})}/></div>
     <h2>Your data</h2><button class="btn main" onClick=${exportXlsx}>Export to Excel</button><p class="hint" style="margin-bottom:14px">Every meal, food, set and check-in in one workbook, laid out so Claude or any other AI can analyse it straight away.</p>
     <button class="btn" style="margin-bottom:10px" onClick=${() => openSheet('export')}>Choose what to export</button><button class="btn" onClick=${exportAll}>Make a backup</button><button class="btn" onClick=${() => Native.restore()}>Restore a backup or import from Hevy</button><p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p><p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}

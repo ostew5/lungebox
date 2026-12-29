@@ -125,11 +125,14 @@ function keepFat(before, r) {
 const asksFat = m => !!(m.could_hide_fat && !m.fat && m.status === 'done');
 const answerFat = (k, id, f) => editMeal(k, id, m => { m.fat = f.id; if (f.g) m.items.push(fatItem(f)); });
 
+const OFFLINE = "No internet. It will try again when you're back online";
+/** The connection is back: what was waiting for it has another go. */
+window.onOnline = () => { for (const k of allDays().slice(-3)) for (const m of loadDay(k).meals) if (m.offline && aiReady()) work(k, m.id); };
 async function work(k, id, pick = rapid()) {
   const meal = loadDay(k).meals.find(m => m.id === id);
   if (!meal || running.has(id)) return;
   running.add(id);
-  editMeal(k, id, m => { m.status = 'working'; m.error = ''; });
+  editMeal(k, id, m => { m.status = 'working'; m.error = ''; delete m.offline; });
   try {
     const r = await analyse(meal, {model: pick.model, search: settings.search && endpointOf(pick.id).search, country: Native.country(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone}, sendTo(pick));
@@ -139,7 +142,8 @@ async function work(k, id, pick = rapid()) {
   } catch (e) {
     running.delete(id);
     // A failed re-check keeps the numbers that were already there.
-    editMeal(k, id, m => { m.status = m.items ? 'done' : 'failed'; m.error = e.message; });
+    const offline = /^No internet/.test(e.message);
+    editMeal(k, id, m => { m.status = m.items ? 'done' : 'failed'; m.error = offline ? OFFLINE : e.message; if (offline) m.offline = true; });
   }
 }
 
@@ -286,7 +290,7 @@ let training = readJson('workouts', {list: []}), healthNote = '';
 const saveTraining = list => { training = {...training, list}; Native.write('workouts', JSON.stringify(training)); redraw(); };
 const isActive = () => !!active;
 /** One line per exercise, for Claude: "Bench Press (Barbell): 3 sets, best 80 kg x 8". */
-const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
+const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.filter(s => s.reps !== 0).reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
   return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${b.side ? ' each side' : ''}` : ''}`; });
 const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: sessionMinutes(w), ...(w.start > Date.now() ? {planned: true} : {}), ...(w.sport ? {kind: 'sport', effort_how_it_felt: w.sport.effort, session_load: sessionLoad(Math.round((w.end - w.start) / 60000), w.sport.effort)} : {}), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
 const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
@@ -375,7 +379,8 @@ const guessKind = name => { const s = training.list.flatMap(w => flatSets(w).fil
 /** Everything you've added, with how often and when you last did it. */
 function allExercises() {
   const used = {};
-  for (const w of tracked()) for (const b of blocksOf(w)) used[b.ex] = {n: ((used[b.ex] || {}).n || 0) + 1, t: w.start};
+  // One workout counts once, however many times the exercise is in it.
+  for (const w of tracked()) for (const ex of new Set(blocksOf(w).map(b => b.ex))) used[ex] = {n: ((used[ex] || {}).n || 0) + 1, t: w.start};
   return gear.list.map(g => ({...asExercise(g), used: used[g.name] || null}));
 }
 /** Only used to bring old exercises back from a backup. */
@@ -432,7 +437,7 @@ function logSet(bi, si, at = Date.now()) {
 const kgText = kg => `${(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100).toLocaleString('en-AU', {maximumFractionDigits: 2})} ${settings.lb ? 'lb' : 'kg'}`;
 /** help: the number is assistance, not load. */
 const setText = (s, kind, help, side) => { const t = oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
-const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km ? `${s.km} km` : '', s.secs ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
+const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km || s.km === 0 ? `${s.km} km` : '', s.secs || s.secs === 0 ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
 /** The next sets in order, worked out as if each goes to plan, so the phone can carry on without the app being open. */
 function upcoming(max = 12) {
   const out = [], a = {...active, blocks: active.blocks.map(b => ({...b, sets: b.sets.map(s => ({...s}))}))};
@@ -511,11 +516,12 @@ function rerecord(from) {
   if (changed) saveTraining(list);
 }
 /** A routine's note is the pinned one. What was typed during a workout stays with that workout. */
-const toRoutine = blocks => blocks.map(b => ({id: b.from || uid(), ex: b.ex, note: b.pin || '', rest: b.rest, ...(b.off ? {off: true} : {}), ss: b.ss, ...(b.side === undefined ? {} : {side: b.side}), ...(b.load === undefined ? {} : {load: b.load}), ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps}))}));
+const toRoutine = blocks => blocks.map(b => ({id: b.from || uid(), ex: b.ex, note: b.pin || '', rest: b.rest, ...(b.off ? {off: true} : {}), ss: b.ss, ...(b.side === undefined ? {} : {side: b.side}), ...(b.load === undefined ? {} : {load: b.load}), ...(b.hi ? {lo: b.lo, hi: b.hi} : {}), sets: b.sets.map(s => ({type: s.type, kg: s.kg, reps: s.reps || null}))}));
 /** The routine after a workout. Sets that weren't ticked keep what the routine had. same: only weights and reps are taken. */
 function updatedRoutine(r, blocks, same) {
   const now = forRoutine(r, blocks), had = b => r.blocks.find(x => x.id === b.from);
-  const sets = b => b.sets.map((s, i) => { const o = had(b) && had(b).ex === b.ex ? had(b).sets[i] : null; return {type: s.type, kg: s.done ? s.kg : o ? o.kg ?? null : null, reps: s.done ? s.reps : o ? o.reps ?? null : null}; });
+  const sets = b => b.sets.map((s, i) => { const o = had(b) && had(b).ex === b.ex ? had(b).sets[i] : null; const did = s.done && s.reps !== 0; // a missed set changes nothing about the plan
+    return {type: s.type, kg: did ? s.kg : o ? o.kg ?? null : null, reps: did ? s.reps : o ? o.reps ?? null : null}; });
   return same ? r.blocks.map(x => { const b = now.find(y => y.from === x.id); return {...x, sets: sets(b)}; }) : toRoutine(now).map((x, i) => ({...x, sets: sets(now[i])}));
 }
 function discardWorkout() { active = null; Native.write('active', 'null'); Native.workout(''); redraw(); }

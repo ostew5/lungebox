@@ -12,6 +12,9 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkRequest;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -85,6 +88,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private String waiting;
     private long leftAt;
     final ExecutorService io = Executors.newFixedThreadPool(3);
+    private ConnectivityManager.NetworkCallback online;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -133,6 +137,11 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (!Arrays.asList(TABS).contains(start)) start = "me"; // saved by a version with more tabs
         show(start);
         begin(state == null && !again ? getIntent() : null);
+        // The WebView doesn't notice the connection coming back, so it's told.
+        online = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { js("window.onOnline&&onOnline()"); }
+        };
+        ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).registerNetworkCallback(new NetworkRequest.Builder().build(), online);
         // Normally the first camera frame triggers this; the timer covers a missing or refused camera.
         stage.postDelayed(new Runnable() { @Override public void run() { loadWeb(); } }, 1200);
     }
@@ -341,6 +350,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     @Override protected void onDestroy() {
         if (current == this) current = null;
+        if (online != null) ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(online);
         cam.destroy();
         io.shutdown();
         if (web != null) web.destroy();

@@ -10,7 +10,8 @@ function App() {
   // The first-run questions are one thing at a time, so the tabs wait for them too.
   useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup')));
   useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
-  useEffect(() => { const t = setInterval(redraw, 60000); return () => clearInterval(t); }, []);
+  // Once a minute keeps times fresh. The day is checked every second, so an open app rolls over at midnight.
+  useEffect(() => { let day = today(), n = 0; const t = setInterval(() => { if (today() !== day || ++n >= 60) { day = today(); n = 0; redraw(); } }, 1000); return () => clearInterval(t); }, []);
   return html`<${Tab}/>${WIDE.matches && sheetOpen() && html`<div class="shade" onClick=${() => closeSheet()}/>`}${ui.sheets.map(s => html`<${SHEETS[s.kind]} key=${s.key} s=${s}/>`)}<${LiveBar}/>${ui.msg && html`<div class="notice" role="status">${ui.msg}</div>`}`;
 }
 
@@ -29,6 +30,8 @@ window.onStart = what => {
 // Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
 window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : backOut(); return true; };
 window.onResumeApp = () => { syncHealth(); onLogged(); redraw(); };
+// The phone app says so itself (MainActivity). A browser raises this.
+window.addEventListener('online', () => onOnline());
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
 window.onImport = t => { if (!startImport(t)) notice(restore(t)); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 

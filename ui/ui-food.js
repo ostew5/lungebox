@@ -140,9 +140,12 @@ function Origin({m, i}) {
     ${i.link && html`<a href=${i.link.url} target="_blank" rel="noopener noreferrer">${i.link.title === i.link.url ? hostOf(i.link.url) : i.link.title}<small>${hostOf(i.link.url)}</small></a>`}</div>`;
 }
 function Item({m, k, i, idx}) {
-  const [open, setOpen] = useState(false), wrong = faults(i), t = totals([i]);
+  const [open, setOpen] = useState(false), wrong = faults(i), t = totals([i]), [odd, setOdd] = useState(null); // {error} or {ask, use}
   const fix = (n, v) => {
-    let x = parse(v);
+    const checked = v.trim() && readAmount(n.k === 'energy_kcal' ? 'kcal' : 'macro', n.k === 'energy_kcal' && settings.kj ? String(typedNumber(v) / 4.184) : n.k === 'sodium_mg' ? String(typedNumber(v) / 1000) : v);
+    if (checked && checked.error) { setOdd({error: checked.error}); return redraw(); }
+    setOdd(null);
+    let x = v.trim() ? typedNumber(v) : null;
     if (x !== null && n.k === 'energy_kcal' && settings.kj) x /= 4.184;
     if (x === null && NUTRIENTS.indexOf(n) < 4) return redraw();
     editMeal(k, m.id, d => { d.items[idx].per_basis[n.k] = x; d.items[idx].edited = true; });
@@ -152,8 +155,9 @@ function Item({m, k, i, idx}) {
   const shown = String(w ? Math.round(i.quantity * per) : +i.quantity.toFixed(2)), set = v => { if (v !== null) editMeal(k, m.id, x => { x.items[idx].quantity = w ? v : Math.round(v * 100) / 100; }); };
   return html`<div class="card item"><header><div><strong>${i.name}</strong><p>${amount(NUTRIENTS[0], t.energy_kcal)}, ${grams(t.protein_g)} g protein</p></div>
       ${m.items.length > 1 && html`<button class="round" style="background:none;margin:-10px -10px 0 0" aria-label=${`Remove ${i.name}`} onClick=${() => editMeal(k, m.id, x => { x.items.splice(idx, 1); })}><${Icon} n="close" s=${20}/></button>`}</header>
-    <div class="step"><button aria-label="Less" onClick=${() => set(Math.max(0, i.quantity - step))}>−</button><input key=${shown} inputmode="decimal" aria-label=${w ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const v = parse(e.target.value); v === null ? (e.target.value = shown) : set(v / per); }}/>
+    <div class="step"><button aria-label="Less" onClick=${() => set(Math.max(0, i.quantity - step))}>−</button><input key=${shown} inputmode="decimal" aria-label=${w ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const r = readAmount(w ? 'grams' : 'servings', e.target.value); if (r.error) { setOdd({error: r.error}); e.target.value = shown; } else if (r.ask) setOdd({ask: r.ask, use: r.value / per}); else { setOdd(null); set(r.value / per); } }}/>
       <button aria-label="More" onClick=${() => set(i.quantity + step)}>+</button><span>${w ? w.unit : `× ${i.basis}`}</span></div>
+    ${odd && (odd.error ? html`<p class="fail" role="alert">${odd.error}</p>` : html`<p class="hint warn" role="alert">${odd.ask} <button class="blue inline" onClick=${() => { set(odd.use); setOdd(null); }}>Yes, use it</button></p>`)}
     ${i.how_worked_out && html`<p class="why">${i.how_worked_out}</p>`}
     <${Origin} m=${m} i=${i}/>
     ${wrong.map(f => html`<p class="hint warn">Looks misread: ${f}.</p>`)}
@@ -179,6 +183,8 @@ function Story({m}) {
 function Meal({s: {k, id}}) {
   const m = loadDay(k).meals.find(x => x.id === id), [note, setNote] = useState(m ? m.note : '');
   useEffect(() => { window.onDictate = t => setNote(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
+  // What was said stays in its place, unseen, while it's worked out again, so nothing below moves under a finger.
+  const said = useRef(''); if (m && (m.error || m.status !== 'working')) said.current = m.error || '';
   if (!m) return html`<${Sheet} title="Meal"><p class="grey">This entry was deleted.</p><//>`;
   const busy = m.status === 'working', up = stronger(m, m.photos.length > 0), ps = shots(m), cover = ps[0], t = m.items ? totals(m.items) : null, shows = m.story ? m.story.photos_show : [];
   const again = pick => { editMeal(k, m.id, x => { x.note = note.trim(); }); work(k, m.id, pick); };
@@ -189,12 +195,12 @@ function Meal({s: {k, id}}) {
     ${ps.length > 0 && html`<div class="photos">${ps.map((p, i) => { const show = shows[m.photos.indexOf(p)]; return html`<figure key=${p}><img src=${`photo/${p}`} alt=${show || `Photo ${i + 1}`} onClick=${() => openSheet('photo', {p})}/>${show && html`<figcaption>${show}</figcaption>`}${ps.length > 1 && (p === cover ? html`<span class="pick">Meal photo</span>`
       : html`<button class="pick" onClick=${() => editMeal(k, m.id, x => { x.cover = p; x.coverPicked = true; })}>Use as meal photo</button>`)}</figure>`; })}</div>`}
     <p class="grey" style="margin-top:12px">${dayName(k)}, ${clock(m.time)}${m.description ? `. ${m.description}` : ''}</p>
-    ${m.error && html`<p class="fail">${m.error}</p>`}${m.problem && html`<p class="hint warn">${m.problem}</p>`}
+    ${said.current && html`<p class="fail" style=${busy ? 'visibility:hidden' : ''}>${said.current}</p>`}${m.problem && html`<p class="hint warn">${m.problem}</p>`}
     ${m.idea && !m.items && !busy && html`<button class="btn" style="margin-top:12px" onClick=${() => editMeal(k, m.id, x => Object.assign(x, asSuggested(x.idea)))}>Log it as suggested</button>`}
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}
     ${t && html`<div class="card total">${NUTRIENTS.map(n => { const part = m.items.some(i => i.per_basis[n.k] === null || i.per_basis[n.k] === undefined); return html`<div class="stat"><small>${n.name}</small>${amount(n, t[n.k])}${part ? '+' : ''}</div>`; })}</div>${m.items.some(i => NUTRIENTS.some(n => i.per_basis[n.k] === null || i.per_basis[n.k] === undefined)) && html`<p class="hint">+ means a food's number is unknown, so the real total is higher.</p>`}`}
     ${m.items && m.items.length > 0 && html`<h2>${plural(m.items.length, 'food')}</h2>${m.items.map((i, idx) => html`<${Item} key=${i.name + idx} m=${m} k=${k} i=${i} idx=${idx}/>`)}`}
-    ${!busy && html`<button class="btn" style="margin-top:12px" onClick=${pick}>${m.items ? 'Add a food from the list' : 'Pick from the food list'}</button>`}
+    <button class="btn" style="margin-top:12px" disabled=${busy} onClick=${pick}>${m.items ? 'Add a food from the list' : 'Pick from the food list'}</button>
     <${Story} m=${m}/>
     <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><input id="tm" type="time" value=${m.time} onChange=${e => e.target.value && editMeal(k, m.id, x => { x.time = e.target.value; })}/></div></div>
     ${reread && html`<h2>${m.items ? 'Not right?' : 'Try again'}</h2>

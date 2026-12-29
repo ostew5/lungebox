@@ -18,10 +18,11 @@ function rangeOf(k, goal, weight) {
   return {lo: 0, hi: goal};
 }
 /** A low day only counts as low if it looks fully logged. Otherwise the rest was probably just not entered. */
-const looksWhole = day => { if (day.complete) return true; const m = day.meals.filter(x => x.items && x.items.length); return m.length >= 3 && m.some(x => x.time >= '16:00'); };
+const unread = day => day.meals.some(m => m.status === 'working' || (m.status === 'failed' && !m.items && !day.complete));
+const looksWhole = day => { if (unread(day)) return false; if (day.complete) return true; const m = day.meals.filter(x => x.items && x.items.length); return m.length >= 3 && m.some(x => x.time >= '16:00'); };
 
 /** Whether a day's log is complete enough to average: it looks whole, or it already adds up to most of the calorie goal. */
-const fullDay = (day, goal) => looksWhole(day) || (!!goal && day.meals.reduce((s, m) => s + (m.items || []).reduce((t, i) => t + (i.per_basis.energy_kcal || 0) * i.quantity, 0), 0) >= goal * 0.75);
+const fullDay = (day, goal) => !unread(day) && (looksWhole(day) || (!!goal && day.meals.reduce((s, m) => s + (m.items || []).reduce((t, i) => t + (i.per_basis.energy_kcal || 0) * i.quantity, 0), 0) >= goal * 0.75));
 /** Where an amount sits against the range that counts. With the goal given, "to go" and "over" are counted from the goal,
  *  the one number shown everywhere; without it, from the edge of the range. */
 function standing(have, z, goal) {
