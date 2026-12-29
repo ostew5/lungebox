@@ -27,6 +27,8 @@ body{padding-top:env(safe-area-inset-top)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(var(--nav) + 16px);max-width:420px;margin:auto;background:#3a3a3c;border-radius:12px;padding:12px 16px;z-index:9;opacity:0;pointer-events:none;transition:opacity .2s;text-align:center}#toast.on{opacity:1}
 @media(max-height:480px){.view{min-height:60px}#nav{display:none}:root{--nav:0px}}
 
+#matches{display:flex;flex-direction:column;background:var(--card);border-radius:12px;flex:none}
+#matches button{min-height:48px;padding:4px 16px;text-align:left}#matches button+button{border-top:1px solid var(--line)}#matches b{display:block;font-weight:600;font-size:15px}#matches small{display:block;color:var(--grey);font-size:13px}
 #ctag{display:flex;align-items:center;background:#0f3a63;border-radius:12px;padding:8px 4px 8px 16px;flex:none}#ctag span{flex:1;min-width:0}#ctag b{font-weight:600;display:block}#ctag small{display:block;color:#b9d4ee;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .foot{bottom:0}
 @media(max-width:350px){.ctop{gap:6px}.ctop .pill{padding:0 10px}}.ctop .pill{white-space:nowrap}
@@ -43,4 +45,4 @@ body{padding-top:env(safe-area-inset-top)}
 /* nothing to move between until the first screen is accepted */
 :root.nobar:not(.cam){--nav:0px}:root.nobar:not(.cam) #nav{display:none}:root.nobar:not(.cam) body{padding-left:0}
 #dropping{position:fixed;inset:12px;border:3px dashed var(--blue);border-radius:20px;background:rgba(0,20,40,.8);z-index:20;display:grid;place-items:center;font-size:24px;font-weight:600;pointer-events:none}
-#capture.aside .ctop { display: none; }
+#capture.aside .ctop, #capture.aside #cfind, #capture.aside #matches { display: none; }

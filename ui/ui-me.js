@@ -5,11 +5,13 @@ const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)}
 
 const Tile = ({to, name, big, small, tone, children}) => html`<button class="card tile" onClick=${() => openSheet(to)}><small>${name}</small>${children || html`<b>${big}</b><span class=${tone || 'grey'}>${small}</span>`}</button>`;
 function Tiles() {
-  const T = today(), week = span(shift(T, -1), 7).map(loadDay).filter(isLogged), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, d) => s + dayTotals(d).energy_kcal, 0) / week.length : null;
+  const T = today(), week = fullDays(), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, k) => s + dayTotals(loadDay(k)).energy_kcal, 0) / week.length : null;
+  // Under isn't a problem for someone losing weight.
+  const z = goal && rangeOf('energy_kcal', goal), off = avg === null || !z ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
   const n = training.list.filter(w => w.start > Date.now() - 7 * 86400000).length;
   const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
   return html`<div class="tiles">
-    <${Tile} to="food" name="Food" big=${avg === null ? 'No days yet' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a full day' : `a day this week${goal && Math.abs(avg - goal) > goal * 0.1 ? `, ${avg > goal ? 'over' : 'under'}` : ''}`}/>
+    <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
     <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
     <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
 }
@@ -20,10 +22,12 @@ function Hero() {
   return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
 }
 
+/** With nothing to read a photo, logging starts at the food list. */
+const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
 function Pending() {
   const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
-  return html`${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : "Couldn't work that one out"}</b><small>${title(x)}${x.status === 'failed' ? '. Tap to try again' : ''}</small></button>`)}
+  return html`${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : aiReady() ? '. Tap to try again' : '. Tap to pick it from the food list'}</small></button>`)}
     ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : 'Open to try again'}</small></button>`}`;
 }
 
@@ -35,11 +39,11 @@ function Swipe({ps, name, open}) {
     ${ps.length > 1 && html`<div class="dots" aria-hidden="true">${ps.map((p, i) => html`<i class=${i === at ? 'on' : ''}/>`)}</div>`}`;
 }
 function Post({k, m}) {
-  const ps = shots(m), open = () => openMeal(k, m.id), from = m.items ? [...new Set(m.items.map(i => (i.edited ? 'your numbers' : {label: 'the label', web: 'the web', estimate: 'an estimate'}[i.source])))] : [];
+  const ps = shots(m), open = () => openMeal(k, m.id), from = m.items ? [...new Set(m.items.map(i => (i.edited ? 'your numbers' : {label: 'the label', web: 'the web', estimate: 'an estimate', usda: 'USDA food data', manual: 'your numbers'}[i.source])))] : [];
   return html`<article class="post"><button class="posthead" onClick=${open}><strong>${title(m)}${m.status === 'working' && html`<span class="spin" role="status" aria-label="Working it out"/>`}</strong>
       <small>${clock(m.time)}${m.status === 'working' ? ', working it out' : from.length ? `, from ${from.join(' and ')}` : ''}</small>${m.items && m.items.length > 0 && html`<${MealStats} m=${m}/>`}
       ${(m.items || []).some(i => faults(i).length) && html`<p class="hint warn">A number here looks misread. Tap to check it.</p>`}
-      ${m.error && html`<p class="fail">${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}</p>`}</button>
+      ${m.error && html`<p class="fail">${!m.items && !aiReady() ? 'Not read. Tap to pick it from the food list.' : `${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}`}</p>`}</button>
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}<${Swipe} ps=${ps} name=${title(m)} open=${open}/>
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }
@@ -74,7 +78,7 @@ function Timeline() {
   }, [n, more, show]);
   const any = allDays().some(k => loadDay(k).meals.length) || training.list.length > 0, quiet = show === 'all' && (!posts.length || posts[0].k !== today());
   return html`${any && html`<div class="scrollx" style="margin-top:20px;margin-bottom:4px"><${Pills} items=${[['all', 'All'], ['food', 'Meals'], ['train', 'Workouts'], ['photos', 'Photos']]} on=${show} pick=${feed => { setN(12); go({feed}); }}/></div>`}
-    ${quiet && html`<div class="dayhead"><div><b>Today</b><small>Nothing logged yet</small></div></div><div class="two" style="margin:4px 0 14px"><button class="btn main" onClick=${() => Native.go('camera')}>Log food</button><button class="btn" onClick=${() => Native.go('train')}>Train</button></div>`}
+    ${quiet && html`<div class="dayhead"><div><b>Today</b><small>Nothing logged yet</small></div></div><div class="two" style="margin:4px 0 14px"><button class="btn main" onClick=${logFood}>Log food</button><button class="btn" onClick=${() => Native.go('train')}>Train</button></div>`}
     ${!posts.length ? show !== 'all' && html`<p class="grey" style="margin-top:14px">${{food: 'No meals yet', train: 'No workouts yet', photos: 'No photos yet'}[show]}</p>`
       : show === 'photos' ? html`<div class="grid">${posts.map(({k, m, w}) => html`<button key=${(m || w).id} aria-label=${`${m ? title(m) : workoutName(w)}, ${dayName(k)}`} onClick=${() => (m ? openMeal(k, m.id) : openSheet('workout', {id: w.id}))}><img loading="lazy" src=${`thumb/${m ? shots(m)[0] : w.photos[0]}`} alt=""/></button>`)}</div>`
       : posts.map((p, i) => html`${(!i || posts[i - 1].k !== p.k) && html`<${DayHead} key=${p.k} k=${p.k}/>`}${p.m ? html`<${Post} key=${p.m.id} k=${p.k} m=${p.m}/>` : html`<${WorkoutPost} key=${p.w.id} w=${p.w}/>`}`)}
@@ -82,11 +86,11 @@ function Timeline() {
 }
 
 function Me() {
-  const now = new Date(), day = loadDay(today()), frac = dayFraction(now, settings.start, settings.end), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
+  const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
     <${Pending}/><${NeedsAi}/><${Undo}/>${settings.weight && !did && html`<${Morning}/>`}
-    <${Hero}/><${Summary} t=${dayTotals(day)} frac=${frac}/>
+    <${Hero}/><${Summary} t=${dayTotals(day)}/>
     ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;
 }

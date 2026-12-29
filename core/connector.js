@@ -13,6 +13,8 @@
      onImport(text)            contents of a file picked after restore()
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
+     onTyped(text)             the capture note changed. Answers through matches
+     onFind(text, pick, photos, ask)  the platform has switched to me: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
    It also serves photo/ID and thumb/ID as JPEGs, and shows its own capture screen. */
 const CONNECTOR = {
   // method: number of arguments
@@ -38,6 +40,9 @@ const CONNECTOR = {
                   // of what is sent is for the extras below
   locate: 0,      // find where the phone is, once, asking permission if needed. Never in the background. Answers through onPlace
   country: 0,     // -> two-letter country code or ''
+  assist: 1,      // (on) is there an AI service to read what is captured? Without one the capture screen's button says "Find food" and calls onFind instead of queueing
+  matches: 1,     // (json) [{id, name, sub}] to offer under the capture note as it's typed, [] for none. Tapping one calls onFind
+  used: 0,        // what was on the capture screen has been saved from the food list, so clear its note and photos
   crash: 0,       // -> last crash text or null
 };
 /* Extras: things only some platforms can do. A platform provides the ones it has as objects called NativeGlow, NativeWidgets and so on, and leaves the

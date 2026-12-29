@@ -14,9 +14,10 @@ const dayName = k => {
   const t = dayKey(new Date());
   return k === t ? 'Today' : k === shift(t, -1) ? 'Yesterday' : keyDate(k).toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
 };
-const WORDS = {hit: () => 'Goal hit', on: () => 'On pace', over: b => `${b} over`, under: b => `${b} left`,
-  togo: b => `${b} to go`, behind: b => `${b} behind pace`, ahead: b => `${b} ahead of pace`, short: b => `${b} short`};
-const say = (n, p) => WORDS[p.state](amount(n, p.by));
+/** A goal as the range that counts, worded the same everywhere: "132 g or more", "264 to 396 g", "up to 30 g". */
+const rangeText = (n, z) => (z.hi === null ? `${amount(n, z.lo)} or more` : z.lo ? `${n.k === 'energy_kcal' ? energy(z.lo) : grams(z.lo)} to ${amount(n, z.hi)}` : `up to ${amount(n, z.hi)}`);
+/** How far to go, or over, from that range. */
+const standingText = (n, p) => (p.state === 'togo' ? `${amount(n, p.by)} to go` : p.state === 'over' ? `${amount(n, p.by)} over` : n.kind === 'limit' ? 'Within the limit' : 'On target');
 const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0).replace('.0', '')} h`);
 const perfText = v => (Math.abs(v) < 0.005 ? 'same as usual' : `${Math.round(Math.abs(v) * 1000) / 10}% ${v > 0 ? 'stronger' : 'weaker'}`);
 const SHORT = {energy_kcal: 'Calories', saturated_fat_g: 'Sat fat'};
@@ -63,7 +64,7 @@ function Sure({text, act}) { const [s, setS] = useState(false); return html`<but
 const Working = ({text}) => html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">${text}</p></div>`;
 /** Under anything AI wrote. */
 const ByAi = ({more}) => html`<p class="hint">Written by AI, so it can be wrong.${more ? ` ${more}` : ''}</p>`;
-const NeedsAi = () => (aiReady() ? null : html`<button class="card need" onClick=${() => openSheet('settings')}><b>Add an AI service</b><small>Needed to read food photos. Workouts and check-ins work without one.</small></button>`);
+const NeedsAi = () => (aiReady() ? null : html`<button class="card need" onClick=${() => openSheet('settings')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>`);
 const Choice = ({on, name, about, pick}) => html`<button class=${'choice ' + (on ? 'on' : '')} aria-pressed=${on} onClick=${pick}><b>${name}</b>${about && html`<small>${about}</small>`}</button>`;
 function Num({id, name, unit, v, set, approx, step, start, lo, hi}) {
   const bad = v !== '' && !(v >= lo && v <= hi);
