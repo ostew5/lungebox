@@ -182,17 +182,18 @@ const repsWith = (b, kg) => { const a = adviceFor(b), g = gearOf(b.ex); return a
 function adviceWhy(b, a) {
   const g = gearOf(b.ex), m = mainOf(g).toLowerCase(), known = brain().m.first.length > 0;
   if (b.sets.some((s, i) => asksLeft(b, i))) return 'Answer below to fine-tune this.';
+  if (settings.rpe && !a.before && b.sets.some(s => s.done && s.type === 'normal' && !s.rpe)) return 'Add your RPE to fine-tune this.';
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other equipment, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
   const days = Math.round((active.start - lastTime(tracked(), g.name).w.start) / 86400000);
   return days > 28 ? `It's been ${Math.round(days / 7)} weeks, so this allows for some lost strength.` : a.same ? 'Same weight as last time.' : 'From your recent sessions.';
 }
-/** Should the app ask how many more reps you had? On every set while a machine is new, then on the last set only. */
+/** Should the app ask how many more reps you had? Never if you track RPE, which says the same thing. Otherwise on every set while a machine is new, then on the last set only. */
 function asksLeft(b, si) {
   const g = gearOf(b.ex), s = b.sets[si];
-  if (settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
+  if (settings.rpe || s.rpe || settings.askLeft === false || !active || active.editing || !modelled(g) || !s.done || s.left !== undefined || s.type === 'warmup' || s.type === 'drop' || s.type === 'failure') return false;
   const c = (brain().m.s.seen[b.ex] || 0), newest = b.sets.reduce((m, x, i) => (x.done && (m < 0 || x.done >= b.sets[m].done) ? i : m), -1);
-  return newest === si && (c < 1 || (!s.rpe && si === b.sets.length - 1));
+  return newest === si && (c < 1 || si === b.sets.length - 1);
 }
 
 /* ---------- what has been learned ---------- */

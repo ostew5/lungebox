@@ -48,6 +48,10 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  h.run("saveActive({...active,blocks:[newBlock('Leg Press (Machine), Goodlife')]});logSet(0,0);finishWorkout(false)");A.equal(h.run('gymName(training.list[0].gym)'),'Goodlife');A(!/27\.4|153\.0/.test(JSON.stringify(h.run('tables()'))));
  h.run('removeGym(gear.gyms[0].id)');A.equal(h.run('gear.list.length'),2);A.equal(h.run('gear.gyms.length'),1);
 
+ // ---- RPE already says how many reps were left, so it's never asked twice, and it teaches the model the same thing
+ const rp=app();const go=(rpe,after)=>{rp.run(`saveSettings({rpe:${rpe}});startWorkout(null)`);if(!rp.run('gear.list.length'))rp.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')))");rp.run("saveActive({...active,blocks:[newBlock('Leg Press (Machine)')]});setSet(0,0,{kg:60,reps:10});logSet(0,0)");const q=rp.run('asksLeft(active.blocks[0],0)');rp.run(`setSet(0,0,${after})`);const k=rp.run('adviceFor(active.blocks[0]).max'),q2=rp.run('asksLeft(active.blocks[0],0)');rp.run('discardWorkout()');return[q,q2,k]};
+ const byRpe=go(true,'{rpe:8}'),byLeft=go(false,'{left:2}');A.deepEqual(byRpe.slice(0,2),[false,false]);A.deepEqual(byLeft.slice(0,2),[true,false]);A.equal(byRpe[2],byLeft[2]);
+
  // ---- importing: dates, numbers and odd shapes
  const at=(s,d)=>{a.g.t=s;a.g.d=!!d;const r=a.run('anyTime(t,d)');return isFinite(r.t)?new Date(r.t).toString().slice(4,21):null};
  A.equal(at('2026-03-04 17:05:00'),'Mar 04 2026 17:05');A.equal(at('03/04/2026',true),'Apr 03 2026 12:00');A.equal(at('03/04/2026'),'Mar 04 2026 12:00');A.equal(at('25/12/26 6:30 PM'),'Dec 25 2026 18:30');A.equal(at('4 Mar 2026, 07:10'),'Mar 04 2026 07:10');A.equal(at('March 4, 2026 7:10 AM'),'Mar 04 2026 07:10');A.equal(at('31/02/2026',true),null);A.equal(at('soon'),null);

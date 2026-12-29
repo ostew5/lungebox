@@ -119,7 +119,7 @@ function Plates({s}) {
 /** Shared by the live workout and the main settings. */
 const WorkoutSettings = () => html`<div class="card tight">
   <${Check} id="rpe" name="Track RPE" about="Effort out of 10. 8 means you had two reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
-  <${Check} id="al" name="Ask how many more you could have done" about="On every set of a new machine, then only on the last set. It makes suggestions much better" on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
+  <${Check} id="al" name="Ask how many more you could have done" about=${settings.rpe ? "Not asked while RPE is on, as RPE says the same thing" : "On every set of a new machine, then only on the last set. It makes suggestions much better"} on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
   <${Check} id="ar" name="Start a rest timer after each set" on=${settings.autoRest} set=${autoRest => { saveSettings({autoRest}); if (active) saveActive({...active, blocks: active.blocks.map(b => ({...b, rest: autoRest ? b.rest || settings.rest : 0}))}); }}/>
   ${settings.autoRest && html`<div class="f"><span class="l">Usual rest</span><${RestPick} v=${settings.rest} set=${rest => saveSettings({rest})}/></div>`}
   <${Check} id="lb" name="Show lifting weights in pounds" on=${settings.lb} set=${lb => saveSettings({lb})}/>
