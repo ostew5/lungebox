@@ -109,6 +109,12 @@ const tick=()=>new Promise(r=>setTimeout(r,5));
  A.match(say({}),/Nothing was logged.*log one day/);
  A.match(say({aim:'gain',gym:3,logged:6,trend:tr(.35)}),/up about 0\.3 kg a week, which is in the range/);
  A.match(say({logged:5,trend:tr(.3)}),/up about 0\.3 kg a week, and your aim is to lose/);
+ // "More of the same" only when nothing on the card is off.
+ {const next=o=>S.goingWords({...base,gym:3,logged:7,...o}).pop(),log='Next week: log every meal for a few days, so the numbers can be trusted.',snack='Next week: add a small snack each day.';
+  A.equal(next({trend:tr(.3)}),log,'lose and up');A.equal(next({aim:'gain',trend:tr(-.4)}),snack,'gain and down');
+  A.equal(next({trend:tr(-.6)}),'Next week: more of the same is a good plan.','on track');
+  A.equal(next({underFloor:true,trend:tr(.3)}),'Next week: check your calorie goal first, in Settings under Goals.');A.equal(next({underFloor:true,lowOk:true,trend:tr(-.6)}),'Next week: check in with your doctor or dietitian about your calorie goal.');
+  for(const aim of ['lose','gain','same','recomp'])for(const p of [-2,-.6,0,.3,2]){const t=S.goingWords({...base,gym:3,logged:7,aim,trend:tr(p)}).join(' ');A(!(/more of the same/.test(t)&&!/range you're after/.test(t)),aim+p+t);A(!/eat less/i.test(t));}}
  A.match(say({gym:2,logged:5,trend:tr(-1.6)}),/faster than is wise.*add a small snack/);
  A.match(say({first:true}),/just getting started/);A.doesNotMatch(say({first:true,logged:2}),/too early/);
  A.match(say({logged:5,fullDays:2,trend:{ready:false}}),/too early to tell.*injured or resting/);

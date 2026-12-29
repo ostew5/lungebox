@@ -79,7 +79,7 @@ function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal)) {
 /* ---------- how you're going: 2 to 4 plain sentences made by rules ---------- */
 const tallyOf = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** f covers the last 7 finished days: {gym, sport (session counts), logged (days with food), records, proteinDays, fullDays, first (nothing older than these
- *  days), aim, trend (from weightTrend, or null when weight isn't tracked), low (eating far under), planned (a session is coming up)}.
+ *  days), aim, trend (from weightTrend, or null when weight isn't tracked), low (eating far under), underFloor (the calorie goal is under what the body uses at rest), lowOk (a doctor set it), planned (a session is coming up)}.
  *  What you did, what changed, what went well, one thing for next week. Never scolding, and nothing that praises eating less. */
 function goingWords(f) {
   const done = [f.gym && tallyOf(f.gym, 'gym session'), f.sport && tallyOf(f.sport, 'sport session')].filter(Boolean).join(' and '), some = done || f.logged;
@@ -98,8 +98,10 @@ function goingWords(f) {
   if (good && !f.low) out.push(`${good}.`);
   out.push(`Next week: ${f.low ? 'eat regular meals, with a snack around any training. A doctor or dietitian can help if that is hard'
     : !some ? 'log one day of food, or one session'
+    : f.underFloor ? (f.lowOk ? 'check in with your doctor or dietitian about your calorie goal' : 'check your calorie goal first, in Settings under Goals')
     : pace === 'fast' && f.aim !== 'gain' && f.aim !== 'same' ? 'add a small snack each day, so you lose a little more slowly'
     : pace === 'fast' ? 'add a small snack each day'
+    : pace === 'slow' ? 'log every meal for a few days, so the numbers can be trusted'
     : f.logged < 4 ? 'try logging food on 4 days, including one weekend day'
     : f.fullDays >= 3 && f.proteinDays < f.fullDays / 2 ? 'put a protein food in breakfast, such as eggs, yoghurt or milk'
     : !done && !f.planned ? "if you're able to, fit in one short session or walk. If you're injured or resting, that's fine too"

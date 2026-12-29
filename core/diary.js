@@ -590,7 +590,7 @@ function goingFacts() {
   const older = allDays().some(k => k < keys[0]) || training.list.some(w => dayKey(new Date(w.start)) < keys[0]);
   return {gym: mine.filter(w => !w.sport).length, sport: mine.filter(w => w.sport).length, logged: keys.filter(k => isLogged(loadDay(k))).length, fullDays: full.length, proteinDays: pro.length,
     records: mine.reduce((s, w) => s + (w.records || []).length, 0), first: !older, aim: settings.aim, trend: settings.weight ? weightTrend(weights(), t, settings.goalSince) : null,
-    low: !!lowKind(), planned: training.list.some(w => w.planned && w.start > Date.now())};
+    low: !!lowKind(), underFloor: !!settings.goals.energy_kcal && settings.goals.energy_kcal < myFloor(), lowOk: settings.lowOk === settings.goals.energy_kcal, planned: training.list.some(w => w.planned && w.start > Date.now())};
 }
 /** The Monday that began this week. */
 const thisMonday = () => shift(today(), -((keyDate(today()).getDay() + 6) % 7));
