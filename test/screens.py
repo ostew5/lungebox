@@ -131,6 +131,14 @@ async def main():
     await k.set_viewport_size(dict(width=320,height=640))
     for q in("'gyms'","'gym',{id:gear.gyms[0].id}","'live'"): await k.evaluate(f"go({{sheets:[]}});openSheet({q})"); await k.wait_for_timeout(60); await fit2(k,q)
 
+    # ---- the gym box when adding a machine: a button to locate, then it fills itself in
+    v=await page({'settings':F['settings']},'train'); await v.click('text=Start an empty workout'); add="openSheet('newgear',{});"
+    async def machine():
+      await v.evaluate("openSheet('newgear',{})"); await v.fill('[aria-label=Exercise] >> nth=-1','seated row machine'); await v.click('.sheet >> nth=-1 >> .ex >> nth=0'); await v.wait_for_timeout(60)
+    await machine(); await v.click('text=Use my location'); assert await v.evaluate("calls.filter(c=>c[0]==='locate').length")==1; await v.evaluate("onPlace('ok','{\"lat\":-27.47,\"lon\":153.02,\"acc\":15}')"); await v.wait_for_timeout(50); await shot(v,'gy4',1000); await v.fill('#gg','Goodlife'); await v.click('.sheet >> nth=-1 >> .btn.main'); await v.wait_for_timeout(60)
+    assert (await J(v,'gear'))['gyms'][0]['spot']; assert await v.is_visible('text=At Goodlife'); await machine(); assert await v.input_value('#gg')=='Goodlife' and not await v.is_visible('text=Use my location')
+    await v.fill('#gg',''); await v.wait_for_timeout(50); assert await v.input_value('#gg')==''
+
     # ---- nothing overflows, on any tab or sheet, at a narrow width
     v=await page({**F,'active':json.dumps(dict(id='x',start=1798434000000,title='A long workout name that goes on',note='',routine=None,last=1798434000000,restUntil=0,blocks=[dict(id='b',ex='Chest Supported Incline Row (Dumbbell)',note='',rest=0,ss='',lo=8,hi=12,sets=[dict(type='normal',kg=100.25,reps=12,rpe=8.5,secs=None,km=None)])])),'settings':json.dumps({**json.loads(F['settings']),'rpe':True})},'train'); assert await v.locator('.live').count(); await v.set_viewport_size(dict(width=320,height=640)); await v.wait_for_timeout(50); await shot(v,'s29',None,False)
     async def fits(x,n):

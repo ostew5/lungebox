@@ -27,7 +27,7 @@ function addGear(d) {
   const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', start: startMap(d.main || [], d.help || []), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
   // Adding a machine mid-workout says which gym this is, unless you've already said.
-  if (gym && (!training1() || !active.gym)) pickGym(gym);
+  if (gym && !(training1() && active.gymPicked)) pickGym(gym);
   return name;
 }
 /** Changes an item. A new name is carried through your workouts and routines, so its history stays together. */
