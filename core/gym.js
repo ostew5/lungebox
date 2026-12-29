@@ -76,7 +76,7 @@ if (gear.pending.some(p => p.status === 'working')) saveGear({pending: gear.pend
 /* ---------- bringing in workouts from other apps ---------- */
 let incoming = null; // {status: working | unit | ready | failed, list, unread, app, error, table, map}
 const setIncoming = o => { incoming = o; redraw(); };
-/** Starts reading a file of workouts. False if it's a Forkcast backup, which restore() handles. */
+/** Starts reading a file of workouts. False if it's a Lungebox backup, which restore() handles. */
 function startImport(text) {
   if (/^\s*\{/.test(text)) { try { if (Array.isArray(JSON.parse(text).days)) return false; } catch (e) { /* not a backup */ } }
   const hevy = /^\s*[{[]/.test(text) ? null : parseHevy(text);

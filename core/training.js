@@ -1,6 +1,6 @@
 'use strict';
 /* Pure training maths: reading a Hevy export, scoring workouts, and comparing them with food. Times are epoch ms.
-   workout = {id, start, end, title, type, from: 'forkcast'|'hevy'|'phone', blocks (from the tracker) or sets (imported)}. See workout.js. */
+   workout = {id, start, end, title, type, from: 'forkcast' (logged in this app, under its old name)|'hevy'|'phone', blocks (from the tracker) or sets (imported)}. See workout.js. */
 if (typeof require !== 'undefined' && typeof flatSets === 'undefined') Object.assign(globalThis, require('./workout.js'));
 const HOUR = 3600000;
 

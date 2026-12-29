@@ -297,6 +297,6 @@ async function worker() {
   } catch (e) {
     crashed(e);
     $('app').hidden = false;
-    $('app').innerHTML = '<main><h1>Forkcast can\'t start</h1><p class="lead">This browser is blocking storage. Turn off private browsing, or allow site data, then reload.</p></main>';
+    $('app').innerHTML = '<main><h1>Lungebox can\'t start</h1><p class="lead">This browser is blocking storage. Turn off private browsing, or allow site data, then reload.</p></main>';
   }
 })();

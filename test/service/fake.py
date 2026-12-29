@@ -68,7 +68,7 @@ public class Run {
     begin(true); Phone.pass(179000); is(Phone.log, "[]", "not before 3 min"); Phone.pass(2000); is(Phone.log, "[3 minutes since your last set]", "after 3 min"); Phone.pass(3600000); is(Phone.log.size(), 3, "stops after three");
     // the clock restarts from the last set, and typed answers are kept exactly
     begin(true); Phone.pass(120000); tap("reply", "82.5 x 7"); is(Phone.log, "[]", "logged first"); String l = WorkoutService.takeLogged(app); if (!l.contains("82.5 x 7")) throw new AssertionError(l); is(WorkoutService.takeLogged(app), "[]", "taken once"); tap("reply", "heavy one"); is(WorkoutService.takeLogged(app), "[]", "nonsense isn't logged"); is(Phone.log, "[Try just the reps, like 8, or 80 x 8]", "says what works");
-    // not yet, Forkcast already open, reminders off, no sets left
+    // not yet, Lungebox already open, reminders off, no sets left
     begin(true); off(45000); tap("later", null); is(n(2), null, "not yet"); Phone.pass(170000); is(Phone.log.size(), 1, "gives you time");
     begin(true); MainActivity.inFront = true; off(45000); Phone.pass(600000); is(Phone.log, "[]", "quiet while the app is open");
     begin(false); off(45000); Phone.pass(600000); is(Phone.log, "[]", "turned off");

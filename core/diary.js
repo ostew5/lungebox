@@ -223,7 +223,7 @@ window.onHealth = (status, json) => {
   if (!json) { if (status === 'on') syncHealth(); return redraw(); }
   const h = JSON.parse(json);
   if (h.error) { healthNote = `Couldn't read Health Connect. ${h.error}`; return redraw(); }
-  healthNote = h.allowed ? '' : 'Health Connect is on, but Forkcast can\'t see workouts. Allow Exercise there.';
+  healthNote = h.allowed ? '' : 'Health Connect is on, but Lungebox can\'t see workouts. Allow Exercise there.';
   const since = Date.now() - 30 * 86400000, ids = new Set(h.workouts.map(w => w.id));
   // Drop phone workouts that were deleted at the source, then add what's new.
   const keep = training.list.filter(w => w.from !== 'phone' || w.start < since || ids.has(w.id));
@@ -396,14 +396,14 @@ const setCalories = kcal => saveSettings({goals: {...settings.goals, energy_kcal
 
 /* ---------- backup ---------- */
 /** Everything except the API key and photos. Restoring it rebuilds the app. */
-const exportAll = () => Native.export(`forkcast-${today()}.json`, JSON.stringify({app: 'forkcast', version: 2, goals: settings.goals, settings, profile, body, workouts: training.list, routines: routines.list, exercises: custom.list, gear: {since: gear.since, gyms: gear.gyms, list: gear.list}, days: allDays().map(loadDay)}, null, 2));
-const exportXlsx = () => Native.exportFile(`forkcast-${today()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', toBase64(makeXlsx(tables())));
+const exportAll = () => Native.export(`lungebox-${today()}.json`, JSON.stringify({app: 'lungebox', version: 2, goals: settings.goals, settings, profile, body, workouts: training.list, routines: routines.list, exercises: custom.list, gear: {since: gear.since, gyms: gear.gyms, list: gear.list}, days: allDays().map(loadDay)}, null, 2));
+const exportXlsx = () => Native.exportFile(`lungebox-${today()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', toBase64(makeXlsx(tables())));
 const validItem = i => i && typeof i.quantity === 'number' && i.per_basis && typeof i.per_basis === 'object';
 /** Adds entries that aren't here yet. Never overwrites or removes anything. */
 function restore(text) {
   let data;
-  try { data = JSON.parse(text); } catch (e) { return "That file isn't a Forkcast backup."; }
-  if (!data || !Array.isArray(data.days)) return "That file isn't a Forkcast export.";
+  try { data = JSON.parse(text); } catch (e) { return "That file isn't a Lungebox backup."; }
+  if (!data || !Array.isArray(data.days)) return "That file isn't a Lungebox export.";
   let added = 0;
   for (const d of data.days) {
     if (!d || !isDay(d.date) || !Array.isArray(d.meals)) continue;

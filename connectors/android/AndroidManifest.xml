@@ -17,7 +17,7 @@
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-feature android:name="android.hardware.camera" android:required="false"/>
-  <application android:label="Forkcast" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
+  <application android:label="Lungebox" android:icon="@mipmap/ic_launcher" android:theme="@style/App"
       android:allowBackup="false" android:usesCleartextTraffic="true">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait"
         android:windowSoftInputMode="adjustResize"

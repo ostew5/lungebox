@@ -1,5 +1,5 @@
 'use strict';
-/* The contract between Forkcast and whatever it runs on. A platform provides an object called `Native` with every
+/* The contract between Lungebox and whatever it runs on. A platform provides an object called `Native` with every
    method below. To support a new platform, write these and load the shared files. Nothing in core/ or ui/ should change.
 
    The platform calls back into the app with:

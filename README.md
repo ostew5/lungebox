@@ -1,9 +1,9 @@
-# Forkcast
+# Lungebox
 
 A food diary, workout tracker and morning check-in that share one set of data. It reads food from photos with the AI service you choose, using your own key. One codebase makes an Android app and a website you can install.
 
-- **Website:** https://ostew5.github.io/forkcast/
-- **Android app:** download `Forkcast.apk` from [Releases](https://github.com/ostew5/forkcast/releases)
+- **Website:** https://ostew5.github.io/lungebox/
+- **Android app:** download `Lungebox.apk` from [Releases](https://github.com/ostew5/lungebox/releases)
 
 There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings.
 
@@ -30,7 +30,7 @@ There is no server. Everything stays on your device, and photos go straight to y
     ui/                   the shared screens and styles
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, files, dictation (Java)
     connectors/web/       browser camera, storage, offline support
-    build.py              builds dist/web/ and dist/Forkcast.apk
+    build.py              builds dist/web/ and dist/Lungebox.apk
     test/run.sh           runs every test
 
 Change something in `core/` or `ui/` and both apps get it. A new platform only needs a new connector.
@@ -66,7 +66,7 @@ The goals and advice are general information for adults, not medical advice. Nut
 
 Uses [Preact](https://preactjs.com) (MIT), [htm](https://github.com/developit/htm) (Apache 2.0) and the Figtree font (SIL Open Font License).
 
-The Android package is still called `app.servings`, the app's first name. Changing it would make phones treat it as a different app and lose the diary.
+The app was called Servings, then Forkcast. The Android package is still `app.servings`, because changing it would make phones treat it as a different app and lose the diary. The browser database keeps the name `servings` and saved workouts keep `from: 'forkcast'` for the same reason.
 
 ## The strength model
 

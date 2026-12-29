@@ -20,17 +20,11 @@ def web():
     (out / 'web.js').write_text((src / 'web.js').read_text().replace('__SCRIPTS__', json.dumps(SCRIPTS)))
     (out / '.nojekyll').write_text('')
     def icon(name, size, inset):
-        """The logo: a fork whose tines rise like a chart. Same shape as connectors/android/res/drawable/ic_fg.xml, on a 108 grid."""
-        S = 1024; im = Image.new('RGB', (S, S), '#0088FF'); d = ImageDraw.Draw(im); u = S / 108 * inset; o = S / 2 - 54 * u
-        p = lambda x, y: (o + x * u, o + y * u)
-        def line(x, y0, y1, w):
-            r = w * u / 2
-            for y in (y0, y1): cx, cy = p(x, y); d.ellipse((cx - r, cy - r, cx + r, cy + r), fill='white')
-            d.rectangle((p(x, y0)[0] - r, p(x, y0)[1], p(x, y0)[0] + r, p(x, y1)[1]), fill='white')
-        for x, top in ((39, 42), (49, 36.5), (59, 31), (69, 25.5)): line(x, top, 53, 5)
-        curve = lambda a, b, c, e: [tuple((1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * e[k] for k in (0, 1)) for t in [n / 30 for n in range(31)]]
-        d.polygon([p(*q) for q in [(36.5, 50), (71.5, 50)] + curve((71.5, 54), (71.5, 63), (62, 66), (57.5, 69)) + curve((50.5, 69), (46, 66), (36.5, 63), (36.5, 54))], fill='white')
-        line(54, 66, 82, 7)
+        """The logo: a lunchbox with a dumbbell for a handle. Same shape as connectors/android/res/drawable/ic_fg.xml, on a 108 grid."""
+        S = 1024; blue = '#0088FF'; im = Image.new('RGB', (S, S), blue); d = ImageDraw.Draw(im); u = S / 108 * inset; o = S / 2 - 54 * u
+        box = lambda x0, y0, x1, y1, r, fill='white': d.rounded_rectangle((o + x0 * u, o + y0 * u, o + x1 * u, o + y1 * u), r * u, fill=fill)
+        for b in ((29, 31.5, 34, 42.5, 2.5), (36, 27, 41.5, 47, 2.75), (66.5, 27, 72, 47, 2.75), (74, 31.5, 79, 42.5, 2.5), (38, 34.75, 70, 39.25, 1), (45, 37, 49.5, 52, 0), (58.5, 37, 63, 52, 0), (30, 50, 78, 78, 6)): box(*b)
+        for b in ((30, 59, 78, 62, 0), (50, 57, 58, 67, 2)): box(*b, blue)
         im.resize((size, size), Image.LANCZOS).save(out / name)
     for n, s, i in (('icon-180.png', 180, 1.35), ('icon-192.png', 192, 1.35), ('icon-512.png', 512, 1.35), ('icon-maskable.png', 512, 1.1)): icon(n, s, i)
     files = ['./'] + sorted(f.name for f in out.iterdir() if f.suffix in ('.js', '.css', '.woff2', '.webmanifest', '.png'))
@@ -51,14 +45,14 @@ def service_type(data):
 def android():
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
     src, tmp, jar = root / 'connectors/android', dist / 'android', '/usr/lib/android-sdk/platforms/android-23/android.jar'
-    key, apk = root / 'servings.keystore', dist / 'Forkcast.apk'
+    key, apk = root / 'servings.keystore', dist / 'Lungebox.apk'
     if not key.exists(): sys.exit('servings.keystore is missing. Never make a new one: phones refuse an update signed with a different key.')
     shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
-<title>Forkcast</title><link rel="stylesheet" href="app.css"></head><body><div id="app"></div>
+<title>Lungebox</title><link rel="stylesheet" href="app.css"></head><body><div id="app"></div>
 ''' + ''.join(f'<script src="{s}"></script>\n' for s in SCRIPTS) + '</body></html>\n')
     (tmp / 'classes').mkdir(); (tmp / 'gen').mkdir()
     man = tmp / 'AndroidManifest.xml'

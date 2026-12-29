@@ -57,4 +57,4 @@ jobs:
         run: |
           v="v$(python3 -c 'import json; print(json.load(open("version.json"))["name"])')"
           if gh release view "$v" >/dev/null 2>&1; then echo "::notice::$v is already released. Raise version.json to publish a new one."; exit 0; fi
-          gh release create "$v" dist/Forkcast.apk --target "$GITHUB_SHA" --title "Forkcast ${v#v}" --notes "Download Forkcast.apk and install it over your current version. Your diary stays."
+          gh release create "$v" dist/Lungebox.apk --target "$GITHUB_SHA" --title "Lungebox ${v#v}" --notes "Download Lungebox.apk and install it over your current version. Your diary stays."
