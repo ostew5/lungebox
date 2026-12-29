@@ -64,7 +64,7 @@ for name in ("Today's food", 'Workout', 'Weight and creatine'):
     # Slow swipes, so a fling can't carry the button past; then back up in case it was above.
     for i in range(36):
         if find('Add the ' + name): break
-        sh('input swipe 300 1500 300 900 600' if i < 24 else 'input swipe 300 900 300 1500 600'); time.sleep(1)
+        sh('input swipe 300 1500 300 900 1200' if i < 24 else 'input swipe 300 900 300 1500 1200'); time.sleep(1)
     tap('Add the ' + name); shot('5-add'); tap('Add to home screen', low=2400); time.sleep(2)
 sh('input keyevent 3'); time.sleep(3); shot('6-home'); sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('7-home'); alive('widgets draw')
 got = sh('dumpsys appwidget'); assert got.count(f'{PKG}/.Widgets$') >= 3 or got.count('Widgets$') >= 3, got[-1500:]

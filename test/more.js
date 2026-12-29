@@ -12,6 +12,21 @@ A(g.goals.energy_kcal>=2900&&g.goals.energy_kcal<=3250,g.goals.energy_kcal);A.eq
 A(B.startingGoals({...p,aim:'same'}).goals.energy_kcal<g.goals.energy_kcal);A.equal(B.startingGoals({...p,age:16}),null);A.equal(B.startingGoals({...p,weight:''}),null);
 A.equal(B.startingGoals({...p,fat:{pct:18,method:'dexa'}}).usesLean,true);A.equal(B.startingGoals({...p,fat:{pct:18,method:'look'}}).usesLean,false);A(B.startingGoals({...p,approx:true}).low<g.low);
 A(B.startingGoals({...p,weight:140}).goals.protein_g<=160);for(const w of[40,60,100,160])for(const s of['m','f',''])for(const d of['sit','hard']){const q=B.startingGoals({...p,weight:w,sex:s,day:d,sessions:0}).goals;A(q.carbs_g>50&&q.energy_kcal>1300,JSON.stringify([w,s,d,q]))}
+// ---- starting goals stay sane across a spread of people: [sex, kg, cm, age, day, gym sessions, sport sessions, minutes]
+{const who=[['f',59,168,22,'mix',2,4,90],['f',59,165,29,'mix',2,3,90],['m',140,185,30,'sit',0,2,60],['m',80,178,35,'sit',3,0,60],['f',45,163,19,'sit',0,0,60],['f',45,150,70,'sit',0,1,30],['m',150,189,55,'sit',0,0,60],
+  ['m',66,196,20,'hard',4,5,120],['',72,172,40,'mix',2,2,60],['',95,160,62,'feet',1,3,45],['f',120,170,45,'sit',2,4,60],['f',76,168,33,'feet',0,6,100],['m',98,190,26,'mix',5,5,90],['f',52,175,18,'mix',3,5,120],['m',60,175,70,'sit',0,0,60],['',150,200,50,'hard',3,0,60],['f',68,158,24,'mix',0,2,45]];
+ const go=(x,o)=>{const[sex,weight,height,age,day,sessions,sport,sportMins]=x,p={sex,weight,height,age,day,sessions,sport,sportMins,...o};return{p,r:B.startingGoals(p),kcal:(B.startingGoals(p)||{goals:{}}).goals.energy_kcal}};
+ A.equal(go(who[0],{age:17}).r,null,'no goals for under 18');
+ for(const x of who)for(const{id:aim}of B.AIMS){const{p,r,kcal}=go(x,{aim}),name=JSON.stringify([x,aim,kcal]),rest=B.restEnergy(p),formula=rest*B.DAYS.find(d=>d.id===p.day).x+B.trainingPerDay(p);
+  A(kcal>=rest&&(kcal>=1500||(r.held&&kcal>=r.maintain)),name);A(kcal<=Math.max(1.15*formula,rest+50,1500),name);if((aim==='lose'||aim==='recomp')&&!r.held)A(kcal<r.maintain,name);
+  for(const[k,most]of[['sessions',7],['sport',7],['sportMins',180]]){let was=0;for(let v=k==='sportMins'?15:0;v<=most;v+=k==='sportMins'?15:1){const n=go(x,{aim,[k]:v}).kcal;A(n>=was,`${name} less for more ${k} ${v}`);was=n;}}
+  // a step either side, from where the person is and across every BMI cut-off
+  for(let w=Math.round(x[2]*x[2]*17/1e4);w<=Math.round(x[2]*x[2]*31/1e4);w++)A(Math.abs(go(x,{aim,weight:w+1}).kcal/go(x,{aim,weight:w}).kcal-1)<=0.05,`${name} jumps at ${w} kg`);
+  for(const[k,d]of[['height',1],['age',1],['sportMins',15]]){const n=go(x,{aim,[k]:p[k]+d}).kcal;A(Math.abs(n/kcal-1)<=0.05,`${name} jumps with ${k}`);}}
+ // a big body isn't given an athlete's floor, and three field sessions are worth their cost
+ A(go(who[2],{aim:'lose'}).kcal<=3100);A(go(who[2],{aim:'same'}).kcal<=3550);
+ for(const aim of['same','gain']){const none=go(who[1],{aim,sport:0}).kcal,three=go(who[1],{aim}).kcal;A(three-none>=200&&three-none<=250,aim+' '+(three-none));}
+ A.equal(go(who[1],{aim:'gain'}).kcal,2450);A(Math.abs(B.leanKg({sex:'m',weight:140,height:185})-83.6)<1);}
 // ---- sport in the starting goals: a state-league footballer isn't given a desk worker's numbers, and someone who only lifts is unchanged
 {const f={sex:'f',age:22,height:168,weight:59,day:'mix',sessions:2,aim:'same'},lift=B.startingGoals(f),ball=B.startingGoals({...f,sport:4,sportMins:90});
  A(ball.goals.energy_kcal>=2350&&ball.goals.energy_kcal<=2650,ball.goals.energy_kcal);A(ball.goals.carbs_g>=295&&ball.goals.carbs_g<=400,ball.goals.carbs_g);A(ball.goals.energy_kcal>lift.goals.energy_kcal+200);
