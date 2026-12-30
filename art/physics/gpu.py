@@ -5,10 +5,11 @@ needs only element-by-element products, plus a small matrix for the motion of 48
 import torch,numpy as np
 D=torch.float64;S=torch.float32   # equations in double; the inner solve in single, which a gaming card runs far faster
 class Batch:
-    def __init__(s,m,B,sdfs,dev=None):
+    def __init__(s,m,B,sdfs=None,dev=None):
         s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
         s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.free=t(~m.fix).view(1,-1,1)
-        s.sdf=[(t(a),torch.stack([t(q) for q in d]),t(lo)) for a,d,lo in sdfs]   # one obstacle grid per position
+        if sdfs is not None:   # one obstacle grid per position, padded to one size
+            n=np.max([q[0].shape for q in sdfs],0);s.obs(torch.stack([torch.as_tensor(np.pad(q[0],[(0,int(a-b)) for a,b in zip(n,q[0].shape)],'edge'),dtype=S) for q in sdfs]).to(s.dev),t([q[-1] for q in sdfs]))
         s.sc=s.T.reshape(-1);I=torch.eye(3,dtype=D,device=s.dev);s.I=I;s.I9=torch.eye(9,dtype=D,device=s.dev)
         e=torch.zeros(3,3,3,dtype=D,device=s.dev);e[0,1,2]=e[1,2,0]=e[2,0,1]=1;e[0,2,1]=e[2,1,0]=e[1,0,2]=-1;s.DC=torch.einsum('ikm,jln->ijklmn',e,e);s.coarse(np.asarray(m.X),~m.fix)
     def coarse(s,X,free,n=48):
@@ -29,22 +30,25 @@ class Batch:
         z=torch.einsum('Znij,Znj->Zni',s.Mi,r);q=torch.zeros(s.B,s.n,12,dtype=S,device=s.dev).index_add_(1,s.k,torch.einsum('Zna,np->Znap',r,s.ph).flatten(2))
         q=(s.L@q.view(s.B,-1,1)).view(s.B,s.n,3,4);return (z+torch.einsum('Znap,np->Zna',q[:,s.k],s.ph))*s.fs
     def gather(s,q): return torch.zeros(s.B,s.N,*q.shape[3:],dtype=q.dtype,device=s.dev).index_add_(1,s.sc,q.reshape(s.B,-1,*q.shape[3:]))
-    def lin(s,grid,x,lo):
-        p=(x-lo)/s.m.R;n=torch.tensor(grid.shape[-3:],device=s.dev);p=torch.minimum(torch.clamp(p,min=0),(n-1).to(D)-1e-9);i=p.long();f=p-i;o=0
+    def obs(s,grid,lo): s.grid,s.lo=grid,lo[:,None]   # grid: position,x,y,z distances to whatever the muscle must not enter
+    def lin(s,x):
+        q=s.grid.shape;n=torch.tensor(q[1:],device=s.dev);p=torch.minimum(((x-s.lo)/s.m.R).clamp(min=0),(n-1).to(D)-1e-6);i=p.long();f=p-i;o=0;g=s.grid.view(q[0],-1)
         for c in range(8):
             b=[(c>>k)&1 for k in range(3)];w=1
-            for k in range(3): w=w*(f[:,k] if b[k] else 1-f[:,k])
-            o=o+grid[...,i[:,0]+b[0],i[:,1]+b[1],i[:,2]+b[2]]*w
+            for k in range(3): w=w*(f[...,k] if b[k] else 1-f[...,k])
+            o=o+g.gather(1,((i[...,0]+b[0])*q[2]+i[...,1]+b[1])*q[3]+i[...,2]+b[2])*w
         return o
+    def slope(s,x):
+        h=torch.eye(3,dtype=D,device=s.dev)*s.m.R;return torch.stack([(s.lin(x+q)-s.lin(x-q))/(2*s.m.R) for q in h],2)
     def pieces(s,x,act,hess):
         m=s.m;act=act.view(-1,1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
         vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-m.SL).clamp(min=0);ke=.03*m.KAP
         ex=torch.exp((5*dm).clamp(max=8));u=(l*m.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/m.S0,l-1/m.S0);te=s.ten;mt=1-te
         psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
-        gap=torch.stack([s.lin(q[0],x[b],q[2]) for b,q in enumerate(s.sdf)]);gap=(gap-s.off).clamp(max=0)
+        gap=(s.lin(x)-s.off).clamp(max=0)
         E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+(s.kc*gap**2/2).sum(1);E=torch.where(ok,E,torch.inf)
         if not hess: return E
-        nn=torch.stack([s.lin(q[1],x[b],q[2]).T for b,q in enumerate(s.sdf)])
+        nn=s.slope(x)
         c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
         k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+ke*lj/J;v=lambda q:q[...,None,None];sl=st/l
         P=v(k)*(F-v(Ic/3/J)*C)+v(pe)*C+v(sl)*torch.einsum('Zea,eb->Zeab',fa,s.a)
