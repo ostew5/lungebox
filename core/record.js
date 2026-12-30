@@ -51,6 +51,12 @@ function readNight(bytes, net) {
   const asleep = to - from - (l.slice(from, to).match(/a/g) || []).length;
   return asleep < REC.stages ? plain('noise') : {line: packLine(l), say: '', from, to, h: asleep / 60};
 }
+/** Can breathing be heard in the last five minutes? null until there are three minutes to go by. */
+function breathHeard(bytes) {
+  if (bytes.length < 1800) return null;
+  const b = breathing(Float32Array.from(bytes.subarray(Math.max(0, bytes.length - 3000)), v => (v < 2 ? NaN : (v - 2) / 2)));
+  return b.clear.filter(c => c > REC.heard).length / b.n >= REC.share;
+}
 /** Two recordings in one night, such as one stopped by mistake at 3 am. Up in between counts as awake. */
 function joinNights(a, b) {
   const between = Math.max(0, Math.round((b.sound.at - a.sound.end) / MINUTE)), had = s => s.line || `x${Math.round((s.end - s.at) / MINUTE)}`;

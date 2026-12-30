@@ -65,6 +65,7 @@ final class Alarm {
     }
     /** When an easy wake-up has to have rung by, or 0 if there is none to look out for. */
     static long easyBy(Context c) { SharedPreferences p = prefs(c); return p.getInt("window", 0) > 0 && p.getInt("rung", 0) == 0 ? p.getLong("at", 0) : 0; }
+    static boolean due(Context c) { return prefs(c).getLong("at", 0) > System.currentTimeMillis(); }
     static long window(Context c) { return prefs(c).getInt("window", 0) * 60000L; }
     /** Now is a good moment. If moving it fails the latest time still stands. */
     static void early(Context c) {

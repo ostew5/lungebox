@@ -103,7 +103,10 @@ function Sleeping() {
   const spot = Math.floor(now / (3 * MINUTE)), drift = `transform:translate(${spot * 7 % 5 * 8 - 16}px,${spot * 3 % 7 * 14 - 42}px)`;
   const down = () => { setHold(true); timer.current = setTimeout(wakeUp, 1000); }, up = () => { setHold(false); clearTimeout(timer.current); };
   const low = st.battery < REC.low && !st.charging;
-  return html`<div class="sheet sleeping"><main style=${drift}><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. Leave this screen on' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${EXTRA.alarm && html`<p>${alarmSays()}</p>`}${low && html`<p>Battery is at ${st.battery}%. ${spare ? 'Plug in if you can' : 'The screen may turn off to save it. Recording carries on'}</p>`}</main>
+  // Once a minute at first, while there's still someone awake to move the phone. After that it leaves the answer up.
+  const [heard, setHeard] = useState(null), mins = Math.floor((now - st.start) / MINUTE);
+  useEffect(() => { if (mins >= 3 && mins <= 20) setHeard(breathHeard(bytesOf(EXTRA.recorder.read()))); }, [mins]);
+  return html`<div class="sheet sleeping"><main style=${drift}><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. Leave this screen on' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${EXTRA.alarm && html`<p>${alarmSays()}</p>`}${heard !== null && html`<p role="status">${heard ? 'It can hear you breathing' : "Can't hear you breathing yet. Point the bottom of the phone at your face"}</p>`}${low && html`<p>Battery is at ${st.battery}%. ${spare ? 'Plug in if you can' : 'The screen may turn off to save it. Recording carries on'}</p>`}</main>
     <div class="foot">${early ? html`<button class="btn" onClick=${() => { cancelRecording(); stopAlarm(); closeSheet(); notice('Recording cancelled'); }}>Cancel</button>`
       // A screen reader sends a click with no pointer behind it, which counts as meaning it.
       : html`<button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && wakeUp()}><i/><span>${hold ? 'Keep holding' : "I'm awake"}</span></button><small>Hold for a second</small>`}</div></div>`;
@@ -146,7 +149,7 @@ function StageLine({sound, still}) {
     ${sums.x > 0 && html`<p class="grey">Not clear for about ${sleepText(Math.max(15, near15(sums.x)) / 60)}. The line is dashed there.</p>`}`;
 }
 /** Why there are no stages, only where the numbers support a reason. */
-const WHY_NOT = {noise: "There wasn't enough clear breathing to estimate stages. Moving the phone closer to you may help.", quiet: 'It was very quiet. Check nothing covered the microphone.', mic: "The microphone gave nothing for most of the night. Another app may have been using it, or it was covered.", short: 'Stages need at least 3 hours.'};
+const WHY_NOT = {noise: "Your breathing was too quiet to pick out from the room, so stages can't be estimated. A fan or air con can cover it. Try pointing the bottom of the phone at your face, away from the fan.", quiet: 'It was very quiet. Check nothing covered the microphone.', mic: "The microphone gave nothing for most of the night. Another app may have been using it, or it was covered.", short: 'Stages need at least 3 hours.'};
 function NightView({s: {k}}) {
   const n = sleepLog.nights[k];
   if (!n || !n.sound) return html`<${Night} s=${{k}}/>`;
@@ -155,13 +158,15 @@ function NightView({s: {k}}) {
     ${s.why === 'used' && n.by === 'sound' && html`<p class="grey">Stopped for you when you picked up your phone.</p>`}${s.why === 'lost' && html`<p class="grey">Recording stopped at ${clock(hhmm(new Date(s.end)))}, because the phone turned off or Android closed the app.</p>`}
     ${s.line ? html`<${StageLine} sound=${s}/><p class="grey" style="margin-top:12px">Stages are estimated from sound and are often wrong for part of the night. Look at the pattern over a few weeks, not one night.</p>` : html`<div class="card" style="margin-top:14px"><b>Times only</b><p class="grey" style="margin-top:4px">${WHY_NOT[s.say] || WHY_NOT.noise}</p></div>`}
     <${AlarmLeft}/>${first && !EXTRA.alarm && html`<p class="grey" style="margin-top:10px">Your alarm still comes from your clock app.</p>`}
-    ${st.end === s.end && html`<${NightLog}/><h2>While this is being tested</h2><p class="grey">The night used ${Math.max(0, st.used)}% of your battery${st.charging ? ', though it may have been plugged in' : ''}. You can save the loudness numbers behind this night. They hold no sound.</p><button class="btn" style="margin-top:10px" onClick=${() => Native.exportFile(`lungebox-night-${k}.bin`, 'application/octet-stream', EXTRA.recorder.read())}>Save the numbers</button>`}<//>`;
+    ${st.end === s.end && html`<${NightLog}/><h2>While this is being tested</h2><p class="grey">The night used ${Math.max(0, st.used)}% of your battery${st.charging ? ', though it may have been plugged in' : ''}. You can save the numbers behind this night: how loud it was and how the phone moved. They hold no sound.</p><button class="btn" style="margin-top:10px" onClick=${() => Native.exportFile(`lungebox-night-${k}.bin`, 'application/octet-stream', EXTRA.recorder.all())}>Save the numbers</button>`}<//>`;
 }
 /** What happened to the last recording, in order. */
 const LOGGED = {start: 'Recording started', again: 'Recording started again', refused: "Android didn't allow the recording", nomic: 'The microphone was busy', mic: 'The microphone was back', closed: 'Android stopped the recording', 'stop you': 'You ended it', 'stop used': 'Ended, as you were using your phone', 'stop long': 'Ended after 14 hours', 'stop lost': 'Closed off when you opened the app'};
 const EXITS = {1: 'the app closed itself', 2: 'the phone stopped it', 3: 'the phone was low on memory', 4: 'the app crashed', 5: 'the app crashed', 6: 'the app stopped responding', 8: 'a permission was changed', 9: 'it used too much battery or processor', 10: 'it was closed by hand or by the phone', 11: 'the user was stopped', 16: 'it was updated'};
 function NightLog() {
-  const l = canRecord() ? JSON.parse(EXTRA.recorder.log()).sort((a, b) => a[0] - b[0]) : [], st = recorderState(); if (!st.start || st.running) return null;
+  const st = recorderState(); if (!st.start || st.running) return null;
+  // The app closing after the night ended, as it does for an update, says nothing about the night. Android also logs tidying away spare parts of the app's browser.
+  const l = JSON.parse(EXTRA.recorder.log()).filter(([t, what, more]) => !what.startsWith('exit') || ((!st.end || t <= st.end) && !/isolated not needed/i.test(more)));
   const lines = l.some(x => !x[1].startsWith('exit')) ? l : [[st.start, 'start'], ...l, ...(st.end ? [[st.end, `stop ${st.why}`]] : [])]; // nights before this was kept
   return html`<h2>What happened</h2><div class="card tight">${lines.sort((a, b) => a[0] - b[0]).map(([t, what, more]) => html`<div class="f"><span class="l">${what.startsWith('exit') ? `App closed: ${EXITS[what.slice(4)] || 'no reason given'}` : LOGGED[what] || what}${more && more !== 'null' && html`<small>${more}</small>`}</span><span>${clock(hhmm(new Date(t)))}</span></div>`)}</div>`;
 }

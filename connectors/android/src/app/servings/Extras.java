@@ -82,6 +82,7 @@ final class Extras {
         @JavascriptInterface public void stop(double end, String why) { SleepRecorder.stop(app, (long) end, why); }
         @JavascriptInterface public void drop() { SleepRecorder.drop(app); }
         @JavascriptInterface public String read() { return SleepRecorder.read(app); }
+        @JavascriptInterface public String all() { return SleepRecorder.all(app); }
         @JavascriptInterface public void listen(boolean on) { SleepRecorder.listen(app, on); }
         @JavascriptInterface public void awake(boolean on) { app.night(on); }
         @JavascriptInterface public String log() { return SleepRecorder.log(app); }

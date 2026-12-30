@@ -24,6 +24,7 @@ import android.util.Base64;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.util.Calendar;
 import java.util.Date;
 import org.json.JSONException;
@@ -45,12 +46,15 @@ public class SleepRecorder extends Service {
     private final Handler handler = new Handler();
     private PowerManager.WakeLock awake;
     private Ear ear;
+    private Moves moves;
     private long usingSince;
 
     // ---- called by the app ----
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("sleeprecorder", MODE_PRIVATE); }
     private static File file(Context c) { return new File(c.getFilesDir(), "night.bin"); }
+    private static File extra(Context c, String name) { return new File(c.getFilesDir(), name); }
+    private static void forget(Context c) { file(c).delete(); extra(c, "night-bands.bin").delete(); extra(c, "night-moves.bin").delete(); }
     static boolean allowed(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
     static String status(Context c) { return !c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ? "none" : allowed(c) ? "on" : "ask"; }
 
@@ -62,7 +66,7 @@ public class SleepRecorder extends Service {
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis(), from = p.getLong("start", 0);
         if (from == 0 || p.getLong("end", 0) > 0 || now - from > LONGEST || now < from) {
-            file(c).delete();
+            forget(c);
             p.edit().clear().putLong("start", now).putInt("from", battery(c)).commit();
         }
         try { return c.startService(new Intent(c, SleepRecorder.class)) != null; } catch (RuntimeException e) { return false; }
@@ -100,7 +104,7 @@ public class SleepRecorder extends Service {
     /** Called when the app is left with the screen on: from here on the phone is being used, though Android sends nothing to say so. */
     static void left(Context c) {
         SleepRecorder s = live;
-        if (s != null && s.usingSince == 0 && ((PowerManager) c.getSystemService(POWER_SERVICE)).isInteractive()) { s.usingSince = System.currentTimeMillis(); s.handler.removeCallbacks(s.up); s.handler.postDelayed(s.up, IN_USE); }
+        if (s != null && (s.usingSince == 0 || nightShown) && ((PowerManager) c.getSystemService(POWER_SERVICE)).isInteractive()) { s.usingSince = System.currentTimeMillis(); s.handler.removeCallbacks(s.up); s.handler.postDelayed(s.up, IN_USE); }
     }
     /** {start, end, why, running, last, battery, used, charging}. used is how much battery the night took, in percent. start is 0 when there is no night. A night with no end that isn't running was cut short, and last is when its numbers stop. */
     static String state(Context c) {
@@ -125,11 +129,25 @@ public class SleepRecorder extends Service {
     /** As if it never started. */
     static void drop(Context c) {
         stop(c, System.currentTimeMillis(), "you");
-        file(c).delete();
+        forget(c);
         prefs(c).edit().clear().commit();
     }
     static String read(Context c) {
         try { return file(c).exists() ? Base64.encodeToString(MainActivity.read(file(c)), Base64.NO_WRAP) : ""; } catch (IOException e) { return ""; }
+    }
+
+    /** Everything measured, for the person to save while this is being tested: "LBN2", the lengths of the three parts as four bytes each, then loudness, its four bands and the phone's movement. */
+    static String all(Context c) {
+        try {
+            byte[][] part = new byte[3][];
+            File[] from = {file(c), extra(c, "night-bands.bin"), extra(c, "night-moves.bin")};
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            java.io.DataOutputStream d = new java.io.DataOutputStream(o);
+            d.writeBytes("LBN2");
+            for (int i = 0; i < 3; i++) { part[i] = from[i].exists() ? MainActivity.read(from[i]) : new byte[0]; d.writeInt(part[i].length); }
+            for (byte[] p : part) d.write(p);
+            return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+        } catch (IOException e) { return ""; }
     }
 
     // ---- the service ----
@@ -150,7 +168,8 @@ public class SleepRecorder extends Service {
         d.setTimeInMillis(usingSince);
         int h = d.get(Calendar.HOUR_OF_DAY);
         // Before five it could be a bad night, and someone who starts in the daytime isn't up just because they're on their phone.
-        if (usingSince > 0 && h >= MORNING && h < 15 && usingSince - prefs(SleepRecorder.this).getLong("start", 0) > 3 * 3600000L) stop(SleepRecorder.this, usingSince, "used");
+        // Nor is someone whose alarm is still to come: they may well go back to sleep. It looks again after the alarm.
+        if (usingSince > 0 && !Alarm.due(SleepRecorder.this) && h >= MORNING && h < 15 && usingSince - prefs(SleepRecorder.this).getLong("start", 0) > 3 * 3600000L) stop(SleepRecorder.this, usingSince, "used");
         else if (usingSince > 0) handler.postDelayed(this, IN_USE);
     } };
     // ---- the easy wake-up ----
@@ -193,7 +212,8 @@ public class SleepRecorder extends Service {
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
         note(this, file(this).length() > 0 ? "again" : "start");
-        ear = new Ear(file(this), start);
+        moves = new Moves(this, extra(this, "night-moves.bin"), start, handler);
+        ear = new Ear(file(this), extra(this, "night-bands.bin"), start);
         ear.said = this;
         ear.start();
         look.run();
@@ -202,6 +222,7 @@ public class SleepRecorder extends Service {
     /** Writes what is left, before anything reads it. */
     private void finish() {
         if (ear == null) return;
+        if (moves != null) { moves.end(); moves = null; }
         ear.on = false;
         try { ear.join(4000); } catch (InterruptedException e) { /* the last minute is lost */ }
     }
@@ -253,10 +274,15 @@ public class SleepRecorder extends Service {
         private byte[] kept = new byte[700];
         private int n;
         private long count; // readings so far, in the file and waiting
-        // Two filters, so rumble below breathing and hiss above it don't count.
-        private final double[][] f = new double[2][5], z = new double[2][2];
+        /** Each band by itself, for the file the person can save. */
+        private final File split;
+        private final byte[] each = new byte[700 * Loud.BANDS], none = new byte[Loud.BANDS];
 
-        Ear(File out, long start) { super("ear"); this.out = out; this.start = start; count = out == null ? 0 : out.length(); }
+        Ear(File out, File split, long start) {
+            super("ear"); this.out = out; this.split = split; this.start = start; count = out == null ? 0 : out.length();
+            // Both files have to be at the same moment, even if the phone died between writing one and the other.
+            if (split != null) try { RandomAccessFile r = new RandomAccessFile(split, "rw"); try { r.setLength(count * Loud.BANDS); } finally { r.close(); } } catch (IOException e) { /* the numbers that matter are in the other */ }
+        }
 
         private static AudioRecord mic() {
             for (int rate : RATES) try {
@@ -271,11 +297,6 @@ public class SleepRecorder extends Service {
             } catch (RuntimeException e) { /* try the next */ }
             return null;
         }
-        private static void filter(double[] f, double hz, double rate, boolean high) {
-            double w = 2 * Math.PI * Math.min(hz, rate * 0.45) / rate, c = Math.cos(w), a = Math.sin(w) / Math.sqrt(2), k = 1 + a, side = (high ? 1 + c : 1 - c) / 2 / k;
-            f[0] = side; f[1] = (high ? -2 : 2) * side; f[2] = side; f[3] = -2 * c / k; f[4] = (1 - a) / k;
-        }
-
         @Override public void run() {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             while (on) {
@@ -294,43 +315,32 @@ public class SleepRecorder extends Service {
             int rate = r.getSampleRate(), tenth = rate / 10;
             // Two seconds at a time overnight, so the processor is mostly idle. Quicker for the level bar.
             short[] s = new short[tenth * (out == null ? 1 : 20)];
-            filter(f[0], 200, rate, true); filter(f[1], 3500, rate, false);
-            for (double[] a : z) a[0] = a[1] = 0;
+            Loud loud = new Loud(rate);
             fill();
             while (on) {
                 int got = 0;
                 while (got < s.length) { int k = r.read(s, got, s.length - got); if (k <= 0) return; got += k; }
-                for (int at = 0; at < s.length; at += tenth) add(loud(s, at, tenth));
+                for (int at = 0; at < s.length; at += tenth) { int v = loud.of(s, at, tenth); if (v > MUTE) level = loud.level; add(v, loud.bands); }
                 if (out != null) { fill(); if (n >= 600) flush(); }
             }
         }
-        private int loud(short[] s, int at, int len) {
-            double sum = 0; boolean any = false;
-            for (int i = at; i < at + len; i++) {
-                double v = s[i];
-                if (v != 0) any = true;
-                for (int k = 0; k < 2; k++) { double y = f[k][0] * v + z[k][0]; z[k][0] = f[k][1] * v - f[k][3] * y + z[k][1]; z[k][1] = f[k][2] * v - f[k][4] * y; v = y; }
-                sum += v * v;
-            }
-            if (!any) return MUTE;
-            double db = 10 * Math.log10(sum / len + 1e-3); // 0 is about one step of the microphone, 90 as loud as it goes
-            level = Math.max(0, db);
-            return 2 + (int) Math.max(0, Math.min(250, Math.round((db + 30) * 2)));
-        }
-        private void add(int v) {
+        private void add(int v, byte[] bands) {
             if (out == null) return;
             if (n == kept.length) flush();
+            System.arraycopy(bands, 0, each, n * Loud.BANDS, Loud.BANDS);
             kept[n++] = (byte) v; count++;
         }
         /** Keeps the numbers in step with the clock: any stretch the microphone was away for is marked as a gap. Up to five seconds is only the sound still waiting to be read. */
         private void fill() {
             if (out == null) return;
             long due = (System.currentTimeMillis() - start) / 100, most = LONGEST / 100;
-            if (due - count > 50) while (count < due && count < most) add(GAP);
+            if (due - count > 50) while (count < due && count < most) add(GAP, none);
         }
+        private static void append(File f, byte[] b, int len) throws IOException { FileOutputStream o = new FileOutputStream(f, true); try { o.write(b, 0, len); } finally { o.close(); } }
         private void flush() {
             if (out == null || n == 0) return;
-            try { FileOutputStream o = new FileOutputStream(out, true); try { o.write(kept, 0, n); } finally { o.close(); } } catch (IOException e) { count -= n; /* full disk: the gap is marked later */ }
+            try { append(out, kept, n); } catch (IOException e) { count -= n; n = 0; return; /* full disk: the gap is marked later */ }
+            try { append(split, each, n * Loud.BANDS); } catch (IOException e) { /* only for testing */ }
             n = 0;
         }
     }
@@ -340,7 +350,7 @@ public class SleepRecorder extends Service {
     private static Ear test;
     static synchronized void listen(Context c, boolean on) {
         if (test != null) { test.on = false; test = null; }
-        if (on && !running() && allowed(c)) { test = new Ear(null, 0); test.start(); }
+        if (on && !running() && allowed(c)) { test = new Ear(null, null, 0); test.start(); }
     }
     static synchronized double level() { return test == null ? -1 : test.level; }
 }
