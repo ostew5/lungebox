@@ -23,6 +23,7 @@ h2{font-size:19px;font-weight:600;margin:28px 0 12px}
 .bar{position:relative;height:8px;border-radius:4px;background:var(--track);margin-top:10px}
 .bar i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--blue);transition:width .4s}
 .bar i.over{background:var(--warn)}.bar i.done{background:var(--good)}
+.bynow{display:flex;align-items:flex-start;width:100%;text-align:left;color:var(--grey);font-size:14px;min-height:44px;padding:12px 0 0;margin:-4px 0 -10px}
 .bar u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px var(--card)}
 .row{padding:13px 0 0}
 .row p{display:flex;gap:6px;align-items:baseline}
