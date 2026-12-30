@@ -72,7 +72,8 @@ if __name__ == '__main__':
         if len(I) < 30: continue
         si = s[I]; b = np.clip((si * 16).astype(int), 0, 15); cs = np.array([P[I][b == j].mean(0) for j in range(16) if (b == j).sum() > 4]); ln = max(np.linalg.norm(np.diff(cs, axis=0), axis=1).sum() * 1.05, .01); wd = dA[I].sum() / ln
         ref = m['chart'] == 'ref'; ln = m['len'] if ref else ln                      # the reference knows its own length, hidden parts and all
-        nf = max(4, wd / .0043); sl = si * ln / .060; wi = w[I]; a = noise(wi * nf, sl, k); b2 = noise(wi * nf * 2.3 + 7, sl * 1.6, k + 50); c3 = noise(wi * nf * .4 + 3, sl * .5, k + 90); fib = .55 * a + .45 * b2
+        nf = max(4, wd / .0043); nf *= np.clip(.3 / max(np.ptp(np.percentile(w[I], [25, 75])), 1e-3), 1, 3) if ref else 1   # a fan's middle fibres crowd into a narrow range of w
+        sl = si * ln / .060; wi = w[I]; a = noise(wi * nf, sl, k); b2 = noise(wi * nf * 2.3 + 7, sl * 1.6, k + 50); c3 = noise(wi * nf * .4 + 3, sl * .5, k + 90); fib = .55 * a + .45 * b2
         jag = (noise(wi * nf * .8, si * 0 + 3, k + 20) - .5) * .020 + (noise(wi * nf * 1.7, si * 0 + 9, k + 30) - .5) * .022; jag *= .75 if ref else 1.; f = (.024 if ref else .015) / ln; j = jag / ln; reach = min(1., .22 / ln) if ref else 1.
         # tendons narrow to a point: at its edges a belly carries on further than in the middle
         sp_ = (np.abs(wi - .5) * 2) ** 2 * .045 / ln if ref else 0.
