@@ -110,12 +110,21 @@ async def main():
         assert await g.evaluate(f"[...document.querySelectorAll('.hero')].every((x,i)=>i==={k}||+x.style.opacity<.02)"),'the neighbours are gone'
         await g.evaluate("window.scrollTo(0,0)"); await tick(g,200); await g.wait_for_timeout(350)
       assert await g.evaluate('document.documentElement.scrollWidth')<=w
+    # ---- the face at the top right really loads, under the phone app's own rules on where pictures may come from
+    page_rules=re.search(r'Content-Security-Policy\" content=\"([^"]+)',open(R+'/build.py').read()).group(1); assert page_rules in open(R+'/dist/android/assets/index.html').read(),'the screens are checked under the real rules'
+    g=await page({**F,'settings':json.dumps({**json.loads(F['settings']),'look':'thermal'})},'train'); await g.evaluate("d=>{homeFace.url=d;redraw()}",'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='); await g.wait_for_timeout(300); assert await g.locator('.me img').evaluate('i=>i.complete&&i.naturalWidth>0')
+    await g.evaluate("()=>{homeFace.url='data:image/png;base64,AAAA';redraw()}"); await g.wait_for_timeout(300); assert not await g.locator('.me img').count() and await g.locator('.me svg').count(),'never a broken picture'
     # ---- a swipe changes the page, a drag up doesn't, and there is no page past the last
     g=await page(F,'train'); await tick(g,300)
     async def drag(x0,y0,x1,y1):
       await g.mouse.move(x0,y0); await g.mouse.down(); await g.mouse.move((x0+x1)/2,(y0+y1)/2,steps=4); await g.mouse.move(x1,y1,steps=4); await g.mouse.up(); await tick(g,200)
     at=lambda:g.get_attribute('main.home','data-page')
     await drag(300,560,120,565); assert await at()=='eat'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(120,300,300,305); assert await at()=='eat'; await drag(200,500,210,300); assert await at()=='eat'
+    # let go of, the part below comes in from the side the swipe is heading from, like the part above
+    await g.evaluate("go({tab:'train'})"); await tick(g,500); await g.wait_for_timeout(500)
+    for x0,x1,way in((300,120,1),(120,300,-1)):
+      await g.evaluate("()=>{if(window.O)O.disconnect();window.X=[];const p=document.querySelector('main.home').dataset.page,b=document.querySelector('.below');(window.O=new MutationObserver(()=>{if(document.querySelector('main.home').dataset.page!==p)X.push(new DOMMatrix(getComputedStyle(b).transform).e)})).observe(b,{attributes:true,attributeFilter:['style']})}")
+      await drag(x0,560,x1,560); await g.wait_for_timeout(500); X=await g.evaluate('X'); assert X and all(x*way>=0 for x in X) and any(abs(x)>5 for x in X),(way,X)
     # ---- food: the goal for today and why it moved, and offers that go away
     g=await page(F,'eat',key='false'); await tick(g,300); said=await g.inner_text('.notes'); assert '280 kcal less today' in said and re.search(r'2,520',await g.inner_text('main')),(said,'the goal for today, and why it moved')
     await g.click('[aria-label="Don\'t show this again"]'); await tick(g); assert not await g.locator('text=Add an AI service').count() and (await J(g,'settings'))['aiCardOff']

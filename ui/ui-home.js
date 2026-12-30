@@ -166,6 +166,7 @@ function Later({high, children}) {
 const MORE = [TrainMore, EatMore, SleepMore];
 function Home() {
   const n = PAGES.findIndex(p => p[0] === pageOf(ui.tab)), root = useRef(null), sw = useRef({}), move = useRef({pos: n, x: null}), tops = [TrainTop({swipes: sw.current, on: n === 0}), EatTop(), SleepTop()], More = MORE[n], day = new Date().toLocaleDateString(undefined, {weekday: 'long'});
+  const slide = (s, r) => { const far = Math.min(1, Math.abs(r)); s.style.transform = r ? `translateX(${(r * root.current.clientWidth * 0.4).toFixed(1)}px)` : ''; s.style.opacity = Math.max(0, 1 - far * 1.8).toFixed(3); s.style.visibility = far > 0.55 ? 'hidden' : 'visible'; };
   /** Puts everything where it belongs for a spot between the pages. 0 is Train, 1 Eat, 2 Sleep. */
   const place = (pos, glide) => {
     const el = root.current, m = move.current; if (!el) return; m.pos = pos;
@@ -174,22 +175,25 @@ function Home() {
       const r = k - pos, a = Math.max(-1.7, Math.min(1.7, r)) * 1.05, x = Math.sin(a), near = Math.max(0, (Math.cos(a) - 0.2) / 0.8), o = Math.abs(r) > 1.6 ? 0 : (0.14 + 0.86 * Math.pow(near, 1.6)) * (k === at ? 1 : 1 - fade);
       h.style.transform = Math.abs(r) < 0.002 ? '' : `perspective(900px) translateX(${(x * W * 0.76).toFixed(1)}px) rotateY(${(x * -52).toFixed(1)}deg) scale(${(0.5 + 0.5 * near).toFixed(3)})`; h.style.opacity = o.toFixed(3); h.style.zIndex = Math.round(near * 10);
     });
-    const slide = (s, r) => { const far = Math.min(1, Math.abs(r)); s.style.transform = r ? `translateX(${(r * W * 0.4).toFixed(1)}px)` : ''; s.style.opacity = Math.max(0, 1 - far * 1.8).toFixed(3); s.style.visibility = far > 0.55 ? 'hidden' : 'visible'; };
     el.querySelectorAll('.pg').forEach((p, k) => p.querySelectorAll('.layer').forEach(l => slide(l, k - pos))); slide(el.querySelector('.below'), at - pos);
     el.querySelector('.thumb').style.transform = `translateX(${(Math.max(-0.15, Math.min(2.15, pos)) * 100).toFixed(1)}%)`;
   };
-  useLayoutEffect(() => { const m = move.current, was = m.page; m.page = n; if (m.x === null) place(n, was !== undefined && was !== n); }, [n]);
+  useLayoutEffect(() => { const m = move.current, was = m.page, from = m.left === undefined ? m.pos : m.left; m.page = n; m.left = undefined; if (m.x !== null) return;
+    const turned = was !== undefined && was !== n, low = root.current.querySelector('.below');
+    // What's under the first screen is new, so it starts where that page was, on the side it comes from, and slides in with the rest.
+    if (turned) { low.style.transition = 'none'; slide(low, n - from); low.offsetWidth; low.style.transition = ''; }
+    place(n, turned); }, [n]);
   // The numbers at the body's feet sit just above whatever the bottom of the page is saying.
   useLayoutEffect(() => { root.current.style.setProperty('--act', `${root.current.querySelector('.p0 .act').offsetHeight + 10}px`); });
   useEffect(() => { const f = () => { if (move.current.x === null) place(move.current.pos, false); }; f(); window.addEventListener('scroll', f, {passive: true}); window.addEventListener('resize', f); return () => { window.removeEventListener('scroll', f); window.removeEventListener('resize', f); }; }, []);
-  const leave = (to, m) => { m.x = null; if (to === n) place(n, true); else { m.pos = to; go({tab: PAGES[to][0]}); } };
+  const leave = (to, m) => { m.x = null; if (to === n) place(n, true); else { m.left = m.pos; m.pos = to; go({tab: PAGES[to][0]}); } };
   // Anything that scrolls or drags sideways itself keeps its own drags.
   const down = e => { const m = move.current; m.moved = false; m.x = null; if (e.button || sheetOpen() || e.target.closest('.swipe,.scrollx,.dock,input,textarea,select,.guy canvas:not(.hero canvas)')) return; m.x = m.x0 = e.clientX; m.y0 = e.clientY; m.from = n; m.t = Date.now(); };
   const drag = e => { const m = move.current; if (m.x === null || m.x === undefined || sw.current.held) return; const d = e.clientX - m.x0; if (!m.moved) { if (Math.abs(d) < 10 || Math.abs(d) < Math.abs(e.clientY - m.y0)) return; m.moved = true; try { root.current.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } } m.x = e.clientX; let q = m.from - d / (root.current.clientWidth * 0.67); if (q < 0) q *= 0.25; if (q > 2) q = 2 + (q - 2) * 0.25; place(Math.max(m.from - 1, Math.min(m.from + 1, q)), false); };
   const up = e => { const m = move.current; if (m.x === null || m.x === undefined) return; const d = e.clientX - m.x0; if (!m.moved || e.type === 'pointercancel') { m.x = null; if (m.moved) place(n, true); return; } const quick = Math.abs(d) > 40 && Date.now() - m.t < 350; leave(Math.max(0, Math.min(2, quick || Math.abs(d) > root.current.clientWidth * 0.23 ? n - Math.sign(d) : n)), m); setTimeout(() => { m.moved = false; }, 60); };
   const guard = e => { if (move.current.moved) { e.preventDefault(); e.stopPropagation(); move.current.moved = false; } };
   return html`<main class="home" ref=${root} data-page=${PAGES[n][0]} onPointerDown=${down} onPointerMove=${drag} onPointerUp=${up} onPointerCancel=${up} onClickCapture=${guard}>
-    <header><h1><span class="day">${day}</span><span class="pname" aria-hidden="true">${PAGES[n][1]}</span></h1><button class="round spark" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round me" aria-label="You and settings" onClick=${() => openSheet('settings')}>${homeFace.url ? html`<img src=${homeFace.url} alt=""/>` : html`<${Icon} n="person"/>`}</button></header>
+    <header><h1><span class="day">${day}</span><span class="pname" aria-hidden="true">${PAGES[n][1]}</span></h1><button class="round spark" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round me" aria-label="You and settings" onClick=${() => openSheet('settings')}>${homeFace.url ? html`<img src=${homeFace.url} alt="" onError=${() => { homeFace.url = ''; redraw(); }}/>` : html`<${Icon} n="person"/>`}</button></header>
     <section class="first">${tops.map((t, k) => html`<div class=${`pg p${k}`} key=${k} aria-hidden=${k === n ? undefined : 'true'} inert=${k !== n}><div class="layer">${t.head}${t.over}</div><div class="hero">${t.hero}</div><div class="layer act">${t.act}</div></div>`)}</section>
     <section class="below"><${More} key=${n}/></section>
     <div class="dock"><nav class="pill3" aria-label="Pages"><i class="thumb"/>${PAGES.map(([id, name, icon], k) => html`<button key=${id} aria-current=${k === n ? 'page' : undefined} onClick=${() => (k === n ? window.scrollTo({top: 0, behavior: 'smooth'}) : homeTo(id))}><${Icon} n=${icon} s=${22}/>${name}${k !== n && noticesFor(id).some(x => x.dot) && html`<u role="img" aria-label="Something to check"/>`}</button>`)}</nav><button class="logf" onClick=${logFood}><${Icon} n="camera" s=${22}/>Log food</button></div></main>`;

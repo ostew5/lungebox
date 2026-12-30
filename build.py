@@ -64,7 +64,7 @@ def android(beta=False):
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <title>Lungebox</title><link rel="stylesheet" href="app.css"></head><body><div id="app"></div>
 ''' + ''.join(f'<script src="{s}"></script>\n' for s in SCRIPTS) + '</body></html>\n')
     (tmp / 'classes').mkdir(); (tmp / 'gen').mkdir()
