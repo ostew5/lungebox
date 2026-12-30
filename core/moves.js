@@ -415,9 +415,14 @@ soft = 0.07; add(at(J.neck, 0, 0.13, 0.04), 0.056, at(J.neck, 0, 0.15, 0.042), 0
 }
 /** What's drawn besides the body: only real free weights, the bars you hang from or dip between, and a plain support wherever the body would
  *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark plate}. Boxes turn about the x axis only. */
+function clipGear(spec, J, t) {
+  const {prop: [prop, hands]} = LungeClips.info(spec.clip), load = /^(bar|ez|cambered)/.test(prop) ? 'barbell' : /^dumbbell|goblet/.test(prop) ? (hands === 1 || /goblet/.test(prop) ? 'dumbbell' : 'dumbbells') : /^kettlebell/.test(prop) ? 'kettlebell' : null;
+  const held = load ? gearShapes({movement: 'curl', load, bench: 'default', grip: 'normal'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
+  return [...held, ...LungeClips.gearAt(spec.clip, t).cables.map(c => ({t: 'rod', a: c.a, b: c.b, r: c.r, c: 2}))];
+}
 function gearShapes(spec, J) {
-  // an imported movement keeps only the weight in its hands from here: its bench, rack or machine comes with the movement
-  if (J.grips) return /^(barbell|dumbbells|dumbbell|kettlebell)$/.test(spec.load) ? gearShapes({...spec, clip: undefined, bench: 'default'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
+  // an imported movement: the weight in its hands and its cables. Its bench, rack or machine are meshes (LungeClips.machine)
+  if (J.grips) return clipGear(spec, J, arguments[2] || 0);
   const g = [], X = [1, 0, 0], [R, Lf] = J.side, mv = spec.movement, {m} = moveFor(spec), rod = (a, b, r, c = 0) => g.push({t: 'rod', a, b, r, c}), disc = (a, ax, r, w, c = 2) => g.push({t: 'disc', a, b: VEC.norm(ax), r, w, c}), box = (a, half, ang = 0, c = 1) => g.push({t: 'box', a, b: half, r: ang, c});
   const both = VEC.mix(R.hand, Lf.hand, 0.5), load = spec.load;
   if (mv === 'ab_wheel') { rod(VEC.add(R.hand, X, 0.04), VEC.add(Lf.hand, X, -0.04), 0.014); disc(both, X, 0.1, 0.03); }

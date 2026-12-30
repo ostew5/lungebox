@@ -18,6 +18,7 @@ function motionFile(name) {
 async function loadClip(spec) {
   if (!spec || !spec.clip) return;
   await motionFile('catalog'); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
+  if (LungeClips.has(spec.clip)) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n)));
 }
 const viewOf = spec => (clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
@@ -31,7 +32,7 @@ function frameFor(spec, [az, el], ratio) {
   const key = JSON.stringify([spec, !!clipOf(spec), Math.round(az), Math.round(el), ratio.toFixed(2)]); if (framed.has(key)) return framed.get(key);
   const a = az * Math.PI / 180, e = el * Math.PI / 180, F = [-Math.sin(a) * Math.cos(e), -Math.sin(e), -Math.cos(a) * Math.cos(e)], X = [Math.cos(a), 0, -Math.sin(a)], Y = [X[1] * F[2] - X[2] * F[1], X[2] * F[0] - X[0] * F[2], X[0] * F[1] - X[1] * F[0]], box = [9, -9, 9, -9, 9, -9];
   const see = (p, r) => [X, Y, F].forEach((ax, i) => { const v = VEC.dot(p, ax); box[i * 2] = Math.min(box[i * 2], v - r); box[i * 2 + 1] = Math.max(box[i * 2 + 1], v + r); });
-  for (const t of [0, 0.5, 1]) { const J = solvePose(spec, t); see(J.head, 0.15); see(J.mid, 0.17); see(J.p, 0.17); for (const s of J.side) { see(s.sh, 0.08); see(s.elbow, 0.07); see(s.hand, 0.1); see(s.knee, 0.08); see(s.foot, 0.08); see(s.toe, 0.05); } for (const g of gearShapes(spec, J)) { if (g.t === 'disc' && g.r > 0.05) see(g.a, Math.min(g.r, 0.2)); else if (g.t === 'box' && g.b[1] < 0.5) for (const y of [-1, 1]) for (const z of [-1, 1]) { const c = Math.cos(g.r), n = Math.sin(g.r), h = y * g.b[1], d = z * g.b[2]; see([g.a[0], Math.max(0.1, g.a[1] + c * h - n * d), g.a[2] + n * h + c * d], 0.03); } } }
+  for (const t of clipOf(spec) ? [0, 0.25, 0.5, 0.75] : [0, 0.5, 1]) { const J = solvePose(spec, t); see(J.head, 0.15); see(J.mid, 0.17); see(J.p, 0.17); for (const s of J.side) { see(s.sh, 0.08); see(s.elbow, 0.07); see(s.hand, 0.1); see(s.knee, 0.08); see(s.foot, 0.08); see(s.toe, 0.05); } for (const g of gearShapes(spec, J, t)) { if (g.t === 'disc' && g.r > 0.05) see(g.a, Math.min(g.r, 0.2)); else if (g.t === 'box' && g.b[1] < 0.5) for (const y of [-1, 1]) for (const z of [-1, 1]) { const c = Math.cos(g.r), n = Math.sin(g.r), h = y * g.b[1], d = z * g.b[2]; see([g.a[0], Math.max(0.1, g.a[1] + c * h - n * d), g.a[2] + n * h + c * d], 0.03); } } }
   const mid = [0, 2, 4].map(i => (box[i] + box[i + 1]) / 2), target = VEC.add(VEC.add(VEC.mul(X, mid[0]), Y, mid[1]), F, mid[2]), high = Math.max(box[3] - box[2], (box[1] - box[0]) / ratio) * 1.08;
   const out = {target, dist: high / 2 / Math.tan(10 * Math.PI / 180) + (box[5] - box[4]) / 4}; framed.set(key, out); if (framed.size > 400) framed.delete(framed.keys().next().value); return out;
 }
@@ -64,13 +65,13 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (spec) {
       // a rep as it's done under load (see repAt), and the working muscles firm as they shorten
       const still = calmly.matches && !s.play, clock = w.spec ? s.clock : act.t, r = still ? null : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
-      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J)); b.setSplit(0);
+      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && LungeClips.machine(spec.clip, r ? r.t : 1, J.mid)); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
       b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
-      b.setGear(null); b.setFirm(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
+      b.setGear(null); b.setMachine(null); b.setFirm(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
       b.setPulse(w.lit ? [w.lit] : null, w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
@@ -170,7 +171,7 @@ async function drawStills() {
       if (!stills.has(job.key)) {
         if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}));
         const b = await stillPen; if (!b) break;
-        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); const J = solvePose(job.spec, 0.92), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, 0.92), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && LungeClips.machine(job.spec.clip, at, J.mid)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
         const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));

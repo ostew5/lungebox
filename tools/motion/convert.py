@@ -111,6 +111,43 @@ def curve(depth, tol=0.004):
         if e[i] > tol: keep.add(a + i); split(a, a + i); split(a + i, b)
     split(0, len(depth) - 1); return [(i, float(depth[i])) for i in sorted(keep)]
 
+def track(rows, spans):
+    """Key frames of a moving part or cable: the same idea as the joints', with its own keys. rows: one array per pose."""
+    keep = {0, len(rows) - 1}
+    def split(a, b):
+        worst, at = 0, None
+        for i in range(a + 1, b):
+            f = (i - a) / (b - a); m = rows[a] * (1 - f) + rows[b] * f
+            for s, n, tol in spans:
+                if n == 4: e = 2 * np.degrees(np.arccos(min(1, abs(m[s:s + 4] @ rows[i][s:s + 4]) / max(1e-9, np.linalg.norm(m[s:s + 4]))))) / tol
+                else: e = np.linalg.norm(m[s:s + n] - rows[i][s:s + n]) / tol
+                if e > worst: worst, at = e, i
+        if worst > 0.95: keep.add(at); split(a, at); split(at, b)
+    split(0, len(rows) - 1); return sorted(keep)
+
+def machine(h, arr, poses_n):
+    """What stands around the movement: meshes that stay put, meshes that move as they are, and cables. All in our scale."""
+    place = lambda p: [round(float(x) * SCALE, 4) for x in p[:3]] + [round(float(x), 4) for x in p[3:]]
+    still = [[p[0], *place(p[1:])] for p in h.get('pieces') or []]
+    if h.get('stationary'): still.append([h['stationary'], 0, 0, 0, 0, 0, 0, 1])
+    moving, cables = [], []
+    def packed(rows, spans, scale):
+        keys = track(rows, spans); last = len(rows) - 1
+        v = np.clip(np.round(np.array([rows[i] for i in keys]) * scale), -32768, 32767).astype('<i2')
+        return base64.b64encode(struct.pack('<H', len(keys)) + struct.pack(f'<{len(keys)}H', *[round(k / last * 65535) if last else 0 for k in keys]) + v.tobytes()).decode()
+    names = h.get('rigid') or []
+    if names:
+        R = arr('goodRigid', '<f4').reshape(-1, len(names), 7).astype(float); R[:, :, :3] *= SCALE
+        for i, n in enumerate(names): moving.append([n, packed(R[:, i], [(0, 3, .006), (3, 4, 1.0)], np.r_[[POS] * 3, [ONE] * 4])])
+    # simple shapes [shape, width, depth, colour], moving, or with six more numbers for both ends, fixed
+    parts = h.get('parts') or []; free = [p for p in parts if len(p) == 4]; i = 0
+    P = arr('goodParts', '<f4').astype(float).reshape(-1, len(free), 6) * SCALE if free and 'goodParts' in h['layout'] else None
+    for shape, w, d, color, *ends in parts:
+        r = round((w + d) * SCALE / 4, 4)
+        if ends: cables.append([r, packed(np.repeat([np.array(ends, float) * SCALE], 2, 0), [(0, 3, .01), (3, 3, .01)], POS)])
+        elif P is not None: cables.append([r, packed(P[:, i], [(0, 3, .01), (3, 3, .01)], POS)]); i += 1
+    return [still, moving, cables]
+
 def convert(source, e, joints):
     h, arr = clip(source / 'data/clips' / f"{e['id']}-male.bin")
     rows = []
@@ -141,23 +178,77 @@ def convert(source, e, joints):
     block = bytes([mirror]) + bytes(mask) + struct.pack(f'<{len(keys)}H', *[round(k / last * 65535) if last else 0 for k in keys]) + b''.join(struct.pack('<2H', f, round(d * 65535)) for f, d in times) + struct.pack(f'<{len(data)}h', *data)
     cam = h['camera']; fx, fy, fz = cam['from']; view = [round(float(np.degrees(np.arctan2(fx, fz)))), round(float(np.degrees(np.arcsin(fy / np.linalg.norm([fx, fy, fz])))))]
     rig = h['rig'].split('body-')[1].rsplit('-', 1)[0]
-    meta = [len(keys), len(times), h['fps'], view, HANDS[rig], 1 if rig.startswith('palm') else 0, h.get('prop') or '']
-    return meta, block
+    meta = [len(keys), len(times), h['fps'], view, HANDS[rig], 1 if rig.startswith('palm') else 0, [h.get('prop') or '', len(h.get('propJoints') or [])]]
+    return meta, block, machine(h, arr, len(V))
+
+def mesh(source, name):
+    """One piece of equipment, cut down to a few thousand triangles at most: int16 millimetres and triangle indices, one list per shade."""
+    import fast_simplification
+    f = source / 'data/equipment' / name; h = json.loads(f.with_suffix('.json').read_text()); raw = f.with_suffix('.bin').read_bytes()
+    a = lambda k, t: np.frombuffer(raw[h['layout'][k][0]:sum(h['layout'][k])], t)
+    v = a('positions', '<f4').reshape(-1, 3).astype(float) * SCALE; index = np.split(a('indices', '<u2').astype(int), np.cumsum(h['counts'])[:-1])
+    shades = {}
+    for tri, color in zip(index, h['colors']):
+        if not len(tri): continue
+        # three shades of our own dark grey stand for their colours: 0 frame, 1 pads and plates, 2 bright fittings
+        r, g, b = color >> 16 & 255, color >> 8 & 255, color & 255; light = .3 * r + .59 * g + .11 * b
+        shades.setdefault(1 if light < 70 else 2 if light > 190 else 0, []).append(tri.reshape(-1, 3))
+    out = []; count = 0; size = 0; all_tris = sum(len(t) for l in shades.values() for t in l)
+    # gym machines get about 3000 triangles, a bench or a box about 700: the quadric cut first, then points merged on a widening grid
+    budget = 3200 if name.startswith('gym-') else 700
+    welded = []
+    for shade, l in sorted(shades.items()):
+        tri = np.concatenate(l)
+        _, first, weld = np.unique(np.round(v * 1000).astype(int), axis=0, return_index=True, return_inverse=True); p = v[first]; tri = weld.ravel()[tri]
+        used, tri = np.unique(tri, return_inverse=True); p = p[used]; tri = tri.reshape(-1, 3)
+        share = budget * len(tri) / max(1, all_tris)
+        if len(tri) > share + 40:
+            p2, t2 = fast_simplification.simplify(p.astype(np.float32), tri.astype(np.int32), min(0.97, 1 - share / len(tri)), agg=9)
+            if len(t2): p, tri = np.asarray(p2, float), np.asarray(t2)
+        welded.append((shade, p, tri))
+    cell = 0.008
+    while sum(len(t) for _, _, t in welded) > budget * 1.25 and cell < 0.034:
+        cell *= 1.3
+        for n, (shade, p, tri) in enumerate(welded):
+            _, inv = np.unique(np.floor(p / cell).astype(int), axis=0, return_inverse=True); inv = inv.ravel()
+            q = np.zeros((inv.max() + 1, 3)); np.add.at(q, inv, p); q /= np.bincount(inv)[:, None]; t = inv[tri]
+            t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]
+            if len(t): t = t[np.unique(np.sort(t, 1), axis=0, return_index=True)[1]]
+            welded[n] = (shade, q, t)
+    for shade, p, tri in welded:
+        # in runs of at most 255 points, so a corner is one byte
+        P, I, ids = [], [], {}
+        def flush():
+            nonlocal P, I, ids, count, size
+            if I:
+                a_ = np.round(np.array(P) * 1000).astype('<i2').tobytes(); b_ = bytes(I)
+                out.append([shade, base64.b64encode(a_).decode(), base64.b64encode(b_).decode()]); count += len(I) // 3; size += len(a_) + len(b_)
+            P, I, ids = [], [], {}
+        for t in tri[np.lexsort(np.round(p[tri].mean(1) / 0.25).astype(int).T)]:
+            if len(P) > 252: flush()
+            for k in t:
+                if k not in ids: ids[k] = len(P); P.append(p[k])
+                I.append(ids[k])
+        flush()
+    (OUT / f'm-{name}.js').write_text(f"LungeClips.mesh('{name}', {json.dumps(out, separators=(',', ':'))});\n")
+    return count, size
 
 def main():
     source = pathlib.Path(sys.argv[1]); only = set(sys.argv[2:])
     cat = json.loads((source / 'data/catalog.json').read_text()); joints = json.loads((source / 'data/rigs/body-grip-male.json').read_text())['joints']
-    OUT.mkdir(exist_ok=True); sets = {}; total = 0; keys = []
+    OUT.mkdir(exist_ok=True); sets = {}; total = 0; keys = []; used = set()
     for e in cat:
         if only and e['id'] not in only: continue
         j = json.loads((source / 'data/rigs' / (clip(source / 'data/clips' / f"{e['id']}-male.bin")[0]['rig'] + '.json')).read_text())['joints']
-        meta, block = convert(source, e, j); keys.append(meta[0]); total += len(block)
-        sets.setdefault(e['set'], {})[e['id']] = meta + [base64.b64encode(block).decode()]
+        meta, block, gear = convert(source, e, j); keys.append(meta[0]); total += len(block); used.update(x[0] for x in gear[0] + gear[1])
+        sets.setdefault(e['set'], {})[e['id']] = meta + [base64.b64encode(block).decode()] + ([gear] if any(gear) else [])
     head = "/* Made by tools/motion/convert.py from talktofit-3d-exercises, Copyright (c) 2026 Mustafa Cihat Aykas, MIT licence: see motion/LICENSE.txt */\n"
     for s, d in sets.items(): (OUT / f'c-{s}.js').write_text(head + f"LungeClips.add({json.dumps(d, separators=(',', ':'))});\n")
     # id: set, name, muscles with their shares, mistake ids (kept for showing wrong form later)
     (OUT / 'catalog.js').write_text(head + 'LungeClips.setCatalog(' + json.dumps({e['id']: [e['set'], e['name'], [[m['name'], m['share']] for m in e['muscles']], [m['id'] for m in e['mistakes']]] for e in cat}, separators=(',', ':')) + ');\n')
     shutil.copy(source / 'LICENSE', OUT / 'LICENSE.txt'); shutil.copy(source / 'data/equipment/gym3d-LICENSE.txt', OUT / 'gym3d-LICENSE.txt')
+    size = [mesh(source, n) for n in sorted(used)]
+    print(len(used), 'meshes', sum(a for a, _ in size), 'triangles', sum(b for _, b in size) // 1024, 'KB; most in one', max(a for a, _ in size))
     print(len(keys), 'clips', total // 1024, 'KB of data, keys median', sorted(keys)[len(keys) // 2], 'most', max(keys))
 
 main()
