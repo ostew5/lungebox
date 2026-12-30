@@ -48,5 +48,7 @@ dg = json.load(open(W + 'digits.json')); wr = np.array(dg['f2'][0]); pn = np.cro
 for b in ('male', 'female'):
     P = q[b + '_lo'][src].astype(float); sc = np.abs(P).max(); N = bk[b + '_N'][inv]; m = bk[b + '_nm']; nx = enc(m[..., 0] * .5 + .5, QN); ny = enc(m[..., 1] * .5 + .5, QN); sizes[b] = (len(nx), len(ny))
     H = joints[b]; D[b] = dict(scale=float(sc), pos=b64(np.round(P / sc * 32767).astype(np.int16).tobytes()), normal=b64(np.round(N * 127).astype(np.int8).tobytes()), nx=b64(nx), ny=b64(ny), joints=np.round(H, 5).tolist(), hand=dict(palm=(-pn).round(4).tolist()), height=float(P[:, 1].max()))
+# muscles that swell (step 11 makes it from this mesh, so it is last step's until step 11 has run again)
+if os.path.exists(HERE + '/../data/swell.json'): D['swell'] = json.load(open(HERE + '/../data/swell.json'))
 js = open(HERE + '/body_src.js').read().replace('/*DATA*/null', json.dumps(D, separators=(',', ':'))); open(os.environ.get('OUT', HERE + '/../body.js'), 'w').write(js)
 print('triangles', len(F) * 2, 'vertices', len(src) * 2, 'bones', len(bones), 'textures', sizes, 'body.js KB', round(len(js) / 1024, 1))
