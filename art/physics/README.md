@@ -116,5 +116,10 @@ lacks. Still missing: psoas minor and styloglossus. These are the muscles of a l
 
 `body.py` runs any of these muscles together, on five moving groups of bones (upper arm, forearm, shoulder blade, collarbone, the rest). First
 run on the RTX 4070: 28 shoulder and upper arm muscles (33,269 points, 102,491 elements) with the arm hanging settled in 357 s, worst
-muscle 1.1% left. Raising it stopped after 34 degrees: the subclavius was crushed to 3% in one spot because its two held ends nearly met. The
-ends are now kept apart (not yet rerun). Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.
+muscle 1.1% left. Raising it stopped at 41
+degrees: the subclavius was crushed in one spot, because a point beside a thin edge was read as being inside it, and because the first solid shapes
+held pieces a few thousandths of a millimetre thin. Both are fixed (`gaps()` in whole.py; `stuff.py` fills shapes from a regular lattice, with thin
+tendons and sheets thickened to fit it, so some thin muscles gain volume: lats 441 to 604 cm3, upper trapezius 109 to 157). `STOP` in gpu.py stiffens
+any piece squashed under 40%. `JOINS` in attach.py holds the arm and shoulder muscles to their textbook bones. The raise is not yet rerun with these.
+The set's "Ascending" and "Descending" trapezius labels look swapped: its Ascending part is the one from skull to collarbone.
+Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.

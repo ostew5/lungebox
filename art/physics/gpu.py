@@ -4,6 +4,7 @@ Instead of factorising one big matrix per position, each Newton step is solved b
 needs only element-by-element products, plus a small matrix for the motion of 48 clumps of points."""
 import torch,numpy as np
 D=torch.float64;S=torch.float32   # equations in double; the inner solve in single, which a gaming card runs far faster
+STOP=.4   # a piece squeezed below this share of its volume pushes back hard. Only the points' volumes are kept otherwise, and a pinched spot could collapse
 class Batch:
     leap=.01   # metres: furthest any point goes in one step
     def __init__(s,m,B,sdfs=None,dev=None):
@@ -60,17 +61,17 @@ class Batch:
         m=s.m;act=act.view(s.B,-1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
         vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-s.SL).clamp(min=0);ke=.03*m.KAP
         ex=torch.exp((5*dm).clamp(max=8));u=(l*s.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/s.S0,l-1/s.S0);te=s.ten;mt=1-te
-        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
-        tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
+        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log();kb=m.KAP;cr=(lj-np.log(STOP)).clamp(max=0)
+        tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+kb/2*cr**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
         if s.kh is not None: sway=(x-s.at)@s.Ph;E=E+(s.kh*sway**2).sum((1,2))/2
         if not hess: return E
         c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
-        k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+ke*lj/J;v=lambda q:q[...,None,None];sl=st/l
+        k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+(ke*lj+kb*cr)/J;v=lambda q:q[...,None,None];sl=st/l
         P=v(k)*(F-v(Ic/3/J)*C)+v(pe)*C+v(sl)*torch.einsum('Zea,eb->Zeab',fa,s.a)
         G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+tG
         if s.kh is not None: G=G+s.kh*sway
         c9,f9=C.flatten(2),F.flatten(2);O=lambda q,r:q[...,:,None]*r[...,None,:]
-        h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v(ke*(1-lj)/J**2)*O(c9,c9)
+        h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v((ke*(1-lj)+kb*((cr<0).to(D)-cr))/J**2)*O(c9,c9)
         nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*s.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
         h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);h=h.view(-1,9,9);H=torch.empty(h.shape,dtype=S,device=s.dev)
         for i in range(0,len(h),62000): w,Q=s.eig(h[i:i+62000]);H[i:i+62000]=(Q*w.clamp(min=1.)[:,None])@Q.mT   # in slices: this is what fills the card's memory
