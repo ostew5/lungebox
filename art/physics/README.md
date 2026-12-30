@@ -82,8 +82,13 @@ Taking turns (`pair.py`, `card.py`) agreed when the muscles tensed, but a relaxe
 two versions. Three things caused it, and all are fixed here: each muscle saw the others as rigid; nothing kept a slack muscle from
 flopping (now 1,000 N per metre of sideways drift, a guess, not used on the deltoid); and the body model's muscles overlap by up to
 17 mm. `SPLIT` in `muscle.py` gives each shared spot to one muscle, which leaves at most about 3 mm (`data/split_*.npz`), so volumes
-are smaller: biceps 455, brachialis 138, triceps 457, deltoid 535 cm3. Reached by two different routes, the relaxed arm at 45 degrees
+are smaller: biceps 438, brachialis 110, triceps 415, deltoid 535 cm3. Reached by two different routes, the relaxed arm at 45 degrees
 now differs by 0.1 to 0.2 mm on average per muscle, 5 mm at worst, and settling it again moves nothing.
 
 Bones: `shoulder.py` turns the shoulder blade and collarbone with the arm, using the same published figures as the app's own figures.
 Seen from the upper arm, so the elbow muscles are unchanged. The deltoid is hollowed where the model runs it through the joint.
+
+Raised poses used to freeze. Which triangle a point touches is now looked up once per step, not inside the line search, where one point
+slipping over an edge stopped the whole arm. A step moves nothing more than 3 mm, and a raise is cut into smaller pieces when its first
+guess would push one muscle more than 2.5 mm deeper into another. On the processor the relaxed arm now settles at 26, 49 and 56 degrees
+(0.2% of the force left), and tensing deltoid and triceps at 56 degrees settles up to 60% effort (0.06% left).
