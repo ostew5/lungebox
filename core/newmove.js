@@ -412,13 +412,18 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   function fromPick(out, x, base) {
     const spec = specFor(out.base, x), sup = one(out.support, SUPPORTS, 'none');
     const one_sided = (ONE_ARM.test(x.name) && !ONE_ARM.test(out.base.replace(/[-_]/g, ' '))) || (ONE_LEG.test(x.name) && !ONE_LEG.test(out.base.replace(/[-_]/g, ' ')));
-    const changed = one_sided || typeof out.trunk_start === 'number' || typeof out.trunk_end === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
+    // feet hanging off a seat with the toes pointed look broken
+    const pointed = SITS.includes(sup) && !TOES.test(x.name) && base.keys.some(k => k.s.some(s => Math.abs(s.ankle) > 15));
+    const changed = one_sided || pointed || typeof out.trunk_start === 'number' || typeof out.trunk_end === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
     if (!changed) return cleanSpec({...spec, bare: true, support: sup});
     const keys = base.keys.map(k => ({...k, s: k.s.map(s => ({...s}))})), [k0, , k1] = keys;
     if (typeof out.trunk_start === 'number') { const d = num(out.trunk_start, TORSO.trunk) - k0.trunk; for (const k of keys) k.trunk += d; }
     if (typeof out.trunk_end === 'number') { const last = keys[keys.length - 1]; last.trunk = num(out.trunk_end, TORSO.trunk); if (keys.length > 2) keys[1].trunk = (k0.trunk + last.trunk) / 2; }
     const hold = out.range === 0;
-    if (hold) for (const k of keys.slice(1)) Object.assign(k, {...k0, s: k0.s.map(s => ({...s}))});
+    if (hold) { // held where the legs or elbows are bent furthest, not at the easy end
+      const bent = k => k.s.reduce((n, s) => n + s.hip + s.knee + s.elbow / 4, 0), deep = keys.reduce((a, k) => (bent(k) > bent(a) ? k : a)), held = {...deep, s: deep.s.map(s => ({...s}))};
+      for (const k of keys) Object.assign(k, {...held, s: held.s.map(s => ({...s}))});
+    }
     if (typeof out.range === 'number' && out.range > 0) { const r = Math.max(0.3, Math.min(1.3, out.range)); for (const k of keys.slice(1)) { for (const n in TORSO) k[n] = k0[n] + (k[n] - k0[n]) * r; k.s.forEach((s, i) => { for (const n in LIMBS) s[n] = k0.s[i][n] + (s[n] - k0.s[i][n]) * r; }); } }
     // a different support can mean a different lower half: sitting from standing or the other way, when the legs aren't what moves
     const still = [0, 1].every(i => Math.abs(k0.s[i].knee - k1.s[i].knee) < 20 && Math.abs(k0.s[i].hip - k1.s[i].hip) < 20);
@@ -473,6 +478,9 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   /* Exercises these angles can't draw. Only a known movement that is that very thing will do: a front plank is not a side plank. */
   const CANT = [/side.?(plank|bridge|lying|lie\b)|lateral plank|copenhagen|clam.?shell/i];
   const sameKind = (name, id) => CANT.every(r => !r.test(name) || r.test(String(id).replace(/[-_]/g, ' ')));
+  /* A movement shown as it stands must be the same sort of lift as the name says, or nothing is shown. */
+  const FAMILY = [/squat/i, /lunge/i, /deadlift|\brdl\b|good ?morning|hinge/i, /leg press/i, /leg curl|hamstring curl/i, /leg extension/i, /hip thrust|bridge/i, /\brow/i, /pull ?down|pull ?up|chin ?up/i, /curl/i, /press|push ?up|\bdip/i, /raise/i, /fly|pec ?deck/i, /extension|push ?down|kickback/i, /shrug/i, /plank/i, /crunch|sit ?up/i, /abduct/i, /adduct/i, /hang/i];
+  const family = name => FAMILY.findIndex(r => r.test(String(name).replace(/[-_]/g, ' ')));
   const cosmetic = o => !!o.base && typeof o.trunk_start !== 'number' && typeof o.trunk_end !== 'number' && !o.hand_start && !o.hand_end && !o.legs_start && !o.legs_end && !(o.shrug_cm > 0) && typeof o.range !== 'number' && [o.feet, o.hands, o.sides, o.elbow].every(v => !v || v === 'keep');
   /** The whole job. x = {name, equipment, muscle, others, brand, model, setup, photos: [{id, what}]}.
    *  env = {rapid: {model, send, search}, review: {model, send}, LB, load(spec), hide(id), words, current (a saved spec)}.
@@ -523,7 +531,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
       if (words) return done('none', null); // what they had stays
     }
     // nothing made passed: the movement AI picked, as it stands, said to be only close. Never one it didn't pick.
-    if (picked) {
+    if (picked && family(x.name) >= 0 && family(x.name) === family(picked)) {
       const spec = cleanSpec({...specFor(picked, x), bare: true, support: reads[list.findIndex(e => e.id === picked)].support});
       if (!check(spec, picked).length) return done('close', spec, picked);
     }

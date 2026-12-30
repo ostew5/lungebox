@@ -129,8 +129,8 @@ const MoveChecks = (() => {
     for (const [i, {J}] of frames.entries()) {
       const when = WHEN[Math.round(i / (frames.length - 1) * 4)], [a, b] = J.side, low = a.foot[1] < b.foot[1] ? a : b, lean = lying(J);
       if (floor && Math.min(a.hand[1], a.elbow[1], b.hand[1], b.elbow[1]) > 0.14) fail('onfloor', `the hands and forearms are off the floor ${when}`);
-      if (/\bstanding\b/i.test(name) && lean > 115) fail('posture', `it is done standing but the figure is lying ${when}`);
-      if (/\byou(r)? stand|\bstanding\b/i.test(how) && !/\blie|lying/i.test(how) && lean > 105) fail('posture', `it is described as standing but the figure is lying ${when}`);
+      // bent over is still standing; lying the whole way through isn't
+      if ((/\bstanding\b/i.test(name) || (/\byou(r)? stand|\bstanding\b/i.test(how) && !/\blie|lying/i.test(how))) && frames.every(f => lying(f.J) > 70)) fail('posture', `it is done standing but the figure is lying ${when}`);
       if (/\bseated\b|\bsitting\b/i.test(name) && !/stand/i.test(name) && Math.max(a.hip[1] - a.knee[1], b.hip[1] - b.knee[1]) > 0.3) fail('posture', `it is done seated but the figure is not sitting ${when}`);
       if (/\blying\b|supine|\bprone\b/i.test(name) && lean < 45) fail('posture', `it is done lying but the figure is upright ${when}`);
       // standing: on the floor, nothing else holding the weight
