@@ -280,10 +280,10 @@ const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;v
 const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
 
 const GEAR_V = 'attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;uniform mat3 R;uniform vec3 T;varying vec3 vN,vP;varying float vK;void main(){vP=(R*aP+T)*K;vN=R*aN.xyz;vK=aN.w;gl_Position=VP*vec4(vP,1.);}';
-const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;uniform vec4 fade;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);vec3 c=vK<.5?c0:vK<1.5?c1:c2;float m=vK<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
+const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;uniform vec4 fade;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);float k=vK>2.5?vK-3.:vK;vec3 c=k<.5?c0:k<1.5?c1:c2;float m=k<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
   float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;
   // a machine part between the eye and the body turns see through, so the working muscle is never hidden
-  vec3 e=normalize(eye-fade.xyz),d=vP-fade.xyz;float ahead=dot(d,e);vec3 side=d-ahead*e;side.y*=.55;float a=1.-fade.w*.82*smoothstep(-.02,.14,ahead)*(1.-smoothstep(.22,.5,length(side)));gl_FragColor=vec4(sqrt(max(o,0.)),a);}`;
+  vec3 e=normalize(eye-fade.xyz),d=vP-fade.xyz;float ahead=dot(d,e);vec3 side=d-ahead*e;side.y*=.55;float a=1.-(vK>2.5||fade.w>1.5?1.:0.)*.82*smoothstep(-.02,.14,ahead)*(1.-smoothstep(.22,.5,length(side)));gl_FragColor=vec4(sqrt(max(o,0.)),a);}`;
 /** Turns gearShapes' list into one triangle list: rods as round-ended cylinders, discs with a softened edge, boxes with rounded edges. */
 const CIRCLE = n => Array.from({length: n + 1}, (_, i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)]), C10 = CIRCLE(12), C28 = CIRCLE(36);
 const BOX = (() => { const o = [], T = [-1, -0.999, 0.999, 1]; for (let f = 0; f < 6; f++) { const a = f >> 1, s = f & 1 ? 1 : -1, b = (a + 1) % 3, c = (a + 2) % 3; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => { const p = [0, 0, 0], n = [0, 0, 0]; p[a] = s; p[b] = u < 2 ? -1 : 1; p[c] = v < 2 ? -1 : 1; n[a] = s; n[b] = u === 0 ? -1 : u === 3 ? 1 : 0; n[c] = v === 0 ? -1 : v === 3 ? 1 : 0; const l = Math.hypot(...n); return {p, n: n.map(x => x / l)}; }), t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) o.push(q[k]); } } return o; })();
@@ -481,9 +481,6 @@ async function create(canvas, opt = {}) {
     gl.enable(gl.DEPTH_TEST);
     const lights = q => { const m3 = (n, c) => gl.uniform3fv(q.u(n), c.map(v => v * v)); gl.uniform3fv(q.u('eye'), V.E); gl.uniform3fv(q.u('L'), L); m3('cS', P.sky); m3('cG', P.ground); m3('cR', P.rim); return m3; };
     const still = () => { gl.uniformMatrix3fv(gearP.u('R'), false, [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.uniform3f(gearP.u('T'), 0, 0, 0); };
-    if (!pick && st.gear && !cut) {
-      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); still(); gl.uniform4f(gearP.u('fade'), 0, 0, 0, 0); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
-    }
     gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = st.swell > 0 ? {...geo[st.body], ...swollen()} : geo[st.body];
     [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 2, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
@@ -491,9 +488,13 @@ async function create(canvas, opt = {}) {
     else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
     for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
+    if (!pick && st.gear && !cut) { // after the body too: a plate between the eye and the body turns see through, like a machine
+      const k = st.k / st.pose.k, c = mix(at('hips'), at('head'), 0.5); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); still(); gl.uniform4f(gearP.u('fade'), c[0], c[1], c[2], 1); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear); gl.disable(gl.BLEND);
+    }
     if (!pick && st.machine && !cut) { // after the body, so what's in front of it can be seen through
       const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
-      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
+      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 2); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
       for (const part of [M.still, ...M.moving]) {
         if (!part || !part.data.length) continue; let buf = st.machineBufs.get(part.key);
         if (!buf) { buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, part.data, gl.STATIC_DRAW); st.machineBufs.set(part.key, buf); if (st.machineBufs.size > 24) { const [old, b] = st.machineBufs.entries().next().value; st.machineBufs.delete(old); gl.deleteBuffer(b); } } else gl.bindBuffer(gl.ARRAY_BUFFER, buf);

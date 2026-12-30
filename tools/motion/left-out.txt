@@ -1,21 +1,6 @@
 bodyweight-squat: squat: arm 123.2, real people 71; squat: not down to parallel
-barbell-squat: squat: hands 2.7, real people 1.8; squat: not down to parallel
-front-squat: front_squat: not down to parallel; front_squat: barFromMidfoot 0.102, at most 0.09
 barbell-thruster: leap 0.007; hand 0
 bodyweight-squat-to-stand: leap 0.159; jump 15
-dumbbell-goblet-squat: front_squat: not down to parallel
-smith-machine-squat: squat: hands 2.7, real people 1.8; squat: not down to parallel
-alternating-barbell-forward-lunges: leap 0.047
-forward-lunge: leap 0.047
-dumbbell-alternating-forward-lunge: leap 0.047
-dumbbell-goblet-forward-lunge: leap 0.047
-plate-forward-lunge: leap 0.047
-barbell-reverse-lunge: leap 0.058
-bodyweight-alternating-reverse-lunges: leap 0.058
-dumbbell-reverse-lunge: leap 0.058
-dumbbell-goblet-reverse-lunge: leap 0.058
-dumbbell-goblet-alternating-curtsy-lunge: leap 0.025
-kettlebell-alternating-curtsy-lunge: leap 0.025
 barbell-bulgarian-split-squat: hipExt 3
 bulgarian-split-squat: hipExt 3
 dumbbell-bulgarian-split-squat: hipExt 3
@@ -28,11 +13,8 @@ dumbbell-step-up-high: leap 0.247; foot 0.002; step_up: torso 23.928, at most 20
 step-up-with-knee-drive: leap 0.295; hipAbd 10; foot 0.018
 barbell-step-up-knee-drive: leap 0.296; hipAbd 9; foot 0.017
 barbell-front-rack-step-up-knee-drive: leap 0.296; hipAbd 9; foot 0.017
-bodyweight-alternating-lateral-lunge: leap 0.161; jump 3
-dumbbell-lateral-lunge: leap 0.039
 cossack-squat: hipAbd 8
 dumbbell-cossack-squat: hipAbd 8
-machine-leg-press: leg_press: arm 82.6, real people 40; leg_press: arm 82.7, real people 41
 machine-horizontal-leg-press: back off its pad 0.074
 single-leg-press: back off its pad 0.092
 calf-press: calf_press: arm 80.4, real people 36; calf_press: knees 4 cm out of true; calf_press: knees 9 cm out of true; calf_press: foots 3 cm out of true; calf_press: knees 10 cm out of true; calf_press: foots 5 cm out of true; calf_press: foots 6 cm out of true; calf_press: foots 7 cm out of true
@@ -45,7 +27,6 @@ cable-single-leg-laying-leg-curl: jump 51
 eccentric-nordic-assisted: leap 0.06
 towel-slide-leg-curl: floor 0.05; back contact 0.07; back off its pad 0.035
 dumbbell-curl: curl: elbowDrift 0.164, at most 0.04
-barbell-deadlift: hipFlex 2; deadlift: barFromMidfoot 0.169, at most 0.14
 snatch-grip-deadlift: hipFlex 12
 deficit-deadlift: hipFlex 15
 barbell-stiff-leg-deadlifts: hip_hinge: knee 160.4, real people 126
@@ -113,7 +94,6 @@ pendlay-row: pendlay_row: the elbow should finish behind the ribs; pendlay_row: 
 kettlebell-gorilla-row: hipFlex 0.369
 dumbbell-single-arm-row: one_arm_row: the elbow should finish behind the ribs; one_arm_row: shoulder blades reach at the start and pull together at the end
 landmine-t-bar-rows: bent_over_row: knee 119.7, real people 152; bent_over_row: hands 0.6, real people 1.5; bent_over_row: the elbow should finish behind the ribs; bent_over_row: shoulder blades reach at the start and pull together at the end
-machine-seated-cable-row: seated_row: the elbow should finish behind the ribs; seated_row: shoulder blades reach at the start and pull together at the end
 wide-grip-seated-cable-row: seated_row: arm 66.6, real people 25; seated_row: the elbow should finish behind the ribs; seated_row: shoulder blades reach at the start and pull together at the end
 machine-neutral-row: machine_row: arm 91.1, real people 61; machine_row: the elbow should finish behind the ribs; machine_row: shoulder blades reach at the start and pull together at the end
 chin-ups: pull_up: hands 1.0, real people 2.1
@@ -174,7 +154,7 @@ snap-down-landing: leap 0.208
 box-jump: leap 0.192; hipAdd 7; shoulderIn 3
 broad-jump: leap 0.302; shoulderIn 20
 2-to-1-landing: leap 0.191; shoulderIn 3
-suspension-assisted-reverse-lunge: hipExt 23
+suspension-assisted-reverse-lunge: hipExt 24
 suspension-knee-tuck: foot 0.005
 suspension-atomic-push-up: foot 0.004
 suspension-hamstring-curl: floor 0.08; back contact 0.077; back off its pad 0.044

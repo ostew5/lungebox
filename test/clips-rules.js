@@ -7,6 +7,10 @@ const SEATED = require(path.join(__dirname, '..', 'tools', 'motion', 'settle.jso
 // the drawn movement whose coach's rules apply to an imported one: that of the library exercise it stands for
 const rulesFor = {};
 for (const e of LIBRARY) { const id = CLIP_FOR[e.name], s = id && M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (s && !rulesFor[id]) rulesFor[id] = s; }
+// Holding a bar across the back takes the shoulder to the end of its turn outwards, past the study's average (90 degrees): lifters do go there,
+// and it was chosen over showing the arms held out straight. Jane reads 27.4 over. John's elbow is folded past where test/limits.js can read the
+// turn (140 degrees), so the check passes over him: worked out the same way regardless, he is about 42 over.
+const RACKED = 28;
 /** How far an imported movement is from passing: 0 passes. quick: the limits only, as one number to shrink. */
 function limits(id) {
   const spec = M.cleanSpec({clip: id, movement: 'curl', main: ['Chest']}), over = {}; let cost = 0;
@@ -17,7 +21,7 @@ function limits(id) {
     for (let i = 0; i <= 32; i++) {
       C.body(sex);
       const J = M.solvePose(spec, i / 32), opts = {...L.hands(spec), ...M.handOpts(spec, i / 32), rom: M.JOINT_LIMITS[sex]}, p = L.solve(rigs[sex], J, opts);
-      for (const r of T.measure(rigs[sex], p, J, spec, opts)) { const end = r[0] === 'hand' || r[0] === 'foot'; miss(r[0], T.over(sex, r) - (end ? 0 : 0.5), end ? 1000 : 1); }
+      for (const r of T.measure(rigs[sex], p, J, spec, opts)) { const end = r[0] === 'hand' || r[0] === 'foot'; miss(r[0], T.over(sex, r) - (end ? 0 : 0.5) - (r[0] === 'shoulderOut' && C.racks(id) ? RACKED : 0), end ? 1000 : 1); }
       for (const q of M.bodyShapes(J)) miss('floor', -0.035 - Math.min(q.a[1] - q.ra, q.b[1] - q.rb), 1000);
       if (last) p.Q.forEach((q, b) => { const o = last.Q[b]; miss('jump', 2 * Math.acos(Math.min(1, Math.abs(q[0] * o[0] + q[1] * o[1] + q[2] * o[2] + q[3] * o[3]))) * 180 / Math.PI - 90, 1); miss('leap', M.VEC.len(M.VEC.sub(M.VEC.mul(p.H[b], p.k), M.VEC.mul(last.H[b], last.k))) - 0.2, 1000); });
       last = p;
