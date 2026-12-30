@@ -149,4 +149,4 @@ async function readGear({photos = [], text = ''}, model, send) {
   return {clear: true, ...words, name: String(out.name || 'Machine').trim().slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
 }
 const fromLibrary = e => ({name: e.name, type: e.name, equip: e.equip, kind: e.kind, main: e.muscle === 'Full body' ? WHOLE : GROUPS.includes(e.muscle) ? [e.muscle] : [], help: (e.more || []).filter(m => GROUPS.includes(m)), step: usualStep(e.equip)});
-if (typeof module !== 'undefined') module.exports = {matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, usualStep, STARTER, starterPlan};
+if (typeof module !== 'undefined') module.exports = {wordsOf, matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, usualStep, STARTER, starterPlan};

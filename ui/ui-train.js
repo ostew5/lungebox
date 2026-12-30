@@ -327,17 +327,19 @@ function Exercises({s}) {
 }
 /** The moving figure on an exercise's page, and what to do when it's missing or wrong. */
 function Picture({e}) {
-  const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && !g.type && aiReady(), busy = g && drawing.has(g.id);
-  return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
+  const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && !g.type && aiReady(), busy = g && drawing.has(g.id), saved = g && g.pose, open = () => openSheet('move', {id: g.id});
+  return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${saved && saved.source && spec && html`<p class="hint">${saved.source}.</p>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
     ${spec && fits === 'close' && html`<p class="hint">The closest movement there is, not an exact match.</p>`}
+    ${g && g.poseWait && html`<p class="hint">Its animation will be made when you're back online.</p>`}
     ${own && fits === 'none' && html`<p class="hint">No animation moves like this one yet.</p>`}
-    ${own && fits === 'unknown' && html`<button class="btn" style="margin-top:12px" onClick=${() => askPose(g.id)}>Make an animation</button>`}
-    ${own && spec && html`<button class="more blue" onClick=${() => (fits === 'name' ? askPose(g.id) : setPose(g.id, {fits: 'none'}))}>${fits === 'name' ? 'Wrong movement? Match it again' : 'Hide this animation'}</button>`}
+    ${own && saved && saved.check && html`<button class="btn main" style="margin-top:12px" onClick=${open}>Check this animation</button>`}
+    ${own && (fits === 'unknown' || fits === 'none') && html`<button class="btn" style="margin-top:12px" onClick=${() => { askPose(g.id); open(); }}>${fits === 'none' ? 'Try again' : 'Make an animation'}</button>`}
+    ${own && spec && !(saved && saved.check) && html`<button class="more blue" onClick=${() => { if (fits === 'name') askPose(g.id); open(); }}>${fits === 'name' ? 'Wrong movement? Match it again' : 'Change this animation'}</button>`}
     ${own && drawError && html`<p class="fail">${drawError}</p>`}`}`;
 }
 /** How to set up and do it, under the figure, with anything read off your machine's own sticker. */
 function HowTo({e}) {
-  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && MOVE_CUES[spec.movement], note = plateNote(spec), sticker = e.gear && e.gear.setup;
+  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && !spec.made && !spec.bare && MOVE_CUES[spec.movement], note = plateNote(spec), sticker = e.gear && e.gear.setup;
   return html`${sticker && html`<div class="card cues"><p><b>From your machine's sticker</b> ${sticker}</p></div>`}
     ${(cues || note) && html`<div class="card cues">${cues && html`${['Set up', 'Do', 'Avoid'].map((t, i) => html`<p><b>${t}</b> ${cues[i]}</p>`)}`}${note && html`<p>${note}</p>`}</div>`}`;
 }

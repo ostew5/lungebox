@@ -19,8 +19,16 @@ function TypeBox({start = '', chose, none, noneText}) {
 }
 const blankGear = (name, equip = 'Machine') => ({name, type: null, equip, kind: 'w', main: [], help: [], step: usualStep(equip), by: 'text'});
 
+/** The optional second photo, for a machine the app has no animation for. */
+function WholeShot({id, act}) {
+  if (!aiReady()) return null;
+  return html`<h2>How it moves</h2>${id && Native.hasPhoto(id) && html`<img class="gearpic" src=${`photo/${id}`} alt="Your photo of the whole machine"/>`}
+    <button class="btn snap" onClick=${act}><${Icon} n="camera" s=${20}/>${id ? 'Retake the whole machine' : 'Photograph the whole machine'}</button>
+    <p class="hint">Optional. Take it from where you'd sit or stand, so the seat, pads and handles show how you move on it. The photo goes to your AI service.</p>`;
+}
+
 /** Check and change everything about an item before it's saved. */
-function GearForm({d, photo, save, text}) {
+function GearForm({d, photo, save, text, whole}) {
   const [g, setG] = useState({gym: gymName(gymNow()), ...d}), [more, setMore] = useState(!d.main.length && !d.type), put = c => setG({...g, ...c}), free = isFree(g), auto = gymName(gymNow()), [typed, setTyped] = useState(false), real = g.kind === 'w' || g.kind === 'b';
   // The gym fills itself in once it's known, unless you're editing or have typed one.
   useEffect(() => { if (!d.id && !free && settings.locate && !freshPlace()) locateGym(); }, []);
@@ -38,6 +46,7 @@ function GearForm({d, photo, save, text}) {
     ${!free && extra && html`<p class="hint">Each machine is tracked on its own, as the same kind can feel different at another gym.</p>`}${real && html`<h2>Muscles it starts on</h2>${Object.keys(map).length > 0 && html`<div class="card"><${HBars} rows=${shareRows(map)}/></div>`}
       ${more ? html`<p class="hint">Tap once for a main muscle, twice for a helping one.</p><div class="pills">${GROUPS.map(m => html`<button class=${`pill ${g.main.includes(m) ? 'on' : g.help.includes(m) ? 'half' : ''}`} aria-label=${`${m}, ${g.main.includes(m) ? 'main' : g.help.includes(m) ? 'helping' : 'not used'}`} onClick=${() => turn(m)}>${m}</button>`)}</div>` : html`<button class="btn" style="margin-top:10px" onClick=${() => setMore(true)}>Change the muscles or type</button>`}`}
     ${more && html`<h2>Equipment</h2><${Pills} items=${EQUIPMENT.filter(x => x !== 'None').map(x => [x, x])} on=${g.equip} pick=${equip => put({equip, step: g.step === usualStep(g.equip) ? usualStep(equip) : g.step})}/><h2>What you log</h2><${Pills} items=${Object.entries(KINDS)} on=${g.kind} pick=${kind => put({kind})}/>`}
+    ${whole && real && !clipFor(g.name, g.equip) && !g.type && html`<${WholeShot} id=${whole.id} act=${() => whole.take(g)}/>`}
     ${need && html`<p class="hint warn">${need}</p>`}<button class="btn main" style="margin-top:20px" disabled=${!!need} onClick=${() => save(g)}>${text}</button>`;
 }
 
@@ -47,14 +56,23 @@ function NewGear({s}) {
   if (closing) return null;
   if (s.id && !p) return html`<${Sheet} title="Add exercise"><p class="grey">This one is already sorted.</p><//>`;
   const photo = p && p.photos[0], live = p && p.live && active && !active.editing, it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
+  // the second photo waits with the sticker's. Something only typed gets a waiting entry to hold it, with what's on the form so far
+  const whole = {id: p && p.whole, take: g => {
+    const id = p ? p.id : uid();
+    if (p) setPending(id, {read: g, status: 'read'}); else { saveGear({pending: [...gear.pending, {id, photos: [], note: g.name, status: 'read', read: g, live: !!s.live}]}); swapSheet('newgear', {id, pick: s.pick}); }
+    snapWhole({pending: id});
+  }};
   const save = g => {
-    const name = addGear({...g, photo});
+    const name = addGear({...g, photo, whole: p && p.whole});
     setClosing(true);
-    if (p) dropPending(p.id, photo);
+    if (p) dropPending(p.id, [photo, p.whole]);
     if (live) saveActive({...active, blocks: [...active.blocks, newBlock(name)]});
     closeSheet();
     if (s.pick || (p && p.pick)) (s.pick || (() => {}))(name);
     if (!live) notice(`Added ${name}`);
+    const added = gearOf(name);
+    // show the animation for a look before it's relied on, unless a set is being logged or a list is waiting for the name
+    if (!live && !s.pick && added && needsMove(added) && aiReady()) openSheet('move', {id: added.id});
   };
   const unknown = t => { if (!aiReady()) return setD(blankGear(t, photo ? 'Machine' : 'Other'));
     if (p) { setPending(p.id, {note: t}); identify(p.id); } else { const id = uid(); saveGear({pending: [...gear.pending, {id, photos: [], note: t, status: 'typed', live: !!s.live}]}); swapSheet('newgear', {id, pick: s.pick}); identify(id); } };
@@ -75,7 +93,7 @@ function NewGear({s}) {
   const sport = it && it.sport && !asGear, logIt = () => { setClosing(true); if (p) dropPending(p.id); swapSheet('sport', {guess: sportGuess(it.name)}); };
   return html`<${Sheet} title=${sport ? 'Sport or activity' : it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
     ${sport ? html`<p class="lead">${it.name} isn't a lift.</p><p class="grey" style="margin-bottom:14px">Log it as a session, with how long it took and how hard it felt.</p><button class="btn main" onClick=${logIt}>Log sport</button><button class="btn" onClick=${() => setAsGear(true)}>Add it as an exercise instead</button>`
-      : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
+      : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} whole=${whole} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
       : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
       : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
         <${TypeBox} key=${p ? p.id : 't'} start=${p ? p.note : ''} chose=${setD} none=${unknown} noneText=${aiReady() ? 'Work out what it uses' : 'Set it up yourself'}/>
@@ -92,7 +110,8 @@ function EditGear({s: {id}}) {
     editGear(id, {name: x.name.trim(), gym, ...(x.step !== d.step ? {step: x.step, stepSet: true} : {}), equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
-  return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} save=${save} text="Save"/>
+  return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} whole=${{id: g.whole, take: () => snapWhole({id})}} save=${save} text="Save"/>
+    ${!g.type && !clipFor(g.name, g.equip) && ['w', 'b'].includes(g.kind) && (aiReady() || g.pose) && html`<button class="btn" onClick=${() => openSheet('move', {id})}>${g.pose && g.pose.spec ? 'Change its animation' : 'Make its animation'}</button>`}
     <${Sure} text="Remove from my exercises" act=${() => { removeGear(id); closeSheet(2); }}/><p class="hint">Workouts you logged on it stay.</p><//>`;
 }
 /** The two ways in. pick is called with the new name, when a list is waiting for it. */
@@ -159,4 +178,5 @@ function Gym({s: {id}}) {
     ${g.spot && html`<button class="btn" onClick=${() => { const {spot, ...rest} = g; saveGear({gyms: gear.gyms.map(x => (x.id === id ? rest : x))}); }}>Forget its location</button>`}
     <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in My exercises.</p><//>`;
 }
+showEdit = id => { const ex = gear.list.find(x => x.id === id); ui.after = [{kind: 'exercise', name: ex.name, key: uid()}, {kind: 'editgear', id, key: uid()}]; Native.go('train'); };
 showGear = id => { const p = gear.pending.find(x => x.id === id); ui.after = [...(p.live && active ? [{kind: 'live', key: uid()}] : []), {kind: 'newgear', id, key: uid()}]; Native.go('train'); };
