@@ -3,7 +3,7 @@ python whole.py 0,45,90 0,1 [19,90,150]     elbow angles, efforts (0 is relaxed)
 ONLY names the muscles, WORK the ones that tense. Saves whole.npz. (card.py takes turns instead, muscle by muscle; slack muscles could then jam in the wrong place.)"""
 import os,sys,time,types,numpy as np,torch
 if __name__=='__main__': os.chdir(os.path.dirname(os.path.abspath(__file__)))
-from gpu import Batch,D,S
+from gpu import Batch,D,S,SLICE
 from field import far,inside,blur
 from shoulder import pose,REST
 HOLD=float(os.environ.get('HOLD',1000))   # N per metre across the arm, per muscle: a guess at the wrapping that keeps a slack muscle in place
@@ -11,6 +11,7 @@ PUSH,EASE=1e8,1e-4   # muscle on muscle: Pa per metre of overlap, and the first 
 BEND=.004   # metres: how tightly surfaces are taken to curve where they touch
 SINK=.0025
 REACH=.004   # how close two surfaces must be to be watched during a step
+LOT=12000   # points handled at once in the coarse step
 NEARBY=8   # triangles looked at per point
 def closest(p,a,b,c):
     """Weights of the closest point of triangle abc to p."""
@@ -76,7 +77,9 @@ class Whole(Batch):
             out.append(r)
         s.cand=torch.stack(out)
     def gaps(s,x):
-        Z=torch.arange(len(x),device=s.dev)[:,None];t=s.SF[s.cand];p=x[:,s.pt];n=torch.linalg.cross(x[:,s.SF[:,1]]-x[:,s.SF[:,0]],x[:,s.SF[:,2]]-x[:,s.SF[:,0]]);vn=torch.zeros_like(x).index_add_(1,s.SF.T.reshape(-1),n.repeat(1,3,1));vn=vn/vn.norm(dim=2,keepdim=True).clamp(min=1e-30)
+        n=torch.linalg.cross(x[:,s.SF[:,1]]-x[:,s.SF[:,0]],x[:,s.SF[:,2]]-x[:,s.SF[:,0]]);vn=torch.zeros_like(x).index_add_(1,s.SF.T.reshape(-1),n.repeat(1,3,1));vn=vn/vn.norm(dim=2,keepdim=True).clamp(min=1e-30);o=[s.gap(x,vn,i) for i in range(0,len(s.pt),60000)];return tuple(torch.cat(q,1) for q in zip(*o))
+    def gap(s,x,vn,i):
+        Z=torch.arange(len(x),device=s.dev)[:,None];t=s.SF[s.cand[:,i:i+60000]];p=x[:,s.pt[i:i+60000]]
         v=[x[Z[...,None],t[...,i]] for i in range(3)];w=closest(p[:,:,None],*v);y=sum(w[...,i,None]*v[i] for i in range(3));d=(p[:,:,None]-y).norm(dim=3);b=d.argmin(2);g=lambda q:q.gather(2,b.view(*b.shape,*[1]*(q.dim()-2)).expand(-1,-1,1,*q.shape[3:]))[:,:,0]
         t,w,y,d=g(t),g(w),g(y),g(d);N=sum(w[...,i,None]*vn[Z,t[...,i]] for i in range(3));N=N/N.norm(dim=2,keepdim=True).clamp(min=1e-30);g=((p-y)*N).sum(2);return torch.where((d>.008)|((g<0)&(g>-.5*d)&(d>3e-4)),d,g),t,w,N   # measured along the surface's own smoothed direction, which doesn't jump at edges. Nothing sinks in 8 mm: past that a minus is a misread corner. So is a minus where the nearest point lies off to the side: beside the thin edge of a muscle, not in it
     def ease(s,d):   # energy, force and stiffness for an overlap d
@@ -99,7 +102,8 @@ class Whole(Batch):
         Dg.view(-1,3,3).index_add_(0,a,nn);Dg.view(-1,3,3).index_add_(0,t.reshape(-1),(w[...,None,None]**2*nn[:,None]).reshape(-1,3,3));s.hit=(a,t,w.to(S),nn.to(S));s.touching=len(a);return E,G,Dg
     def touch_mul(s,x):
         a,t,w,nn=s.hit;v=x.reshape(-1,3);f=(nn@(v[a]-(w[...,None]*v[t]).sum(1))[...,None])[...,0];o=torch.zeros_like(v).index_add_(0,a,f).index_add_(0,t.reshape(-1),(-w[...,None]*f[:,None]).reshape(-1,3));return o.view_as(x)+(s.bD@x[...,None])[...,0]
-    def stuck(s,E,r): return len(r)>15 and torch.stack(r[-10:]).amin(0)>.98*torch.stack(r[:-10]).amin(0)   # no better in ten steps
+    patience=10
+    def stuck(s,E,r): p=s.patience;return len(r)>p+5 and torch.stack(r[-p:]).amin(0)>.98*torch.stack(r[:-p]).amin(0)   # no better in this many steps
     def left(s,n,fx):   # the worst muscle, not the sum, so a slack one is not lost among strong ones
         q=lambda k:torch.zeros(s.B,s.nm,dtype=D,device=s.dev).index_add_(1,s.mus,n*k);return (q(~fx)/q(fx).clamp(min=5)).amax(1)
     # ---- coarse step, one small matrix per muscle
@@ -108,17 +112,31 @@ class Whole(Batch):
         ks,ph=[],[]
         for i in range(s.nm):
             j=s.who==i;Y=X[j];c_=min(n,max(2,len(Y)//16));np.random.seed(0);c,k=kmeans2(Y,Y[np.random.choice(len(Y),c_,replace=False)],minit='matrix');h=np.array([max(np.abs(Y[k==i_]-c[i_]).max(),1e-4) if (k==i_).any() else 1 for i_ in range(c_)]);ks.append(k);ph.append(np.c_[np.ones(len(Y)),(Y-c[k])/h[k][:,None]]*free[j][:,None])
-        L=lambda a:torch.as_tensor(np.asarray(a),device=s.dev).long();s.n=n;s.kl=L(np.concatenate(ks));mu=L(s.who);s.k=s.kl+n*mu;s.ph=torch.as_tensor(np.concatenate(ph),dtype=S,device=s.dev);s.nx=int(max(np.bincount(s.who)));s.slot=mu*s.nx+L(s.loc)
+        L=lambda a:torch.as_tensor(np.asarray(a),device=s.dev).long();s.n=n;s.kl=L(np.concatenate(ks));mu=L(s.who);s.k=s.kl+n*mu;s.ph=torch.as_tensor(np.concatenate(ph),dtype=S,device=s.dev);s.locl=L(s.loc);s.big=np.bincount(s.who)
         i=s.T[:,:,None].expand(-1,4,4).reshape(-1);j=s.T[:,None,:].expand(-1,4,4).reshape(-1);u,s.pair=torch.unique(i*s.N+j,return_inverse=True);s.pi,s.pjj=u//s.N,u%s.N;s.block=(mu[s.pi]*n+s.kl[s.pi])*n+s.kl[s.pjj]
+        ce=lambda q:np.concatenate([[0],np.cumsum(np.bincount(q.cpu().numpy(),minlength=s.nm))]);ep,ee,ex=ce(mu[s.pi]),ce(mu[s.T[:,0]]),ce(mu);s.lots=[];a=0
+        while a<s.nm:   # muscles are in order in every list, so each lot is one run of each
+            b=a+1
+            while b<s.nm and (b+1-a)*max(s.big[a:b+1])<=LOT: b+=1
+            s.lots.append((a,b,*[(int(q[a]),int(q[b])) for q in (ep,ee,ex)]));a=b
     def factor(s):
-        g=s.gs;n=s.n;K=12*n;Bc=torch.zeros(s.B,len(s.pi),3,3,dtype=S,device=s.dev);Bc.index_add_(1,s.pair,torch.einsum('Zeabcd,eib,ejd->Zeijac',s.H,g,g).reshape(s.B,-1,3,3));dg=s.pi==s.pjj;Bc[:,dg]+=s.tD
-        if s.hs: Bc[:,dg]+=s.hs[0][...,None]*s.hs[1]
-        q=torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[s.pi],Bc,s.ph[s.pjj]).reshape(s.B,-1,12,12);A=torch.zeros(s.B,s.nm*n*n,12,12,dtype=S,device=s.dev).index_add_(1,s.block,q).view(-1,n,n,12,12).permute(0,1,3,2,4).reshape(-1,K,K)
-        v=torch.einsum('Zeia,eip->Zeiap',torch.einsum('Zeab,eib->Zeia',s.C,g),s.ph[s.T]).reshape(s.B,s.M,4,12);R=torch.zeros(s.B,s.nm*s.nx*n,12,dtype=S,device=s.dev);ix=(s.slot[s.T][:,:,None]*n+s.kl[s.T][:,None,:]).reshape(-1)
-        R.index_add_(1,ix,v[:,:,None].expand(-1,-1,4,-1,-1).reshape(s.B,-1,12));Ws=torch.zeros(s.nm*s.nx,dtype=S,device=s.dev);Ws[s.slot]=s.W.sqrt();R=(R.view(s.B,s.nm*s.nx,K)*Ws[:,None]).view(-1,s.nx,K)
-        A=(A+R.mT@R).double();A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-4*d,1.));L,bad=torch.linalg.cholesky_ex(A);e=1e-3
-        while bool(bad.any()) and e<1: L,bad=torch.linalg.cholesky_ex(A+torch.diag_embed(e*A.diagonal(dim1=1,dim2=2)*(bad>0)[:,None]));e*=10   # a badly squashed muscle: a stiffer coarse step only slows the inner solve
-        s.Li=torch.cholesky_inverse(L).to(S)
+        """One small matrix per muscle, a few muscles at a time so the card's memory isn't padded out to the largest."""
+        n=s.n;K=12*n;s.Li=torch.empty(s.B*s.nm,K,K,dtype=S,device=s.dev).view(s.B,s.nm,K,K)
+        for a,b,(p0,p1),(e0,e1),(x0,x1) in s.lots:
+            c=b-a;T=s.T[e0:e1];g=s.gs[e0:e1];pi,pj=s.pi[p0:p1],s.pjj[p0:p1];k=s.pair[16*e0:16*e1]-p0;Bc=torch.zeros(s.B,p1-p0,3,3,dtype=S,device=s.dev)
+            for i in range(e0,e1,SLICE): e=slice(i,min(i+SLICE,e1));Bc.index_add_(1,s.pair[16*e.start:16*e.stop]-p0,torch.einsum('Zeabcd,eib,ejd->Zeijac',s.H[:,e],s.gs[e],s.gs[e]).reshape(s.B,-1,3,3))
+            dg=pi==pj;Bc[:,dg]+=s.tD[:,x0:x1]
+            if s.hs: Bc[:,dg]+=s.hs[0][:,x0:x1][...,None]*s.hs[1]
+            A=torch.zeros(s.B,c*n*n,12,12,dtype=S,device=s.dev);bl=s.block[p0:p1]-a*n*n
+            for i in range(0,p1-p0,100000): e=slice(i,i+100000);A.index_add_(1,bl[e],torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[pi[e]],Bc[:,e],s.ph[pj[e]]).reshape(s.B,-1,12,12))
+            A=A.view(-1,n,n,12,12).permute(0,1,3,2,4).reshape(-1,K,K);nx=int(s.big[a:b].max());sl=(s.mus[x0:x1]-a)*nx+s.locl[x0:x1];R=torch.zeros(s.B,c*nx*n,12,dtype=S,device=s.dev)
+            for i in range(e0,e1,SLICE):
+                e=slice(i,min(i+SLICE,e1));t=s.T[e];v=torch.einsum('Zeia,eip->Zeiap',torch.einsum('Zeab,eib->Zeia',s.C[:,e],s.gs[e]),s.ph[t]).reshape(s.B,-1,4,12);ix=(sl[t-x0][:,:,None]*n+s.kl[t][:,None,:]).reshape(-1);R.index_add_(1,ix,v[:,:,None].expand(-1,-1,4,-1,-1).reshape(s.B,-1,12))
+            Ws=torch.zeros(c*nx,dtype=S,device=s.dev);Ws[sl]=s.W[x0:x1].sqrt();R=(R.view(s.B,c*nx,K)*Ws[:,None]).view(-1,nx,K)
+            A=(A+R.mT@R).double();del R;A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-4*d,1.));L,bad=torch.linalg.cholesky_ex(A);h=1e-3
+            while bool(bad.any()) and h<1: L,bad=torch.linalg.cholesky_ex(A+torch.diag_embed(h*A.diagonal(dim1=1,dim2=2)*(bad>0)[:,None]));h*=10   # a badly squashed muscle: a stiffer coarse step only slows the inner solve
+            s.Li[:,a:b]=torch.cholesky_inverse(L).to(S).view(s.B,c,K,K)
+        s.Li=s.Li.view(-1,K,K)
     def pre(s,r):
         z=torch.einsum('Znij,Znj->Zni',s.Mi,r);q=torch.zeros(s.B,s.n*s.nm,12,dtype=S,device=s.dev).index_add_(1,s.k,torch.einsum('Zna,np->Znap',r,s.ph).flatten(2));q=(s.Li@q.view(s.B*s.nm,-1,1)).view(s.B,s.n*s.nm,3,4);return (z+torch.einsum('Znap,np->Zna',q[:,s.k],s.ph))*s.fs
     # ---- moving

@@ -123,5 +123,8 @@ tendons and sheets thickened to fit it, so some thin muscles gain volume: lats 4
 any piece squashed under 40%. `JOINS` in attach.py holds the arm and shoulder muscles to their textbook bones. With these all 28 reach 90 degrees (1,565 s for a relaxed and a tensed
 pose, 11.3 GB of the card's 12.3 with the rest of the PC). The relaxed pose has 4.2% left, but that is a slack muscle: under .1 N at any point where
 that was checked on six of the muscles. Subscapularis is crushed to 4% in 13 of its 12,431 pieces, right beside its attachment on the upper arm.
+From there they reach 150 degrees (2,573 s); relaxed settles to 0.02%. Tensing the deltoid there stopped at 28.5% in the long biceps because the
+solver gave up too soon: it now waits 25 steps for an improvement (`patience`), which settles a nine-muscle test, but not yet rerun with all 28.
+The stiffness, the coarse step and the contact search now work in slices: same answers, 2.0 GB at the peak instead of 5.6 for the 28 (on the processor).
 The set's "Ascending" and "Descending" trapezius labels look swapped: its Ascending part is the one from skull to collarbone.
 Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.

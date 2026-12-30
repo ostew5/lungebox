@@ -4,6 +4,7 @@ Instead of factorising one big matrix per position, each Newton step is solved b
 needs only element-by-element products, plus a small matrix for the motion of 48 clumps of points."""
 import torch,numpy as np
 D=torch.float64;S=torch.float32   # equations in double; the inner solve in single, which a gaming card runs far faster
+SLICE=30000
 STOP=.4   # a piece squeezed below this share of its volume pushes back hard. Only the points' volumes are kept otherwise, and a pinched spot could collapse
 class Batch:
     leap=.01   # metres: furthest any point goes in one step
@@ -70,16 +71,18 @@ class Batch:
         P=v(k)*(F-v(Ic/3/J)*C)+v(pe)*C+v(sl)*torch.einsum('Zea,eb->Zeab',fa,s.a)
         G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+tG
         if s.kh is not None: G=G+s.kh*sway
-        c9,f9=C.flatten(2),F.flatten(2);O=lambda q,r:q[...,:,None]*r[...,None,:]
-        h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v((ke*(1-lj)+kb*((cr<0).to(D)-cr))/J**2)*O(c9,c9)
-        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*s.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
-        h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);h=h.view(-1,9,9);H=torch.empty(h.shape,dtype=S,device=s.dev)
-        for i in range(0,len(h),62000): w,Q=s.eig(h[i:i+62000]);H[i:i+62000]=(Q*w.clamp(min=1.)[:,None])@Q.mT   # in slices: this is what fills the card's memory
-        del h;s.H=H.reshape(s.B,s.M,3,3,3,3)*s.vol.to(S).view(1,-1,1,1,1,1)
+        s.H=torch.empty(s.B,s.M,3,3,3,3,dtype=S,device=s.dev);O=lambda q,r:q[...,:,None]*r[...,None,:]
+        for i in range(0,s.M,SLICE):   # in slices: done all at once, this is what fills the card's memory
+            e=slice(i,i+SLICE);k_,J_,Ic_,pe_,fa_,l_,sl_,cr_,te_,mt_,ex_,dm_,d_,low_,u_,ff=(q[:,e] if q.dim()>1 else q[e] for q in (k,J,Ic,pe,fa,l,sl,cr,te,mt,ex,dm,d,low,u,f_));A=act if act.shape[1]==1 else act[:,e];s0=s.S0[e] if torch.is_tensor(s.S0) and s.S0.dim() else s.S0;a_=s.a[e];sg=m.SIG;F_=F[:,e];c9,f9=C[:,e].flatten(2),F_.flatten(2)
+            h=v(k_)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J_)+v(5/9*Ic_/J_**2)*O(c9,c9))+v(pe_-k_*Ic_/3/J_)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC,F_).flatten(4).flatten(2,3)+v((ke*(1-lj[:,e])+kb*((cr_<0).to(D)-cr_))/J_**2)*O(c9,c9)
+            nh=fa_/l_[...,None];ds=mt_*(3e4*5*ex_*(dm_>0)+A*sg*torch.where(low_,-2*u_*ff*s0/.45,0.))+te_*m.ET*(d_>0);q=v(ds)*O(nh,nh)+v(sl_)*(s.I-O(nh,nh))
+            h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,a_,a_).flatten(4).flatten(2,3);n_=h.shape[:2];w,Q=s.eig(h.reshape(-1,9,9));s.H[:,e]=(((Q*w.clamp(min=1.)[:,None])@Q.mT).to(S)).view(*n_,3,3,3,3)*s.vol[e].to(S).view(1,-1,1,1,1,1)
         s.C=C*v(s.vol)
         # preconditioner: each point's own 3x3 block
-        cg=torch.einsum('Zeab,eib->Zeia',s.C,s.g);D3=torch.einsum('Zeabcd,eib,eid->Zeiac',s.H,s.g.to(S),s.g.to(S)).double()
-        W=s.m.KAP/4/s.Vn;D3=D3+O(cg,cg)*W[s.T].sum(1).view(1,-1,1,1,1);D3=s.gather(D3)+tD;s.tD=tD.to(S)
+        W=s.m.KAP/4/s.Vn;D3=torch.zeros(s.B,s.N,3,3,dtype=D,device=s.dev);WT=W[s.T].sum(1)
+        for i in range(0,s.M,SLICE):
+            e=slice(i,i+SLICE);g_=s.g[e];cg=torch.einsum('Zeab,eib->Zeia',s.C[:,e],g_);q=torch.einsum('Zeabcd,eib,eid->Zeiac',s.H[:,e],g_.to(S),g_.to(S)).double()+O(cg,cg)*WT[e].view(1,-1,1,1,1);D3.index_add_(1,s.T[e].reshape(-1),q.reshape(s.B,-1,3,3))
+        D3=D3+tD;s.tD=tD.to(S)
         if s.kh is not None: D3=D3+s.kh[...,None]*s.Ph
         s.Mi=torch.linalg.inv(D3+1e-9*s.I*D3.diagonal(dim1=2,dim2=3).mean(2)[...,None,None]).to(S)
         s.C,s.W,s.gs,s.fs=(q.to(S) for q in (s.C,W,s.g,s.free));s.hs=None if s.kh is None else (s.kh.to(S),s.Ph.to(S));return E,G

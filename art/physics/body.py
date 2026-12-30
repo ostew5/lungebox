@@ -93,7 +93,8 @@ if __name__=='__main__':
         r=np.load(os.environ['FROM']);n=[str(q) for q in r['names']];a.x=a.t(np.concatenate([r[f'x{n.index(q)}'][:1] for q in a.names],1),D).expand(len(P),-1,-1).clone();a.E=a.t(np.full(len(P),r['now'][0][0]));a.th=a.t(np.full(len(P),r['now'][0][1]));a.f=a.frames(a.E,a.th)
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
     while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
+    a.patience=25   # a hard pull can get worse for a dozen steps before it settles
     for q in (0,.1,.3,.6,1):
         if q and not want.any(): break
-        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G),*squash());save()
+        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),tol=1e-3,maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G),*squash());save()
     say('done, seconds each',round((time.time()-t0)/len(P),1))
