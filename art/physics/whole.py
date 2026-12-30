@@ -8,6 +8,8 @@ from field import far,inside,blur
 from shoulder import pose,REST
 HOLD=float(os.environ.get('HOLD',1000))   # N per metre across the arm, per muscle: a guess at the wrapping that keeps a slack muscle in place
 PUSH,EASE=1e8,1e-4   # muscle on muscle: Pa per metre of overlap, and the first tenth of a millimetre comes on gradually so points don't flicker in and out of touch
+BEND=.004   # metres: how tightly surfaces are taken to curve where they touch
+REACH=.004   # how close two surfaces must be to be watched during a step
 NEARBY=8   # triangles looked at per point
 def closest(p,a,b,c):
     """Weights of the closest point of triangle abc to p."""
@@ -74,22 +76,28 @@ class Whole(Batch):
     def gaps(s,x):
         Z=torch.arange(len(x),device=s.dev)[:,None];t=s.SF[s.cand];p=x[:,s.pt];n=torch.linalg.cross(x[:,s.SF[:,1]]-x[:,s.SF[:,0]],x[:,s.SF[:,2]]-x[:,s.SF[:,0]]);vn=torch.zeros_like(x).index_add_(1,s.SF.T.reshape(-1),n.repeat(1,3,1));vn=vn/vn.norm(dim=2,keepdim=True).clamp(min=1e-30)
         v=[x[Z[...,None],t[...,i]] for i in range(3)];w=closest(p[:,:,None],*v);y=sum(w[...,i,None]*v[i] for i in range(3));d=(p[:,:,None]-y).norm(dim=3);b=d.argmin(2);g=lambda q:q.gather(2,b.view(*b.shape,*[1]*(q.dim()-2)).expand(-1,-1,1,*q.shape[3:]))[:,:,0]
-        t,w,y,d=g(t),g(w),g(y),g(d);N=sum(w[...,i,None]*vn[Z,t[...,i]] for i in range(3));N=N/N.norm(dim=2,keepdim=True).clamp(min=1e-30);sg=torch.sign(((p-y)*N).sum(2));sg=torch.where((sg==0)|(d>.008),1.,sg);   # nothing sinks in 8 mm: past that a minus is a misread corner
-        u=torch.where((d>2e-5)[...,None],sg[...,None]*(p-y)/d.clamp(min=1e-12)[...,None],N);return sg*d,t,w,u
+        t,w,y,d=g(t),g(w),g(y),g(d);N=sum(w[...,i,None]*vn[Z,t[...,i]] for i in range(3));N=N/N.norm(dim=2,keepdim=True).clamp(min=1e-30);g=((p-y)*N).sum(2);return torch.where(d>.008,d,g),t,w,N   # measured along the surface's own smoothed direction, which doesn't jump at edges. Nothing sinks in 8 mm: past that a minus is a misread corner
     def ease(s,d):   # energy, force and stiffness for an overlap d
         i=d<EASE;return torch.where(i,d**3/(6*EASE),(d-EASE/2)**2/2+EASE**2/24),torch.where(i,d*d/(2*EASE),d-EASE/2),torch.where(i,d/EASE,1.)
+    def grip(s,n,k,f):   # stiffness of a touch: k straight on, plus a little sideways where it presses with force f, so points don't skate back and forth over a curved surface. Only steers the steps, not where they end
+        o=n[...,:,None]*n[...,None,:];return k[...,None,None]*o+(f/BEND)[...,None,None]*(s.I-o)
     def touch(s,x,hess):
-        if hess: s.find(x)
-        g,t,w,u=s.gaps(x);g=(g-s.roff).clamp(max=0);k=s.ks[s.pt];e,fo,sl=s.ease(-g);E=(k*e).sum(1);G=torch.zeros_like(x) if hess else None;Dg=torch.zeros(*x.shape,3,dtype=D,device=s.dev) if hess else None;s.th_=[]
+        """Which triangle faces which point, and from which side, is looked up once per Newton step and held while the step length is chosen.
+        Looked up afresh inside that search, one point slipping over an edge makes the energy jump, and the whole arm stops moving."""
+        v=x.reshape(-1,3);N=x.shape[1]
+        if hess:
+            s.find(x);g,t,w,u=s.gaps(x);z,i=torch.where((g-s.roff<REACH)&(g>-.008));s.pairs=(z,i,z*N+s.pt[i],z[:,None]*N+t[z,i],w[z,i],u[z,i])
+        z,i,a,t,w,n=s.pairs;g=(((v[a]-(w[...,None]*v[t]).sum(1))*n).sum(1)-s.roff[i]).clamp(max=0);kk=s.ks[s.pt[i]];e,fo,sl=s.ease(-g);E=torch.zeros(len(x),dtype=D,device=s.dev).index_add_(0,z,kk*e);G=torch.zeros_like(x) if hess else None;Dg=torch.zeros(*x.shape,3,dtype=D,device=s.dev) if hess else None;s.th_=[]
         for b,grid,lo,i,off in s.solid:
-            R,o=s.f[b];q=(x[:,i]-o[:,None])@R;h=(s.look(grid,lo,q)-off).clamp(max=0);E=E+(s.kc[i]*h**2/2).sum(1)
-            if hess: n=s.tilt(grid,lo,q)@R.mT;c=s.kc[i]*(h<0);G.index_add_(1,i,(s.kc[i]*h)[...,None]*n);Dg.index_add_(1,i,c[...,None,None]*n[...,:,None]*n[...,None,:])
+            R,o=s.f[b];q=(x[:,i]-o[:,None])@R;kb=s.kc[i]*PUSH/5e8;eb,fb,sb=s.ease((off-s.look(grid,lo,q)).clamp(min=0));E=E+(kb*eb).sum(1)
+            if hess: n=s.tilt(grid,lo,q)@R.mT;G.index_add_(1,i,-(kb*fb)[...,None]*n);Dg.index_add_(1,i,s.grip(n,kb*sb,kb*fb))
         if not hess: return E,None,None
-        z,i=torch.where(g<0);n,w,t,f,kk=u[z,i],w[z,i],t[z,i],-fo[z,i],k[i];k=kk*sl[z,i];N=x.shape[1];a=z*N+s.pt[i];t=z[:,None]*N+t;nn=k[:,None,None]*n[:,:,None]*n[:,None,:];s.bD=Dg.to(S)
+        z,i,a,t,w,n=s.pairs;q=g<0;a,t,w,n,f,k,kk=a[q],t[q],w[q],n[q],-fo[q],(kk*sl)[q],kk[q];nn=s.grip(n,k,kk*f.abs());s.bD=Dg.to(S)
         G.view(-1,3).index_add_(0,a,(kk*f)[:,None]*n);G.view(-1,3).index_add_(0,t.reshape(-1),(-(kk*f)[:,None,None]*w[...,None]*n[:,None]).reshape(-1,3))
-        Dg.view(-1,3,3).index_add_(0,a,nn);Dg.view(-1,3,3).index_add_(0,t.reshape(-1),(w[...,None,None]**2*nn[:,None]).reshape(-1,3,3));s.hit=(a,t,w.to(S),n.to(S),k.to(S));s.touching=len(a);return E,G,Dg
+        Dg.view(-1,3,3).index_add_(0,a,nn);Dg.view(-1,3,3).index_add_(0,t.reshape(-1),(w[...,None,None]**2*nn[:,None]).reshape(-1,3,3));s.hit=(a,t,w.to(S),nn.to(S));s.touching=len(a);return E,G,Dg
     def touch_mul(s,x):
-        a,t,w,n,k=s.hit;v=x.reshape(-1,3);f=k*(((v[a]-(w[...,None]*v[t]).sum(1))*n).sum(1));o=torch.zeros_like(v).index_add_(0,a,f[:,None]*n).index_add_(0,t.reshape(-1),(-(f[:,None]*w)[...,None]*n[:,None]).reshape(-1,3));return o.view_as(x)+(s.bD@x[...,None])[...,0]
+        a,t,w,nn=s.hit;v=x.reshape(-1,3);f=(nn@(v[a]-(w[...,None]*v[t]).sum(1))[...,None])[...,0];o=torch.zeros_like(v).index_add_(0,a,f).index_add_(0,t.reshape(-1),(-w[...,None]*f[:,None]).reshape(-1,3));return o.view_as(x)+(s.bD@x[...,None])[...,0]
+    def stuck(s,E,r): return len(r)>15 and torch.stack(r[-10:]).amin(0)>.98*torch.stack(r[:-10]).amin(0)   # no better in ten steps
     def left(s,n,fx):   # the worst muscle, not the sum, so a slack one is not lost among strong ones
         q=lambda k:torch.zeros(s.B,s.nm,dtype=D,device=s.dev).index_add_(1,s.mus,n*k);return (q(~fx)/q(fx).clamp(min=5)).amax(1)
     # ---- coarse step, one small matrix per muscle

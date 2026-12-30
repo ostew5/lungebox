@@ -51,6 +51,7 @@ class Batch:
         if not hess: return E,None,None
         n=s.slope(x);k=s.kc*(gap<0);s.tn,s.tk=n.to(S),k.to(S)[...,None];return E,(s.kc*gap)[...,None]*n,k[...,None,None]*n[...,:,None]*n[...,None,:]
     def touch_mul(s,x): return s.tn*s.tk*(s.tn*x).sum(2,keepdim=True)
+    def stuck(s,E,r): return len(E)>6 and (E[-6]-E[-1])<1e-7*E[-1].abs()
     def left(s,n,fx):
         """Leftover force as a share of what the attachments carry."""
         return n[:,~fx].sum(1)/n[:,fx].sum(1).clamp(min=1)
@@ -71,7 +72,7 @@ class Batch:
         h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v(ke*(1-lj)/J**2)*O(c9,c9)
         nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*s.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
         h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);h=h.view(-1,9,9);H=torch.empty(h.shape,dtype=S,device=s.dev)
-        for i in range(0,len(h),62000): w,Q=torch.linalg.eigh(h[i:i+62000]);H[i:i+62000]=(Q*w.clamp(min=1.)[:,None])@Q.mT   # in slices: this is what fills the card's memory
+        for i in range(0,len(h),62000): w,Q=s.eig(h[i:i+62000]);H[i:i+62000]=(Q*w.clamp(min=1.)[:,None])@Q.mT   # in slices: this is what fills the card's memory
         del h;s.H=H.reshape(s.B,s.M,3,3,3,3)*s.vol.to(S).view(1,-1,1,1,1,1)
         s.C=C*v(s.vol)
         # preconditioner: each point's own 3x3 block
@@ -84,6 +85,10 @@ class Batch:
         F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.gs);dv=(s.C*F).sum((2,3));pn=s.gather(dv[:,:,None].expand(-1,-1,4))*s.W
         h=s.hs[0]*(x@s.hs[1]) if s.hs else 0;P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
         return (s.gather(torch.einsum('Zeab,eib->Zeia',P,s.gs))+s.touch_mul(x)+h)*s.fs
+    def eig(s,q):
+        try: return torch.linalg.eigh(q)
+        except RuntimeError:   # now and then the card's routine gives up on a matrix the processor's handles
+            assert bool(torch.isfinite(q).all()),'the shape has broken: a stiffness is not a number';w,Q=torch.linalg.eigh(q.cpu());return w.to(s.dev),Q.to(s.dev)
     def cg(s,b,tol,maxit):
         dot=lambda p,q:(p.double()*q).sum((1,2),keepdim=True).to(S);s.factor();big=b.abs().amax((1,2),keepdim=True).clamp(min=1e-30);b=(b/big).to(S);x=torch.zeros_like(b);r=b.clone();z=s.pre(r);p=z.clone();rz=dot(r,z);b0=rz.clone()
         for i in range(maxit):
@@ -92,10 +97,10 @@ class Batch:
             p=z+n/rz.clamp(min=1e-37)*p;rz=n
         s.its=i+1;return x.double()*big
     def newton(s,x,act,tol=3e-4,maxit=60,cgtol=1e-3,cgmax=4000,verb=False):
-        x=x.clone();done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist=[]
+        x=x.clone();done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist,rs=[],[]
         for it in range(maxit):
             E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=s.left(n,fx);hist.append(E0);done=r<tol
-            if len(hist)>6: done|=(hist[-6]-E0)<1e-7*E0.abs()
+            rs.append(r);done=done|s.stuck(hist,rs)
             if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
             if bool(done.all()): break
             b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);t=(.01/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
