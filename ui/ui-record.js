@@ -2,12 +2,23 @@
 /* Recording a night: setup, the dark screen while it runs, and the morning after. Each stands alone, like the rest of ui-sleep.js. The logic is in core/record.js. */
 const near15 = m => Math.round(m / 15) * 15;
 const openRecorder = () => go({msg: '', sheets: [...ui.sheets.filter(s => s.kind !== 'sleeping'), {kind: 'sleeping', key: uid()}]});
-/** Start sleep: setup the first time, then the alarm, then the dark screen. */
+/** Start sleep: setup the first time, and the alarm page the first time or when last night's alarm needs a look. Otherwise one tap starts it. */
 function startSleep() {
   if (!settings.sleepMic || !mayRecord()) return openSheet('sleeprec');
   if (recorderState().running) return openRecorder();
-  if (EXTRA.alarm) openSheet('bedtime'); else beginNight();
+  if (!EXTRA.alarm) return beginNight();
+  if (alarmLooks()) armNight(settings.alarmMode, settings.alarmAt); else openSheet('bedtime');
 }
+/** Has an alarm been picked before, does it ring at an hour that fits a night, and would it be heard? */
+const alarmLooks = () => { const far = nextAt(settings.alarmAt) - Date.now(); return !!settings.alarmPicked && (settings.alarmMode === 'none' || (far > 90 * MINUTE && far < 14 * HOUR && alarmState().volume !== 0)); };
+/** Sets the alarm, or none, and starts the night. */
+function armNight(mode, time) {
+  saveSettings({alarmMode: mode, alarmAt: time, alarmPicked: true});
+  if (mode === 'none') stopAlarm(); else if (!setAlarm(nextAt(time))) return notice("Android wouldn't set the alarm. Use your clock app tonight, or choose No alarm");
+  beginNight();
+}
+/** What Start sleep will do, in one line. */
+const alarmPlan = () => (settings.alarmMode === 'none' ? 'No alarm' : `${settings.alarmMode === 'easy' ? 'Easy wake-up by' : 'Alarm at'} ${clock(settings.alarmAt)}`);
 /** The alarm is with Android by now, so whatever happens to the recording, it rings. */
 function beginNight() {
   const failed = () => notice(`Couldn't start recording. ${alarmSet() ? `Your alarm is still set for ${alarmTime(alarmSet())}` : 'Your times can still be tracked'}`);
@@ -55,11 +66,10 @@ function Hearing() {
 /* ---------- the alarm ---------- */
 const alarmTime = t => clock(hhmm(new Date(t)));
 const alarmSays = () => { const at = alarmSet(); return at ? `Alarm ${settings.alarmMode === 'easy' ? 'by' : 'at'} ${alarmTime(at)}` : 'No alarm'; };
-/** Asked every night, opening on whatever was used last. */
+/** Asked the first time, and from Change after that. Opens on whatever was used last. */
 function Bedtime() {
   const [mode, setMode] = useState(settings.alarmMode), [time, setTime] = useState(settings.alarmAt), at = nextAt(time), far = at - Date.now(), easy = mode === 'easy';
-  const start = () => { saveSettings({alarmMode: mode, alarmAt: time}); if (mode === 'none') stopAlarm(); else if (!setAlarm(at)) return notice("Android wouldn't set the alarm. Use your clock app tonight, or choose No alarm"); beginNight(); };
-  return html`<${Sheet} title="Start sleep" foot=${html`<button class="btn main" onClick=${start}>Start sleep</button>`}><${Seg} name="Alarm" items=${[['easy', 'Easy wake-up'], ['exact', 'Exact time'], ['none', 'No alarm']]} on=${mode} pick=${setMode}/>
+  return html`<${Sheet} title="Start sleep" foot=${html`<button class="btn main" onClick=${() => armNight(mode, time)}>Start sleep</button>`}><${Seg} name="Alarm" items=${[['easy', 'Easy wake-up'], ['exact', 'Exact time'], ['none', 'No alarm']]} on=${mode} pick=${setMode}/>
     ${mode === 'none' ? html`<p class="grey" style="margin-top:16px">Your sleep is still recorded. Nothing will wake you.</p>` : html`<div class="card tight" style="margin-top:12px"><${TimeStep} id="al" name=${easy ? 'Wake me by' : 'Wake me at'} v=${time} set=${v => v && setTime(v)} start="06:30"/></div>
       <p class="grey" style="margin-top:12px">${easy ? `It rings from ${alarmTime(Math.max(Date.now(), at - settings.alarmWindow * MINUTE))}, when you seem closest to waking, and never later than ${alarmTime(at)}.` : `It rings at ${alarmTime(at)}, however deeply you're sleeping.`} That's ${sleepText(Math.max(1, Math.round(far / MINUTE)) / 60)} from now.</p>
       ${alarmState().volume === 0 && html`<p class="hint warn" role="alert">Your phone's alarm volume is off, so the alarm would be silent. Turn it up first.</p>`}`}<//>`;
@@ -69,7 +79,7 @@ const AlarmLeft = () => { const at = alarmSet(); return at > 0 && !recorderState
 function AlarmSettings() {
   if (!EXTRA.alarm) return null;
   const pick = (name, key, items) => html`<div class="f"><span class="l">${name}</span></div><div style="padding:0 0 12px"><${Seg} name=${name} items=${items.map(m => [m, `${m} min`])} on=${settings[key]} pick=${v => saveSettings({[key]: v})}/></div>`;
-  return html`<h2>Alarm</h2><div class="card tight">${pick('Easy wake-up can ring this much early', 'alarmWindow', [15, 30, 45])}${pick('Snooze', 'alarmSnooze', [5, 9, 15])}<${Check} id="aq" name="Start quiet" about="Gets louder over a minute" on=${settings.alarmQuiet} set=${alarmQuiet => saveSettings({alarmQuiet})}/><${Check} id="av" name="Vibrate" on=${settings.alarmVibrate} set=${alarmVibrate => saveSettings({alarmVibrate})}/></div>
+  return html`<h2>Alarm</h2><${AlarmLeft}/><div class="card tight">${pick('Easy wake-up can ring this much early', 'alarmWindow', [15, 30, 45])}${pick('Snooze', 'alarmSnooze', [5, 9, 15])}<${Check} id="aq" name="Start quiet" about="Gets louder over a minute" on=${settings.alarmQuiet} set=${alarmQuiet => saveSettings({alarmQuiet})}/><${Check} id="av" name="Vibrate" on=${settings.alarmVibrate} set=${alarmVibrate => saveSettings({alarmVibrate})}/></div>
     ${!alarmSet() && html`<button class="btn" style="margin-top:10px" onClick=${() => notice(setAlarm(Date.now() + 15000, 0) ? 'Rings in 15 seconds. Lock your phone to try it' : "Android wouldn't set the alarm")}>Try the alarm</button>`}<p class="hint">It uses your phone's alarm sound and alarm volume. It still rings if recording stops or your phone restarts, but not if your phone is off.</p>`;
 }
 
@@ -100,24 +110,24 @@ function heightAt(p, x) {
   const t = slopes(p), i = Math.max(0, Math.min(p.length - 2, p.findIndex(q => q[0] >= x) - 1)), [x0, y0] = p[i], [x1, y1] = p[i + 1], w = x1 - x0, u = (x - x0) / w, v = 1 - u;
   return v * v * v * y0 + 3 * v * v * u * (y0 + t[i] * w / 3) + 3 * v * u * u * (y1 - t[i + 1] * w / 3) + u * u * u * y1;
 }
-/** One line through four bands, with a gap where it couldn't tell. Slide along it for a time and a stage. */
-function StageLine({sound}) {
+/** One line through four bands, with a gap where it couldn't tell. Slide along it for a time and a stage. still: a tap picks the spot, and sideways drags are left to the page. */
+function StageLine({sound, still}) {
   const [at, setAt] = useState(null), W = 340, B = 64, G = 4, L = 88, R = 10, H = 4 * B + 3 * G, parts = lineParts(sound.line), total = parts.reduce((s, [, m]) => s + m, 0), sums = lineTotals(sound.line);
   const X = m => L + m / total * (W - L - R), Y = c => { const i = BANDS.findIndex(b => b[0] === c); return i * (B + G) + B / 2; }, t = m => clock(hhmm(new Date(sound.at + m * MINUTE)));
-  let m0 = 0; const steps = parts.map(([c, m]) => ({c, a: m0, b: m0 += m})), gaps = steps.filter(s => s.c === 'x');
+  const hue = `stg${sound.at}`; let m0 = 0; const steps = parts.map(([c, m]) => ({c, a: m0, b: m0 += m})), gaps = steps.filter(s => s.c === 'x');
   // The curve goes through the middle of each stretch, or along most of a long one, so every stretch reaches its own band.
   const runs = []; for (const s of steps) { if (s.c === 'x') { runs.push([]); continue; } if (!runs.length) runs.push([]); const w = X(s.b) - X(s.a), e = Math.min(w / 2, 9), r = runs[runs.length - 1], prev = steps[steps.indexOf(s) - 1], next = steps[steps.indexOf(s) + 1], x0 = !prev || prev.c === 'x' ? X(s.a) : X(s.a) + e, x1 = !next || next.c === 'x' ? X(s.b) : X(s.b) - e; r.push([x0, Y(s.c)]); if (x1 - x0 > 0.5) r.push([x1, Y(s.c)]); }
   const curves = runs.filter(r => r.length > 1), under = r => `${curveOf(r)}L${r[r.length - 1][0].toFixed(1)} ${H}L${r[0][0].toFixed(1)} ${H}Z`, along = m => `${(m / total * 100).toFixed(2)}%`;
-  const slide = e => { if (e.type === 'pointermove' && !e.buttons) return; const r = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(total - 1, ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * total))); };
+  const slide = e => { if (e.type === 'pointermove' && (still || !e.buttons)) return; const r = e.currentTarget.getBoundingClientRect(); setAt(Math.max(0, Math.min(total - 1, ((e.clientX - r.left) / r.width * W - L) / (W - L - R) * total))); };
   const here = at === null ? null : steps.find(s => at < s.b), name = c => (c === 'x' ? 'Not clear' : BANDS.find(b => b[0] === c)[1]);
   const step = e => { const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (!by) return; e.preventDefault(); const i = here ? steps.indexOf(here) + by : 0; if (steps[i]) setAt(steps[i].a); };
-  return html`<p class="grey pt" role="status">${here ? html`<b style=${`color:${HUE[here.c] || ''}`}>${name(here.c)}</b> ${t(here.a)} to ${t(here.b)}` : 'Slide along the line to see each part'}</p>
-    <svg class="stages" viewBox=${`0 0 ${W} ${H + 22}`} tabindex="0" role="img" aria-label=${`Estimated stages: ${BANDS.map(([c, n]) => `${n} ${stageText(sums[c] || 0)}`).join(', ')}`} onPointerDown=${slide} onPointerMove=${slide} onKeyDown=${step}>
-      <defs><linearGradient id="stg" gradientUnits="userSpaceOnUse" x1=${L} x2=${W - R} y1="0" y2="0">${steps.filter(s => s.c !== 'x').flatMap(s => [html`<stop offset=${along(s.a + Math.min(4, (s.b - s.a) / 3))} stop-color=${HUE[s.c]}/>`, html`<stop offset=${along(s.b - Math.min(4, (s.b - s.a) / 3))} stop-color=${HUE[s.c]}/>`])}</linearGradient></defs>
+  return html`<p class="grey pt" role="status">${here ? html`<b style=${`color:${HUE[here.c] || ''}`}>${name(here.c)}</b> ${t(here.a)} to ${t(here.b)}` : still ? '' : 'Slide along the line to see each part'}</p>
+    <svg class="stages" viewBox=${`0 0 ${W} ${H + 22}`} tabindex="0" role="img" aria-label=${`Estimated stages: ${BANDS.map(([c, n]) => `${n} ${stageText(sums[c] || 0)}`).join(', ')}`} onPointerDown=${still ? null : slide} onClick=${still ? slide : null} onPointerMove=${slide} onKeyDown=${step}>
+      <defs><linearGradient id=${hue} gradientUnits="userSpaceOnUse" x1=${L} x2=${W - R} y1="0" y2="0">${steps.filter(s => s.c !== 'x').flatMap(s => [html`<stop offset=${along(s.a + Math.min(4, (s.b - s.a) / 3))} stop-color=${HUE[s.c]}/>`, html`<stop offset=${along(s.b - Math.min(4, (s.b - s.a) / 3))} stop-color=${HUE[s.c]}/>`])}</linearGradient></defs>
       <rect x="0" y="0" width=${W} height=${H} rx="12"/>
       ${BANDS.map(([c, n], i) => html`${i > 0 && html`<line class="split" x1="10" x2=${W - 10} y1=${i * (B + G) - G / 2} y2=${i * (B + G) - G / 2}/>`}<text class="n" x="10" y=${i * (B + G) + 29} style=${`fill:${HUE[c]}`}>${n}</text><text class="v" x="10" y=${i * (B + G) + 45}>${stageText(sums[c] || 0)}</text>`)}
       ${gaps.map(g => html`<line class="gap" x1=${X(g.a) + 2} x2=${X(g.b) - 2} y1=${Y('l')} y2=${Y('l')}/>`)}
-      ${curves.map(r => html`<path class="under" d=${under(r)}/><path d=${curveOf(r)}/>`)}${here && html`<line class="at" x1=${X(at)} x2=${X(at)} y1="0" y2=${H}/>${here.c !== 'x' && html`<circle cx=${X(at)} cy=${heightAt(curves.find(r => r[r.length - 1][0] >= X(at) - 0.1) || curves[curves.length - 1], X(at))} r="6" style=${`fill:${HUE[here.c]}`}/>`}`}
+      ${curves.map(r => html`<path class="under" style=${`fill:url(#${hue})`} d=${under(r)}/><path style=${`stroke:url(#${hue})`} d=${curveOf(r)}/>`)}${here && html`<line class="at" x1=${X(at)} x2=${X(at)} y1="0" y2=${H}/>${here.c !== 'x' && html`<circle cx=${X(at)} cy=${heightAt(curves.find(r => r[r.length - 1][0] >= X(at) - 0.1) || curves[curves.length - 1], X(at))} r="6" style=${`fill:${HUE[here.c]}`}/>`}`}
       ${[[0, 'start'], [total / 2, 'middle'], [total, 'end']].map(([m, a]) => html`<text class="v" x=${X(m)} y=${H + 17} text-anchor=${a}>${t(m)}</text>`)}</svg>
     ${sums.x > 0 && html`<p class="grey">Not clear for about ${sleepText(Math.max(15, near15(sums.x)) / 60)}. The line is dashed there.</p>`}`;
 }

@@ -49,26 +49,34 @@ function foodSentence(rows, live, days) {
   return live ? `So far today: ${parts.join(' and ')}.` : `${days > 1 ? `On average over ${plural(days, 'full day')}` : 'On the 1 full day logged'}: ${parts.join(' and ')}.`;
 }
 const spokes = rows => SPOKES.map(k => rows.find(r => r.n.k === k)).filter(Boolean);
-/** The radar, then simple bars. One list of goals doubles as the picker for the detail under it, so each number shows once. */
-function FoodPart() {
+/** Everything the Food page and the radar on Eat are drawn from, for the range that's picked. */
+function foodNumbers() {
   const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(d => fullDay(d, goalsOn(d.date).energy_kcal));
   const days = live ? [loadDay(T)] : get(span(y, len)), before = live ? [] : get(span(shift(y, -len), len)), prev = live ? [] : track(before, {...settings, goals: meanGoals(before.map(d => d.date))}), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : meanGoals(days.map(d => d.date));
   const takes = allDays().some(k => creatineOf(loadDay(k)) > 0);
   const rows = track(days, {...settings, goals, creatine: takes ? settings.creatine : 0}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => { const g = (live ? goals : shownGoals(d.date))[r.n.k]; return g && standing(dayTotals(d)[r.n.k], goalRange(r.n.k, g)).state === 'in'; }).length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
   const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => amount(r.n, r.goal));
   const ks = span(T, live ? 7 : len), took = ks.map(k => creatineOf(loadDay(k)) > 0), run = streak(T, k => shift(k, -1), k => creatineOf(loadDay(k)) > 0), t = live ? dayTotals(days[0]) : null;
+  return {id, len, T, live, days, prev, frac, rows, has, n, top, out, ks, took, run, t};
+}
+const FoodRadar = ({x: {live, rows, prev, frac, days, len}}) => html`<${Radar} rows=${spokes(rows)} prev=${spokes(prev)} frac=${live && !days[0].complete ? frac : null} names=${[live ? 'Eaten' : `Last ${len} days`, `${len} days before`]}/>`;
+/** The radar, then simple bars. One list of goals doubles as the picker for the detail under it, so each number shows once.
+ *  On the Eat page the radar is already at the top, and mid is what goes between the goals and the charts. */
+function FoodPart({home, mid}) {
+  const x0 = foodNumbers(), {id, len, live, days, rows, has, n, top, out, ks, took, run, t} = x0;
   const value = x => { const r = rows.find(r => r.n.k === x.k), v = r ? r.avg : live ? t[x.k] : days.reduce((s, d) => s + dayTotals(d)[x.k], 0) / (days.length || 1); return {r, v}; };
   const line = foodSentence(rows, live, days.length);
   const row = x => { const {r, v} = value(x), on = x.k === n.k, z = r && rangeFrom(x.k, r.goal, live), p = z && standing(v, z, r.goal), tone = p && (p.state === 'in' ? 'good' : p.state === 'over' && x.kind !== 'flex' ? 'warn' : 'grey'), said = p && (p.state === 'togo' && !live ? `${amount(x, p.by)} under` : standingText(x, p));
     return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${z ? ofText(x, v, r.goal) : amount(x, v)}</small>${z && html`<${Bar} have=${v} goal=${r.goal} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${said}${!live && r.days >= 3 && r.hits > 0 && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
     ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${FULL_DAY}</p>`}
-    ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>` : html`
-    ${line && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
+    ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>${mid}` : html`
+    ${line && !home && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
     ${!rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}
-    ${spokes(rows).length >= 3 && html`<${Radar} rows=${spokes(rows)} prev=${spokes(prev)} frac=${live && !days[0].complete ? frac : null} names=${[live ? 'Eaten' : `Last ${len} days`, `${len} days before`]}/>`}
+    ${!home && spokes(rows).length >= 3 && html`<${FoodRadar} x=${x0}/>`}
     <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight bars">${NUTRIENTS.map(row)}</div>
     ${rows.some(r => !r.once) && html`<p class="hint">Close to a goal counts as on target. <button class="blue inline" onClick=${() => openSheet('week')}>See the ranges</button></p>`}
+    ${mid}
     ${out.length > 0 && html`<h2>What stands out</h2><div class="card">${out.map((x, i) => html`<p style=${i ? 'margin-top:10px' : ''}>${x}</p>`)}</div>`}
     <h2>${n.name}${live ? ' this week' : ''}</h2><div class="card"><${Trend} keys=${ks} n=${n} goal=${settings.goals[n.k] || 0}/>
       ${top.length > 0 && html`<h3 style="margin:18px 0 12px">${live ? "Today's biggest sources" : 'Biggest sources'}</h3><${HBars} rows=${top.map(x => ({name: x.name, v: x.v, text: `${Math.round(x.share * 100)}%`}))}/>`}</div>
@@ -78,26 +86,35 @@ function FoodPart() {
 
 /* ---------- training ---------- */
 const HEVY = 'In Hevy: Profile, Settings, Export & Import Data, Export Data, Export Workouts. Then pick that file here.';
-function TrainPart() {
-  const list = training.list, st = EXTRA.health ? EXTRA.health.status() : 'none', log = trainingLog(), pairs = log.filter(x => x.perf !== null && x.fuel), links = foodLinks(pairs), lifts = list.some(hasSets);
-  const value = (f, v) => (f.k === 'carbs4' ? `${grams(v)} g` : f.k === 'kcal24' ? `${energy(v)} ${energyUnit()}` : mins(v)), foundLinks = links.filter(f => f.level === 'clear' || f.level === 'hint').sort((a, b) => a.chance - b.chance);
-  const DAY7 = 7 * 86400000, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
-  const top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const all = exerciseHistory(tracked(), e.name), hand = eachHand(e.name) ? ' each hand' : '', reps = highReps(all) ? repsAtWeight(all, now - 30 * 86400000) : null;
+/** Workouts a week for eight weeks. */
+function WeeksCard() {
+  const list = training.list, DAY7 = 7 * 86400000, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
+  return html`<section class="card"><p class="read"><b>${weeks[7]}</b> <span class="grey">${weeks[7] === 1 ? 'workout' : 'workouts'} in the last 7 days</span></p><div class="weeks" role="img" aria-label=${`Workouts a week for 8 weeks: ${weeks.join(', ')}`}>${weeks.map((w, i) => html`<div><b>${w || ''}</b><i class=${i === 7 ? 'now' : ''} style=${`height:${Math.max(3, w / most * 72)}px`}/></div>`)}</div><div class="xs"><span>8 weeks ago</span><span>Now</span></div></section>`;
+}
+function StrengthList() {
+  const now = Date.now(), top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const all = exerciseHistory(tracked(), e.name), hand = eachHand(e.name) ? ' each hand' : '', reps = highReps(all) ? repsAtWeight(all, now - 30 * 86400000) : null;
     // Lifts done for more than 15 reps compare reps at a weight.
     if (reps) return {e, text: `${reps.now} reps at ${kgText(reps.kg)}${hand}, best ${reps.best}`, up: reps.was === null ? null : reps.now - reps.was, change: reps.was === null ? '' : `${reps.now >= reps.was ? '+' : '−'}${plural(Math.abs(reps.now - reps.was), 'rep')}`};
     const h = all.filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1], m = last && maxes(h), up = h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null;
     return last && {e, up, text: `Max for 1 rep${hand}. Latest ${kgText(Math.round(m.latest * 10) / 10)}, best ${kgText(Math.round(m.best * 10) / 10)}`, change: up === null ? '' : `${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%`}; }).filter(Boolean);
-  return html`${!list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`
-    <section class="card"><p class="read"><b>${weeks[7]}</b> <span class="grey">${weeks[7] === 1 ? 'workout' : 'workouts'} in the last 7 days</span></p><div class="weeks" role="img" aria-label=${`Workouts a week for 8 weeks: ${weeks.join(', ')}`}>${weeks.map((w, i) => html`<div><b>${w || ''}</b><i class=${i === 7 ? 'now' : ''} style=${`height:${Math.max(3, w / most * 72)}px`}/></div>`)}</div><div class="xs"><span>8 weeks ago</span><span>Now</span></div></section>
-    ${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, text, up, change}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>${text}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${change}</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`}
-    <h2>Food and training</h2><section class="card">
+  return html`${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, text, up, change}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>${text}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${change}</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`;
+}
+/** How what you eat lines up with how you train. */
+function FoodTraining() {
+  const list = training.list, pairs = trainingLog().filter(x => x.perf !== null && x.fuel), links = foodLinks(pairs), lifts = list.some(hasSets);
+  const value = (f, v) => (f.k === 'carbs4' ? `${grams(v)} g` : f.k === 'kcal24' ? `${energy(v)} ${energyUnit()}` : mins(v)), foundLinks = links.filter(f => f.level === 'clear' || f.level === 'hint').sort((a, b) => a.chance - b.chance);
+  return html`<h2>Food and training</h2><section class="card">
     ${!lifts ? html`<p>${list.length ? 'Your phone only shares when you trained, not the weights. Log here or import from Hevy to see how each session went.' : 'See how what you eat lines up with how you train.'}</p>`
       : pairs.length < NEED ? html`<p>${pairs.length} of ${NEED} workouts needed to compare. Each one needs food logged in the day before it, and exercises you've done before.</p>`
       : foundLinks.length ? foundLinks.map(f => html`<p style="margin-bottom:12px"><b class="sb">${f.name}</b><br/>${f.level === 'clear' ? 'Clear pattern' : 'Possible pattern'}: around ${value(f, f.high.at)} you were ${perfText(f.high.perf)}, around ${value(f, f.low.at)} you were ${perfText(f.low.perf)}.</p>`)
       : html`<p>No pattern yet across ${pairs.length} workouts. Your food before training doesn't seem to change how it goes.</p>`}
-    ${pairs.length >= NEED && html`<p class="hint">Each session is compared with your last three goes at the same exercises. A pattern isn't proof: sleep, stress and getting stronger all play a part.</p>`}</section>
-    <h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => EXTRA.health.ask()}>Connect ${EXTRA.health.name()}</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
+    ${pairs.length >= NEED && html`<p class="hint">Each session is compared with your last three goes at the same exercises. A pattern isn't proof: sleep, stress and getting stronger all play a part.</p>`}</section>`;
 }
+function BringIn() {
+  const st = EXTRA.health ? EXTRA.health.status() : 'none';
+  return html`<h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => EXTRA.health.ask()}>Connect ${EXTRA.health.name()}</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
+}
+const TrainPart = () => html`${!training.list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`<${WeeksCard}/><${StrengthList}/>`}<${FoodTraining}/><${BringIn}/>`;
 /** Each opens from its tile on Me. */
 const Food = () => html`<${Sheet} title="Food"><div style="height:8px"/><${FoodPart}/><//>`;
 const Training = () => html`<${Sheet} title="Training"><div style="height:8px"/><${TrainPart}/><//>`;

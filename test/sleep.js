@@ -60,4 +60,11 @@ const e3=app(e.F);e3.run(`sleepLog={...sleepLog,nights:{},skip:{}};EXTRA.sleep={
 e.run("saveSettings({sleepFrom:'type'});syncSleep(Date.now()+9e9)");A.equal(reads.length,2,'off means off');
 // a watch: allowed with nothing there, refused, and found without being asked
 const w=app({});w.run("saveSettings({sleepStep:'watch'});healthSleep(true,[])");A.equal(w.run('settings.sleepFrom+settings.sleepStep'),'watchdone');const w2=app({});w2.run("saveSettings({sleepStep:'watch'});healthSleep(false)");A.equal(w2.run('settings.sleepFrom+settings.sleepStep'),'');
+// a 2.29 backup in a new app: old hours become nights, a day with only hours isn't counted as a check-in again and again
+{const old={app:'lungebox',version:2,goals:{energy_kcal:2800},settings:{goals:{energy_kcal:2800},rest:95,avoid:'nuts',model:'x',sleepSince:'2026-01-01'},profile:{age:24,height:178,weight:81,sex:'m'},body:{days:{[key(-1)]:{kg:80,sleep:7,at:1},[key(-2)]:{sleep:5,at:1}},skip:{}},workouts:[],days:[]};
+const x=app({});x.g.t=JSON.stringify(old);A.match(x.run('restore(t)'),/1 check-in\. Also 2 nights of sleep/);A.equal(x.run(`sleptOn('${key(-2)}')`),5);A.match(x.run('restore(t)'),/already here/);A.equal(x.run('settings.rest'),95);A.equal(x.run('otherSettings(t)'),null,'nothing left to ask');
+// one that was already set up keeps its own goals until you say
+const y=app({});y.run("saveSettings({goals:{energy_kcal:2500}})");y.g.t=x.g.t;y.run('restore(t)');A.equal(y.run('settings.goals.energy_kcal'),2500);A.deepEqual(J(y.run('otherSettings(t).settings')),{avoid:'nuts',rest:95,goals:{energy_kcal:2800}});A.equal(y.run("otherSettings('nope')"),null);
+// what the beta recorded comes home beside what's there
+x.run(`editNight('${key(0)}',{h:8})`);x.run('exportAll()');y.g.t=x.g.out;A.match(y.run('restore(t)'),/1 night of sleep/);A.equal(y.run(`sleptOn('${key(0)}')`),8)}
 console.log('sleep ok');

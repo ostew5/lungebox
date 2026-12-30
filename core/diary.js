@@ -633,6 +633,17 @@ function restoreSettings(from) {
   settings = {...settings, ...next};
   Native.write('settings', JSON.stringify(settings));
 }
+/** What a backup has set differently from here: goals, body details and choices, but not the AI service, which needs a key that isn't in the file. Null if there's nothing to offer. */
+function otherSettings(text) {
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return null; }
+  if (!isObj(data) || !Array.isArray(data.days) || !isObj(data.settings)) return null;
+  const leave = ['notice', 'goals', 'goalLog', 'goalSince', 'model', 'endpoint', 'endpoints', 'rapid', 'review', 'setupDone', 'aiCardOff', 'rpeSaid', 'sleepStep', 'sleepSince', 'sleepCardOff', 'recRead'], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const set = Object.fromEntries(Object.entries(data.settings).filter(([k, v]) => k in DEFAULTS && !leave.includes(k) && v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k]) && !same(v, settings[k])));
+  const goals = tidyGoals(data.settings.goals || data.goals), order = o => Object.entries(o).sort(([a], [b]) => a.localeCompare(b));
+  const next = {...set, ...(Object.keys(goals).length && !same(order(goals), order(settings.goals)) ? {goals} : {})}, who = isObj(data.profile) && data.profile.age && !same(data.profile, profile) ? data.profile : null;
+  return Object.keys(next).length || who ? {settings: next, profile: who} : null;
+}
 /** Goals a backup had for days before any this install knows about. */
 function restoreGoals(log) {
   const have = settings.goalLog || [], first = [...have.map(x => x.date), ...allDays().slice(0, 1), today()].sort()[0], older = log.filter(x => goalEntry(x) && x.date < first);
@@ -662,7 +673,7 @@ function restore(text) {
   }
   let kilos = 0;
   const bodyDays = data.body && data.body.days ? data.body.days : Object.fromEntries(Object.entries(data.weight || {}).map(([k, kg]) => [k, {kg}]));
-  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const {sleep: typed, ...clean} = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).length) { editBody(k, clean); kilos++; } }
+  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const {sleep: typed, ...clean} = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).some(x => x !== 'at')) { editBody(k, clean); kilos++; } }
   // Older backups keep the hours in the check-in.
   const nights = {...tidyNights(Object.fromEntries(Object.entries(bodyDays).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {h: v.sleep, by: 'you'}]))), ...tidyNights((isObj(data.sleep) ? data.sleep : {}).nights)}, kept = isObj(data.sleep) ? data.sleep : {}, missing = Object.keys(nights).filter(k => !sleepLog.nights[k] && !sleepLog.skip[k]);
   saveSleep({auto: {...tidyNights(kept.auto), ...sleepLog.auto}, skip: {...Object.fromEntries(Object.keys(isObj(kept.skip) ? kept.skip : {}).filter(k => isDay(k) && !sleepLog.nights[k]).map(k => [k, 1])), ...sleepLog.skip}});

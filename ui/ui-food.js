@@ -40,9 +40,24 @@ function DayDone() {
   if (d.complete) return html`<p class="hint">Marked as everything you ate today. <button class="blue inline" onClick=${() => setComplete(today(), false)}>Undo</button></p>`;
   return isLogged(d) && !fullDay(d, goalsOn(today()).energy_kcal) && html`<button class="more blue" style="display:block" onClick=${() => setComplete(today(), true)}>That was everything today</button>`;
 }
+/** Where today's calories stand against the range that counts and the time of day. at is where an even day would have you by now, or null. */
+function calNow(t) {
+  const g = dayGoals(today()), cal = NUTRIENTS[0], goal = g.energy_kcal; if (!goal) return null;
+  const z = goalRange(cal.k, goal), p = standing(t.energy_kcal, z, goal), frac = loadDay(today()).complete || z.low ? 0 : dayFraction(new Date(), settings.start, settings.end);
+  return {goal, cal, z, p, frac, at: byNow(cal.kind, goal, frac), tone: p.state === 'in' ? 'good' : p.state === 'over' && cal.kind !== 'flex' ? 'warn' : 'grey', losing: settings.aim === 'lose' || settings.aim === 'recomp'};
+}
+/** What moved today's calorie goal, and what counts as on target. */
+function DayNotes({t}) {
+  const c = calNow(t), move = carryFor(today()), extra = c ? fuelFor(today()) : {kcal: 0}, cal = NUTRIENTS[0]; if (!c) return null;
+  const line = c.at !== null && byNowLine(t.energy_kcal, c.at, c.goal, {unit: energyUnit(), per: settings.kj ? 4.184 : 1, losing: c.losing, under: c.frac >= LATE && t.energy_kcal < myFloor() * 0.85, quiet: lowFuel()});
+  return html`
+    ${line && html`<button class="bynow" onClick=${() => openSheet('settings', {at: 'eating'})}>${line}</button>`}
+    ${c && html`<button class="rng" onClick=${() => openSheet('week')}><b class=${c.tone}>${standingText(cal, c.p)}</b>. ${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}${c.z.low ? 'This is under what your body uses at rest.' : `On target is ${rangeText(cal, c.z)}`} <${Icon} n="next" s=${15}/></button>`}
+    ${extra.kcal > 0 && html`<p class="good fuelled">+${energy(extra.kcal)} ${energyUnit()} for ${extra.what}</p>`}`;
+}
 /** The day at a glance. Everything else about the day's numbers is one tap away, so nothing is said twice. */
 function Summary({t}) {
-  const g = dayGoals(today()), move = carryFor(today()), extra = g.energy_kcal ? fuelFor(today()) : {kcal: 0}, R = n => goalRange(n.k, g[n.k]), [cal, ...rest] = NUTRIENTS, macros = rest.slice(0, 3);
+  const g = dayGoals(today()), R = n => goalRange(n.k, g[n.k]), [cal, ...rest] = NUTRIENTS, macros = rest.slice(0, 3);
   if (!Object.values(g).some(Boolean)) return html`<section class="card"><div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${energyUnit()}</span></div><button class="more blue" onClick=${() => openSheet('you')}>Set goals to see how you're going</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
   // Measured against the range that counts, so what's eaten plus "to go" is where the range starts. Being under part way through a day is not a warning.
   const where = (n, have) => { const z = R(n), p = standing(have, z, g[n.k]); return {z, p, tone: p.state === 'in' ? 'good' : p.state === 'over' && n.kind !== 'flex' ? 'warn' : 'grey'}; };
@@ -50,13 +65,10 @@ function Summary({t}) {
   // By this time of day. Not once they've said that was everything, and never against a goal that's too low.
   const frac = loadDay(today()).complete || (c && c.z.low) ? 0 : dayFraction(new Date(), settings.start, settings.end), by = n => byNow(n.kind, g[n.k], frac);
   const bar = (n, have, {p}) => html`<${Bar} have=${have} goal=${g[n.k]} p=${{state: p.state === 'in' ? 'hit' : p.state}} at=${by(n)} label=${`Marker for where you'd be by now, ${n.name.toLowerCase()}`}/>`;
-  const line = c && by(cal) !== null && byNowLine(t.energy_kcal, by(cal), g.energy_kcal, {unit: energyUnit(), per: settings.kj ? 4.184 : 1, losing: settings.aim === 'lose' || settings.aim === 'recomp', under: frac >= LATE && t.energy_kcal < myFloor() * 0.85, quiet: lowFuel()});
   return html`<section class="card today" aria-label="Nutrition today">
     <div class="big"><b>${energy(t.energy_kcal)}</b><span class="grey">${g.energy_kcal ? `of ${energy(g.energy_kcal)} ` : ''}${energyUnit()}</span></div>
     ${c && bar(cal, t.energy_kcal, c)}
-    ${line && html`<button class="bynow" onClick=${() => openSheet('settings', {at: 'eating'})}>${line}</button>`}
-    ${c && html`<button class="rng" onClick=${() => openSheet('week')}><b class=${c.tone}>${standingText(cal, c.p)}</b>. ${move.kcal ? html`<b>${energy(Math.abs(move.kcal))} ${energyUnit()} ${move.kcal > 0 ? 'more' : 'less'} today</b> after ${carryWhy(move)}. ` : ''}${c.z.low ? 'This is under what your body uses at rest.' : `On target is ${rangeText(cal, c.z)}`} <${Icon} n="next" s=${15}/></button>`}
-    ${extra.kcal > 0 && html`<p class="good fuelled">+${energy(extra.kcal)} ${energyUnit()} for ${extra.what}</p>`}
+    <${DayNotes} t=${t}/>
     <div class="macros">${macros.map(n => { const w = g[n.k] && where(n, t[n.k]); return html`<div><small>${n.name}</small><p><b>${grams(t[n.k])}</b><span class="grey"> ${w ? `of ${grams(g[n.k])} ` : ''}g</span></p>${w && html`${bar(n, t[n.k], w)}<small class=${w.tone}>${standingText(n, w.p)}</small>`}</div>`; })}</div>
     <${DayDone}/><button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
 }

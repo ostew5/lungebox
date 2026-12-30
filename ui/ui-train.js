@@ -15,25 +15,6 @@ const lifted = w => `${Math.round(settings.lb ? volume(w) * 2.20462 : volume(w))
 const workoutLine = w => [w.start > Date.now() && 'Planned', `${Math.round((w.end - w.start) / 60000)} min`, w.sport && effortName(w.sport.effort).toLowerCase(), hasSets(w) && plural(doneSets(w), 'set'), volume(w) > 0 && lifted(w)].filter(Boolean).join(', ');
 const workoutName = w => w.title || w.type.replace(/_/g, ' ');
 
-/* ---------- train tab ---------- */
-function Train() {
-  const week = training.list.filter(w => isDone(w) && w.start > Date.now() - 7 * 86400000).length, fresh = !active && !training.list.length && !routines.list.length, next = !active && likelyNext();
-  const start = r => { startWorkout(r); openLive(); };
-  return html`<main><div class="top"><h1>Train<small>${week ? `${plural(week, 'workout')} in the last 7 days` : 'Nothing in the last 7 days'}</small></h1></div>
-    ${fresh ? html`<section class="card first"><h2>Your first workout</h2><p class="grey">Pick what your gym has and get a short full-body session.</p><button class="btn main" onClick=${() => openSheet('starter')}>Start here</button></section>
-      <button class="btn" onClick=${() => start(null)}>Start an empty workout</button>`
-    : html`<button class="btn main" style="margin-top:12px" onClick=${() => (active ? openLive() : start(null))}>${!active ? 'Start a workout' : active.editing ? 'Go back to your edit' : 'Resume workout'}</button>
-      ${next && html`<button class="btn again1" onClick=${() => start(next.routine)}>Repeat ${next.name}</button>`}`}
-    ${!training.list.length && !active && html`<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`}
-    <div class="two"><button class="btn" onClick=${() => openSheet('sport')}>Log sport</button><button class="btn" disabled=${!!active} onClick=${() => openSheet('logpast')}>Add past workout</button></div>
-    <${WaitingGear}/><button class="card rec" style="margin-top:14px" onClick=${() => openSheet('exercises')}><b>My exercises</b><small>${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Empty. Add machines and exercises as you use them'}</small></button>
-    <div class="h2row"><h2>Routines</h2><button class="blue" onClick=${() => openSheet('routine')}>New</button></div>
-    ${routines.list.map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
-    ${!routines.list.length && html`<p class="grey">A routine is a workout you repeat. Build your own, save one after a workout, or have one made for you.</p>`}
-    <button class="btn ask" style="margin-top:12px" onClick=${() => openSheet('coach')}><${Icon} n="spark" s=${20}/>Make me a plan</button>
-    <button class="card rec" style="margin-top:14px" onClick=${() => openSheet('past')}><b>Past workouts</b><small>${training.list.length ? plural(training.list.length, 'workout') : 'None yet'}</small></button></main>`;
-}
-
 /* ---------- live workout ---------- */
 const plain = v => (v === null || v === undefined ? '' : String(v)), timeText = v => (v || v === 0 ? mmss(v) : '');
 /* What can be typed into a set. Each gives a number, or NaN for anything it can't be sure of. A typed 0 is a number: the set was missed. */

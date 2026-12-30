@@ -19,7 +19,7 @@ async def main():
     await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',F); await g.goto(U+'?open=me'); await g.wait_for_selector('.guy canvas')
     r=await g.evaluate(TELL)
     for k,(helping,main_,both,err) in r.items(): print(k,helping,main_,both); assert min(helping,main_,both)>=14 and not err,(k,r[k])
-    await g.evaluate("openSheet('settings')"); await g.get_by_text("'s look").click(); await g.wait_for_selector('.looks canvas'); await g.wait_for_timeout(2500); await g.screenshot(path='test/looks.png')
+    await g.evaluate("openSheet('settings')"); await g.click('.sheet >> text="Your look"'); await g.wait_for_selector('.looks canvas'); await g.wait_for_timeout(2500); await g.screenshot(path='test/looks.png')
     await g.click('text=Pop art'); assert await g.evaluate("settings.look")=='pop' and await g.get_attribute('.looks .on','aria-pressed')=='true'
     assert await g.evaluate("(settings.look='from a newer version',lookId())")=='classic'
     print('errors',E); assert not E

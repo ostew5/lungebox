@@ -25,7 +25,7 @@ MEASURE='''()=>{
  const scope=[...document.querySelectorAll('.sheet')].pop()||document.querySelector('main'),dim=[],small=[];
  for(const e of scope.querySelectorAll('*')){
   const r=e.getBoundingClientRect(),st=getComputedStyle(e);
-  if(!r.width||!r.height||st.visibility==='hidden'||e.closest('svg,.trend'))continue; // a chart's columns are as wide as the days allow
+  if(!r.width||!r.height||st.visibility==='hidden'||e.closest('svg,.trend,[inert]'))continue; // a chart's columns are as wide as the days allow
   if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())){
    const a=lum(rgb(st.color)),b=lum(behind(e)),k=(Math.max(a,b)+.05)/(Math.min(a,b)+.05),need=e.closest(':disabled')?3:4.5;
    if(k<need)dim.push(`${e.tagName}.${e.className} "${e.textContent.trim().slice(0,30)}" ${k.toFixed(2)}`)}
@@ -92,28 +92,46 @@ async def main():
         assert await go.inner_text()=='Finish workout'; await go.click(); await tick(g); await look(g,'finishask'); await g.click('.menu .btn.main'); await tick(g)
         assert await g.is_visible('.foot >> text=Done') and await g.is_visible('.total.big') and await g.locator('.lead').inner_text(),'totals, a line and Done'
         assert (await g.locator('.total.big').bounding_box())['y']<200; await look(g,'finish'); await g.click('.foot >> text=Done'); await tick(g); assert not await g.locator('.sheet').count()
-    # ---- Train: a new person gets one thing to do
-    g=await page({},'train'); await g.evaluate('go({sheets:[]})'); await tick(g,100); assert await g.is_visible('.card.first >> text=Your first workout') and await g.is_visible('.card.first .btn.main >> text=Start here') and await g.is_visible('text=Start an empty workout') and not await g.locator('button:has-text("Repeat")').count(); await look(g,'train_new')
-    g=await page(F,'train'); assert await g.is_visible('.btn.main >> text=Start a workout') and await g.is_visible('text=Repeat Push') and await g.locator('.two >> text=Log sport').count() and await g.locator('.two >> text=Add past workout').count(); await look(g,'train')
-    # ---- Me: the figure near the top, the calorie card on the first screen (less the tab bar), and offers that go away
-    for w,h,fig in((390,844,220),(360,640,180)):
-      g=await page(F,'me',w,h-66,key='false'); await tick(g,1500)
-      assert abs((await g.locator('.hero-me canvas, .hero-me .bodies').first.bounding_box())['height']-fig)<2 or not await g.locator('.hero-me canvas').count()
-      card=await g.locator('.card.today').bounding_box(); number=await g.locator('.card.today .big b').bounding_box()
-      assert (card['y']+card['height']<=h-66) if w==390 else (number['y']+number['height']<=h-66),(w,card,number)
-      said=await g.inner_text('.card.today'); assert re.search(r'of 2,520\s*kcal',said) and '280 kcal less today' in said,(said,'the goal for today, and why it moved')
-      assert (await g.locator('.card.morning').bounding_box())['height']==56
-      await look(g,f'me{w}')
+    # ---- Train: one button, and a new person is offered a first workout behind it
+    g=await page({},'train'); await g.evaluate('go({sheets:[]})'); await tick(g,100); await look(g,'train_new'); await g.click('.go >> text=Start exercise'); await tick(g,100); await look(g,'start_new')
+    for t in('A first workout','Empty workout','Sport, run or class','Past workout','Make me a plan'): assert await g.is_visible(f'.sheet >> text="{t}"'),t
+    await g.click('text="A first workout"'); assert await g.is_visible('text=Start session')
+    g=await page(F,'train'); await look(g,'train'); await g.click('.go >> text=Start exercise'); await tick(g,100); assert await g.is_visible('[aria-label^="Start Push"]') and await g.is_visible('.sheet >> text="Sport, run or class"') and await g.is_visible('.sheet >> text="Past workout"') and not await g.is_visible('text="A first workout"'); await look(g,'start'); await g.evaluate('onBack()')
+    # ---- the three pages: everything above the bar on the first screen, nothing on top of anything else, and the same bar on each
+    for w,h in((390,844),(360,640),(320,568)):
+      g=await page(F,'train',w,h,key='false'); await tick(g,1500)
+      for k,name in enumerate(('Train','Eat','Sleep')):
+        await g.click(f'.pill3 >> text={name}'); await tick(g,900); await g.wait_for_timeout(500)
+        assert await g.get_attribute('main.home','data-page')==name.lower() and await g.locator('.logf').is_visible() and await g.locator('[aria-label="You and settings"]').is_visible() and await g.locator('[aria-label="Ask about your data"]').is_visible()
+        dock=await g.locator('.dock').bounding_box(); act=await g.locator(f'.p{k} .act').bounding_box(); hero=await g.locator(f'.p{k} .hero').bounding_box()
+        assert abs(dock['y']+dock['height']-h)<2 and act['y']+act['height']<=dock['y']+1 and hero['height']>=h*.24,(w,name,dock,act,hero)
+        await look(g,f'{name.lower()}{w}')
+        await g.evaluate("window.scrollTo(0,500)"); await tick(g,200); await g.wait_for_timeout(350); assert await g.locator('.logf').is_visible() and await g.locator('.pname').evaluate('e=>+getComputedStyle(e).opacity')>.9,'the page is named once you scroll'
+        assert await g.evaluate(f"[...document.querySelectorAll('.hero')].every((x,i)=>i==={k}||+x.style.opacity<.02)"),'the neighbours are gone'
+        await g.evaluate("window.scrollTo(0,0)"); await tick(g,200); await g.wait_for_timeout(350)
+      assert await g.evaluate('document.documentElement.scrollWidth')<=w
+    # ---- a swipe changes the page, a drag up doesn't, and there is no page past the last
+    g=await page(F,'train'); await tick(g,300)
+    async def drag(x0,y0,x1,y1):
+      await g.mouse.move(x0,y0); await g.mouse.down(); await g.mouse.move((x0+x1)/2,(y0+y1)/2,steps=4); await g.mouse.move(x1,y1,steps=4); await g.mouse.up(); await tick(g,200)
+    at=lambda:g.get_attribute('main.home','data-page')
+    await drag(300,560,120,565); assert await at()=='eat'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(120,300,300,305); assert await at()=='eat'; await drag(200,500,210,300); assert await at()=='eat'
+    # ---- food: the goal for today and why it moved, and offers that go away
+    g=await page(F,'eat',key='false'); await tick(g,300); said=await g.inner_text('.notes'); assert '280 kcal less today' in said and re.search(r'2,520',await g.inner_text('main')),(said,'the goal for today, and why it moved')
     await g.click('[aria-label="Don\'t show this again"]'); await tick(g); assert not await g.locator('text=Add an AI service').count() and (await J(g,'settings'))['aiCardOff']
-    await g.evaluate("go({undo:{id:loadDay(today()).meals[0]?.id||(logAgain(repeats()[0].meal)),name:'Toast'}})"); await tick(g); assert await g.is_visible('.undo'); await tick(g,8500); assert not await g.locator('.undo').count(),'Undo goes after 8 seconds'
-    await g.evaluate("go({undo:{id:loadDay(today()).meals[0].id,name:'Toast'}})"); await tick(g,100); await g.evaluate("openSheet('food');closeSheet()"); await tick(g,100); assert not await g.locator('.undo').count(),'or on leaving'
-    await g.click('.card.morning'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved'); assert (await g.locator('.notice').bounding_box())['y']>400,'clear of the header'
-    # ---- which tab is lit, and no tabs during setup
-    await g.evaluate("onAgain()"); await tick(g,100); assert await g.evaluate('litTab')=='camera'; await g.evaluate('onBack()'); await tick(g,100); assert await g.evaluate('tabName')=='camera','back to Eat'; await g.evaluate("go({tab:'me',sheets:[]})"); await tick(g,100); assert await g.evaluate('litTab')=='me'
+    await g.evaluate("go({undo:{id:loadDay(today()).meals[0]?.id||(logAgain(repeats()[0].meal)),name:'Toast'}})"); await tick(g); undo=g.locator('.slotrow >> text=Undo'); assert await undo.is_visible(); await tick(g,8500); assert not await undo.count(),'Undo goes after 8 seconds'
+    await g.evaluate("go({undo:{id:loadDay(today()).meals[0].id,name:'Toast'}})"); await tick(g,100); await g.evaluate("openSheet('food');closeSheet()"); await tick(g,100); assert not await undo.count(),'or on leaving'
+    await g.click('.pill3 >> text=Train'); await tick(g,500); await g.click('text="Check in"'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved'); assert (await g.locator('.notice').bounding_box())['y']>400,'clear of the header'
+    # ---- the page the phone is told about, and no way past setup
+    await g.evaluate("onAgain()"); await tick(g,100); assert await at()=='eat' and await g.locator('.sheet').count()==1; await g.evaluate('onBack()'); await tick(g,100); assert not await g.locator('.sheet').count(); await g.evaluate("go({tab:'sleep',sheets:[]})"); await tick(g,100); assert await g.evaluate('litTab')=='sleep'
     await g.evaluate("openSheet('setup')"); await tick(g,100); assert await g.evaluate('barShown')==False; await g.evaluate("go({sheets:[]})"); await tick(g,100); assert await g.evaluate('barShown')==True
+    # ---- a backup from an older version: into a new app from its first screen, or into one already set up, which asks whose goals to use
+    old=json.dumps(dict(app='lungebox',version=2,goals=dict(energy_kcal=2800),settings=dict(goals=dict(energy_kcal=2800),rest=95),profile=json.loads(F['profile']),body=dict(days={'2026-12-27':dict(kg=80,sleep=7,at=1)}),workouts=[],days=[]))
+    g=await page({},'train'); await g.click('text=I have a backup'); await g.evaluate('t=>onImport(t)',old); await tick(g,100); assert not await g.locator('.sheet').count() and await g.is_visible('text=/^Restored 1 check-in/') and (await J(g,'settings'))['rest']==95 and (await J(g,'sleep'))['nights']['2026-12-27']['h']==7
+    g=await page({'settings':json.dumps(dict(goals=dict(energy_kcal=2500),setupDone=True))},'train'); await g.evaluate('t=>onImport(t)',old); await tick(g,100); await look(g,'restored'); assert (await J(g,'settings'))['goals']['energy_kcal']==2500; await g.click('text=Use the ones from the backup'); await tick(g,100); x=await J(g,'settings'); assert x['goals']['energy_kcal']==2800 and x['rest']==95 and '2026-12-28' not in (await J(g,'body'))['days']
     # ---- the rest of the screens, for contrast and targets
     g=await page(F,'me')
-    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('sleep',"'sleep'"),('night',"'night',{k:today()}"),('sleepsetup',"'sleepsetup'"),('settings',"'settings'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
+    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('sleep',"'sleep'"),('night',"'night',{k:today()}"),('sleepsetup',"'sleepsetup'"),('settings',"'settings'"),*[(f'set-{x}',f"'setgroup',{{id:'{x}'}}") for x in('food','training','sleep','units','data','about')],('ai',"'ai'"),('diary',"'diary'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
       await g.evaluate(f"go({{sheets:[]}});openSheet({s})"); await tick(g,100); await look(g,n)
   for n,m in BAD.items(): print(n,json.dumps(m,indent=1))
   assert not BAD,'contrast or targets'

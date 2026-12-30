@@ -198,7 +198,7 @@ public class SleepRecorder extends Service {
                 .setContentIntent(open(1, "sleeping")).addAction(new Notification.Action.Builder(null, "I'm awake", open(2, "awake")).build()).build();
     }
     private PendingIntent open(int code, String what) {
-        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction("sleep" + code).putExtra("tab", "me").putExtra("start", what)
+        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction("sleep" + code).putExtra("tab", "sleep").putExtra("start", what)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
     }
 

@@ -19,7 +19,8 @@ async function tx(store, mode, fn) {
   return new Promise((ok, no) => { t.oncomplete = () => ok(req && req.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
 const mem = {}, have = new Set();   // app.js reads synchronously, so days are held here and written through
-let booted = false, tab = 'camera';
+let booted = false, tab = 'camera', page = 'train';   // page is where closing the camera goes back to
+const roomy = matchMedia('(min-width:1000px) and (min-height:481px)');   // a laptop keeps the tabs down its side
 const peers = 'BroadcastChannel' in window ? new BroadcastChannel('servings') : null;
 if (peers) peers.onmessage = e => {  // the same diary open in another tab changed something
   const {name, json} = e.data;
@@ -112,6 +113,7 @@ function refresh() {
   $('clog').disabled = !ok;
   $('shutter').disabled = !!draft.saving || !stream;
   $('thumbs').hidden = !draft.photos.length;
+  $('cmany').hidden = draft.photos.length > 0;
 }
 /** Logging food with no AI service to read it. */
 const finds = () => !draft.ai && !draft.ask && !draft.tag;
@@ -184,7 +186,10 @@ function setMode(ask) {
   $('cday').hidden = ask || !!draft.tag;
   $('mfood').classList.toggle('on', !ask); $('mask').classList.toggle('on', ask);
   $('mfood').setAttribute('aria-pressed', !ask); $('mask').setAttribute('aria-pressed', ask);
-  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : draft.ai ? 'How much? e.g. I ate 3 servings' : 'What did you eat?';
+  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : draft.ai ? 'Brands, how much, how it was cooked' : 'What did you eat?';
+  $('cmany').textContent = ask ? 'Photos of your fridge or a menu both work.' : 'Take as many photos as you like. They all count as one meal.';
+  $('cmany').hidden = draft.photos.length > 0;
+  $('cwhen').hidden = ask || !!draft.tag;
   $('clog').textContent = ask ? 'Ask' : draft.tag ? draft.button : draft.ai ? 'Log it' : 'Find food';
   if (ask || draft.tag) showMatches([]);
   refresh();
@@ -215,6 +220,7 @@ async function startCamera() {
 }
 function stopCamera() { if (stream) stream.getTracks().forEach(t => { t.onended = null; t.stop(); }); stream = null; $('video').srcObject = null; refresh(); }
 $('cammsg').onclick = startCamera;
+$('cclose').onclick = () => show(page);
 $('mfood').onclick = () => setMode(false);
 $('mask').onclick = () => setMode(true);
 $('mrep').onclick = () => { show('me'); if (booted) onAgain(); };
@@ -277,16 +283,18 @@ $('cmic').hidden = !Speech;
 $('cmic').onclick = () => dictate(t => { const o = $('cnote').value.trim(); $('cnote').value = o ? `${o} ${t}` : t; refresh(); typed(); }, $('cmic'));
 
 /* ---------- tabs and the back button ---------- */
-const light = name => document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+const light = name => document.querySelectorAll('#nav button').forEach(b => (b.dataset.tab === (['eat', 'sleep'].includes(name) ? 'me' : name) ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
 function show(name) {
   tab = name;
   const cam = name === 'camera';
+  if (!cam) page = name;
   light(name);
   if (cam && booted && window.onCapture) onCapture();
   $('capture').hidden = !cam;
   $('app').hidden = cam;
   document.documentElement.classList.toggle('cam', cam);
   if (cam) { resumeBar(); startCamera(); } else { dropAside(); stopCamera(); if (booted) onTab(name); }
+  if (booted) onNav();
 }
 $('nav').onclick = e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); };
 // Opening a sheet adds one history step, so the phone's back button closes it instead of leaving.
@@ -295,14 +303,15 @@ let unwinding = 0;
 const unwound = () => { clearTimeout(unwinding); unwinding = 0; window.onNav(); };
 window.onNav = () => {
   if (unwinding) return;
-  const open = sheetOpen(), marked = !!(history.state && history.state.sheet);
+  // On a phone the camera lies over the pages, so back closes it too.
+  const open = sheetOpen() || (tab === 'camera' && !roomy.matches), marked = !!(history.state && history.state.sheet);
   if (open && !marked) history.pushState({sheet: true}, '');
   else if (!open && marked) { unwinding = setTimeout(unwound, 1000); history.back(); }
 };
 addEventListener('popstate', () => {
   if (unwinding) return unwound(); // our own step back has landed
   if (!booted || (history.state && history.state.sheet)) return;
-  if (aside && tab === 'camera') cancelAside(); else onBack();
+  if (aside && tab === 'camera') cancelAside(); else if (tab === 'camera' && !roomy.matches) show(page); else onBack();
   window.onNav(); // a sheet may still be open underneath
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); else { startCamera(); if (booted) onResumeApp(); } });
@@ -338,9 +347,9 @@ window.Native = {
   used: () => clearCapture(),
   country: () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone.startsWith('Australia/') ? 'AU' : new Intl.Locale(navigator.language).region || ''; } catch (e) { return ''; } },
   takeQueue: () => { const q = JSON.stringify(readQueue()); localStorage.removeItem('servings.queue'); return q; },
-  tab: () => (tab === 'camera' ? 'me' : tab),
+  tab: () => (tab === 'camera' ? (roomy.matches ? 'me' : page) : tab),
   tabBar: show => document.documentElement.classList.toggle('nobar', !show),
-  lit: name => { if (tab !== 'camera') light(name); },
+  lit: name => { if (tab === 'camera') return; if (name !== 'camera') tab = page = name; light(name); },
   go: show,
   ask: () => { setMode(true); show('camera'); },
   locate: () => {
@@ -367,7 +376,7 @@ window.Native = {
 };
 $('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.onImport) onImport(await f.text()); };
 
-/* ---------- start: camera first, the rest behind it ---------- */
+/* ---------- start ---------- */
 setMode(false);
 const load = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error(`Couldn't load ${src}`)); document.body.append(s); });
 /** Photos are served from storage by the service worker, so it has to be in charge before any are shown. */
@@ -384,8 +393,8 @@ async function worker() {
     vault.forEach(k => { if (k === 'key') keys.add('anthropic'); else if (k.startsWith('key:')) keys.add(k.slice(4)); });
     Native.assist(keys.size > 0); // a first guess: the app says for sure once it has loaded
     const want = new URLSearchParams(location.search).get('open');
-    const old = {diary: 'me', feed: 'me', stats: 'me'}, to = old[want] || want;  // home screen shortcuts from before the tabs were joined
-    show(['me', 'train', 'camera', 'export'].includes(to) ? to : mem.active && mem.active !== 'null' ? 'train' : keys.size || mem.settings ? 'camera' : 'me');
+    const old = {diary: 'eat', feed: 'eat', stats: 'eat', me: 'eat'}, to = roomy.matches ? (old[want] || ['sleep'].includes(want) ? 'me' : want) : old[want] || want;  // home screen shortcuts from before the pages
+    show((roomy.matches ? ['me', 'train', 'camera', 'export'] : ['train', 'eat', 'sleep', 'camera']).includes(to) ? to : !roomy.matches || (mem.active && mem.active !== 'null') ? 'train' : keys.size || mem.settings ? 'camera' : 'me');
     ids.forEach(i => have.add(i));
     await worker().catch(crashed);
     for (const s of __SCRIPTS__) await load(s);

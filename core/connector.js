@@ -5,7 +5,8 @@
    The platform calls back into the app with:
      onApi(id, status, body)   an answer to Native.api. If status is 0, body is 'nokey', 'offline', 'timeout' or a message
      onQueue()                 something was captured, collect it with takeQueue
-     onTab(name)               the person switched to me or train, or to export where there is room for it. Eat is the platform's own capture screen, which it calls camera
+     onTab(name)               the platform left its capture screen for one of the app's pages: train, eat or sleep ('me' still means eat). A platform with tabs of its own, for
+                               wide screens, sends me, train or export. The capture screen, which it calls camera, is the platform's: it opens over the pages and has its own way to close
      onCapture()               the capture screen is now showing
      onAgain()                 the person asked, on the capture screen, to repeat an earlier meal
      onBack()                  back was pressed. Returns true if a sheet was closed (sheetOpen() says if one is)
@@ -15,7 +16,7 @@
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
      onTyped(text)             the capture note changed. Answers through matches
-     onFind(text, pick, photos, ask)  the platform has switched to me: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
+     onFind(text, pick, photos, ask)  the platform has switched to eat: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
    It also serves photo/ID and thumb/ID as JPEGs, and shows its own capture screen. */
 const CONNECTOR = {
   // method: number of arguments
@@ -28,9 +29,9 @@ const CONNECTOR = {
                   // redirects, allows http only on the local network, and swaps "photo-base64:ID" and "photo-dataurl:ID" strings for the picture
   takeQueue: 0,   // -> JSON array of captures {photos, note, ask, at, tag}, removing them
   hasPhoto: 1, deletePhoto: 1,
-  tab: 0, go: 1,  // current tab, and switch tab
-  tabBar: 1,      // (show) hide the tab bar while there is something to accept first. It stays on the capture screen, or there would be no way back
-  lit: 1,         // (tab) light this tab while a screen opened from it is showing. Nothing while the capture screen is up
+  tab: 0, go: 1,  // the page showing (never camera), and switch to a page or the camera
+  tabBar: 1,      // (show) hide the platform's own tabs, where it has any, while there is something to accept first. On a phone the pages carry their own
+  lit: 1,         // (page) the person swiped to this page, so remember it as where the capture screen goes back to. camera means a screen opened from there is showing. Nothing while the capture screen is up
   ask: 0,         // open the capture screen in "What should I eat?" mode
   compose: 5,     // (title, detail, tag, hint, button): open it for one particular thing, named on screen. Photos and a note are optional, hint is the empty note's text,
                   // button is the text on the button, and tag comes back in the queue

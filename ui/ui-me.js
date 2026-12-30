@@ -1,26 +1,6 @@
 'use strict';
-/* Me: today's numbers, a tile for each part of you, and one timeline of meals and workouts. Each number shows once here;
-   the detail behind it is one tap away. */
+/* Cards about the day, and one timeline of meals and workouts. The phone's home screen is in ui-home.js. */
 const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)})), ...training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {k, w, t: d.getHours() * 60 + d.getMinutes()}; })].sort((a, b) => b.t - a.t);
-
-const Tile = ({to, name, big, small, tone, children}) => html`<button class="card tile" onClick=${() => openSheet(to)}><small>${name}</small>${children || html`<b>${big}</b><span class=${tone || 'grey'}>${small}</span>`}</button>`;
-function Tiles() {
-  const T = today(), week = fullDays(), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, k) => s + dayTotals(loadDay(k)).energy_kcal, 0) / week.length : null;
-  // Measured against what those days asked for, training included. Under isn't a problem for someone losing weight.
-  const mean = week.length ? meanGoals(week).energy_kcal : 0, z = goal && avg !== null && averageRange(goalRange('energy_kcal', mean), mean, settings.aim), off = avg === null || !z ? '' : z.low ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
-  const n = training.list.filter(w => isDone(w) && w.start > Date.now() - 7 * 86400000).length;
-  const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
-  return html`<div class="tiles">
-    <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
-    <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
-    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
-}
-
-/** The figure at the top of Me, coloured by the week's training. */
-function Hero() {
-  const by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length, levels = Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0])), label = `${hit} of ${GROUPS.length} muscles trained this week`;
-  return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
-}
 
 /** A goal under the floor that nobody has said a doctor or dietitian set. */
 const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g < myFloor() && settings.lowOk !== g ? html`<button class="card need pending" onClick=${() => openSheet('settings', {at: 'goals'})}><b>Your calorie goal is very low</b><small>Tap to check it</small></button>` : null; };
@@ -96,14 +76,4 @@ function Timeline() {
       : show === 'photos' ? html`<div class="grid">${posts.map(({k, m, w}) => html`<button key=${(m || w).id} aria-label=${`${m ? title(m) : workoutName(w)}, ${dayName(k)}`} onClick=${() => (m ? openMeal(k, m.id) : openSheet('workout', {id: w.id}))}><img loading="lazy" src=${`thumb/${m ? shots(m)[0] : w.photos[0]}`} alt=""/></button>`)}</div>`
       : posts.map((p, i) => html`${(!i || posts[i - 1].k !== p.k) && html`<${DayHead} key=${p.k} k=${p.k}/>`}${p.m ? html`<${Post} key=${p.m.id} k=${p.k} m=${p.m}/>` : html`<${WorkoutPost} key=${p.w.id} w=${p.w}/>`}`)}
     ${more && html`<div id="more" style="height:1px"/>`}`;
-}
-
-function Me() {
-  const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
-  return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
-      <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${Pending}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>${settings.weight && !did && html`<${Morning}/>`}<${SleepCard}/>
-    <${Hero}/><${Summary} t=${dayTotals(day)}/><${NeedsAi} dismiss/>
-    ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
-    <${Tiles}/><${Timeline}/></main>`;
 }

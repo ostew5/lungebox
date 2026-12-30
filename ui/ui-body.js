@@ -132,7 +132,7 @@ function You() {
   const goals = plan && Object.fromEntries(Object.entries(plan.goals).filter(([, v]) => v)), same = plan && Object.entries(goals).every(([k, v]) => Math.abs((settings.goals[k] || 0) - v) < 1), had = Object.values(settings.goals).some(Boolean);
   const setFat = o => { const v = {...f, ...o}; setF(v); if (o.sex) save({sex: o.sex}); if (o.height) save({height: o.height}); const pct = v.method && fatOf(v, o.sex || p.sex, o.height || p.height); if (pct) { editBody(today(), {fat: {pct, method: v.method}, ...(v.method === 'tape' ? {tape: {...((body.days[today()] || {}).tape || {}), ...tapeOf(v)}} : {})}); saveProfile({...profile, fat: {pct, method: v.method}}); } };
   const use = () => { const {energy_kcal, ...rest} = goals; saveSettings({goals: {...settings.goals, ...rest}}); setCalories(energy_kcal); };
-  return html`<${Sheet} title="You"><p class="grey" style="margin:4px 0 12px">Changes save as you make them.</p>
+  return html`<${Sheet} title="Body and goal"><p class="grey" style="margin:4px 0 12px">Changes save as you make them.</p>
     <div class="card tight"><${SavedNum} id="page" name="Age" unit="" v=${p.age} lo=${13} hi=${100} save=${age => save({age})}/>
       <${SavedNum} id="pht" name="Height" unit="cm" v=${p.height} lo=${120} hi=${230} save=${height => save({height})}/>
       <${SavedNum} id="pwt" name="Weight" unit="kg" v=${weight} lo=${35} hi=${300} save=${x => { save({weight: x}); editBody(today(), {kg: x, approx: false}); }}/></div>
@@ -197,5 +197,6 @@ function Setup() {
         <${GoalList} plan=${plan}/><${GoalWhy} plan=${plan} aim=${p.aim} kg=${me.weight}/>
         <button class="btn main" style="margin-top:16px" onClick=${() => finish(true)}>Use these goals</button><button class="btn" onClick=${() => finish(false)}>${Object.values(settings.goals).some(Boolean) ? 'Keep my current goals' : 'I\'ll set my own'}</button>`
       : html`<p class="lead">There isn't enough here to work out goals.</p><button class="btn" onClick=${() => setStep(1)}>Go back</button>`)}
-    ${step < 4 && html`<button class="btn main" style="margin-top:24px" disabled=${!ready} onClick=${next}>Next</button>`}</main></div>`;
+    ${step < 4 && html`<button class="btn main" style="margin-top:24px" disabled=${!ready} onClick=${next}>Next</button>`}
+    ${step === 0 && html`<button class="btn" onClick=${() => Native.restore()}>I have a backup</button>`}</main></div>`;
 }

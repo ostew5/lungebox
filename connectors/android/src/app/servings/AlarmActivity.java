@@ -52,7 +52,7 @@ public class AlarmActivity extends Activity {
     private void up() {
         showing = null;
         Alarm.done(this);
-        startActivity(new Intent(this, MainActivity.class).setAction("sleep2").putExtra("tab", "me").putExtra("start", "awake").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        startActivity(new Intent(this, MainActivity.class).setAction("sleep2").putExtra("tab", "sleep").putExtra("start", "awake").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
     private TextView look(TextView t, int sp, int color, String font) {
