@@ -124,7 +124,7 @@ function solve(R, J, opts = {}) {
     const short = J.free || o.free ? 0 : Math.min(0.07, Math.max(0, len(sub(sc(j.hand), sh)) + 0.004 - (D.A1 + D.A2) * 1.099 - gr)), pull = mul(unit(sub(sc(j.hand), sh)), short);
     sh = add(sh, pull); put('scap' + s, qs, add(ac, pull));
     const mode = o.hands || 'rest', palmAt = d => { // which way the palm faces when the hand points along d
-      if (o.palm) return o.palm; if (mode === 'rest') return null; const want = mode === 'in' ? mix([-x, 0, 0], [0, -1, 0], ease(0.6, 0.9, Math.abs(d[0]))) : mul(cross([1, 0, 0], d), mode === 'under' ? -1 : 1) /* arm out to the side: palm down */, a = o.axis ? (typeof o.axis === 'function' ? o.axis(u2 || d, x) : o.axis) : null;
+      if (o.palm) return o.palm; if (mode === 'rest') return null; const want = mode === 'in' ? mix([-x, 0, 0], mix([0, -1, 0], [0, 0, 1], ease(0.1, 0.5, d[1])) /* raised and out, as in a fly: facing the front */, ease(0.6, 0.9, Math.abs(d[0]))) : mul(cross([1, 0, 0], d), mode === 'under' ? -1 : 1) /* arm out to the side: palm down */, a = o.axis ? (typeof o.axis === 'function' ? o.axis(u2 || d, x) : o.axis) : null;
       // across the bar, on the side asked for. Where the bar is nearly along that side, leaning to it smoothly beats flipping over
       let c = want; if (a) { const q = cross(a, d), n = unit(q), t = dot(n, unit(want)) * ease(0.2, 0.6, len(q)); c = add(mul(n, t), unit(want), 1 - Math.abs(t)); }
       c = off(c, d); const l = len(c); // nearly along the forearm: lean to whatever is left, so there is always a palm to seat the bar in
@@ -183,7 +183,7 @@ function grips(spec) {
   if (L === 'barbell' || L === 'smith' || L === 'cable_bar' || L === 'kettlebell') return bar;
   if (m === 'swing') return {hands: 'over', axis: X, grip: 1}; // two hands on one handle, knuckles forward
   if (L === 'cable_rope') return {hands: 'in', grip: 1}; if (L === 'dumbbell') return {hands: 'in', grip: 0.8};
-  if (L === 'handles' && m !== 'front_squat') return {hands: 'in', grip: 1, axis: f => (Math.abs(f[1]) > 0.8 ? X : Y), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
+  if (L === 'handles' && m !== 'front_squat') return {hands: 'in', grip: 1, axis: f => unit(mix(Y, X, ease(0.65, 0.95, Math.abs(f[1])))), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
   if (/^(pull_up|dead_hang|hanging_|inverted_row|ab_wheel|glute_kickback)/.test(m)) return bar; if (m === 'dip') return {...inn, axis: Z};
   if (/^(leg_|lying_leg|seated_leg|hip_a|hack|squat|good_morning|machine_crunch|plank|front_squat)/.test(m)) return {hands: /^(squat|good_morning)$/.test(m) ? 'over' : 'in', grip: 0.75};
   return open;
