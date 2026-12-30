@@ -21,6 +21,7 @@ final class Extras {
         web.addJavascriptInterface(new Glow(), "NativeGlow");
         web.addJavascriptInterface(new WidgetBridge(), "NativeWidgets");
         web.addJavascriptInterface(new SleepBridge(), "NativeSleep");
+        web.addJavascriptInterface(new RecorderBridge(), "NativeRecorder");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
     }
 
@@ -65,6 +66,23 @@ final class Extras {
                 app.tellSleep(out);
             } });
         }
+    }
+
+    final class RecorderBridge {
+        @JavascriptInterface public String status() { return SleepRecorder.status(app); }
+        @JavascriptInterface public void ask() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                app.micAsked = System.currentTimeMillis();
+                app.requestPermissions(Build.VERSION.SDK_INT >= 33 ? new String[] {"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"} : new String[] {"android.permission.RECORD_AUDIO"}, MainActivity.MIC);
+            } });
+        }
+        @JavascriptInterface public boolean start() { SleepRecorder.listen(app, false); return SleepRecorder.start(app); }
+        @JavascriptInterface public String state() { return SleepRecorder.state(app); }
+        @JavascriptInterface public void stop(double end, String why) { SleepRecorder.stop(app, (long) end, why); }
+        @JavascriptInterface public void drop() { SleepRecorder.drop(app); }
+        @JavascriptInterface public String read() { return SleepRecorder.read(app); }
+        @JavascriptInterface public void listen(boolean on) { SleepRecorder.listen(app, on); }
+        @JavascriptInterface public double level() { return SleepRecorder.level(); }
     }
 
     final class HealthBridge {

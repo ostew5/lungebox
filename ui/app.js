@@ -1,14 +1,14 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const TABS = {me: Me, train: Train, export: ExportPage}, WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, sleeprec: RecordSetup, sleeping: Sleeping, nightview: NightView, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = (WIDE.matches ? WIDE_TABS : TABS)[ui.tab] || Me;
   redraw = () => { tick(n => n + 1); tellGlance(); Native.assist(aiReady()); };
   useEffect(() => { tellGlance(); Native.assist(aiReady()); }, []);
   // The first-run questions are one thing at a time, so the tabs wait for them too.
-  useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup')));
+  useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup' || s.kind === 'sleeping')));
   useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
   // Once a minute keeps times fresh. The day is checked every second, so an open app rolls over at midnight.
   useEffect(() => { let day = today(), n = 0; const t = setInterval(() => { if (today() !== day || ++n >= 60) { day = today(); n = 0; redraw(); } }, 1000); return () => clearInterval(t); }, []);
@@ -23,13 +23,16 @@ window.onAgain = () => go({tab: 'me', sheets: [{kind: 'again', eat: true, key: u
 window.onCapture = () => { if (ui.undo) go({undo: null}); };
 window.onStart = what => {
   if (what === 'checkin') return go({tab: 'me', sheets: [{kind: 'checkin', k: today(), key: uid()}]});
+  // From the notification that stays up overnight.
+  if (what === 'sleeping') { if (recorderState().running) openRecorder(); return; }
+  if (what === 'awake') return recorderState().running ? wakeUp() : syncRecorder();
   const r = routines.list.find(x => x.id === what);
   if (r && !active) startWorkout(r);
   if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
 };
 // Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
 window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : backOut(); return true; };
-window.onResumeApp = () => { syncHealth(); syncSleep(); onLogged(); redraw(); };
+window.onResumeApp = () => { syncHealth(); syncRecorder(); syncSleep(); if (recorderState().running && ui.tab === 'me' && !ui.sheets.some(s => s.kind === 'sleeping')) openRecorder(); onLogged(); redraw(); };
 // The phone app says so itself (MainActivity). A browser raises this.
 window.addEventListener('online', () => onOnline());
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
@@ -44,6 +47,7 @@ window.onFind = (text, pick, photos, ask, ago) => showFind({q: text, pick, photo
 // Never over a workout in progress, and not again once it has been left.
 if (!active && !settings.setupDone && !profile && !Object.values(settings.goals).some(Boolean) && !allDays().length) ui.sheets = [{kind: 'setup', key: uid()}];
 else if (active && ui.tab === 'train') ui.sheets = [{kind: 'live', key: uid()}];
+if (recorderState().running && ui.tab === 'me') ui.sheets = [...ui.sheets, {kind: 'sleeping', key: uid()}];
 if (settings.notice !== NOTICE) ui.sheets = [...ui.sheets, {kind: 'facts', key: uid()}];
 render(html`<${App}/>`, document.getElementById('app'));
 if (window.onNav) onNav(); // a sheet open from the start needs its step back too

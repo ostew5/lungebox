@@ -36,7 +36,9 @@ There is no server. Everything stays on your device, and photos go straight to y
       coach.js            routines, workout reviews and questions
       foods.js            the built-in food list, made by art/foods from USDA SR28 (public domain)
       pick.js             finding a food in it, or typing the numbers in, with no AI
-      sleep.js            your nights, from the screen log the phone keeps or a watch
+      stages.js           light, deep and REM sleep, estimated from how loud the room was (stages-net.js is the trained part)
+      record.js           a night recorded with the microphone, from Start sleep to the morning
+      sleep.js            your nights, from a recording, the screen log the phone keeps, or a watch
       diary.js            saved data, settings, the live workout, jobs, backup
       glance.js           the short summary that home screen widgets draw from
       data.js xlsx.js     every table in one place, and the Excel file made from it

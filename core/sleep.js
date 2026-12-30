@@ -2,7 +2,7 @@
 /* Sleep, worked out after the fact so nothing runs overnight. The phone already keeps a log of when its screen was on, and the app reads that log when
    it's opened: the long quiet stretch over the night is when you slept. A watch or ring that shares sleep with the phone's health app wins over that, and what you type wins over both.
    Telling sleep from screen use alone was 24 minutes a night out for students and 53 for working mothers (2019, PMC6547769, 14 people).
-   sleep.json = {nights: {'2026-12-28': {h, from, to, woke, by: 'phone' | 'health' | 'you'}}, auto: {what was found, for nights you changed or removed}, skip: {removed}, at}. A night belongs to the day you wake up. h is hours asleep; from and to are missing on nights typed as hours only. */
+   sleep.json = {nights: {'2026-12-28': {h, from, to, woke, by: 'phone' | 'sound' | 'health' | 'you', sound (core/record.js)}}, auto: {what was found, for nights you changed or removed}, skip: {removed}, at}. A night belongs to the day you wake up. h is hours asleep; from and to are missing on nights typed as hours only. */
 const MINUTE = 60000;
 // CHOICE: judgement, not measurement.
 const NIGHT = {opens: 18, closes: 15, shortest: 3 * HOUR, longest: 13 * HOUR, solid: 2.5 * HOUR, piece: 45 * MINUTE, awake: 30 * MINUTE, glance: 5 * MINUTE, bed: 22 * 60, wake: 7 * 60, early: 5.5 * 60, ready: 5};
@@ -70,19 +70,24 @@ function nightsFromHealth(sessions) {
 const okNight = n => isObj(n) && typeof n.h === 'number' && n.h >= 0 && n.h <= 24;
 function tidyNight(n) {
   const timed = storedNum(n.from) !== null && storedNum(n.to) !== null && n.to > n.from && n.to - n.from <= 30 * HOUR;
-  return {h: n.h, ...(timed ? {from: n.from, to: n.to} : {}), ...(timed && storedNum(n.woke) > 0 ? {woke: n.woke} : {}), by: ['phone', 'health'].includes(n.by) ? n.by : 'you'};
+  return {h: n.h, ...(timed ? {from: n.from, to: n.to} : {}), ...(timed && storedNum(n.woke) > 0 ? {woke: n.woke} : {}), by: ['phone', 'sound', 'health'].includes(n.by) ? n.by : 'you', ...(tidySound(n.sound) ? {sound: tidySound(n.sound)} : {})};
 }
 const tidyNights = o => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, n]) => isDay(k) && okNight(n)).map(([k, n]) => [k, tidyNight(n)]));
 let sleepLog = (s => ({nights: tidyNights(s.nights), auto: tidyNights(s.auto), skip: isObj(s.skip) ? s.skip : {}, at: storedNum(s.at) || 0}))(readJson('sleep', {}));
 const sleptOn = k => (sleepLog.nights[k] || {}).h;
 const saveSleep = o => { sleepLog = {...sleepLog, ...o}; return Native.write('sleep', JSON.stringify(sleepLog)); };
 const without = (o, k) => { const {[k]: gone, ...rest} = o; return rest; };
-/** Adds nights found by the phone or a watch. One you corrected or removed stays that way, and what was found is kept beside it in case you want it back. A phone's estimate never replaces a watch's. */
+/** Adds nights found by the phone or a watch. One you corrected or removed stays that way, and what was found is kept beside it in case you want it back. A watch beats a recording, and a recording beats the screen log. */
 function addNights(more) {
-  const nights = {...sleepLog.nights}, auto = {...sleepLog.auto}, beats = (n, o) => !o || o.by !== 'health' || n.by === 'health';
+  const nights = {...sleepLog.nights}, auto = {...sleepLog.auto}, rank = n => ['phone', 'sound', 'health'].indexOf(n.by), beats = (n, o) => !o || rank(n) >= rank(o);
   for (const [k, n] of Object.entries(more)) {
     const mine = sleepLog.skip[k] || (nights[k] || {}).by === 'you', into = mine ? auto : nights;
-    if (beats(n, into[k])) into[k] = n;
+    const old = into[k], sound = n.sound || (old || {}).sound; // the stages stay, whoever's times win
+    if (beats(n, old)) into[k] = {...n, ...(sound ? {sound} : {})};
+    else if (n.sound) into[k] = {...old, sound: n.sound};
+    if (n.sound && mine && nights[k]) nights[k] = {...nights[k], sound: n.sound};
+    // A recording that was cut short has no wake time of its own, so it takes the one from the phone's screen log.
+    if (n.by === 'phone' && old && old.by === 'sound' && old.sound && old.sound.why === 'lost' && n.to > old.to + MINUTE) into[k] = {...old, to: n.to, h: Math.round((old.h + (n.to - old.to) / HOUR) * 100) / 100};
   }
   if (JSON.stringify([nights, auto]) === JSON.stringify([sleepLog.nights, sleepLog.auto])) return false;
   // The strength model starts over when the nights change, so they stay the same object if they haven't.
@@ -92,7 +97,7 @@ function addNights(more) {
 /** Your own times for a night, or null to remove it. Either way what was there can come back. */
 function editNight(k, n) {
   const old = sleepLog.nights[k], auto = old && (old.by !== 'you' || (!n && !sleepLog.auto[k])) ? {...sleepLog.auto, [k]: old} : sleepLog.auto;
-  saveSleep(n ? {auto, nights: {...sleepLog.nights, [k]: {...n, by: 'you'}}, skip: without(sleepLog.skip, k)} : {auto, nights: without(sleepLog.nights, k), skip: {...sleepLog.skip, [k]: 1}});
+  saveSleep(n ? {auto, nights: {...sleepLog.nights, [k]: {...n, by: 'you', ...(old && old.sound ? {sound: old.sound} : {})}}, skip: without(sleepLog.skip, k)} : {auto, nights: without(sleepLog.nights, k), skip: {...sleepLog.skip, [k]: 1}});
   redraw();
 }
 /** Back to what was there before it was corrected or removed. */
@@ -113,7 +118,7 @@ function moveTypedSleep() {
 moveTypedSleep();
 
 /* ---------- turning it on, and reading the phone ----------
-   settings.sleepFrom: '' until chosen, then 'phone', 'watch' or 'type'. settings.sleepStep is how far setup has got, kept because Android may close the app while its settings are open:
+   settings.sleepFrom: '' until chosen, then 'phone', 'watch', 'type', or 'mic' for recording alone. settings.sleepStep is how far setup has got, kept because Android may close the app while its settings are open:
    'asking' and 'info' while one of Android's pages is open, 'denied' and 'unlocked' once back from them without access, 'watch' while Health Connect asks, 'done' until the result has been seen. */
 const DAYS_KEPT = 6; // Android keeps its log for "a few days"
 let screenAt = 0, readingScreen = false;
@@ -160,12 +165,16 @@ function healthSleep(shared, sessions) {
 /** Everything the sleep card can be saying. null shows nothing. */
 function sleepState(now = new Date()) {
   const T = today(), n = sleepLog.nights[T], from = settings.sleepFrom, step = settings.sleepStep;
-  if (n) return n.by === 'phone' ? 'phone' : n.by === 'health' ? 'watch' : 'typed';
+  const rec = recorderState();
+  if (readingNight) return 'reading';
+  if (rec.running) return 'recording';
+  if ((settings.sleepMic || (from && canRecord())) && canRecord() && bedtime(now)) return 'bed';
+  if (n) return {phone: 'phone', sound: 'sound', health: 'watch'}[n.by] || 'typed';
   if (sleepLog.skip[T]) return 'removed';
   if (!from || (from === 'phone' && !usageOn())) {
     if (step && step !== 'done' && step !== 'watch') return 'unfinished';
     if (from) return 'lost';
-    return canUsePhone() || canUseWatch() ? 'off' : 'type';
+    return canUsePhone() || canUseWatch() || canRecord() ? 'off' : 'type';
   }
   if (from === 'type') return 'type';
   if (from === 'watch' && sleepShared === false) return 'lost';
@@ -173,4 +182,5 @@ function sleepState(now = new Date()) {
   return settings.sleepSince === T || !Object.values(sleepLog.nights).some(x => x.by !== 'you') ? 'waiting' : 'missing';
 }
 if (settings.sleepStep === 'watch' && (!EXTRA.health || EXTRA.health.status() !== 'on')) saveSettings({sleepStep: ''}); // closed while it was being asked
+syncRecorder();
 syncSleep();

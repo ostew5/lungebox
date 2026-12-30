@@ -10,6 +10,7 @@ window.NativeReminders={takeLogged:()=>{const q=JSON.stringify(window.logs||[]);
 window.NativeGlow={status:()=>window.gl||'on',ask:()=>calls.push(['glowAsk']),preview:()=>calls.push(['glowTry'])};
 window.NativeWidgets={show:j=>{window.glanced=j},canAdd:()=>true,add:w=>calls.push(['addWidget',w])};
 window.NativeSleep={status:()=>window.ss||'none',ask:()=>calls.push(['sleepAsk']),details:()=>calls.push(['sleepDetails']),strict:()=>!!window.strict,read:t=>calls.push(['sleepRead',t])};
+window.NativeRecorder={status:()=>window.rs||'none',ask:()=>calls.push(['micAsk']),start:()=>{calls.push(['recStart']);window.rec={start:Date.now(),end:0,why:'',running:true,last:0,battery:window.bat||80,used:6,charging:false};return true},state:()=>JSON.stringify(window.rec||{start:0,battery:80}),stop:(end,why)=>Object.assign(window.rec,{end,why,running:false}),drop:()=>{window.rec=null},read:()=>window.heardB64||'',listen:on=>calls.push(['listen',on]),level:()=>window.lv===undefined?-1:window.lv};
 window.NativeHealth={name:()=>'Health Connect',status:()=>window.hs||'none',ask:()=>calls.push(['healthAsk']),read:d=>calls.push(['healthRead',d])};
 '''
 def it(name,q,b,kc,p,c,f,src='label',conf='high',how='2 on the plate, label serving is 1'):

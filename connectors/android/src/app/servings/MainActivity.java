@@ -59,7 +59,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity implements Cam.Listener, CaptureScreen.Actions {
     private static final String ORIGIN = "https://servings.invalid/";
     private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, NOTIFY = 8, PLACE = 9;
-    static final int HEALTH = 7;
+    static final int HEALTH = 7, MIC = 10;
     private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
@@ -76,7 +76,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private KeyVault vault;
     Health health;
     private final Extras extras = new Extras(this);
-    long healthAsked;
+    long healthAsked, micAsked;
     int healthHad;
     private SharedPreferences prefs;
     private File data, photos;
@@ -261,6 +261,11 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         if (code == NOTIFY) { WorkoutService.refresh(this); return; }
         if (code == PLACE) { if (mayLocate()) look(); else tellPlace("denied", null); return; }
+        if (code == MIC) {
+            if (!SleepRecorder.allowed(this) && System.currentTimeMillis() - micAsked < 700) open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())), 0); // refused twice before, so Android showed nothing
+            js("window.onMic&&onMic()");
+            return;
+        }
         if (code != HEALTH) { updateCamera(); return; }
         // Android answers at once, without showing anything, after two refusals. Then only its settings can turn this on.
         if (health.allowed() <= healthHad && System.currentTimeMillis() - healthAsked < 700)
@@ -335,6 +340,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         resumed = inFront = false;
         leftAt = System.currentTimeMillis();
         if (looking != null) looking.finish();  // never looks while the app is away
+        SleepRecorder.listen(this, false);
         updateCamera();
     }
 
@@ -636,7 +642,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         return o.toByteArray();
     }
 
-    private static byte[] read(File f) throws IOException {
+    static byte[] read(File f) throws IOException {
         InputStream in = new FileInputStream(f);
         try { return read(in); } finally { in.close(); }
     }
