@@ -388,7 +388,7 @@ async function create(canvas, opt = {}) {
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
     if (!pick && st.machine && !cut) { // after the body, so what's in front of it can be seen through
       const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
-      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#545862')); m3('c1', hex('#30323a')); m3('c2', hex('#777c86'));
+      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
       for (const part of [M.still, ...M.moving]) {
         if (!part || !part.data.length) continue; let buf = st.machineBufs.get(part.key);
         if (!buf) { buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, part.data, gl.STATIC_DRAW); st.machineBufs.set(part.key, buf); if (st.machineBufs.size > 24) { const [old, b] = st.machineBufs.entries().next().value; st.machineBufs.delete(old); gl.deleteBuffer(b); } } else gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -399,6 +399,6 @@ async function create(canvas, opt = {}) {
   }
   api.setPalette(opt.palette || 'app').setCamera({}).setLevels({}).setPose(poses.relaxed(0)); return api;
 }
-root.LungeBody = {create, GROUPS, PALETTES, poses, solve, rig, hands, SPLIT};
+root.LungeBody = {create, GROUPS, PALETTES, poses, solve, rig, hands, unpack, SPLIT};
 if (typeof module !== 'undefined') module.exports = root.LungeBody;
 })(typeof window !== 'undefined' ? window : globalThis);

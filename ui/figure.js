@@ -64,7 +64,7 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (spec && spec.clip && !clipOf(spec) && waiting !== spec.clip) { waiting = spec.clip; loadClip(spec).then(() => { if (clipOf(spec)) waiting = ''; shown = ''; }); }
     if (spec) {
       // a rep as it's done under load (see repAt), and the working muscles firm as they shorten
-      const still = calmly.matches && !s.play, clock = w.spec ? s.clock : act.t, r = still ? null : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
+      const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
       b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && LungeClips.machine(spec.clip, r ? r.t : 1, J.mid)); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
@@ -171,7 +171,7 @@ async function drawStills() {
       if (!stills.has(job.key)) {
         if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}));
         const b = await stillPen; if (!b) break;
-        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && LungeClips.machine(job.spec.clip, at, J.mid)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && LungeClips.machine(job.spec.clip, at, J.mid)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
         const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));
