@@ -62,8 +62,9 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   const eyes = (answers, ex = x, more = {}) => { asked.length = 0; const send = sender(answers); return N.make(ex, {rapid: {model: 'quick', send}, review: {model: 'careful', send}, eye: {model: 'sees', send}, look: async () => 'JPEGDATA', LB, ...more}); };
   r = await eyes([pick({}), {verdict: 'yes', wrong: ''}]); A.equal(r.fits, 'made'); A.equal(r.checked, true); A.equal(r.calls, 2); A.equal(asked[1].model, 'sees'); A(/JPEGDATA/.test(JSON.stringify(asked[1].messages)));
   r = await eyes([pick({}), {verdict: 'close', wrong: 'grip'}]); A.equal(r.fits, 'close');
-  r = await eyes([pick({}), {verdict: 'no', wrong: 'the legs do not move'}, pick({})]); A.equal(r.calls, 3); A(/legs do not move/.test(JSON.stringify(asked[2].messages))); A.equal(r.fits, 'made'); A.equal(r.checked, false, 'a second try was not looked at, so it says so');
-  r = await eyes([pick({}), {verdict: 'no', wrong: 'x'}, pick({base: 'none'})]); A.equal(r.fits, 'none'); A.equal(r.spec, null);
+  r = await eyes([pick({}), {verdict: 'no', fault: 'other', wrong: 'the elbows could bend less'}]); A.equal(r.fits, 'close', 'a no with no named fault is only close'); A.equal(r.calls, 2);
+  r = await eyes([pick({}), {verdict: 'no', fault: 'wrong_joint_moving', wrong: 'the legs do not move'}, pick({})]); A.equal(r.calls, 3); A(/legs do not move/.test(JSON.stringify(asked[2].messages))); A.equal(r.fits, 'made'); A.equal(r.checked, false, 'a second try was not looked at, so it says so');
+  r = await eyes([pick({}), {verdict: 'no', fault: 'wrong_exercise', wrong: 'x'}, pick({base: 'none'})]); A.equal(r.fits, 'none'); A.equal(r.spec, null);
   r = await eyes([pick({})], x, {eye: null}); A.equal(r.checked, false); A.equal(r.calls, 1);
   const P = require('../core/providers.js'), AD = P.FORMATS; A(Object.keys(AD).length >= 3);
   for (const id in AD) if (AD[id].ask) A(/JPEGDATA/.test(JSON.stringify(AD[id].ask(N.judgeRequest(x, 'JPEGDATA', 'm'), {search: false}, false))), id + ' loses the picture');

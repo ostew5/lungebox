@@ -199,7 +199,7 @@ def mesh(source, name):
     out = []; count = 0; size = 0; all_tris = sum(len(t) for l in shades.values() for t in l)
     # every connected part (a tube, a plate, a pad) is thinned on its own, so none is torn or lost: gym machines up to about 9000 triangles in all,
     # a bench or a box about 700, and never fewer for a part than it needs to keep its outline
-    budget = 6000 if name.startswith('gym-') else 700
+    budget = 5200 if name.startswith('gym-') else 600
     welded = []; parts = []
     for shade, l in sorted(shades.items()):
         tri = np.concatenate(l)

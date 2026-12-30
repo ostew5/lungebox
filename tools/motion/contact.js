@@ -69,7 +69,7 @@ function contact(id, t, sex) {
   const down = [0, -1, 0], behind = V.mul(J.front, -1), ways = {seat: [down], back: [behind, down], low: [behind], front: [J.front]};
   for (const part in ways) {
     const points = skin(sex, p, PARTS[sex][part]);
-    for (const dir of ways[part]) { if (ways[part].length > 1 && dir === down && V.dot(behind, down) > 0.99) continue; let g = gap(points, tris, dir); if (part === 'back' && g < 9 && -dir[1] > 0.5) g += PRESS; if (g < 9 && (!out[part] || Math.abs(g) < Math.abs(out[part].gap))) out[part] = {gap: g, dir}; }
+    for (const dir of ways[part]) { if (ways[part].length > 1 && dir === down && V.dot(behind, down) > 0.99) continue; let g = gap(points, tris, dir); if (part === 'back' && g < 9 && -dir[1] > 0.7) g += PRESS; if (g < 9 && (!out[part] || Math.abs(g) < Math.abs(out[part].gap))) out[part] = {gap: g, dir}; }
   }
   return out;
 }
@@ -77,6 +77,6 @@ function contact(id, t, sex) {
 function supports(id) {
   C.has(id); if (!C.info(id).still.length) return [];
   const a = contact(id, 0, 'male'), b = contact(id, 0.5, 'male');
-  return Object.keys(a).filter(k => (k !== 'low' || (a.back && a.back.dir[1] < -0.5)) && Math.abs(a[k].gap) < (k === 'front' ? 0.045 : 0.135) && b[k] && Math.abs(b[k].gap - a[k].gap) < 0.07);
+  return Object.keys(a).filter(k => (k !== 'low' || (a.back && a.back.dir[1] < -0.7)) && Math.abs(a[k].gap) < (k === 'front' ? 0.045 : 0.135) && b[k] && Math.abs(b[k].gap - a[k].gap) < 0.07);
 }
 module.exports = {contact, supports};

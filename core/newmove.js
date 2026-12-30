@@ -387,16 +387,22 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   }
 
   /* ---------- the last look: does the picture show the exercise ---------- */
-  const judgeSchema = () => obj({verdict: {type: 'string', enum: ['yes', 'close', 'no']}, wrong: str('What is wrong, in a few plain words. Empty for yes.')});
+  /* A "no" takes the animation away, so it has to name one of these. Anything else it dislikes counts as close. */
+  const FAULTS = ['wrong_exercise', 'floating_or_unsupported', 'wrong_joint_moving', 'wrong_direction'];
+  const judgeSchema = () => obj({verdict: {type: 'string', enum: ['yes', 'close', 'no']}, fault: {type: 'string', enum: ['none', ...FAULTS, 'other'], description: 'The fault you can see that makes it a no. none for yes.'}, wrong: str('What is wrong, in a few plain words. Empty for yes.')});
+  const verdictOf = out => (out.verdict === 'no' && !FAULTS.includes(out.fault) ? 'close' : out.verdict);
   /** pic: a JPEG as base64, start, middle and end left to right, the usual view on top and another underneath. */
   function judgeRequest(x, pic, model) {
     return {model, max_tokens: 4000, system: `You check a drawing of a person doing a gym exercise, before it is shown to someone learning it.
 ${DATA}
 
-- No machine is drawn on purpose: only the body, barbells and dumbbells, and a plain seat, bench or bar. Don't fault it for that.
-- Left to right: start, middle and end of one rep. Top row: one view. Bottom row: the same moments from another side.
+- Some things are not drawn on purpose: machines, cables, bands, straps, ropes, towels and balls. Judge the body as if they were there.
+- Barbells, dumbbells, other held weights and handles are drawn when the body holds one. A plain seat, bench or bar may be drawn.
+- The colours only show which muscles work. Ignore them.
+- Left to right: start, middle and end of one rep. Top row: one view. Bottom row: the same moments from another side. For a hold, three pictures that look the same are correct.
 - Judge the movement: posture, which joints move and which way, where the feet and hands are.
-- yes: a correct picture of this exercise. close: clearly this exercise, with a detail off that would not mislead. no: a different exercise, the wrong posture, a limb that should move and doesn't, or something a body can't do such as floating or passing through things. If in doubt between close and no, say no.`,
+- yes: a correct picture of this exercise. close: clearly this exercise, with a detail off that would not mislead, such as a joint that moves a little when it should stay still.
+- no: only for a fault you can see and name: wrong_exercise (a different exercise, or the wrong posture such as standing instead of lying), floating_or_unsupported (the body hangs in the air or rests on nothing), wrong_joint_moving (the joint that should move stays still, or another does the work), wrong_direction (it moves the wrong way). Anything else is close.`,
       messages: [{role: 'user', content: [{type: 'photo', data: pic}, {type: 'text', text: `${facts(x)}\nIs this a correct picture of this exercise?`}]}], output_config: {format: {type: 'json_schema', schema: judgeSchema()}}};
   }
 
@@ -542,7 +548,8 @@ ${DATA}
       let out;
       try { const pic = await look(spec); if (!pic) return done(fits, spec, base); out = await ask(eye, judgeRequest(x, pic, eye.model)); } catch (e) { if (/^No internet/.test(e.message)) throw e; question = asked; return done(fits, spec, base); }
       question = asked;
-      if (out.verdict !== 'no') return done(out.verdict === 'close' ? 'close' : fits, spec, base, out.verdict === 'yes' || out.verdict === 'close');
+      const verdict = verdictOf(out);
+      if (verdict !== 'no') return done(verdict === 'close' ? 'close' : fits, spec, base, verdict === 'yes' || verdict === 'close');
       // a no gets one more go if there's a call left, and it can't be looked at again, so it says it wasn't
       const next = fixed && calls < 3 ? await fixed(`A picture of that movement was looked at and it is wrong: ${JSON.stringify(String(out.wrong || '').slice(0, 200))}`) : null;
       return next ? done(fits, next, base) : done('none', null);

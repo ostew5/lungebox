@@ -35,7 +35,7 @@ async function lookAt(spec) {
   } finally { b.destroy(); }
 }
 moveKit = async () => ({LB: await loadPerson(), load: loadClip, look: lookAt}); // core/gym.js makes movements with these
-const viewOf = spec => (spec.made ? spec.made.view : clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view);
+const viewOf = spec => viewFor(spec);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const PAGE = '#000000', CARD = '#1c1c1e';
