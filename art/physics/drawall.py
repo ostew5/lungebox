@@ -3,9 +3,9 @@ import sys,numpy as np,colorsys
 from PIL import Image
 d=np.load(sys.argv[1]);z=np.load(sys.argv[2]);rng=np.random.default_rng(0);P=[];N=[];K=[]
 import torch
-from body import Body,group,turn_axis,ELB
-j=int(sys.argv[4]) if len(sys.argv)>4 else 0;s=Body.__new__(Body);D=torch.float64;s.dev='cpu';s.t=lambda a:torch.as_tensor(np.array(a),dtype=D);s.I=torch.eye(3,dtype=D);G=np.array([group(str(b)) for b in z['bones']]);s.joints(z,G);s.J={k:s.t(v) for k,v in s.J.items()};s.ELB=s.t(ELB);s.Ax=s.t(turn_axis());s.Lx=s.t([[0,0,0],[0,0,-1],[0,1,0.]])
-q=np.r_[d['now'][j],np.zeros(6)][:6] if len(d['now'][j])<6 else d['now'][j];f=s.frames(s.t([q[0]]),s.t([q[1:]]));f={k:(a[0].numpy(),b[0].numpy()) for k,(a,b) in f.items()};home=lambda v:(v-f[4][1])@f[4][0]   # seen from the chest
+from body import Body,group,spine,turn_axis,ELB
+j=int(sys.argv[4]) if len(sys.argv)>4 else 0;s=Body.__new__(Body);D=torch.float64;s.dev='cpu';s.t=lambda a:torch.as_tensor(np.array(a),dtype=D);s.I=torch.eye(3,dtype=D);q=d['now'][j];q=np.r_[q,np.zeros(8)][:8];s.back=bool(q[6:].any());G=np.array([(spine if s.back else group)(str(b)) for b in z['bones']]);s.joints(z,G);s.J={k:s.t(v) for k,v in s.J.items()};s.ELB=s.t(ELB);s.Ax=s.t(turn_axis());s.Lx=s.t([[0,0,0],[0,0,-1],[0,1,0.]])
+f=s.frames(s.t([q[0]]),s.t([q[1:]]));f={k:(a[0].numpy(),b[0].numpy()) for k,(a,b) in f.items()};home=lambda v:(v-f[4][1])@f[4][0]   # seen from the chest
 MV=[home(d[f'x{i}'][j].astype(float)) for i in range(len(d['names']))];BV=[home(z[f'bv{i}'].astype(float)@f[g][0].T+f[g][1]) for i,g in enumerate(G)];bb=np.concatenate(MV+BV);lo,hi=bb.min(0),bb.max(0);S=2300/(hi[1]-lo[1]);H=2400
 def add(v,f,c):
     a,b,q=v[f[:,0]],v[f[:,1]],v[f[:,2]];n=np.cross(b-a,q-a);A=np.linalg.norm(n,axis=1);n/=A[:,None]+1e-15;k=np.maximum(1,np.ceil(A/2*S*S*2.5).astype(int));t=np.repeat(np.arange(len(f)),k);u=rng.random((len(t),2));u=np.where(u.sum(1,keepdims=True)>1,1-u,u)

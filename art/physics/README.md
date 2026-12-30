@@ -134,5 +134,10 @@ Muscles pinned only to the chest, spine or head move with the chest; the forearm
 `all-muscles-solid.npz` (238 parts, 2.2 million tets) settled at rest to 2.5% in 69 minutes on the RTX 4070, 11.3 GB of the card's 12.3 with the rest
 of the PC. `drawall.py` draws it. A few thin strands sprang loose; `attach.py` now holds dead-end strands where they lie on bone (not rerun).
 `body.py` has a hip, knee, ankle and wrist (`BEND=90,90,0,0`), with middles found from the bones' shapes. The kneecap turns with the shin. Toes and
-fingers don't bend, and the spine is one piece. Calf muscles end on group 9, the top of the heel's tendon, which the heel pulls along.
-Bending the leg with muscles on is not yet run to the end.
+fingers don't bend. Calf muscles end on group 9, the top of the heel's tendon, which the heel pulls along.
+Two more numbers bend the back and neck forward (`BEND=90,90,0,0,45,30`): the rib cage stays one piece, and the five lumbar and seven neck vertebrae,
+pelvis and head each turn, sharing the bend by White and Panjabi's typical ranges (from memory). Only then is the trunk split into pieces (`spine()`), so other runs are unchanged.
+Only the right half is modelled, so sheets that meet their mirror image at the front are held to the middle plane, free to slide in it.
+The leg (43 muscles) reached 67.5 degrees of hip and knee, then stalled. Three causes, all fixed: wide attachments reaching across the knee; the
+tensor fasciae latae riding with the shin; and the gentle hold that keeps slack bellies in place pulling them to where they stood before the leg bent, which bowed the calf
+out by 8 cm. It now holds a belly to the limb it lies along (`lies()`). The run to 90 with these is not in yet.
