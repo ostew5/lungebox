@@ -1,6 +1,9 @@
 'use strict';
 if (typeof GROUPS === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {GROUPS: require('./strength.js').GROUPS});
 if (typeof todayLine === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {todayLine: require('./nutrition.js').todayLine});
+if (typeof LungeClips === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') require('./clips.js');
+/** The imported movement a spec names, once its file is here. Until then, or without one, the movements below are used. */
+const clipOf = spec => (spec && spec.clip && LungeClips.has(spec.clip) ? spec.clip : null);
 /* Exercise pictures from a small description. A description names one of the movements below plus the load, grip and bench.
    The same description always gives the same picture: every joint is worked out here, none by the AI.
 
@@ -282,7 +285,7 @@ function cleanSpec(x) {
   const parts = l => [...new Set((Array.isArray(l) ? l : []).filter(m => GROUPS.includes(m)))];
   if (x.load === 'handles') x = {...x, movement: {seated_row: 'machine_row', curl: 'preacher_curl'}[x.movement] || x.movement}; // answers saved before machines had their own
   const main = parts(x.main).slice(0, 3);
-  return {movement: x.movement, load: pick(x.load, LOADS, 'none'), bench: pick(x.bench, BENCHES, 'default'), grip: pick(x.grip, GRIPS, 'normal'), palms_in: x.palms_in === true, main, helping: parts(x.helping).filter(m => !main.includes(m)).slice(0, 5)};
+  return {...(typeof x.clip === 'string' && /^[a-z0-9-]{1,80}$/.test(x.clip) ? {clip: x.clip} : {}), movement: x.movement, load: pick(x.load, LOADS, 'none'), bench: pick(x.bench, BENCHES, 'default'), grip: pick(x.grip, GRIPS, 'normal'), palms_in: x.palms_in === true, main, helping: parts(x.helping).filter(m => !main.includes(m)).slice(0, 5)};
 }
 
 /** A direction part way between two, turning at an even rate. */
@@ -302,6 +305,7 @@ function moveFor(spec) {
 }
 /** Every joint at t, 0 to 1. */
 function solvePose(spec, t) {
+  if (clipOf(spec)) return LungeClips.pose(spec.clip, t, {VEC, LIMB, bendTo});
   const {m, s, e, via} = moveFor(spec);
   let base = m.base || {};
   const still = [m, s, e].every(o => (!o.f || o.f === POSE_STAND.f) && (!o.p || o.p[1] > 0.9) && !o.f2);
@@ -355,6 +359,7 @@ function solvePose(spec, t) {
 /** How the hands sit for this exercise, beyond what the load says. Laid over LungeBody.hands(spec). With nothing drawn in them, for a machine or a
  *  cable, they're left lightly closed as if gripping. */
 function handOpts(spec, t = 0) {
+  if (clipOf(spec)) { const J = solvePose(spec, t); return {left: J.grips[0], right: J.grips[1], look: J.look, hands: undefined, axis: undefined}; }
   const m = spec.movement, L = spec.load, o = {}, X = [1, 0, 0], Z = [0, 0, 1], curl = /curl$/.test(m) && !/leg|nordic|wrist/.test(m);
   if (L === 'cable_bar' || L === 'cable_rope' || L === 'handles') o.grip = 0.75;
   if (curl && m !== 'reverse_curl') Object.assign(o, spec.palms_in ? {hands: 'in', axis: Z} : {hands: 'under', axis: X});
@@ -411,6 +416,8 @@ soft = 0.07; add(at(J.neck, 0, 0.13, 0.04), 0.056, at(J.neck, 0, 0.15, 0.042), 0
 /** What's drawn besides the body: only real free weights, the bars you hang from or dip between, and a plain support wherever the body would
  *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark plate}. Boxes turn about the x axis only. */
 function gearShapes(spec, J) {
+  // an imported movement keeps only the weight in its hands from here: its bench, rack or machine comes with the movement
+  if (J.grips) return /^(barbell|dumbbells|dumbbell|kettlebell)$/.test(spec.load) ? gearShapes({...spec, clip: undefined, bench: 'default'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
   const g = [], X = [1, 0, 0], [R, Lf] = J.side, mv = spec.movement, {m} = moveFor(spec), rod = (a, b, r, c = 0) => g.push({t: 'rod', a, b, r, c}), disc = (a, ax, r, w, c = 2) => g.push({t: 'disc', a, b: VEC.norm(ax), r, w, c}), box = (a, half, ang = 0, c = 1) => g.push({t: 'box', a, b: half, r: ang, c});
   const both = VEC.mix(R.hand, Lf.hand, 0.5), load = spec.load;
   if (mv === 'ab_wheel') { rod(VEC.add(R.hand, X, 0.04), VEC.add(Lf.hand, X, -0.04), 0.014); disc(both, X, 0.1, 0.03); }
@@ -529,4 +536,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};
+if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};
