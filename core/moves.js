@@ -25,7 +25,7 @@ const JOINT_LIMITS = (() => {
     male: {...both, hipExt: 17, hipFlex: 130, kneeFlex: 138, kneeHyper: 1, ankleDorsi: 13, anklePlantar: 55, shoulderFlex: 169, elbowFlex: 145, elbowHyper: 1, pronation: 77, supination: 85}};
 })();
 /* The closest a hand comes to its own shoulder: an elbow folded to about 140 degrees, with the closed hand's length counted. */
-const NEAREST = 0.26;
+const NEAREST = 0.256;
 const LIMB = {thigh: 0.44, shin: 0.43, arm: 0.29, fore: 0.3, low: 0.22, high: 0.28, hip: 0.09, sh: 0.198};
 const POSE_STAND = {a: 0, p: [0, 0.955, 0], f: [0.12, 0.08, 0], k: [0.15, 0, 1]};
 const POSE_SIT = {a: -4, p: [0, 0.52, 0], f: [0.17, 0.08, 0.42], k: [0.1, 1, 0.6]};
@@ -109,6 +109,7 @@ const MOVES = {
 /* Lifting and lowering. Most movements lift on the way from s to e. These lower on the way, so their lift is e to s. */
 for (const m of ['push_up', 'squat', 'front_squat', 'hack_squat', 'dip', 'bench_dip', 'lunge', 'rear_foot_split_squat', 'hip_hinge', 'good_morning', 'single_leg_hinge', 'nordic_curl', 'ab_wheel']) MOVES[m].lowers = true;
 for (const m of ['crunch', 'machine_crunch', 'squat', 'front_squat', 'good_morning', 'swing', 'ab_wheel', 'glute_bridge']) MOVES[m].noGrip = true; // hands by the head, behind the neck or on a handle of one width
+MOVES.pull_up.narrowEl = [0.35, -0.7, 1]; MOVES.pulldown.narrowEl = [0.3, -1, 0.8]; // a close, underhand grip brings the elbows round to the front
 MOVES.carry.even = MOVES.swing.even = true; // walking and swinging have no heavy half
 const REP = {bottom: 0.4, lift: 1.45, top: 0.55, lower: 2};
 const REP_SECS = REP.bottom + REP.lift + REP.top + REP.lower;
@@ -253,7 +254,7 @@ function solvePose(spec, t) {
     // a hand can't come closer to its shoulder than the elbow folds: hands held near it go out wider along the bar
     const d = VEC.sub(hand, sh), need = Math.sqrt(Math.max(0, NEAREST * NEAREST - d[1] * d[1] - d[2] * d[2])), wide = d[0] * x;
     if (!hw) hand = [sh[0] + x * (wide + need + Math.hypot(wide - need, 0.03)) / 2, hand[1], hand[2]];
-    const el = local(get('el', [0.2, 0, -1]), x), arm = bendTo(sh, hand, LIMB.arm, LIMB.fore, el);
+    const el = local(spec.grip === 'narrow' && m.narrowEl || get('el', [0.2, 0, -1]), x), arm = bendTo(sh, hand, LIMB.arm, LIMB.fore, el);
     const hip = VEC.add([LIMB.hip * x + p[0], p[1], p[2]], dir(a), -0.02), f = flip(two('f')), k = flip(two('k', [0.1, 0, 1])), leg = bendTo(hip, f, LIMB.thigh, LIMB.shin, k), toe = two('toe', [0.02, -0.045, 0.135]);
     J.side.push({x, sh, elbow: arm.mid, hand: arm.end, el, hip, knee: leg.mid, foot: leg.end, toe: VEC.add(leg.end, flip(toe)), k});
   }
@@ -304,7 +305,7 @@ function gearShapes(spec, J) {
     const c = spec.movement === 'calf_raise' || spec.movement === 'lunge' || spec.movement === 'rear_foot_split_squat' ? VEC.add(VEC.add(J.neck, J.up, 0.005), J.front, -0.1) : both; barAt(c);
     if (load === 'smith') for (const x of [-0.5, 0.5]) rod([x, 0, c[2]], [x, 2.05, c[2]], 0.018);
   } else if (load === 'dumbbells') {
-    for (const s of J.side) { if (spec.movement === 'one_arm_row' && s.x < 0) continue; const fa = VEC.norm(VEC.sub(s.hand, s.elbow)); let ax = spec.palms_in || Math.abs(fa[1]) > 0.96 && /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(spec.movement) ? [0, 0, 1] : X; ax = VEC.norm(VEC.off(ax, fa)); if (VEC.len(VEC.off(ax, fa)) < 0.2) ax = VEC.norm(VEC.off([0, 1, 0], fa));
+    for (const s of J.side) { if (spec.movement === 'one_arm_row' && s.x < 0) continue; const fa = VEC.norm(VEC.sub(s.hand, s.elbow)); let ax = spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral|swing/.test(spec.movement) ? [0, 0, 1] : X; ax = VEC.norm(VEC.off(ax, fa)); if (VEC.len(VEC.off(ax, fa)) < 0.2) ax = VEC.norm(VEC.off([0, 1, 0], fa));
       rod(VEC.add(s.hand, ax, -0.09), VEC.add(s.hand, ax, 0.09), 0.014); disc(VEC.add(s.hand, ax, -0.1), ax, 0.062, 0.032); disc(VEC.add(s.hand, ax, 0.1), ax, 0.062, 0.032); }
   } else if (load === 'dumbbell') {
     const v = spec.movement === 'front_squat' ? [0, 1, 0] : VEC.norm(VEC.off([0, 1, 0.01], J.front)), c = VEC.add(both, v, -0.05); rod(VEC.add(c, v, -0.09), VEC.add(c, v, 0.09), 0.016); disc(VEC.add(c, v, -0.11), v, 0.075, 0.035); disc(VEC.add(c, v, 0.1), v, 0.075, 0.035);
