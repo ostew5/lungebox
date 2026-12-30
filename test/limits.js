@@ -63,8 +63,8 @@ function sweep(seen, only) {
   for (const movement of only || Object.keys(M.MOVES)) for (const load in M.LOADS) for (const bench in M.BENCHES) for (const grip in M.GRIPS) {
     const spec = M.cleanSpec({movement, load, bench, grip, main: ['Chest']});
     for (const sex of ['female', 'male']) {
-      const R = rigs[sex], opts = {...L.hands(spec), rom: M.JOINT_LIMITS && M.JOINT_LIMITS[sex]};
-      for (let i = 0; i <= 16; i++) { const J = M.solvePose(spec, i / 16), p = L.solve(R, J, opts); seen(movement, spec, i, sex, measure(R, p, J, spec, opts), p, J); }
+      const R = rigs[sex], rom = M.JOINT_LIMITS && M.JOINT_LIMITS[sex];
+      for (let i = 0; i <= 16; i++) { const J = M.solvePose(spec, i / 16), opts = {...L.hands(spec), ...(M.handOpts && M.handOpts(spec, i / 16)), rom}, p = L.solve(R, J, opts); seen(movement, spec, i, sex, measure(R, p, J, spec, opts), p, J); }
     }
   }
 }
