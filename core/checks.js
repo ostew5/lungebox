@@ -123,8 +123,8 @@ const MoveChecks = (() => {
   function stance(spec, frames, name, how, fail) {
     const free = ['barbell', 'smith', 'dumbbells', 'dumbbell', 'kettlebell'].includes(spec.load), rest = spec.made ? spec.made.support : spec.support || 'none';
     const toes = /calf|soleus|tip ?toe|on (your |the )?toes|heel raise|sissy|pogo|jump|hop/i.test(name), split = /split squat|lunge/i.test(name) && !/bulgarian|elevated|box|step|jump/i.test(name);
-    const hinge = free && /deadlift|rdl\b|good morning|squat/i.test(name), braced = /suspension|trx|ring|strap|landmine|assisted|wall|lean|sled|cable|band|nordic|ghd/i.test(name);
-    const floor = /push.?ups?\b|press.?ups?\b|plank/i.test(name) && !/incline|elevated|wall|ring|suspension|trx|stability|ball|box|bench|bar\b|handle|decline|side/i.test(name);
+    const hinge = free && /deadlift|rdl\b|good morning|squat/i.test(name), braced = /suspension|trx|\brings?\b|strap|landmine|assisted|wall|\blean|sled|cable|band|nordic|ghd/i.test(name);
+    const floor = /push.?ups?\b|press.?ups?\b|plank/i.test(name) && !/incline|elevated|wall|\brings?\b|suspension|trx|stability|ball|box|bench|bar\b|handle|decline|side/i.test(name);
     const lying = J => Math.abs(Math.atan2(J.up[2], J.up[1])) * deg;
     for (const [i, {J}] of frames.entries()) {
       const when = WHEN[Math.round(i / (frames.length - 1) * 4)], [a, b] = J.side, low = a.foot[1] < b.foot[1] ? a : b, lean = lying(J);
@@ -134,7 +134,7 @@ const MoveChecks = (() => {
       if (/\bseated\b|\bsitting\b/i.test(name) && !/stand/i.test(name) && Math.max(a.hip[1] - a.knee[1], b.hip[1] - b.knee[1]) > 0.3) fail('posture', `it is done seated but the figure is not sitting ${when}`);
       if (/\blying\b|supine|\bprone\b/i.test(name) && lean < 45) fail('posture', `it is done lying but the figure is upright ${when}`);
       // standing: on the floor, nothing else holding the weight
-      if (rest !== 'none' || floor || braced || /lying|seated|sitting|supine|prone|kneel|hang|pull.?up|chin.?up|\bdips?\b|floor|bench|bridge|thrust|leg curl|back extension|slide|slider|roman|crunch|sit.?up|push.?up|press.?up|plank|parallel|tibialis|doorframe|renegade|run\b/i.test(name)) continue;
+      if (rest !== 'none' || floor || braced || /lying|seated|sitting|supine|prone|kneel|hang|pull.?up|chin.?up|\bdips?\b|floor|bench|bridge|thrust|leg curl|back extension|slide|slider|\broman\b|crunch|sit.?up|push.?up|press.?up|plank|parallel|tibialis|doorframe|renegade|run\b/i.test(name)) continue;
       if (Math.min(...frames.map(f => lying(f.J))) > 70) continue; // a lying movement, whatever it's called
       if (J.p[1] < 0.35 || Math.min(a.knee[1], b.knee[1]) < 0.18 || (spec.made && spec.made.hands === 'fixed')) continue;
       if (low.foot[1] > 0.16 && !toes) fail('planted', `the feet are off the floor ${when}`);
