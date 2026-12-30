@@ -7,8 +7,8 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
  const D=864e5,old={weight:JSON.stringify({entries:{[key(-2)]:81.2,[key(-9)]:80.6},skip:{[key(-3)]:1}}),profile:JSON.stringify({sex:'m',age:24,height:178,weight:81,tape:{neck:38,waist:86},fatLog:{[key(-9)]:{pct:17,method:'tape'}}}),settings:JSON.stringify({goals:{energy_kcal:2800,protein_g:150}}),
   gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]}),workouts:JSON.stringify({list:[{learn:true,id:'h',start:Date.now()-7*D,end:Date.now()-7*D+36e5,title:'Push',type:'strength',from:'hevy',sets:[{ex:'Bench Press (Barbell)',kg:40,reps:10,warm:true},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Bench Press (Barbell)',kg:80,reps:12,warm:false},{ex:'Plank',kg:null,reps:null,secs:60}]}]})};
  const a=app(old),b=JSON.parse(a.F.body);A.equal(b.days[key(-2)].kg,81.2);A.deepEqual(b.days[key(-9)],{kg:80.6,approx:false,fat:{pct:17,method:'tape'},tape:{neck:38,waist:86}});A.equal(b.skip[key(-3)],1);A.equal(a.F.weight,old.weight);
- a.run(`editBody('${key(0)}',{kg:85,approx:true,sleep:7.5,energy:4})`);A(!(key(0) in a.run('weights()')),'an approximate weight must not touch the trend');
- a.run(`editBody('${key(0)}',{kg:null,approx:null,sleep:null,energy:null})`);A(!(key(0) in JSON.parse(a.F.body).days));
+ a.run(`editBody('${key(0)}',{kg:85,approx:true,energy:4})`);A(!(key(0) in a.run('weights()')),'an approximate weight must not touch the trend');
+ a.run(`editBody('${key(0)}',{kg:null,approx:null,energy:null})`);A(!(key(0) in JSON.parse(a.F.body).days));
  // ---- a workout, start to finish
  a.run("startWorkout(null);saveActive({...active,blocks:[newBlock('Bench Press (Barbell)'),newBlock('Plank')]})");
  A.deepEqual(J(a.run("active.blocks[0].sets.map(s=>s.type)")),['warmup','normal','normal']);const h=J(a.run('hintFor(active.blocks[0],1)'));A.equal(h.kg,80);A.equal(h.reps,12);

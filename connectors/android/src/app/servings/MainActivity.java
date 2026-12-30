@@ -77,6 +77,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     Health health;
     private final Extras extras = new Extras(this);
     long healthAsked;
+    int healthHad;
+    boolean sleepAsked;
     private SharedPreferences prefs;
     private File data, photos;
     private byte[] exportData;
@@ -262,7 +264,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (code == PLACE) { if (mayLocate()) look(); else tellPlace("denied", null); return; }
         if (code != HEALTH) { updateCamera(); return; }
         // Android answers at once, without showing anything, after two refusals. Then only its settings can turn this on.
-        if (!"on".equals(health.status()) && System.currentTimeMillis() - healthAsked < 700)
+        if (health.allowed() <= healthHad && System.currentTimeMillis() - healthAsked < 700)
             open(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"), 0);
         tellHealth(null);
     }
@@ -282,6 +284,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         String json = at == null ? "null" : JSONObject.quote("{\"lat\":" + at.getLatitude() + ",\"lon\":" + at.getLongitude() + ",\"acc\":" + Math.round(at.getAccuracy()) + "}");
         js("window.onPlace&&onPlace(" + JSONObject.quote(status) + "," + json + ")");
     }
+
+    void tellSleep(String json) { js("window.onSleep&&onSleep(" + (json == null ? "null" : JSONObject.quote(json)) + ")"); }
 
     void tellHealth(String json) {
         js("window.onHealth&&onHealth(" + JSONObject.quote(health.status()) + "," + (json == null ? "null" : JSONObject.quote(json)) + ")");
@@ -325,6 +329,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         else updateCamera();
         leftAt = 0;
         js("window.onResumeApp&&onResumeApp()");
+        if (sleepAsked) { sleepAsked = false; tellSleep(null); }
     }
 
     @Override protected void onPause() {

@@ -5,7 +5,7 @@ function app(files={},ai=false){
   const F={...files},g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise},found=[],gone=[];g.window=g;
   g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>ai,api(){},takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto:p=>gone.push(p),export:(n,j)=>{g.out=j},assist(){},matches(){},used(){},setKey:()=>true,tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},compose(){},dictate(){},exportFile(){},restore(){},workout(){},locate(){},country:()=>'AU',crash:()=>null};
   g.NativeReminders={takeLogged:()=>'[]'};g.NativeHealth={name:()=>'',status:()=>'none',ask(){},read(){}};
-  vm.createContext(g);for(const f of['connector','foods','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','moves','workout','training','import','coach','xlsx','diary','sport','gym','place','next','data','pick'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
+  vm.createContext(g);for(const f of['connector','foods','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','moves','workout','training','import','coach','xlsx','diary','sleep','sport','gym','place','next','data','pick'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
   g.seen=o=>found.push(o);vm.runInContext("showFind=seen",g);
   return {F,g,found,gone,run:c=>vm.runInContext(c,g)};
 }

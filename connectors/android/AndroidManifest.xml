@@ -15,6 +15,9 @@
   <uses-permission android:name="android.permission.health.READ_WEIGHT"/>
   <uses-permission android:name="android.permission.health.READ_BODY_FAT"/>
   <uses-permission android:name="android.permission.health.READ_HEIGHT"/>
+  <uses-permission android:name="android.permission.health.READ_SLEEP"/>
+  <!-- Only to read when the screen was on, for sleep. Switched on by the person in Android's settings, and read only while the app is open. -->
+  <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
   <!-- Keeps a workout running: the next set in a notification, the rest timer, and reminders to log. The sensor permission is
        only here because Android asks for one alongside this type of service. No sensor is read. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>

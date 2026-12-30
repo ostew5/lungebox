@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import org.json.JSONObject;
@@ -19,6 +20,7 @@ final class Extras {
         web.addJavascriptInterface(new Reminders(), "NativeReminders");
         web.addJavascriptInterface(new Glow(), "NativeGlow");
         web.addJavascriptInterface(new WidgetBridge(), "NativeWidgets");
+        web.addJavascriptInterface(new SleepBridge(), "NativeSleep");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
     }
 
@@ -44,12 +46,33 @@ final class Extras {
         @JavascriptInterface public void add(String which) { Widgets.pin(app, which); }
     }
 
+    final class SleepBridge {
+        @JavascriptInterface public String status() { return Sleep.status(app); }
+        /** Straight to this app's switch where the phone allows it, or else to the list of apps. */
+        @JavascriptInterface public void ask() {
+            app.sleepAsked = true;
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                try { app.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + app.getPackageName()))); }
+                catch (RuntimeException e) { app.open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 0); }
+            } });
+        }
+        @JavascriptInterface public void details() { app.open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())), 0); }
+        @JavascriptInterface public void read(final double from) {
+            app.io.execute(new Runnable() { @Override public void run() {
+                String out = null;
+                try { out = Sleep.read(app, (long) from).toString(); } catch (RuntimeException e) { /* turned off a moment ago: there is just nothing new */ }
+                app.tellSleep(out);
+            } });
+        }
+    }
+
     final class HealthBridge {
         @JavascriptInterface public String name() { return "Health Connect"; }
         @JavascriptInterface public String status() { return app.health.status(); }
         @JavascriptInterface public void ask() {
             app.runOnUiThread(new Runnable() { @Override public void run() {
                 app.healthAsked = System.currentTimeMillis();
+                app.healthHad = app.health.allowed();
                 app.requestPermissions(Health.PERMISSIONS, MainActivity.HEALTH);
             } });
         }

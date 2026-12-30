@@ -9,6 +9,7 @@ takeQueue:()=>{const q=JSON.stringify(queue);queue=[];return q},tab:()=>tabName,
 window.NativeReminders={takeLogged:()=>{const q=JSON.stringify(window.logs||[]);window.logs=[];return q}};
 window.NativeGlow={status:()=>window.gl||'on',ask:()=>calls.push(['glowAsk']),preview:()=>calls.push(['glowTry'])};
 window.NativeWidgets={show:j=>{window.glanced=j},canAdd:()=>true,add:w=>calls.push(['addWidget',w])};
+window.NativeSleep={status:()=>window.ss||'none',ask:()=>calls.push(['sleepAsk']),details:()=>calls.push(['sleepDetails']),read:t=>calls.push(['sleepRead',t])};
 window.NativeHealth={name:()=>'Health Connect',status:()=>window.hs||'none',ask:()=>calls.push(['healthAsk']),read:d=>calls.push(['healthRead',d])};
 '''
 def it(name,q,b,kc,p,c,f,src='label',conf='high',how='2 on the plate, label serving is 1'):

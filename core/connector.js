@@ -64,8 +64,14 @@ const EXTRAS = {
     canAdd: 0,      // -> true if the home screen lets an app offer one
     add: 1,         // ('food', 'workout' or 'morning'): offer it
   },
-  Health: {       // workouts and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
-                  // weights, fat, height or error after read
+  Sleep: {        // when the screen was on, from the log the phone keeps anyway. Nothing may run or wake the phone for this. Calls onSleep(json) after ask (null) and read
+    status: 0,      // -> 'none' if there is no such log, 'ask' if not allowed yet, 'on'
+    ask: 0,         // open the phone's setting for it
+    details: 0,     // open the phone's page about this app, where some phones keep a second lock on that setting
+    read: 1,        // (from, ms) -> [[time, 'on' | 'off' | 'lock' | 'unlock' | 'up' | 'down']] since then, oldest first. Only that: never which apps were used
+  },
+  Health: {       // workouts, sleep and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
+                  // weights, fat, sleep [{start, end, awake, app}], sleepAllowed, height or error after read
     name: 0,        // -> what the person knows it as, such as Health Connect
     status: 0,      // -> 'none' if there is nothing to connect to, 'ask' if not allowed yet, 'on'
     ask: 0, read: 1,  // ask for access, and read the last N days

@@ -41,7 +41,7 @@ function WideExercise({e}) {
 }
 
 /* ---------- export ---------- */
-const EXPORT_PARTS = [['food', 'Food', 'Meals, foods, sources and goals'], ['training', 'Workouts', 'Every set, with weight, reps and effort'], ['body', 'Body', 'Weight, body fat, sleep and energy'], ['strength', 'Strength', 'Each muscle over time']];
+const EXPORT_PARTS = [['food', 'Food', 'Meals, foods, sources and goals'], ['training', 'Workouts', 'Every set, with weight, reps and effort'], ['body', 'Body', 'Weight, body fat, sleep, energy'], ['strength', 'Strength', 'Each muscle over time']];
 const cellText = (c, v) => (v === null || v === undefined || v === '' ? '' : c.t === 'date' ? dayName(v) : c.t === 'datetime' ? new Date(v).toLocaleString(undefined, {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}) : typeof v === 'number' ? v.toLocaleString() : v);
 function ExportForm() {
   const [parts, setParts] = useState(EXPORT_PARTS.map(p => p[0])), [from, setFrom] = useState(''), [to, setTo] = useState(''), [type, setType] = useState('xlsx'), [on, setOn] = useState('Days'), wrong = from && to && from > to, backup = type === 'json';

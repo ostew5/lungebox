@@ -6,7 +6,7 @@ const round = (v, p = 1) => (v === null || v === undefined || !isFinite(v) ? nul
 
 /** A total is unknown, not zero, when no food in it has a number. */
 const sumOf = (items, k) => { const v = items.filter(i => i.per_basis && i.per_basis[k] !== null && i.per_basis[k] !== undefined); return v.length ? round(v.reduce((t, i) => t + i.per_basis[k] * i.quantity, 0)) : null; };
-const EXPORTS = {food: ['Meals', 'Foods', 'Goals'], training: ['Workouts', 'Sets', 'Equipment', 'Muscle maps'], body: ['Body'], strength: ['Strength']};
+const EXPORTS = {food: ['Meals', 'Foods', 'Goals'], training: ['Workouts', 'Sets', 'Equipment', 'Muscle maps'], body: ['Body', 'Sleep'], strength: ['Strength']};
 /** Which part of the export a column of Days or Workouts belongs to. */
 const partOf = (sheet, h) => (sheet === 'Days' ? (/^(date|weekday)$/.test(h) ? '' : /^(workouts|training_|hard_sets|goal_training)/.test(h) ? 'training' : /^(weight_kg|body_fat|sleep|energy_1|soreness)/.test(h) ? 'body' : 'food') : sheet === 'Workouts' && /carbs_|kcal_|since_meal/.test(h) ? 'food' : '');
 /** A last guard on every cell: blank rather than a number that can't be, or anything that isn't a value. Only changes against usual can be below 0. */
@@ -14,7 +14,7 @@ const cleanCell = (v, h) => (v === undefined || (v !== null && typeof v !== 'num
 /** from, to: first and last day to include, or '' for no limit. parts: which of EXPORTS to include, or null for all. */
 function tables(from = '', to = '', parts = null) {
   const keys = allDays().filter(k => k >= from), N = NUTRIENTS, log = Object.fromEntries(trainingLog().map(x => [x.w.id, x])), lifts = training.list.filter(w => isDone(w) && dayKey(new Date(w.start)) >= from); // planned sessions haven't happened
-  const every = [...new Set([...keys, ...Object.keys(body.days).filter(k => k >= from), ...lifts.map(w => dayKey(new Date(w.start)))])].sort();
+  const every = [...new Set([...keys, ...Object.keys({...body.days, ...sleepLog.nights}).filter(k => k >= from), ...lifts.map(w => dayKey(new Date(w.start)))])].sort();
   const c = (h, t, d, w) => ({h, t, d, w});
   const sheet = (name, about, cols, rows) => ({name, about, cols, rows});
   const src = {label: 'label', web: 'web', estimate: 'estimate', usda: 'usda', manual: 'manual'};
@@ -25,7 +25,7 @@ function tables(from = '', to = '', parts = null) {
   every.map(k => { const d = loadDay(k), m = d.meals.filter(x => x.items && x.items.length), b = body.days[k] || {}, ws = lifts.filter(w => dayKey(new Date(w.start)) === k), g = shownGoals(k);
     return [k, keyDate(k).toLocaleDateString('en-AU', {weekday: 'short'}), m.length, ...N.map(n => sumOf(m.flatMap(x => x.items), n.k)), ...N.slice(0, 5).map(n => g[n.k] || null), g.change || null, fuelFor(k).kcal || null, m.length ? m[0].time : null, m.length ? m[m.length - 1].time : null, creatineOf(d) || null,
       ws.length, ws.length ? ws.reduce((s, w) => s + sessionMinutes(w), 0) : null, ws.some(hasSets) ? round(ws.reduce((s, w) => s + volume(w), 0)) : null, ws.some(hasSets) ? ws.reduce((s, w) => s + flatSets(w).filter(x => !x.warm).length, 0) : null, ws.some(w => w.sport) ? ws.reduce((s, w) => s + (w.sport ? sessionLoad(minutesOf(w), w.sport.effort) : 0), 0) : null,
-      b.approx ? null : b.kg, b.fat && b.fat.pct, b.sleep, b.energy, b.soreness]; }));
+      b.approx ? null : b.kg, b.fat && b.fat.pct, round(sleptOn(k)), b.energy, b.soreness]; }));
   const each = keys.flatMap(k => loadDay(k).meals.filter(m => m.items && m.items.length).map(m => ({k, m})));
   const meals = sheet('Meals', 'One row per logged meal.', [c('meal_id', 'text', 'Joins to Foods', 16), c('date', 'date', 'Day eaten', 12), c('time', 'time', 'Time eaten'), c('name', 'text', 'Title', 34), c('description', 'text', 'What was eaten', 46), ...N.map(n => c(n.k, 'num', `${n.name} in the meal`)),
     c('foods', 'int', 'Number of foods'), c('photos', 'int', 'Number of photos'), c('sources', 'text', 'label, web, estimate, usda (food list), manual (typed in), or a mix', 18), c('repeat', 'text', 'yes if copied from an earlier meal'), c('read_by', 'text', 'Claude model', 18), c('note', 'text', 'What you typed or said', 40)],
@@ -47,12 +47,15 @@ function tables(from = '', to = '', parts = null) {
   const power = sheet('Strength', 'Estimated strength of each muscle after each workout, from the strength model.', [c('date', 'date', 'Day', 12), c('muscle', 'text', 'Muscle', 13), c('strength_index', 'num', '100 = a typical beginner of your size. Changes over time mean more than the level'), c('uncertainty_pct', 'num', 'One standard deviation')],
   strengthHistory().filter(x => dayKey(new Date(x.t)) >= from).flatMap(x => x.by.map(m => [dayKey(new Date(x.t)), m.muscle, round(m.index), pc(m.sd)])));
   const T = ['neck', 'waist', 'hip', 'chest', 'arm', 'thigh'];
-  const bodySheet = sheet('Body', 'One row per check-in.', [c('date', 'date', 'Day', 12), c('weight_kg', 'num', 'Weight'), c('approximate', 'text', 'yes if the weight was a rough number'), c('height_cm', 'num', 'Height'), c('body_fat_pct', 'num', 'Body fat'), c('body_fat_method', 'text', 'dexa, tape, calipers, scale or look. Only compare the same method', 16), ...T.map(x => c(`${x}_cm`, 'num', `${x[0].toUpperCase()}${x.slice(1)} measurement`)), c('sleep_hours', 'num', 'Sleep the night before'), c('energy_1_5', 'int', '5 is best'), c('soreness_1_5', 'int', '5 is most sore'), c('note', 'text', 'Your note', 36), ...(cycled() ? [c('period_started', 'text', 'yes on the day a period started, as they noted it'), c('cycle_day', 'int', 'Day of their cycle, as they noted it')] : [])],
-  Object.keys(body.days).filter(k => k >= from).sort().map(k => { const b = body.days[k], tp = b.tape || {}; return [k, b.kg, b.kg ? (b.approx ? 'yes' : 'no') : '', b.height, b.fat && b.fat.pct, b.fat ? b.fat.method : '', ...T.map(x => tp[x]), b.sleep, b.energy, b.soreness, b.note || '', ...(cycled() ? [b.period ? 'yes' : null, b.cycleDay] : [])]; }));
+  const bodySheet = sheet('Body', 'One row per check-in.', [c('date', 'date', 'Day', 12), c('weight_kg', 'num', 'Weight'), c('approximate', 'text', 'yes if the weight was a rough number'), c('height_cm', 'num', 'Height'), c('body_fat_pct', 'num', 'Body fat'), c('body_fat_method', 'text', 'dexa, tape, calipers, scale or look. Only compare the same method', 16), ...T.map(x => c(`${x}_cm`, 'num', `${x[0].toUpperCase()}${x.slice(1)} measurement`)), c('energy_1_5', 'int', '5 is best'), c('soreness_1_5', 'int', '5 is most sore'), c('note', 'text', 'Your note', 36), ...(cycled() ? [c('period_started', 'text', 'yes on the day a period started, as they noted it'), c('cycle_day', 'int', 'Day of their cycle, as they noted it')] : [])],
+  Object.keys(body.days).filter(k => k >= from).sort().map(k => { const b = body.days[k], tp = b.tape || {}; return [k, b.kg, b.kg ? (b.approx ? 'yes' : 'no') : '', b.height, b.fat && b.fat.pct, b.fat ? b.fat.method : '', ...T.map(x => tp[x]), b.energy, b.soreness, b.note || '', ...(cycled() ? [b.period ? 'yes' : null, b.cycleDay] : [])]; }));
+  const SOURCE = {phone: 'phone', health: 'health app', you: 'typed'};
+  const nights = sheet('Sleep', 'One row per night, dated by the day of waking.', [c('date', 'date', 'Day of waking', 12), c('sleep_hours', 'num', 'Hours asleep'), c('asleep_at', 'datetime', 'Start of the night', 17), c('woke_at', 'datetime', 'End of the night', 17), c('times_up', 'int', 'Times the phone was used in the night'), c('source', 'text', 'phone = estimated from when the phone was put down and picked up, health app = a watch or another app, typed = entered by hand', 12)],
+  Object.keys(sleepLog.nights).filter(k => k >= from).sort().map(k => { const n = sleepLog.nights[k]; return [k, round(n.h, 2), n.from, n.to, n.by === 'phone' ? n.woke || 0 : null, SOURCE[n.by]]; }));
   const goalSheet = sheet('Goals', 'Every goal, with the date it was set.', [c('set_on', 'date', 'Day the goal was set', 12), c('nutrient', 'text', 'Column name in Days', 18), c('goal', 'num', 'Daily amount'), c('kind', 'text', 'target = land near it, reach = at least, limit = at most, flex = a guide')],
   ((settings.goalLog || []).length ? settings.goalLog : [{date: today(), goals: settings.goals}]).flatMap(x => N.filter(n => x.goals[n.k]).map(n => [x.date, n.k, round(x.goals[n.k]), n.kind])));
   const wanted = s => !parts || s.name === 'Days' || parts.some(p => EXPORTS[p].includes(s.name));
-  const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, goalSheet].filter(wanted).map(s => {
+  const data = [days, meals, foods, workouts, sets, equip, maps, power, bodySheet, nights, goalSheet].filter(wanted).map(s => {
     const d = s.cols.findIndex(x => x.h === 'date'), keep = s.cols.map((x, i) => i).filter(i => { const p = partOf(s.name, s.cols[i].h); return !parts || !p || parts.includes(p); });
     return {...s, cols: keep.map(i => s.cols[i]), rows: s.rows.filter(r => !to || d < 0 || r[d] <= to).map(r => keep.map(i => cleanCell(r[i], s.cols[i].h)))};
   });
@@ -99,7 +102,7 @@ function askedAbout(question, exercises = []) {
   const muscles = new Set([...words].flatMap(w => BODY_WORDS[w] || []).concat(q.includes('arms') ? BODY_WORDS.arm : []));
   const food = /\b(eat|eating|ate|food|meals?|diet|protein|calories?|kcal|energy|carbs?|fats?|fibre|sugar|sodium|salt|fuel\w*|breakfast|lunch|dinner|snacks?|cut|bulk|deficit|surplus)\b/.test(q);
   const training = hits.length > 0 || muscles.size > 0 || /\b(train\w*|lift\w*|gym|workouts?|sessions?|exercises?|stall\w*|progress\w*|strength|stronger|reps?|sets|load|recover\w*|muscles?|pbs?|prs?|record|push|pull|volume)\b/.test(q);
-  const weighed = /\b(body ?fat|weigh\w*|lean|waist|measure\w*|sleep|sore\w*|tired)\b|my weight/.test(q);
+  const weighed = /\b(body ?fat|weigh\w*|lean|waist|measure\w*|sleep\w*|slept|sore\w*|tired)\b|my weight/.test(q);
   // Nothing in particular named, so a bit of everything.
   const general = !food && !training && !weighed;
   // A short period still gets a fortnight, so there's something to compare it with.
@@ -142,15 +145,15 @@ function snapshot(question = '') {
     `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals, ...(p.sport ? {sport: p.sportName || 'yes', sport_sessions_a_week: p.sport, usual_minutes: p.sportMins || 60} : {})})}`,
     planned.length ? `Planned, not done yet: ${planned.slice(0, 7).map(w => `${at(w)} ${w.title || w.type}, ${sessionMinutes(w)} min`).join('; ')}.` : '',
     whole.length ? `Marked as everything eaten that day: ${dayRuns(whole)}.` : '',
-    `The tables cover ${start} to ${t}. ${first < from ? `There are older records${a.training ? ', only in the monthly bests' : ', not sent'}.` : `Nothing was recorded before ${first}.`}${gaps.length ? `\nNothing logged at all (unknown, not rest days): ${dayRuns(gaps)}.` : ''}`];
+    `The tables cover ${start} to ${t}. ${first < from ? `There are older records${a.training ? ', only in the monthly bests' : ', not sent'}.` : `Nothing was recorded before ${first}.`}${gaps.length ? `\nNothing logged at all (unknown, not rest days)${gaps.some(k => sleptOn(k) !== undefined) ? ', apart from sleep' : ''}: ${dayRuns(gaps)}.` : ''}`];
   // Days, or weeks once that would run to pages.
   const nutrients = !a.food ? ['energy_kcal', 'protein_g'] : NUTRIENTS.slice(0, a.fine ? NUTRIENTS.length : 5).map(n => n.k);
   const varies = h => new Set(days.rows.map(r => r[col(days, h)]).filter(v => v !== null)).size > 1;
   const dayCols = ['date', 'weekday', 'meals_logged', ...nutrients, ...['goal_energy_kcal', 'goal_protein_g'].filter(varies), 'workouts', 'training_minutes', 'training_load', ...(a.training ? ['hard_sets', 'training_volume_kg'] : []), 'weight_kg', 'body_fat_pct', 'sleep_hours', 'energy_1_5', 'soreness_1_5'];
-  const long = a.days > 62, wanted = days.rows.filter(r => logged.has(r[0]) && (!long || a.named.has(r[0])));
+  const long = a.days > 62, wanted = days.rows.filter(r => (logged.has(r[0]) || sleptOn(r[0]) !== undefined) && (!long || a.named.has(r[0])));
   if (long) {
     const weeks = {};
-    for (const r of days.rows.filter(r => logged.has(r[0]))) { const d = keyDate(r[0]); (weeks[shift(r[0], -((d.getDay() + 6) % 7))] = weeks[shift(r[0], -((d.getDay() + 6) % 7))] || []).push(r); }
+    for (const r of days.rows.filter(r => logged.has(r[0]) || sleptOn(r[0]) !== undefined)) { const d = keyDate(r[0]); (weeks[shift(r[0], -((d.getDay() + 6) % 7))] = weeks[shift(r[0], -((d.getDay() + 6) % 7))] || []).push(r); }
     const mean = (rows, h) => { const v = rows.map(r => r[col(days, h)]).filter(x => x !== null && x !== undefined); return v.length ? round(v.reduce((x, y) => x + y, 0) / v.length) : null; }, total = (rows, h) => rows.reduce((s, r) => s + (r[col(days, h)] || 0), 0);
     out.push(csvTable('Weeks (by Monday). Food averages are over days with meals.', ['week', 'days_with_food', 'avg_kcal', 'avg_protein_g', 'workouts', 'hard_sets', 'avg_weight_kg', 'avg_sleep_hours'],
       Object.entries(weeks).map(([k, rows]) => { const fed = rows.filter(r => r[col(days, 'meals_logged')]); return [k, fed.length, mean(fed, 'energy_kcal'), mean(fed, 'protein_g'), total(rows, 'workouts'), total(rows, 'hard_sets'), mean(rows, 'weight_kg'), mean(rows, 'sleep_hours')]; })));

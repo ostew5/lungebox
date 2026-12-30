@@ -213,14 +213,14 @@ const modelled = g => !!g && (g.kind === 'w' || g.kind === 'b') && Object.keys(g
 const extraOn = (g, t) => (g.kind === 'b' ? kgOn(t) * bodyPart(g) : 0);
 /** Reps you had left: the quick question after a set, or RPE. */
 const leftOf = s => (s.left !== null && s.left !== undefined ? {rir: s.left, more: s.left >= 12} : s.rpe ? {rir: 10 - s.rpe, more: s.rpe <= 6} : {rir: null});
-const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: d.sleep, energy: d.energy, soreness: d.soreness}; };
+const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: sleptOn(dayKey(new Date(t))), energy: d.energy, soreness: d.soreness}; };
 const asItems = (blocks, t) => blocks.map(b => { const g = gearOf(b.ex); return modelled(g) ? {ex: b.ex, sets: b.sets.filter(s => s.done !== null && s.reps > 0 && !(s.fast && leftOf(s).rir === null)).map(s => ({load: (s.kg || 0) + extraOn(g, t), reps: s.reps, type: s.type, ...(s.sure ? {sure: true} : {}), ...leftOf(s)}))} : null; }).filter(x => x && x.sets.length);
 const modelSessions = () => tracked().map(w => ({t: w.start, day: dayOf(w.start), items: asItems(blocksOf(w), w.start)})).filter(s => s.items.length).sort((a, b) => a.t - b.t);
 const modelExercises = () => { const p = person(); return Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, {type: g.type || `own ${g.id}`, muscles: g.start, base: baseOf(g, p.kg, p.sex), free: isFree(g)}])); };
 let brainMemo = null, suggestMemo = {};
 /** The model after everything saved so far. Rebuilt only when something it depends on changes. */
 function brain() {
-  const on = [training.list, gear.list, body.days, learned, profile];
+  const on = [training.list, gear.list, body.days, sleepLog.nights, learned, profile];
   if (!brainMemo || on.some((x, i) => x !== brainMemo.on[i])) {
     const m = strengthNow(modelExercises(), learned.shares || {}, modelSessions()), score = scoreModel(m.first);
     // Where it has been a worse guide than simply repeating last time, it steps aside.

@@ -13,7 +13,8 @@ function Tiles() {
   return html`<div class="tiles">
     <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
     <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
-    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
+    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/>
+    <${SleepTile}/></div>`;
 }
 
 /** The figure at the top of Me, coloured by the week's training. */
