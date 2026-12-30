@@ -10,43 +10,59 @@ if (typeof todayLine === 'undefined' && typeof require === 'function' && typeof 
      f  ankle in the room   k  which way the knee points   toe  toes from the ankle   up  shoulder shrug
      h2 hw2 f2 k2 toe2  the left side, where it differs
    Joints between are solved with two-bone IK, so hands always meet the bar and feet stay planted. */
+/* How far the joints of John and Jane go, in degrees. The pose code is free until ten degrees short, then pushes back harder and never gets there.
+   From the CDC Normal Joint Range of Motion Study (Soucie and others, 2011, public data), means for ages 20 to 44: hipExt, hipFlex, kneeFlex, kneeHyper,
+   ankleDorsi, anklePlantar, shoulderFlex, elbowFlex, elbowHyper, pronation, supination.
+   That study did not cover the rest. These are the widely published AAOS norms, not from it: shoulderAbd, shoulderExt, shoulderOut and shoulderIn
+   (turning the upper arm), wristFlex, wristExt, spineFlex, spineExt, neck, hipAbd, hipAdd.
+   The study measured ankles sitting with no weight on them. With the knee bent and body weight on the foot the ankle goes further, about 35 to 40 in the
+   weight-bearing lunge test, so ankleLoaded is used there. A hand with weight on it, as in a push up, also bends back further: wristLoaded.
+   Knees and elbows never go past straight here, so the two hyperextension figures hold by construction. Arm lifting is shoulder joint and shoulder blade
+   together: the blade gives about 38 of it above the way the body was modelled (see girdle in ui/person.js). */
+const JOINT_LIMITS = (() => {
+  const both = {shoulderAbd: 180, shoulderExt: 60, shoulderOut: 90, shoulderIn: 70, wristFlex: 80, wristExt: 70, wristLoaded: 92, spineFlex: 80, spineExt: 25, neck: 45, hipAbd: 45, hipAdd: 30, ankleLoaded: 40, bladeShare: 38};
+  return {female: {...both, hipExt: 18, hipFlex: 134, kneeFlex: 142, kneeHyper: 2, ankleDorsi: 14, anklePlantar: 62, shoulderFlex: 172, elbowFlex: 150, elbowHyper: 5, pronation: 82, supination: 91},
+    male: {...both, hipExt: 17, hipFlex: 130, kneeFlex: 138, kneeHyper: 1, ankleDorsi: 13, anklePlantar: 55, shoulderFlex: 169, elbowFlex: 145, elbowHyper: 1, pronation: 77, supination: 85}};
+})();
+/* The closest a hand comes to its own shoulder: an elbow folded to about 140 degrees, with the closed hand's length counted. */
+const NEAREST = 0.256;
 const LIMB = {thigh: 0.44, shin: 0.43, arm: 0.29, fore: 0.3, low: 0.22, high: 0.28, hip: 0.09, sh: 0.198};
-const POSE_STAND = {a: 0, p: [0, 0.955, 0], f: [0.12, 0.08, 0], k: [0.15, 0, 1]};
+const POSE_STAND = {a: 0, p: [0, 0.97, 0], f: [0.12, 0.08, 0], k: [0.15, 0, 1]};
 const POSE_SIT = {a: -4, p: [0, 0.52, 0], f: [0.17, 0.08, 0.42], k: [0.1, 1, 0.6]};
 const POSE_LIE = {a: -90, p: [0, 0.52, 0], f: [0.24, 0.08, 0.5], k: [0.2, 1, 0.5]};
-const DOWN = [0, -1, -0.35], BACK = {h: [0.1, 0.0, -0.09], el: [0.25, -1, -0.1]};
+const DOWN = [0, -1, -0.35], BACK = {bl: [14, 0], h: [0.34, 0.1, 0.02], el: [0.1, -1, -0.95]};
 
 const MOVES = {
   // pressing
-  bench_press: {about: 'lying press for chest or triceps, any bench angle', base: POSE_LIE, el: [1, -0.55, -0.5], s: {h: [0.12, -0.1, 0.17]}, e: {h: [0.1, 0, 0.59]}, bench: 'flat', view: [40, 22]},
-  machine_chest_press: {about: 'seated chest press machine', base: POSE_SIT, el: [1, -0.3, -0.5], s: {h: [0.12, -0.14, 0.1]}, e: {h: [0.04, -0.1, 0.56]}, bench: 'chair', view: [55, 12]},
-  chest_fly: {about: 'lying dumbbell fly', base: POSE_LIE, el: [1, -0.1, -0.5], s: {h: [0.5, -0.04, 0.12]}, e: {h: [-0.1, 0, 0.56]}, bench: 'flat', view: [25, 28]},
+  bench_press: {about: 'lying press for chest or triceps, any bench angle', base: POSE_LIE, el: [1, -0.55, -0.5], s: {h: [0.12, -0.1, 0.17]}, e: {h: [0.1, 0, 0.6]}, bench: 'flat', bl: [18, -4], view: [40, 22]},
+  machine_chest_press: {about: 'seated chest press machine', base: POSE_SIT, el: [1, -0.3, -0.5], s: {h: [0.12, -0.14, 0.1]}, e: {h: [0.04, -0.1, 0.56]}, bench: 'chair', bl: [12, -3], view: [55, 12]},
+  chest_fly: {about: 'lying dumbbell fly', base: POSE_LIE, el: [1, 0.15, -0.5], s: {h: [0.5, -0.04, 0.12]}, e: {h: [-0.1, 0, 0.56]}, bench: 'flat', bl: [16, -4], view: [25, 28]},
   seated_fly: {about: 'pec deck or seated fly machine', base: POSE_SIT, el: [1, 0, -0.6], s: {h: [0.5, -0.05, 0.15]}, e: {h: [-0.13, -0.05, 0.54]}, bench: 'chair', view: [35, 14]},
   cable_crossover: {about: 'standing cable fly', base: POSE_STAND, a: 12, el: [1, 0.1, -0.5], s: {h: [0.48, 0.06, 0.2]}, e: {h: [-0.14, -0.3, 0.42]}, view: [28, 10]},
-  push_up: {about: 'push up from the floor', el: [1, -0.6, -0.4], f: [0.08, 0.12, -0.89], k: [0, -1, 0.2], toe: [0, -0.09, 0.05], hw: [0.27, 0.05, 0.47], s: {a: 71.3, p: [0, 0.396, -0.035]}, e: {a: 86.7, p: [0, 0.2, 0]}, view: [62, 14]},
-  overhead_press: {about: 'press overhead, standing or seated', base: POSE_STAND, el: [0.5, -1, 0.35], s: {h: [0.08, 0.04, 0.15]}, e: {h: [0.07, 0.58, 0.02]}, view: [32, 8]},
-  dip: {about: 'dip between parallel bars', hw: [0.27, 1.02, 0], el: [0.35, -0.1, -1], k: [0.1, 0, 1], toe: [0, -0.1, -0.08], s: {a: 8, p: [0, 1.09, -0.05], f: [0.07, 0.43, -0.38]}, e: {a: 26, p: [0, 0.79, -0.17], f: [0.07, 0.14, -0.48]}, view: [52, 10]},
-  bench_dip: {about: 'dip with hands on a bench behind', a: 0, hw: [0.21, 0.5, -0.12], el: [0.15, 0, -1], f: [0.12, 0.08, 0.78], k: [0, 1, 0.2], toe: [0, 0.12, 0.06], s: {p: [0, 0.56, 0.08]}, e: {p: [0, 0.28, 0.08]}, view: [62, 12]},
-  press_out: {about: 'standing hold and press away from the chest, such as a Pallof press', base: POSE_STAND, el: [1, -0.6, 0], s: {h: [-0.15, -0.16, 0.18]}, e: {h: [-0.15, -0.12, 0.54]}, view: [45, 10]},
+  push_up: {about: 'push up from the floor', el: [1, -0.6, -0.4], f: [0.08, 0.135, -0.89], k: [0, -1, 0.2], toe: [0, -0.135, -0.02], hw: [0.3, 0.05, 0.47], s: {a: 68, p: [0, 0.46, -0.062]}, e: {a: 86.7, p: [0, 0.23, 0]}, view: [62, 14]},
+  overhead_press: {about: 'press overhead, standing or seated', base: POSE_STAND, el: [1.2, -1, 0.1], s: {h: [0.08, 0.04, 0.15]}, e: {h: [0.095, 0.62, 0.13]}, view: [32, 8]},
+  dip: {about: 'dip between parallel bars', hw: [0.27, 1.02, 0], el: [0.35, -0.1, -1], k: [0.1, 0, 1], toe: [0, -0.135, -0.02], s: {a: 8, p: [0, 1.16, -0.05], f: [0.07, 0.43, -0.38]}, e: {a: 32, p: [0, 0.93, -0.18], f: [0.07, 0.27, -0.48]}, bl: [0, -8], view: [52, 10]},
+  bench_dip: {about: 'dip with hands on a bench behind', a: 0, hw: [0.23, 0.5, -0.12], el: [0.3, 0, -1], f: [0.12, 0.08, 0.78], k: [0, 1, 0.2], toe: [0, 0.056, 0.129], s: {p: [0, 0.56, 0.04]}, e: {p: [0, 0.466, 0.04]}, view: [62, 12]},
+  press_out: {about: 'standing hold and press away from the chest, such as a Pallof press', base: POSE_STAND, el: [1, -0.6, 0], s: {h: [-0.15, -0.16, 0.19]}, e: {h: [-0.15, -0.12, 0.54]}, view: [45, 10]},
   // shoulders
   lateral_raise: {about: 'raise the arms out to the sides', base: POSE_STAND, el: [0.2, 0.1, -1], s: {h: [0.07, -0.57, 0.05]}, e: {h: [0.56, 0.02, 0.1]}, view: [18, 6]},
   front_raise: {about: 'raise straight arms in front', base: POSE_STAND, el: [0.5, 0, -0.6], s: {h: [0, -0.57, 0.1]}, e: {h: [-0.02, 0.02, 0.58]}, view: [58, 8]},
-  rear_delt_fly: {about: 'bent over, raise the arms out behind', base: POSE_STAND, a: 68, p: [0, 0.87, -0.22], el: [0.4, 0, -1], s: {h: [-0.08, 0.12, 0.55]}, e: {h: [0.54, 0.08, 0.12]}, view: [28, 14]},
+  rear_delt_fly: {about: 'bent over, raise the arms out behind', base: POSE_STAND, a: 68, p: [0, 0.87, -0.22], el: [0.8, 0, -0.6], s: {bl: [-4, 0], h: [-0.08, 0.12, 0.55]}, e: {bl: [12, 0], h: [0.54, 0.08, 0.12]}, view: [28, 14]},
   machine_rear_fly: {about: 'seated reverse fly machine, chest on the pad', base: POSE_SIT, a: 4, el: [1, 0, -0.5], s: {h: [-0.12, -0.03, 0.55]}, e: {h: [0.52, -0.03, -0.05]}, bench: 'chest', view: [140, 14]},
-  face_pull: {about: 'pull a rope to the face', base: POSE_STAND, a: -4, el: [1, 0.1, -0.3], s: {h: [-0.14, 0.07, 0.56]}, e: {h: [0.02, 0.13, 0.17]}, view: [132, 12]},
-  upright_row: {about: 'pull a bar straight up to the chest', base: POSE_STAND, el: [1, 0.35, 0.1], s: {h: [-0.05, -0.57, 0.11]}, e: {h: [-0.08, -0.12, 0.16]}, view: [28, 8]},
-  shrug: {about: 'lift the shoulders with straight arms', base: POSE_STAND, el: [0.3, 0, -1], s: {h: [0.06, -0.58, 0.05], up: -0.01}, e: {h: [0.06, -0.58, 0.05], up: 0.075}, view: [155, 8]},
+  face_pull: {about: 'pull a rope to the face', base: POSE_STAND, a: -4, el: [1, 0, -0.3], s: {bl: [-8, 0], h: [-0.14, 0.07, 0.56]}, e: {bl: [14, 0], h: [0.02, 0.13, 0.17]}, view: [132, 12]},
+  upright_row: {about: 'pull a bar straight up to the chest', base: POSE_STAND, el: [1, 0.35, -0.45], s: {h: [-0.05, -0.57, 0.11]}, e: {h: [-0.06, -0.14, 0.2]}, view: [28, 8]},
+  shrug: {about: 'lift the shoulders with straight arms', base: POSE_STAND, el: [0.3, 0, -1], s: {h: [0.06, -0.61, 0.05], up: -0.01}, e: {h: [0.06, -0.61, 0.05], up: 0.075}, view: [155, 8]},
   // pulling
-  pull_up: {about: 'hang from a bar and pull the body up', hw: [0.32, 2.14, 0], el: [1, -0.7, 0], k: [0, 0, 1], toe: [0, -0.1, -0.08], s: {a: 0, p: [0, 1.1, 0], f: [0.07, 0.34, -0.3]}, e: {a: -14, p: [0, 1.46, 0.02], f: [0.07, 0.72, -0.33]}, view: [150, 4]},
-  pulldown: {about: 'seated pulldown from above', base: POSE_SIT, el: [0.7, -1, 0], s: {h: [0.16, 0.56, 0.08]}, e: {a: -16, h: [0.17, 0.0, 0.17]}, bench: 'stool', view: [145, 10]},
-  straight_arm_pulldown: {about: 'push a cable down with straight arms', base: POSE_STAND, a: 22, p: [0, 0.91, -0.1], el: [0.6, 0.3, -0.5], s: {h: [0, 0.18, 0.55]}, e: {h: [0.02, -0.56, 0.13]}, view: [125, 10]},
-  seated_row: {about: 'seated row, cable or machine', a: -3, p: [0, 0.42, 0], f: [0.13, 0.36, 0.8], k: [0.1, 1, 0.1], toe: [0, 0.13, 0.05], el: [0.3, -0.4, -1], s: {a: 10, h: [-0.07, -0.14, 0.56]}, e: {h: [0.0, -0.3, 0.13]}, bench: 'low', view: [122, 14]},
-  bent_over_row: {about: 'bent over, pull a weight to the stomach', base: POSE_STAND, a: 62, p: [0, 0.86, -0.22], el: [0.4, -0.35, -1], s: {hw: [0.24, 0.54, 0.22]}, e: {hw: [0.25, 0.87, 0.1]}, view: [55, 10]},
-  one_arm_row: {about: 'row one dumbbell, other hand on a bench', base: POSE_STAND, a: 72, p: [0, 0.84, -0.24], f: [0.16, 0.08, -0.1], el: [0.15, -0.4, -1], s: {hw: [0.2, 0.44, 0.24]}, e: {hw: [0.2, 0.82, 0.06]}, hw2: [0.16, 0.52, 0.42], view: [48, 14]},
-  chest_supported_row: {about: 'row lying face down on an incline bench', a: 58, p: [0, 0.66, -0.2], f: [0.2, 0.1, -0.68], k: [0, -0.4, 1], toe: [0, -0.07, 0.09], el: [0.45, -0.3, -1], s: {hw: [0.24, 0.4, 0.26]}, e: {hw: [0.26, 0.72, 0.1]}, bench: 'prone', view: [62, 12]},
-  inverted_row: {about: 'hang under a low bar and pull the chest to it', hw: [0.27, 1.05, -0.43], el: [1, -0.5, -0.5], f: [0.1, 0.08, 0.8], k: [0, 1, 0], toe: [0, 0.13, 0.05], s: {a: -72, p: [0, 0.344, -0.018]}, e: {a: -52, p: [0, 0.607, 0.12]}, view: [55, 10]},
-  pullover: {about: 'lying, move a weight from overhead to above the chest', base: POSE_LIE, el: [0.6, 0.6, 0.5], s: {h: [-0.12, 0.5, 0.18]}, e: {h: [-0.12, 0.02, 0.55]}, bench: 'flat', view: [55, 18]},
-  dead_hang: {about: 'hang from a bar', hw: [0.27, 2.14, 0], el: [1, 0, 0], a: 0, p: [0, 1.1, 0], f: [0.07, 0.235, 0], k: [0, 0, 1], toe: [0, -0.11, 0.06], s: {}, e: {}, view: [28, 4]},
+  pull_up: {about: 'hang from a bar and pull the body up', hw: [0.32, 2.14, 0], el: [1, -0.7, 0.35], k: [0, 0, 1], toe: [0, -0.14, 0.02], s: {bl: [0, 8], a: 0, p: [0, 1.105, -0.13], f: [0.07, 0.34, -0.3]}, e: {bl: [12, -10], a: -14, p: [0, 1.46, -0.04], f: [0.07, 0.72, -0.33]}, view: [150, 4]},
+  pulldown: {about: 'seated pulldown from above', base: POSE_SIT, a: -10, el: [0.7, -1, 0], s: {bl: [0, 6], h: [0.16, 0.56, 0.08]}, e: {bl: [12, -8], h: [0.17, 0.0, 0.17]}, bench: 'stool', view: [145, 10]},
+  straight_arm_pulldown: {about: 'push a cable down with straight arms', base: POSE_STAND, a: 22, p: [0, 0.91, -0.1], el: [1, 0.2, -0.4], s: {h: [0, 0.18, 0.55]}, e: {h: [0.02, -0.56, 0.13]}, view: [125, 10]},
+  seated_row: {about: 'seated row, cable or machine', a: -3, p: [0, 0.42, 0], f: [0.13, 0.36, 0.8], k: [0.1, 1, 0.1], toe: [0, 0.13, 0.05], el: [0.3, -0.4, -1], s: {bl: [-10, 0], a: 2, h: [-0.07, -0.14, 0.56]}, e: {bl: [16, -2], h: [0.0, -0.3, 0.13]}, bench: 'low', view: [122, 14]},
+  bent_over_row: {about: 'bent over, pull a weight to the stomach', base: POSE_STAND, a: 62, p: [0, 0.86, -0.22], el: [0.4, -0.35, -1], s: {bl: [-8, 0], hw: [0.24, 0.54, 0.22]}, e: {bl: [14, 0], hw: [0.25, 0.828, 0.115]}, view: [55, 10]},
+  one_arm_row: {about: 'row one dumbbell, other hand on a bench', base: POSE_STAND, a: 72, p: [0, 0.84, -0.24], f: [0.16, 0.08, -0.1], el: [0.15, -0.4, -1], s: {bl: [-8, 0], hw: [0.2, 0.44, 0.24]}, e: {bl: [12, 0], hw: [0.2, 0.778, 0.07]}, hw2: [0.16, 0.52, 0.42], view: [48, 14]},
+  chest_supported_row: {about: 'row lying face down on an incline bench', a: 58, p: [0, 0.66, -0.2], f: [0.2, 0.135, -0.68], k: [0, -0.4, 1], toe: [0, -0.14, 0], el: [0.45, -0.3, -1], s: {bl: [-8, 0], hw: [0.24, 0.4, 0.26]}, e: {bl: [14, 0], hw: [0.26, 0.65, 0.125]}, bench: 'prone', view: [62, 12]},
+  inverted_row: {about: 'hang under a low bar and pull the chest to it', hw: [0.27, 1.05, -0.43], el: [1, -0.9, 0.82], f: [0.1, 0.08, 0.8], k: [0, 1, 0], s: {bl: [-6, 0], toe: [0, 0.088, 0.109], a: -72, p: [0, 0.344, -0.018]}, e: {bl: [14, 0], toe: [0, 0.046, 0.132], a: -52, p: [0, 0.607, 0.12]}, view: [55, 10]},
+  pullover: {about: 'lying, move a weight from overhead to above the chest', base: POSE_LIE, el: [1, 0.3, 0.3], s: {h: [-0.12, 0.5, 0.18]}, e: {h: [-0.12, 0.02, 0.55]}, bench: 'flat', view: [55, 18]},
+  dead_hang: {about: 'hang from a bar', hw: [0.27, 2.14, 0], el: [1, 0, 0], a: 0, p: [0, 1.09, -0.13], f: [0.07, 0.26, 0], k: [0, 0, 1], toe: [0, -0.11, 0.06], s: {}, e: {}, view: [28, 4]},
   // arms
   curl: {about: 'curl standing or seated', base: POSE_STAND, el: DOWN, s: {h: [0.04, -0.57, 0.08]}, e: {h: [0.02, -0.06, 0.2]}, view: [50, 8]},
   preacher_curl: {about: 'curl with the arms on a sloped pad', base: POSE_SIT, a: 14, el: [0, -1, 0.35], s: {h: [-0.04, -0.4, 0.42]}, e: {h: [-0.04, 0.0, 0.32]}, bench: 'preacher', view: [58, 14]},
@@ -54,42 +70,64 @@ const MOVES = {
   overhead_extension: {about: 'straighten the arms overhead from behind the head', base: POSE_STAND, el: [0.25, 1, 0.5], s: {h: [-0.12, 0.13, -0.24]}, e: {h: [-0.12, 0.57, 0.02]}, view: [126, 10]},
   skullcrusher: {about: 'lying, lower a weight to the forehead', base: POSE_LIE, el: [0.2, 0.1, 1], s: {h: [-0.05, 0.28, 0.2]}, e: {h: [-0.03, 0.08, 0.57]}, bench: 'flat', view: [58, 18]},
   kickback: {about: 'bent over, straighten the arms behind', base: POSE_STAND, a: 68, p: [0, 0.87, -0.22], el: [0.05, -1, -0.6], s: {h: [0.02, -0.24, 0.3]}, e: {h: [0.02, -0.57, -0.02]}, view: [58, 12]},
-  carry: {about: 'walk holding weights at the sides', base: POSE_STAND, el: [0.3, 0, -1], h: [0.06, -0.57, 0.04], s: {f: [0.1, 0.08, 0.24], f2: [0.1, 0.13, -0.26], p: [0, 0.9, 0]}, e: {f: [0.1, 0.13, -0.26], f2: [0.1, 0.08, 0.24], p: [0, 0.9, 0]}, view: [40, 8]},
+  carry: {about: 'walk holding weights at the sides', base: POSE_STAND, el: [0.3, 0, -1], h: [0.06, -0.57, 0.04], s: {toe2: [0, -0.123, 0.067], f: [0.1, 0.08, 0.24], f2: [0.1, 0.13, -0.26], p: [0, 0.9, 0]}, e: {toe: [0, -0.123, 0.067], toe2: [0.02, -0.045, 0.135], f: [0.1, 0.13, -0.26], f2: [0.1, 0.08, 0.24], p: [0, 0.9, 0]}, view: [40, 8]},
   // legs
-  squat: {about: 'squat with the bar on the back, or bodyweight', base: POSE_STAND, ...BACK, f: [0.18, 0.08, 0], k: [0.55, 0, 1], s: {a: 4}, e: {a: 42, p: [0, 0.47, -0.29]}, view: [48, 8]},
-  front_squat: {about: 'squat with the weight held in front', base: POSE_STAND, h: [-0.04, 0.0, 0.14], el: [0.15, -0.35, 1], f: [0.18, 0.08, 0], k: [0.55, 0, 1], s: {}, e: {a: 24, p: [0, 0.46, -0.22]}, view: [48, 8]},
-  hack_squat: {about: 'machine squat with the back on a sloped pad', a: -24, h: [0.02, 0.06, 0.12], el: [0.3, -1, 0.3], f: [0.17, 0.12, 0.16], k: [0.3, 0, 1], s: {p: [0, 0.92, -0.17]}, e: {p: [0, 0.57, -0.01]}, bench: 'slope', view: [58, 10]},
-  leg_press: {about: 'push a platform away with the feet, sitting back', a: -48, p: [0, 0.4, 0], h: [0.08, -0.46, 0.1], el: [0.6, 0, -1], k: [0.35, 1, -0.3], toe: [0, 0.1, -0.08], s: {f: [0.15, 0.72, 0.38]}, e: {f: [0.15, 0.93, 0.66]}, bench: 'press', view: [62, 12]},
+  squat: {about: 'squat with the bar on the back, or bodyweight', base: POSE_STAND, ...BACK, f: [0.18, 0.08, 0], k: [0.55, 0, 1], s: {a: 4}, e: {a: 34, b: 8, p: [0, 0.49, -0.28]}, view: [48, 8]},
+  front_squat: {about: 'squat with the weight held in front', base: POSE_STAND, h: [0.06, 0.02, 0.19], el: [0.15, -0.9, 1], f: [0.18, 0.08, 0], k: [0.55, 0, 1], s: {}, e: {a: 24, p: [0, 0.46, -0.22]}, bl: [-4, 4], view: [48, 8]},
+  hack_squat: {about: 'machine squat with the back on a sloped pad', a: -24, h: [0.02, 0.06, 0.15], el: [0.3, -1, 0.3], f: [0.17, 0.12, 0.16], k: [0.3, 0, 1], s: {p: [0, 0.92, -0.17]}, e: {p: [0, 0.57, -0.01]}, bench: 'slope', view: [58, 10]},
+  leg_press: {about: 'push a platform away with the feet, sitting back', a: -48, p: [0, 0.4, 0], h: [0.08, -0.46, 0.1], el: [0.6, 0, -1], k: [0.35, 1, -0.3], s: {toe: [0, 0.122, 0.068], f: [0.15, 0.78, 0.48]}, e: {toe: [0, 0.138, -0.022], f: [0.15, 0.93, 0.66]}, bench: 'press', view: [62, 12]},
   leg_extension: {about: 'seated, straighten the knees', base: POSE_SIT, p: [0, 0.6, 0], a: -10, hw: [0.27, 0.52, 0.02], el: [0.3, 0, -1], k: [0, 1, 0.4], s: {f: [0.1, 0.2, 0.36], toe: [0, 0.02, 0.13]}, e: {f: [0.1, 0.6, 0.86], toe: [0, 0.13, 0.03]}, bench: 'chair', view: [62, 10]},
-  lying_leg_curl: {about: 'lying face down, bend the knees', a: 90, p: [0, 0.62, 0], hw: [0.2, 0.42, 0.72], el: [1, -0.3, 0.2], k: [0, -1, -0.7], s: {f: [0.1, 0.62, -0.86], toe: [0, -0.12, 0]}, e: {f: [0.1, 0.99, -0.28], toe: [0, 0.03, 0.12]}, bench: 'flat', view: [62, 16]},
+  lying_leg_curl: {about: 'lying face down, bend the knees', a: 90, p: [0, 0.62, 0], hw: [0.2, 0.42, 0.72], el: [1, -0.3, 0.2], k: [0, -1, -0.7], s: {f: [0.1, 0.62, -0.86], toe: [0, -0.117, -0.077]}, e: {f: [0.1, 0.99, -0.28], toe: [0, 0.095, -0.103]}, bench: 'flat', view: [62, 16]},
   seated_leg_curl: {about: 'seated, bend the knees under', base: POSE_SIT, p: [0, 0.6, 0], a: -12, hw: [0.27, 0.56, 0.05], el: [0.3, 0, -1], k: [0, 1, 0.4], s: {f: [0.1, 0.6, 0.86], toe: [0, 0.13, 0.03]}, e: {f: [0.1, 0.2, 0.22], toe: [0, -0.04, 0.12]}, bench: 'chair', view: [62, 10]},
-  lunge: {about: 'lunge or split squat, one foot in front', base: POSE_STAND, h: [0.07, -0.57, 0.04], el: [0.3, 0, -1], f: [0.1, 0.08, 0.38], f2: [0.1, 0.17, -0.44], toe2: [0, -0.1, 0.08], k: [0.05, 0, 1], k2: [0, -0.8, 1], s: {p: [0, 0.85, -0.02]}, e: {a: 8, p: [0, 0.5, -0.02]}, view: [60, 8]},
-  rear_foot_split_squat: {about: 'Bulgarian split squat, back foot on a bench', base: POSE_STAND, h: [0.07, -0.57, 0.04], el: [0.3, 0, -1], f: [0.1, 0.08, 0.3], f2: [0.1, 0.55, -0.56], toe2: [0, -0.03, -0.12], k: [0.05, 0, 1], k2: [0, -1, 0.6], s: {p: [0, 0.87, 0.02]}, e: {a: 14, p: [0, 0.52, -0.06]}, view: [60, 8]},
-  step_up: {about: 'step up onto a box', base: POSE_STAND, h: [0.07, -0.57, 0.04], el: [0.3, 0, -1], f: [0.1, 0.48, 0.28], k: [0, 0.4, 1], s: {a: 16, p: [0, 0.9, -0.12], f2: [0.1, 0.1, -0.22]}, e: {a: 2, p: [0, 1.33, 0.22], f2: [0.1, 0.56, -0.06]}, view: [60, 8]},
-  deadlift: {about: 'lift a weight from the floor to standing', base: POSE_STAND, f: [0.13, 0.08, -0.05], k: [0.25, 0, 1], el: [0.3, 0, -1], s: {a: 62, p: [0, 0.53, -0.38], hw: [0.25, 0.235, 0.12]}, e: {a: -1, p: [0, 0.93, -0.03], hw: [0.24, 0.86, 0.1]}, view: [52, 10]},
-  sumo_deadlift: {about: 'deadlift with a very wide stance', base: POSE_STAND, f: [0.4, 0.08, -0.03], k: [1, 0, 0.55], toe: [0.09, -0.045, 0.1], el: [0.2, 0, -1], s: {a: 46, p: [0, 0.47, -0.27], hw: [0.13, 0.24, 0.1]}, e: {a: -1, p: [0, 0.86, -0.02], hw: [0.14, 0.79, 0.1]}, view: [28, 8]},
+  lunge: {about: 'lunge or split squat, one foot in front', base: POSE_STAND, h: [0.07, -0.6, 0.04], el: [0.3, 0, -1], f: [0.1, 0.08, 0.34], f2: [0.1, 0.17, -0.42], k: [0.05, 0, 1], k2: [0, -0.8, 1], s: {toe2: [0, -0.136, 0.032], p: [0, 0.889, -0.02]}, e: {toe2: [0, -0.138, -0.012], a: 8, p: [0, 0.5, -0.02]}, view: [60, 8]},
+  rear_foot_split_squat: {about: 'Bulgarian split squat, back foot on a bench', base: POSE_STAND, h: [0.07, -0.6, 0.04], el: [0.3, 0, -1], f: [0.1, 0.08, 0.3], f2: [0.1, 0.55, -0.465], toe2: [0, -0.03, -0.12], k: [0.05, 0, 1], k2: [0, -1, 0.6], s: {p: [0, 0.87, 0.02]}, e: {a: 14, p: [0, 0.52, -0.06]}, view: [60, 8]},
+  step_up: {about: 'step up onto a box', base: POSE_STAND, h: [0.07, -0.6, 0.04], el: [0.3, 0, -1], f: [0.1, 0.48, 0.28], k: [0, 0.4, 1], s: {a: 16, p: [0, 0.9, -0.12], f2: [0.1, 0.11, -0.22], toe2: [0, -0.108, 0.089]}, e: {a: 2, p: [0, 1.33, 0.22], f2: [0.1, 0.56, -0.06], toe2: [0, -0.123, 0.066]}, view: [60, 8]},
+  deadlift: {about: 'lift a weight from the floor to standing', base: POSE_STAND, f: [0.13, 0.08, -0.05], k: [0.25, 0, 1], el: [0.3, 0, -1], s: {a: 45, b: 4, p: [0, 0.5, -0.18], hw: [0.25, 0.235, 0.12]}, e: {a: -1, p: [0, 0.97, -0.03], hw: [0.24, 0.82, 0.1]}, bl: [4, -4], view: [52, 10]},
+  sumo_deadlift: {about: 'deadlift with a very wide stance', base: POSE_STAND, f: [0.32, 0.08, -0.03], k: [0.6, 0, 0.8], toe: [0.09, -0.045, 0.1], el: [0.2, 0, -1], s: {a: 38, b: 4, p: [0, 0.48, -0.12], hw: [0.13, 0.24, 0.1]}, e: {a: -1, p: [0, 0.93, -0.02], hw: [0.14, 0.79, 0.1]}, bl: [4, -4], view: [28, 8]},
   hip_hinge: {about: 'Romanian deadlift: push the hips back with nearly straight legs', base: POSE_STAND, k: [0.1, 0, 1], el: [0.3, 0, -1], s: {hw: [0.22, 0.86, 0.12]}, e: {a: 74, p: [0, 0.86, -0.28], hw: [0.22, 0.44, 0.14]}, view: [122, 10]},
   good_morning: {about: 'hip hinge with the bar on the back', base: POSE_STAND, ...BACK, k: [0.1, 0, 1], s: {a: 4}, e: {a: 72, p: [0, 0.86, -0.28]}, view: [122, 10]},
-  single_leg_hinge: {about: 'Romanian deadlift on one leg', base: POSE_STAND, k: [0, 0, 1], el: [0.3, 0, -1], f: [0.06, 0.08, 0], s: {hw: [0.22, 0.86, 0.12], f2: [0.1, 0.12, -0.12]}, e: {a: 76, p: [0, 0.88, -0.1], hw: [0.2, 0.5, 0.36], f2: [0.1, 0.95, -0.94], toe2: [0, -0.12, 0.03]}, view: [118, 10]},
-  swing: {about: 'kettlebell swing', base: POSE_STAND, f: [0.2, 0.08, 0], k: [0.3, 0, 1], el: [0.5, 0, -0.6], s: {a: 60, p: [0, 0.78, -0.3], hw: [0.04, 0.62, -0.12]}, e: {a: -2, p: [0, 0.93, 0], hw: [0.04, 1.34, 0.55]}, view: [118, 10]},
-  back_extension: {about: 'hips on a pad, raise the upper body', p: [0, 0.88, 0], f: [0.1, 0.27, -0.61], k: [0, -0.5, 1], h: [-0.24, -0.14, 0.15], el: [1, -0.6, 0], s: {a: 122, b: 12}, e: {a: 45}, bench: 'hyper', view: [60, 10]},
+  single_leg_hinge: {about: 'Romanian deadlift on one leg', base: POSE_STAND, k: [0, 0, 1], el: [0.3, 0, -1], f: [0.06, 0.08, 0], s: {hw: [0.22, 0.86, 0.12], f2: [0.1, 0.12, -0.12], toe2: [0, -0.1, 0.098]}, e: {a: 76, p: [0, 0.88, -0.1], hw: [0.2, 0.5, 0.36], f2: [0.1, 0.82, -0.9], k2: [0, -1, 0.3], toe2: [0, -0.14, -0.022]}, view: [118, 10]},
+  swing: {about: 'kettlebell swing', base: POSE_STAND, f: [0.2, 0.08, 0], k: [0.3, 0, 1], el: [1, -0.4, -0.6], s: {a: 60, p: [0, 0.78, -0.3], hw: [0.04, 0.62, -0.12]}, e: {a: -2, p: [0, 0.93, 0], hw: [0.04, 1.34, 0.55]}, view: [118, 10]},
+  back_extension: {about: 'hips on a pad, raise the upper body', p: [0, 0.88, 0], f: [0.1, 0.27, -0.61], toe: [0, -0.132, 0.045], k: [0, -0.5, 1], h: [-0.24, -0.14, 0.15], el: [1, -0.6, 0], s: {a: 122, b: 12}, e: {a: 45}, bench: 'hyper', view: [60, 10]},
   hip_thrust: {about: 'shoulders on a bench, lift the hips', f: [0.18, 0.08, 0.46], k: [0.25, 1, 0.1], el: [1, 0, -0.4], s: {a: -64, p: [0, 0.23, -0.01], hw: [0.3, 0.37, 0.05]}, e: {a: -91, p: [0, 0.46, 0.03], hw: [0.3, 0.6, 0.05]}, bench: 'behind', view: [62, 8]},
-  glute_bridge: {about: 'on the floor, lift the hips', f: [0.15, 0.08, 0.42], k: [0.1, 1, 0.1], hw: [0.32, 0.05, -0.03], el: [1, 0, 0], s: {a: -90, p: [0, 0.13, 0]}, e: {a: -112, p: [0, 0.34, 0]}, view: [60, 14]},
+  glute_bridge: {about: 'on the floor, lift the hips', f: [0.15, 0.08, 0.42], k: [0.1, 1, 0.1], hw: [0.3, 0.05, 0.12], el: [0.8, 0.1, -0.85], s: {a: -90, p: [0, 0.13, 0]}, e: {a: -112, p: [0, 0.34, 0]}, view: [60, 14]},
   glute_kickback: {about: 'push one leg straight back', base: POSE_STAND, a: 28, p: [0, 0.92, -0.05], hw: [0.2, 1.1, 0.5], el: [0.5, -1, 0], s: {f: [0.1, 0.24, 0.1]}, e: {f: [0.1, 0.45, -0.66], toe: [0, -0.12, 0]}, f2: [0.1, 0.08, 0], toe2: [0.02, -0.045, 0.135], view: [118, 8]},
   hip_abduction: {about: 'seated, push the knees apart', base: POSE_SIT, hw: [0.27, 0.46, 0.02], el: [0.3, 0, -1], s: {f: [0.08, 0.16, 0.42], k: [0, 1, 0.5]}, e: {f: [0.36, 0.16, 0.36], k: [0.45, 1, 0.4]}, bench: 'chair', view: [22, 16]},
   hip_adduction: {about: 'seated, squeeze the knees together', base: POSE_SIT, hw: [0.27, 0.46, 0.02], el: [0.3, 0, -1], s: {f: [0.36, 0.16, 0.36], k: [0.45, 1, 0.4]}, e: {f: [0.08, 0.16, 0.42], k: [0, 1, 0.5]}, bench: 'chair', view: [22, 16]},
-  calf_raise: {about: 'rise onto the toes standing', base: POSE_STAND, h: [0.07, -0.57, 0.04], el: [0.3, 0, -1], k: [0, 0, 1], s: {}, e: {p: [0, 1.02, 0.02], f: [0.12, 0.17, 0.02], toe: [0, -0.13, 0.08]}, view: [142, 8]},
+  calf_raise: {about: 'rise onto the toes standing', base: POSE_STAND, h: [0.07, -0.6, 0.04], el: [0.3, 0, -1], k: [0, 0, 1], s: {}, e: {p: [0, 1.035, 0.02], f: [0.12, 0.17, 0.02], toe: [0, -0.13, 0.08]}, view: [142, 8]},
   seated_calf_raise: {about: 'rise onto the toes seated', base: POSE_SIT, a: 4, h: [-0.06, -0.3, 0.34], el: [0.5, -1, 0], s: {}, e: {f: [0.17, 0.17, 0.43], toe: [0, -0.13, 0.08]}, bench: 'stool', view: [125, 12]},
   // core
-  crunch: {about: 'on the floor, curl the shoulders up', p: [0, 0.13, 0], f: [0.13, 0.08, 0.44], k: [0.1, 1, 0.1], h: [-0.08, 0.12, 0.02], el: [1, 0.3, 0.1], s: {a: -90}, e: {a: -82, b: 42}, view: [60, 14]},
-  machine_crunch: {about: 'seated or kneeling crunch against a machine or cable', base: POSE_SIT, h: [-0.08, 0.1, 0.08], el: [0.6, -0.4, 1], s: {a: -4}, e: {a: 22, b: 34}, bench: 'stool', view: [60, 10]},
-  hanging_leg_raise: {about: 'hang and raise straight legs', a: 0, hw: [0.25, 2.14, 0], el: [1, 0, 0], p: [0, 1.1, 0], k: [0, 0.6, 1], s: {f: [0.07, 0.235, 0.03], toe: [0, -0.11, 0.07]}, e: {a: -14, f: [0.07, 1.2, 0.84], toe: [0, 0.12, 0.05]}, view: [62, 6]},
-  hanging_knee_raise: {about: 'hang and raise bent knees', a: 0, hw: [0.25, 2.14, 0], el: [1, 0, 0], p: [0, 1.1, 0], k: [0, 0.7, 1], s: {f: [0.07, 0.235, 0.03], toe: [0, -0.11, 0.07]}, e: {a: -12, f: [0.07, 0.84, 0.4], toe: [0, -0.05, 0.12]}, view: [62, 6]},
-  ab_wheel: {about: 'kneeling, roll a wheel forward', f: [0.1, 0.1, -0.43], k: [0, -1, 0.7], toe: [0, -0.03, -0.12], el: [0.6, 0, -0.6], s: {a: 68, p: [0, 0.51, -0.02], hw: [0.12, 0.12, 0.62]}, e: {a: 87, p: [0, 0.45, 0.2], hw: [0.12, 0.12, 1.12]}, view: [60, 12]},
-  plank: {about: 'hold a straight body on the forearms', a: 81, p: [0, 0.25, 0], hw: [0.12, 0.05, 0.72], el: [0.2, 0.2, 1], f: [0.08, 0.12, -0.89], k: [0, -1, 0.2], toe: [0, -0.09, 0.05], s: {}, e: {}, view: [62, 12]},
+  crunch: {about: 'on the floor, curl the shoulders up', p: [0, 0.13, 0], f: [0.13, 0.08, 0.44], k: [0.1, 1, 0.1], h: [-0.08, 0.12, 0.02], el: [1, 1.2, 0.5], s: {a: -90}, e: {a: -82, b: 42}, view: [60, 14]},
+  machine_crunch: {about: 'seated or kneeling crunch against a machine or cable', base: POSE_SIT, h: [-0.05, 0.1, 0.1], el: [0.6, -0.4, 1], s: {a: -4}, e: {a: 22, b: 34}, bench: 'stool', view: [60, 10]},
+  hanging_leg_raise: {about: 'hang and raise straight legs', a: 0, hw: [0.25, 2.14, 0], el: [1, 0, 0], p: [0, 1.12, -0.15], k: [0, 0.6, 1], s: {f: [0.07, 0.26, 0.03], toe: [0, -0.11, 0.07]}, e: {a: -10, f: [0.07, 1.2, 0.7], toe: [0, 0.12, 0.05]}, view: [62, 6]},
+  hanging_knee_raise: {about: 'hang and raise bent knees', a: 0, hw: [0.25, 2.14, 0], el: [1, 0, 0], p: [0, 1.12, -0.15], k: [0, 0.7, 1], s: {f: [0.07, 0.26, 0.03], toe: [0, -0.11, 0.07]}, e: {a: -10, f: [0.07, 0.84, 0.26], toe: [0, -0.05, 0.12]}, view: [62, 6]},
+  ab_wheel: {about: 'kneeling, roll a wheel forward', f: [0.1, 0.1, -0.43], k: [0, -1, 0.7], toe: [0, -0.038, -0.117], el: [0.4, -0.2, 0.4], s: {a: 68, p: [0, 0.51, -0.02], hw: [0.12, 0.12, 0.62]}, e: {a: 87, p: [0, 0.45, 0.2], hw: [0.12, 0.12, 1.12]}, view: [60, 12]},
+  plank: {about: 'hold a straight body on the forearms', a: 81, p: [0, 0.25, 0], hw: [0.12, 0.05, 0.72], el: [0.2, 0.2, 1], f: [0.08, 0.135, -0.89], k: [0, -1, 0.2], toe: [0, -0.135, -0.02], s: {}, e: {}, view: [62, 12]},
   wall_sit: {about: 'hold a squat with the back on a wall', a: 0, p: [0, 0.5, -0.42], f: [0.15, 0.08, 0.04], k: [0.1, 1, 0.6], h: [0, -0.36, 0.38], el: [0.4, -1, 0], s: {}, e: {}, bench: 'wall', view: [58, 8]},
   nordic_curl: {about: 'kneeling, lower the whole body forward', f: [0.1, 0.1, -0.42], k: [0, -1, 0.7], toe: [0, -0.04, -0.12], h: [-0.06, -0.24, 0.3], el: [0.5, -1, 0], s: {a: 0, p: [0, 0.52, 0]}, e: {a: 50, p: [0, 0.38, 0.33]}, view: [118, 12]},
 };
+/* Lifting and lowering. Most movements lift on the way from s to e. These lower on the way, so their lift is e to s. */
+for (const m of ['push_up', 'squat', 'front_squat', 'hack_squat', 'dip', 'bench_dip', 'lunge', 'rear_foot_split_squat', 'hip_hinge', 'good_morning', 'single_leg_hinge', 'nordic_curl', 'ab_wheel']) MOVES[m].lowers = true;
+for (const m of ['crunch', 'machine_crunch', 'squat', 'front_squat', 'good_morning', 'swing', 'ab_wheel', 'glute_bridge']) MOVES[m].noGrip = true; // hands by the head, behind the neck or on a handle of one width
+MOVES.pull_up.narrowEl = [0.35, -0.7, 1]; MOVES.pulldown.narrowEl = [0.3, -1, 0.8]; // a close, underhand grip brings the elbows round to the front
+MOVES.carry.even = MOVES.swing.even = true; // walking and swinging have no heavy half
+const REP = {bottom: 0.4, lift: 1.45, top: 0.55, lower: 2};
+const REP_SECS = REP.bottom + REP.lift + REP.top + REP.lower;
+const ramp = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+/** Where a rep is after clock seconds: t for solvePose, and lifted, 0 at the bottom of the lift to 1 at its top.
+ *  A short pause, a lift that starts a little slowly and stops without overshooting, a tiny settle, then a steady lower. */
+function repAt(movement, clock) {
+  const m = MOVES[movement], c = ((clock % REP_SECS) + REP_SECS) % REP_SECS;
+  if (m.even) { const u = (c / REP_SECS) * 2, t = ramp(((u < 1 ? u : 2 - u) - 0.06) / 0.88); return {t, lifted: t}; }
+  let v = c - REP.bottom, x = 0;
+  if (v > 0) {
+    if (v < REP.lift) x = ramp(Math.pow(v / REP.lift, 1.2));
+    else if ((v -= REP.lift) < REP.top) x = 1 - 0.012 * Math.pow(Math.sin(Math.PI * Math.min(1, v / 0.4)), 2);
+    else { const u = (v - REP.top) / REP.lower, r = 0.16; x = 1 - (u < r ? u * u / (2 * r) : u > 1 - r ? 1 - r - (1 - u) * (1 - u) / (2 * r) : u - r / 2) / (1 - r); } // the same speed most of the way down
+  }
+  return {t: m.lowers ? 1 - x : x, lifted: x};
+}
+
 /* Words under the figure: [set up, do, avoid], one line each. General cues, kept conservative. The same movement may be done with different
    equipment, so they don't assume more than the movement itself needs. */
 const MOVE_CUES = {
@@ -197,7 +235,8 @@ function cleanSpec(x) {
 function solvePose(spec, t) {
   const m = MOVES[spec.movement];
   let base = m.base || {};
-  const seated = spec.bench === 'seated' && base === POSE_STAND; if (seated) base = POSE_SIT;
+  const still = [m, m.s || {}, m.e || {}].every(o => (!o.f || o.f === POSE_STAND.f) && (!o.p || o.p === POSE_STAND.p) && !o.f2);
+  const seated = spec.bench === 'seated' && base === POSE_STAND && still; if (seated) base = POSE_SIT;
   const S = {...base, ...m, ...m.s}, E = {...base, ...m, ...m.s, ...m.e};
   if (seated) for (const k of ['p', 'f', 'k', 'a']) { S[k] = POSE_SIT[k]; E[k] = POSE_SIT[k]; }
   const tilt = base === POSE_LIE ? {incline: 32, decline: -14}[spec.bench] || 0 : 0;
@@ -205,14 +244,17 @@ function solvePose(spec, t) {
   const a = (get('a', 0) + tilt) * Math.PI / 180, b = a + get('b', 0) * Math.PI / 180, p = get('p');
   const dir = q => [0, Math.cos(q), Math.sin(q)], fwd = q => [0, -Math.sin(q), Math.cos(q)];
   const mid = VEC.add(p, dir(a), LIMB.low), neck = VEC.add(mid, dir(b), LIMB.high), up = dir(b), front = fwd(b), rise = get('up', 0);
-  const J = {p, mid, neck, up, front, low: fwd(a), lowUp: dir(a), a, b, head: VEC.add(VEC.add(neck, up, 0.2), front, 0.025), side: [], tilt, seated};
+  const J = {p, mid, neck, up, front, blade: get('bl', [0, 0]), low: fwd(a), lowUp: dir(a), a, b, head: VEC.add(VEC.add(neck, up, 0.2), front, 0.025), side: [], tilt, seated};
   const local = (v, x) => VEC.add(VEC.add([v[0] * x, 0, 0], up, v[1]), front, v[2]);
   for (const x of [1, -1]) {
     const two = (k, or) => (x < 0 && (S[k + '2'] !== undefined || E[k + '2'] !== undefined) ? get(k + '2', get(k, or)) : get(k, or)), flip = v => [v[0] * x, v[1], v[2]];
     const sh = VEC.add([LIMB.sh * x + neck[0], neck[1], neck[2]], up, -0.045 + rise);
     let hw = two('hw'), hand;
-    if (hw) { hand = flip(hw); if (S.hw && !S.hw2) hand[0] += GRIPS[spec.grip] * x; } else { const h = two('h', [0.05, -0.55, 0.05]); hand = VEC.add(sh, local([h[0] + GRIPS[spec.grip] * (Math.abs(h[0]) > 0.3 ? 0 : 1), h[1], h[2]], x)); }
-    const el = local(get('el', [0.2, 0, -1]), x), arm = bendTo(sh, hand, LIMB.arm, LIMB.fore, el);
+    if (hw) { hand = flip(hw); if (S.hw && !S.hw2 && !m.noGrip) hand[0] += GRIPS[spec.grip] * x; } else { const h = two('h', [0.05, -0.55, 0.05]); hand = VEC.add(sh, local([h[0] + GRIPS[spec.grip] * (m.noGrip || Math.abs(h[0]) > 0.3 ? 0 : 1), h[1], h[2]], x)); }
+    // a hand can't come closer to its shoulder than the elbow folds: hands held near it go out wider along the bar
+    const d = VEC.sub(hand, sh), need = Math.sqrt(Math.max(0, NEAREST * NEAREST - d[1] * d[1] - d[2] * d[2])), wide = d[0] * x;
+    if (!hw) hand = [sh[0] + x * (wide + need + Math.hypot(wide - need, 0.03)) / 2, hand[1], hand[2]];
+    const el = local(spec.grip === 'narrow' && m.narrowEl || get('el', [0.2, 0, -1]), x), arm = bendTo(sh, hand, LIMB.arm, LIMB.fore, el);
     const hip = VEC.add([LIMB.hip * x + p[0], p[1], p[2]], dir(a), -0.02), f = flip(two('f')), k = flip(two('k', [0.1, 0, 1])), leg = bendTo(hip, f, LIMB.thigh, LIMB.shin, k), toe = two('toe', [0.02, -0.045, 0.135]);
     J.side.push({x, sh, elbow: arm.mid, hand: arm.end, el, hip, knee: leg.mid, foot: leg.end, toe: VEC.add(leg.end, flip(toe)), k});
   }
@@ -263,7 +305,7 @@ function gearShapes(spec, J) {
     const c = spec.movement === 'calf_raise' || spec.movement === 'lunge' || spec.movement === 'rear_foot_split_squat' ? VEC.add(VEC.add(J.neck, J.up, 0.005), J.front, -0.1) : both; barAt(c);
     if (load === 'smith') for (const x of [-0.5, 0.5]) rod([x, 0, c[2]], [x, 2.05, c[2]], 0.018);
   } else if (load === 'dumbbells') {
-    for (const s of J.side) { if (spec.movement === 'one_arm_row' && s.x < 0) continue; const fa = VEC.norm(VEC.sub(s.hand, s.elbow)); let ax = spec.palms_in || Math.abs(fa[1]) > 0.96 && /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(spec.movement) ? [0, 0, 1] : X; ax = VEC.norm(VEC.off(ax, fa)); if (VEC.len(VEC.off(ax, fa)) < 0.2) ax = VEC.norm(VEC.off([0, 1, 0], fa));
+    for (const s of J.side) { if (spec.movement === 'one_arm_row' && s.x < 0) continue; const fa = VEC.norm(VEC.sub(s.hand, s.elbow)); let ax = spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral/.test(spec.movement) ? [0, 0, 1] : X; ax = VEC.norm(VEC.off(ax, fa)); if (VEC.len(VEC.off(ax, fa)) < 0.2) ax = VEC.norm(VEC.off([0, 1, 0], fa));
       rod(VEC.add(s.hand, ax, -0.09), VEC.add(s.hand, ax, 0.09), 0.014); disc(VEC.add(s.hand, ax, -0.1), ax, 0.062, 0.032); disc(VEC.add(s.hand, ax, 0.1), ax, 0.062, 0.032); }
   } else if (load === 'dumbbell') {
     const v = spec.movement === 'front_squat' ? [0, 1, 0] : VEC.norm(VEC.off([0, 1, 0.01], J.front)), c = VEC.add(both, v, -0.05); rod(VEC.add(c, v, -0.09), VEC.add(c, v, 0.09), 0.016); disc(VEC.add(c, v, -0.11), v, 0.075, 0.035); disc(VEC.add(c, v, 0.1), v, 0.075, 0.035);
@@ -365,4 +407,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};
+if (typeof module !== 'undefined') module.exports = {JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};

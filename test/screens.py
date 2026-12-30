@@ -184,6 +184,18 @@ async def main():
     await q.evaluate("([i,t])=>onApi(i,200,t)",[r[0],json.dumps(dict(stop_reason='end_turn',content=[dict(type='text',text=json.dumps(dict(fits='close',movement='machine_chest_press',load='handles',bench='default',grip='normal',palms_in=False)))]))]); await q.wait_for_timeout(600); assert await q.locator('.figure').count()==1 and await q.is_visible('text=/closest movement/'); assert (await J(q,'gear'))['list'][1]['pose']['spec']['movement']=='machine_chest_press'
     await q.click('text=Hide this animation'); await q.wait_for_timeout(50); assert not await q.locator('.figure').count(); await q.evaluate("go({sheets:[]});openSheet('exercise',{name:'Treadmill'})"); await q.wait_for_timeout(60); assert not await q.locator('.figure').count() and not await q.is_visible('text=Make an animation')
     await q.evaluate("go({sheets:[]});openSheet('exercises')"); await q.wait_for_timeout(500); assert await q.locator('canvas.still').count()==1; await shot(q,'mv2',760)
+    # a still is drawn once and kept on the phone: opened again it comes back without any drawing surface being made
+    inked="(()=>{const c=document.querySelector('canvas.still');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()"
+    await q.wait_for_timeout(900); assert await q.evaluate(inked)
+    assert await q.evaluate("new Promise(ok=>{const r=indexedDB.open('lungebox-stills');r.onsuccess=()=>{const n=r.result.transaction('p').objectStore('p').count();n.onsuccess=()=>ok(n.result)}})")==1
+    await q.evaluate("go({sheets:[]});stills.clear();stillPen=null"); await q.wait_for_timeout(60); await q.evaluate("openSheet('exercises')"); await q.wait_for_timeout(600); assert await q.evaluate(inked) and await q.evaluate("stillPen===null")
+    # nothing is drawn under a sheet or while paused, and a lift that's playing draws no more than 30 pictures a second
+    await q.evaluate("(()=>{window.drawn3d=0;const f=WebGLRenderingContext.prototype.drawElements;WebGLRenderingContext.prototype.drawElements=function(...a){drawn3d++;return f.apply(this,a)}})();go({sheets:[]});openSheet('exercise',{name:'Leg Extension'})"); await q.wait_for_timeout(1500)
+    async def pictures(ms): await q.evaluate("drawn3d=0"); await q.wait_for_timeout(ms); return await q.evaluate("drawn3d")
+    assert 0<await pictures(1000)<=34
+    await q.evaluate("openSheet('wsettings')"); await q.wait_for_timeout(400); assert await pictures(600)==0
+    await q.evaluate("closeSheet()"); await q.wait_for_timeout(400); assert await pictures(600)>0
+    await q.click('[aria-label=Pause]'); await q.wait_for_timeout(200); assert await pictures(600)==0
     await q.context.close()
 
     # ---- good to know: comes first, once, and stays in Settings

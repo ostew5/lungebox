@@ -44,8 +44,25 @@ function qslerp(a, b, t) { let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3
 function qarc(a, b) { const d = dot(a, b); if (d < -0.9999) return qaxis(unit(cross(Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], a)), Math.PI); const c = cross(a, b), q = [c[0], c[1], c[2], 1 + d], l = Math.hypot(...q); return q.map(x => x / l); }
 /** The turn that takes axis a (with side direction p) to axis b (with side direction q). */
 function qframe(a, p, b, q) { const s = qarc(a, b), u = unit(off(qrot(s, unit(off(p, a))), b)), v = unit(off(q, b)); return qmul(qaxis(b, Math.atan2(dot(cross(u, v), b), dot(u, v))), s); }
-function bend(a, b, l1, l2, pole) { const d = sub(b, a), ax = unit(d), n = clamp(len(d), Math.abs(l1 - l2) * 1.02 + 0.01, (l1 + l2) * 0.9995), x = (l1 * l1 - l2 * l2 + n * n) / (2 * n), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let q = off(pole, ax); if (len(q) < 1e-4) q = off([0.01, 0.02, 1], ax); return {mid: add(add(a, ax, x), unit(q), y), end: add(a, ax, n)}; }
+function bend(a, b, l1, l2, pole, most) { const d = sub(b, a), ax = unit(d); let n = clamp(len(d), Math.abs(l1 - l2) * 1.02 + 0.01, (l1 + l2) * 0.9995);
+  if (most) { const f = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - n * n) / (2 * l1 * l2), -1, 1)); n = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(soft(f, most * RAD))); }
+  const x = (l1 * l1 - l2 * l2 + n * n) / (2 * n), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let q = off(pole, ax); if (len(q) < 1e-4) q = off([0.01, 0.02, 1], ax); return {mid: add(add(a, ax, x), unit(q), y), end: add(a, ax, n)}; }
 
+const RAD = Math.PI / 180;
+/** Free until 10 degrees short of the limit, then harder and harder to push, and never past it. */
+const soft = (v, max, w = 10 * RAD) => (v <= max - w ? v : max - w + w * Math.tanh((v - max + w) / w));
+/** How far the shoulder blade and collarbone have gone at an arm elevation of E degrees, 0 to 1. Still for the first 30 degrees. */
+const share = E => (E < 20 ? 0 : E < 40 ? (E - 20) * (E - 20) / 40 : E - 30) / 150;
+const HANG_AT = share(44); // the mesh was modelled with its arms 44 degrees out
+/** Where the collarbone and shoulder blade sit for one arm, as turns from the chest. After bone-pin studies (Ludewig 2009, PMC2657311; McClure 2001):
+ *  rest to overhead, the blade turns up about 5 to 50 degrees and tips back -13 to 8, the collarbone lifts 6 to 17, draws back 19 to 39 and rolls 0 to 31.
+ *  hum: direction of the upper arm in the chest's axes. rise: how far the movement shrugs, metres. set: [drawn back, lifted] degrees held on purpose. */
+function girdle(x, hum, rise, set) {
+  const E = Math.acos(clamp(-hum[1], -1, 1)) / RAD, d = share(E) - HANG_AT, f = hum[2], pro = f > 0 ? 16 * f * Math.sin(E * RAD) : 20 * f; // reaching forward slides it round, elbows behind draw it back
+  const back = 20 * d - pro + set[0], lift = 11 * d + 8 * ease(1.9, 3, E * RAD) /* the shrug that finishes a press or starts a hang */ + Math.asin(clamp(rise / 0.15, -0.5, 0.6)) / RAD + set[1], q = (ax, deg) => qaxis(ax, deg * RAD);
+  return {clav: qmul(q([0, 1, 0], back * x), qmul(q([0, 0, 1], lift * x), q([1, 0, 0], -31 * d))),
+    scap: qmul(q([0, 1, 0], (0.6 * (set[0] - pro) + 6 * d) * x), qmul(q(unit([-0.5 * x, 0, 0.87]), 48 * d * x), q(unit([0.87, 0, 0.5 * x]), -21 * d)))};
+}
 // ---------- data
 const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return a; };
 let shared = null;
@@ -55,8 +72,8 @@ function unpack() {
   const n = DATA.verts, B = DATA.bones, I16 = s => new Int16Array(bytes(s).buffer), swap = B.map(b => { const e = b.slice(-1), o = e === 'L' ? 'R' : e === 'R' ? 'L' : ''; const j = o ? B.indexOf(b.slice(0, -1) + o) : -1; return j < 0 ? B.indexOf(b) : j; });
   const f = new Uint16Array(bytes(DATA.index).buffer), index = new Uint16Array(f.length * 2); index.set(f); for (let i = 0; i < f.length; i += 3) { index[f.length + i] = f[i] + n; index[f.length + i + 1] = f[i + 2] + n; index[f.length + i + 2] = f[i + 1] + n; }
   const uv0 = new Uint16Array(bytes(DATA.uv).buffer), uv = new Uint16Array(n * 4); uv.set(uv0); uv.set(uv0, n * 2);
-  const bi = bytes(DATA.bone), bone = new Uint8Array(n * 8), bw = bytes(DATA.weight), weight = new Uint8Array(n * 8); bone.set(bi); weight.set(bw); weight.set(bw, n * 4); for (let i = 0; i < n * 4; i++) bone[n * 4 + i] = swap[bi[i]];
-  const out = {n: n * 2, tris: index.length / 3, index, uv, bone, weight, swap, bodies: {}};
+  const bi = bytes(DATA.bone), bone = new Uint8Array(n * 8), bw = bytes(DATA.weight), weight = new Uint8Array(n * 8); bone.set(bi); weight.set(bw); weight.set(bw, n * 4); const lb = bytes(DATA.lbs), lbs = new Uint8Array(n * 2); lbs.set(lb); lbs.set(lb, n); for (let i = 0; i < n * 4; i++) bone[n * 4 + i] = swap[bi[i]];
+  const out = {n: n * 2, tris: index.length / 3, index, uv, bone, weight, lbs, swap, bodies: {}};
   for (const k of ['male', 'female']) {
     const d = DATA[k], q = I16(d.pos), m = new Int8Array(bytes(d.normal).buffer), P = new Float32Array(n * 6), N = new Float32Array(n * 6), T = new Float32Array(n * 8);
     for (let i = 0; i < n; i++) { const l = Math.hypot(m[i * 3], m[i * 3 + 1], m[i * 3 + 2]); for (let c = 0; c < 3; c++) { P[i * 3 + c] = q[i * 3 + c] / 32767 * d.scale; N[i * 3 + c] = m[i * 3 + c] / l; } }
@@ -71,10 +88,11 @@ function unpack() {
 /** What the pose code needs to know about one body: joints at rest, limb lengths, rest directions of limbs and hands. */
 function rig(name) {
   const B = DATA.bones, J = DATA[name].joints, at = k => J[B.indexOf(k)], r = {B, J, at, parent: DATA.parent, side: {}, id: k => B.indexOf(k)};
+  const depth = i => (i < 0 ? 0 : 1 + depth(DATA.parent[i])); r.order = B.map((b, i) => i).sort((a, b) => depth(a) - depth(b));
   for (const [x, s] of [[1, 'L'], [-1, 'R']]) {
     const f = v => [v[0] * x, v[1], v[2]], H = DATA[name].hand, sh = at('uarm' + s), el = at('fore' + s), wr = at('hand' + s), hip = at('thigh' + s), kn = at('shin' + s), an = at('foot' + s), a1 = unit(sub(el, sh)), a2 = unit(sub(wr, el)), l1 = unit(sub(kn, hip)), l2 = unit(sub(an, kn));
     const across = unit(sub(at('grip1' + s), at('index1' + s))), reach = unit(sub(mix(at('grip1' + s), at('index1' + s), 0.5), wr)), palm = unit(off(f(H.palm), reach));
-    r.side[s] = {x, s, sh, el, wr, hip, kn, an, a1, a2, l1, l2, A1: len(sub(el, sh)), A2: len(sub(wr, el)), L1: len(sub(kn, hip)), L2: len(sub(an, kn)), an1: unit(cross(a1, a2)), ln: unit(cross(unit(sub(an, hip)), [0, 0, -1])), index: unit(sub(at('index3' + s), at('index1' + s))), across, reach, palm, foot: unit(f([0.028, -0.036, 0.146]))};
+    r.side[s] = {x, s, ac: at('scap' + s), sh, el, wr, hip, kn, an, a1, a2, l1, l2, A1: len(sub(el, sh)), A2: len(sub(wr, el)), L1: len(sub(kn, hip)), L2: len(sub(an, kn)), an1: unit(cross(a1, a2)), ln: unit(cross(unit(sub(an, hip)), [0, 0, -1])), index: unit(sub(at('index3' + s), at('index1' + s))), across, reach, palm, foot: unit(f([0.028, -0.036, 0.146]))};
   }
   return r;
 }
@@ -92,29 +110,51 @@ function solve(R, J, opts = {}) {
   const put = (b, q, h) => { const i = R.id(b); Q[i] = q; H[i] = h || add(H[R.parent[i]], qrot(Q[R.parent[i]], sub(R.J[i], R.J[R.parent[i]]))); };
   const qh = basis(J.lowUp, J.low), qc = basis(J.up, J.front), mid = mul(add(R.side.L.hip, R.side.R.hip), 0.5), hipMid = sc(mul(add(S[0].hip, S[1].hip), 0.5));
   put('hips', qh, add(hipMid, qrot(qh, sub(R.at('hips'), mid)))); put('spine1', qslerp(qh, qc, 0.5)); put('chest', qc);
-  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0]), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), 0.6 * lv); }
+  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0]), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), (opts.brace ? 0.1 : 0.6) * lv); }
   if (opts.tilt) hq = qmul(hq, qaxis([0, 0, 1], opts.tilt));
   put('neck', qslerp(qc, hq, 0.45)); put('head', hq);
   for (const j of S) {
     const s = j.x > 0 ? 'L' : 'R', D = R.side[s], o = {...opts, ...(j.x > 0 ? opts.left : opts.right)}, x = j.x;
-    // shoulder girdle: rises as the arm goes up, slides forward as it reaches forward
-    const aim = unit(sub(J.free || o.free ? j.elbow : j.hand, j.sh)), rise = dot(sub(j.sh, J.neck), J.up) + 0.045, phi = Math.acos(clamp(-dot(aim, unit(J.up)), -1, 1)), lift = clamp((phi - 0.82) * 0.24, -0.1, 0.5) + rise * 4.2, pro = clamp(dot(aim, J.front), -1, 1) * 0.2 * Math.sin(phi);
-    put('clav' + s, qmul(qc, qmul(qaxis([0, 0, 1], lift * x), qaxis([0, 1, 0], -pro * x))));
-    const sh = add(H[R.id('clav' + s)], qrot(Q[R.id('clav' + s)], sub(D.sh, R.at('clav' + s)))), J1 = len(sub(j.elbow, j.sh)) / k, J2 = len(sub(j.hand, j.elbow)) / k;
+    // shoulder girdle: the collarbone and shoulder blade follow the upper arm
+    const rom = opts.rom || {}, rise = dot(sub(j.sh, J.neck), J.up) + 0.045, G = girdle(x, qrot(qinv(qc), unit(sub(j.elbow, j.sh))), rise, J.blade || [0, 0]), gr = o.flat ? 0 : GRIP;
+    const J1 = len(sub(j.elbow, j.sh)) / k, J2 = len(sub(j.hand, j.elbow)) / k;
+    put('clav' + s, qmul(qc, G.clav)); const qs = qmul(qc, G.scap), ac = add(H[R.id('clav' + s)], qrot(Q[R.id('clav' + s)], sub(D.ac, R.at('clav' + s))));
+    let sh = add(ac, qrot(qs, sub(D.sh, D.ac)));
+    // a hand on the gear that is just out of reach: the shoulder stretches after it
+    const short = J.free || o.free ? 0 : Math.min(0.07, Math.max(0, len(sub(sc(j.hand), sh)) + 0.004 - (D.A1 + D.A2) * 1.099 - gr)), pull = mul(unit(sub(sc(j.hand), sh)), short);
+    sh = add(sh, pull); put('scap' + s, qs, add(ac, pull));
     const mode = o.hands || 'rest', palmAt = d => { // which way the palm faces when the hand points along d
-      if (o.palm) return o.palm; if (mode === 'rest') return null; const want = mode === 'in' ? [-x, 0, 0] : mul(cross([1, 0, 0], d), mode === 'under' ? -1 : 1), a = o.axis ? (typeof o.axis === 'function' ? o.axis(u2 || d, x) : o.axis) : null;
-      let c = a ? cross(a, d) : want; if (a && dot(c, want) < 0) c = mul(c, -1); c = off(c, d); return len(c) < 0.2 ? null : unit(c); };
-    let el, wr, u1, u2, pole = off(sub(j.elbow, j.sh), unit(sub(j.hand, j.sh))); if (len(pole) < 0.03) pole = j.el || pole;
+      if (o.palm) return o.palm; if (mode === 'rest') return null; const want = mode === 'in' ? mix([-x, 0, 0], mix([0, -1, 0], [0, 0, 1], ease(0.1, 0.5, d[1])) /* raised and out, as in a fly: facing the front */, ease(0.6, 0.9, Math.abs(d[0]))) : mul(cross([1, 0, 0], d), mode === 'under' ? -1 : 1) /* arm out to the side: palm down */, a = o.axis ? (typeof o.axis === 'function' ? o.axis(u2 || d, x) : o.axis) : null;
+      // across the bar, on the side asked for. Where the bar is nearly along that side, leaning to it smoothly beats flipping over
+      let c = want; if (a) { const q = cross(a, d), n = unit(q), t = dot(n, unit(want)) * ease(0.2, 0.6, len(q)); c = add(mul(n, t), unit(want), 1 - Math.abs(t)); }
+      c = off(c, d); const l = len(c); // nearly along the forearm: lean to whatever is left, so there is always a palm to seat the bar in
+      if (l < 0.4) c = add(c, off([0, -0.6, 0.8], d), 0.4 - l); return unit(c); };
+    // the forearm only turns so far: past that the hand stays turned short of square to the bar
+    const turned = (pl, d) => {
+      if (!pl || !rom.pronation || !u1 || o.flat) return pl;
+      const flex = Math.acos(clamp(dot(u1, d), -1, 1)), w = ease(20 * RAD, 45 * RAD, flex); if (!w) return pl;
+      const n0 = mul(unit(cross(u1, d)), x), p = unit(off(pl, d)), mid = (rom.pronation - rom.supination) / 2 * RAD; let a = Math.atan2(dot(cross(n0, p), d), dot(n0, p)) * x;
+      a -= 2 * Math.PI * Math.round((a - mid) / (2 * Math.PI));
+      const keep = w * (1 - ease(155 * RAD, 180 * RAD, Math.abs(a - mid))); // turned right round, which way to stop is a toss-up: don't jump
+      const to = a > 0 ? soft(a, rom.pronation * RAD) : -soft(-a, rom.supination * RAD); return to === a ? pl : qrot(qaxis(d, (to - a) * keep * x), pl);
+    };
+    let el, wr, u1 = null, u2, used = null, pole = off(sub(j.elbow, j.sh), unit(sub(j.hand, j.sh))); if (len(pole) < 0.03) pole = j.el || pole;
     if (J.free || o.free) { u1 = unit(sub(j.elbow, j.sh)); u2 = unit(sub(j.hand, j.elbow)); el = add(sh, u1, D.A1); wr = add(el, u2, D.A2); }
     else {
-      const gr = o.flat ? 0 : GRIP, ks = clamp((J1 + J2 - gr) / (D.A1 + D.A2), 0.86, 1.1), l2 = D.A2 * ks; let to = sc(j.hand); u2 = unit(sub(j.hand, j.elbow));
-      for (let i = 0; i < 3; i++) { const r = o.reach ? unit(o.reach) : u2, pl = o.flat || mode === 'rest' ? null : palmAt(r), t = pl ? add(sc(j.hand), pl, -DEEP) : to, a = o.reach ? bend(sh, add(t, r, -gr), D.A1 * ks, l2, pole) : bend(sh, t, D.A1 * ks, l2 + gr, pole); el = a.mid; u1 = unit(sub(el, sh)); u2 = unit(sub(a.end, el)); wr = add(el, u2, l2); if (!pl) break; }
+      // an arm the movement holds straight locks out on both bodies: its length is taken from the gap the shoulder really leaves
+      const straight = 1 - ease(0.15, 0.45, Math.acos(clamp(dot(unit(sub(j.elbow, j.sh)), unit(sub(j.hand, j.elbow))), -1, 1))), far = len(sub(sc(j.hand), sh));
+      const ks = clamp((Math.max(J1 + J2, far + 0.004) * (1 - straight) + (far - 0.002) * straight - gr) / (D.A1 + D.A2), 0.86, 1.1), l2 = D.A2 * ks, most = rom.elbowFlex; let to = sc(j.hand); u2 = unit(sub(j.hand, j.elbow));
+      // which way the palm faces is settled from the arm reaching straight for the hand; then the arm is eased over to seat the bar just off that palm
+      const arm = (t, r) => { const a = o.reach ? bend(sh, add(t, r, -gr), D.A1 * ks, l2, pole, most) : bend(sh, t, D.A1 * ks, l2 + gr, pole, most); el = a.mid; u1 = unit(sub(el, sh)); u2 = unit(sub(a.end, el)); wr = add(el, u2, l2); };
+      arm(to, o.reach ? unit(o.reach) : u2);
+      used = o.flat || mode === 'rest' ? null : turned(palmAt(o.reach ? unit(o.reach) : u2), o.reach ? unit(o.reach) : u2);
+      if (used) for (let i = 0; i < 4; i++) { const r = o.reach ? unit(o.reach) : u2; arm(add(to, unit(off(used, r)), -DEEP), r); }
     }
     let c = cross(u1, u2); if (len(c) < 0.05) c = cross(u1, mul(unit(off(pole, u1)), -1)); c = unit(c);
-    const qa = qframe(D.a1, D.an1, u1, c), qf = qframe(D.a2, D.an1, u2, c), swing = qmul(qarc(unit(qrot(Q[R.id('clav' + s)], D.a1)), u1), Q[R.id('clav' + s)]), lenA = len(sub(el, sh));
+    const qa = qframe(D.a1, D.an1, u1, c), qf = qframe(D.a2, D.an1, u2, c), swing = qmul(qarc(unit(qrot(qs, D.a1)), u1), qs), lenA = len(sub(el, sh));
     put('uarm' + s, qslerp(swing, qa, 0.5), sh); put('uarmT' + s, qa, add(sh, u1, lenA * len(sub(R.at('uarmT' + s), D.sh)) / D.A1)); put('fore' + s, qf, el);
     // hand
-    const reach = o.reach ? unit(o.reach) : u2, pl = palmAt(reach);
+    const reach = o.reach ? unit(o.reach) : u2, pl = used ? unit(off(used, reach)) : turned(palmAt(reach), reach); // the palm the arm was solved for, so the grip stays put
     const hd0 = o.point ? unit(mix(D.reach, D.index, o.point)) : D.reach, qw = pl ? qframe(hd0, D.palm, reach, pl) : qmul(qarc(qrot(qf, D.reach), reach), qf), wlen = len(sub(wr, el));
     const tw = qmul(qinv(qf), qmul(qarc(reach, u2), qw)); put('foreT' + s, qmul(qf, qslerp([0, 0, 0, 1], tw, 0.6)), add(el, u2, wlen * len(sub(R.at('foreT' + s), D.el)) / D.A2)); put('hand' + s, qw, wr);
     // fingers curl about the line across the knuckles
@@ -124,31 +164,33 @@ function solve(R, J, opts = {}) {
     let q1 = qmul(qaxis(D.reach, 1.42 * fold * x), qaxis(tf, -0.52 * fold)); if (th) { const up = unit(mix(mul(D.across, -1), D.reach, 0.18)); q1 = qslerp(q1, qarc(t0, up), th * 0.9); }
     put('thumb1' + s, qmul(hd, q1)); const bendT = qaxis(tf, 0.55 * fold); put('thumb2' + s, qmul(Q[R.id('thumb1' + s)], th ? qslerp(bendT, [0, 0, 0, 1], th) : bendT)); put('thumb3' + s, qmul(Q[R.id('thumb2' + s)], th ? qaxis(tf, -0.12 * th) : qaxis(tf, 0.7 * fold)));
     // leg
-    const hip = add(H[0], qrot(qh, sub(D.hip, R.at('hips')))), kj = off(sub(j.knee, j.hip), unit(sub(j.foot, j.hip))), kp = len(kj) > 0.02 ? add(unit(kj), unit(j.k), 0.05) : j.k, L = bend(hip, sc(j.foot), D.L1, D.L2, kp), v1 = unit(sub(L.mid, hip)), v2 = unit(sub(L.end, L.mid)), ln = unit(cross(unit(sub(L.end, hip)), mul(unit(off(kp, unit(sub(L.end, hip)))), -1)));
-    const qt = qframe(D.l1, D.ln, v1, ln), qs = qframe(D.l2, D.ln, v2, ln), sw = qmul(qarc(unit(qrot(qh, D.l1)), v1), qh), lt = len(sub(R.at('thighT' + s), D.hip)) / D.L1;
-    put('thigh' + s, qslerp(sw, qt, 0.5), hip); put('thighT' + s, qt, add(hip, v1, D.L1 * lt)); put('shin' + s, qs, L.mid);
-    const td = unit(sub(j.toe, j.foot)), planted = (1 - ease(0.05, 0.22, j.toe[1])) * (1 - ease(0.7, 0.92, Math.abs(td[1]))), hint = unit(add(mul(v2, -(1 - planted)), [0, 1, 0], planted + 0.01)), qft = qframe(D.foot, [0, 1, 0], td, hint);
-    put('foot' + s, qft, L.end); const flat = planted * clamp(Math.asin(clamp(-td[1], -1, 1)) - Math.asin(-D.foot[1]), 0, 1.0); put('toes' + s, qmul(qaxis(unit(cross([0, 1, 0], [td[0], 0, td[2]])), -flat), qft));
+    const hip = add(H[0], qrot(qh, sub(D.hip, R.at('hips')))), kj = off(sub(j.knee, j.hip), unit(sub(j.foot, j.hip))), kp = len(kj) > 0.02 ? add(unit(kj), unit(j.k), 0.05) : j.k, L = bend(hip, sc(j.foot), D.L1, D.L2, kp, rom.kneeFlex), v1 = unit(sub(L.mid, hip)), v2 = unit(sub(L.end, L.mid)), ln = unit(cross(unit(sub(L.end, hip)), mul(unit(off(kp, unit(sub(L.end, hip)))), -1)));
+    const qt = qframe(D.l1, D.ln, v1, ln), qn = qframe(D.l2, D.ln, v2, ln), sw = qmul(qarc(unit(qrot(qh, D.l1)), v1), qh), lt = len(sub(R.at('thighT' + s), D.hip)) / D.L1;
+    put('thigh' + s, qslerp(sw, qt, 0.5), hip); put('thighT' + s, qt, add(hip, v1, D.L1 * lt)); put('shin' + s, qn, L.mid);
+    const td = unit(sub(j.toe, j.foot)), planted = (1 - ease(0.05, 0.22, j.toe[1])) * (1 - ease(0.96, 1, Math.abs(td[1]))), hint = unit(add(mul(v2, -(1 - planted)), [0, 1, 0], planted + 0.01)), qft = qframe(D.foot, [0, 1, 0], td, hint);
+    put('foot' + s, qft, L.end); const flat = planted * clamp(Math.asin(clamp(-td[1], -1, 1)) - Math.asin(-D.foot[1]), 0, 1.35); put('toes' + s, qmul(qaxis(unit(cross([0, 1, 0], [td[0], 0, td[2]])), -flat), qft));
   }
   return {Q, H, k};
 }
 /** How the hands hold what gearShapes draws for this exercise. Give the result to setPose as opts. */
-function hands(spec) {
+function hands(spec) { return {...grips(spec), brace: true}; }
+function grips(spec) {
   const m = spec.movement, L = spec.load || 'none', X = [1, 0, 0], Y = [0, 1, 0.01], Z = [0, 0, 1], curl = /^(curl|preacher_curl)$/.test(m), under = curl || spec.grip === 'narrow' && /^(pull_up|pulldown)$/.test(m), way = under ? 'under' : 'over', bar = {hands: way, axis: X, grip: 1}, inn = {hands: 'in', grip: 1}, open = {hands: 'rest', grip: 0.3}, floor = {flat: true, palm: [0, -1, 0], reach: [0, 0, 1], grip: 0.05};
   if (m === 'push_up') return floor; if (m === 'bench_dip') return {...floor, reach: [0, -0.25, 1], grip: 0.3};
-  if (L === 'dumbbells') { const o = {grip: 1, hands: 'over', axis: f => (spec.palms_in || Math.abs(f[1]) > 0.96 && /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(m) ? Z : X)}; if (spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral|hinge/.test(m)) o.hands = 'in'; else o.hands = way; return m === 'one_arm_row' ? {left: {...o, hands: 'in', axis: spec.palms_in ? Z : X}, right: floor} : o; }
+  if (L === 'dumbbells') { const o = {grip: 1, hands: 'over', axis: X}; if (spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral/.test(m)) { o.hands = 'in'; o.axis = Z; } else o.hands = way; return m === 'one_arm_row' ? {left: {...o, hands: 'in', axis: spec.palms_in ? Z : X}, right: floor} : o; }
   if (m === 'one_arm_row') return {left: inn, right: floor};
   if ((L === 'barbell' || L === 'smith') && /^(calf_raise|lunge|rear_foot_split_squat)$/.test(m)) return open;
   if (L === 'barbell' || L === 'smith' || L === 'cable_bar' || L === 'kettlebell') return bar;
-  if (L === 'cable_rope') return {hands: 'in', grip: 1}; if (L === 'dumbbell') return {hands: 'in', axis: Y, grip: 0.8};
-  if (L === 'handles') return {hands: 'in', grip: 1, axis: f => (Math.abs(f[1]) > 0.8 ? X : Y), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
+  if (m === 'swing') return {hands: 'over', axis: X, grip: 1}; // two hands on one handle, knuckles forward
+  if (L === 'cable_rope') return {hands: 'in', grip: 1}; if (L === 'dumbbell') return {hands: 'in', grip: 0.8};
+  if (L === 'handles' && m !== 'front_squat') return {hands: 'in', grip: 1, axis: f => unit(mix(Y, X, ease(0.65, 0.95, Math.abs(f[1])))), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
   if (/^(pull_up|dead_hang|hanging_|inverted_row|ab_wheel|glute_kickback)/.test(m)) return bar; if (m === 'dip') return {...inn, axis: Z};
   if (/^(leg_|lying_leg|seated_leg|hip_a|hack|squat|good_morning|machine_crunch|plank|front_squat)/.test(m)) return {hands: /^(squat|good_morning)$/.test(m) ? 'over' : 'in', grip: 0.75};
   return open;
 }
 /** Rotation and position per bone, packed as dual quaternions for the shader. */
 function pack(R, p, out) {
-  for (let i = 0; i < R.B.length; i++) { let q = p.Q[i]; const a = R.parent[i]; if (a >= 0) { const r = [out[a * 8], out[a * 8 + 1], out[a * 8 + 2], out[a * 8 + 3]]; if (q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3] < 0) q = q.map(v => -v); } const t = sub(p.H[i], qrot(q, R.J[i])), d = qmul([t[0] / 2, t[1] / 2, t[2] / 2, 0], q); out.set(q, i * 8); out.set(d, i * 8 + 4); }
+  for (const i of R.order) { let q = p.Q[i]; const a = R.parent[i]; if (a >= 0) { const r = [out[a * 8], out[a * 8 + 1], out[a * 8 + 2], out[a * 8 + 3]]; if (q[0] * r[0] + q[1] * r[1] + q[2] * r[2] + q[3] * r[3] < 0) q = q.map(v => -v); } const t = sub(p.H[i], qrot(q, R.J[i])), d = qmul([t[0] / 2, t[1] / 2, t[2] / 2, 0], q); out.set(q, i * 8); out.set(d, i * 8 + 4); }
   return out;
 }
 // ---------- ready poses, in the same form solvePose returns
@@ -165,9 +207,9 @@ function standing(o) {
 const HANG = {up: [0.31, -1, -0.03], fore: [0.2, -1, 0.3], rise: 0}, mixArm = (a, b, t) => ({up: mix(unit(a.up), unit(b.up), t), fore: mix(unit(a.fore), unit(b.fore), t), rise: (a.rise || 0) * (1 - t) + (b.rise || 0) * t});
 const REST = x => ({hands: 'rest', palm: [-0.93 * x, 0.05, -0.32], grip: 0.27, index: 0.2, thumb: 0}), mixHand = (x, b, t) => { const a = REST(x), u = clamp(t, 0, 1), n = k => a[k] + ((b[k] === undefined ? a[k] : b[k]) - a[k]) * u; return {hands: 'rest', palm: mix(a.palm, b.palm || a.palm, u), grip: n('grip'), index: a.index + ((b.index === undefined ? b.grip === undefined ? a.index : b.grip : b.index) - a.index) * u, thumb: n('thumb'), point: (b.point || 0) * u}; };
 /** The arm swings a little past its mark and settles. */
-const land = v => { const t = clamp(v, 0, 1), u = t - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; }, breath = t => 0.003 * Math.sin(t * 1.5);
+const land = v => { const t = clamp(v, 0, 1), u = t - 1; return 1 + 2.4 * u * u * u + 1.4 * u * u; }, breath = t => 0.0022 * Math.sin(t * 1.5);
 /** Proud, easy stand: chest up, weight on the left leg, so that hip rides higher and the shoulders tip the other way. */
-const BASE = {shift: 0.016, hip: -0.045, lean: -0.03, tilt: 0.022, turn: 0, drop: 0.003};
+const BASE = {shift: 0.011, hip: -0.03, lean: -0.032, tilt: 0.015, turn: 0, drop: 0.003};
 const emote = (t, amount, body, arms, holds, cam, tilt) => { const a = ease(0, 1, amount), s = land(amount), r = breath(t), b = {}; for (const k in BASE) { const to = body[k] === undefined ? BASE[k] : body[k]; b[k] = BASE[k] + (to - BASE[k]) * (k === 'drop' ? a : s); } const J = standing({...b, lean: b.lean + r, left: {...mixArm(HANG, arms[0] || HANG, s), rise: r + ((arms[0] || HANG).rise || 0) * a}, right: {...mixArm(HANG, arms[1] || HANG, s), rise: r + ((arms[1] || HANG).rise || 0) * a, aim: (arms[1] || HANG).aim, aimed: a}}); return {J, opts: {left: mixHand(1, holds[0] || {}, a), right: mixHand(-1, holds[1] || {}, a), look: cam, lookAmount: 0.8 + 0.2 * a, tilt: tilt * s}}; };
 const poses = {
   relaxed: (t = 0) => emote(t, 0, {}, [], [], [0, 0, 1], 0),
@@ -180,19 +222,24 @@ const poses = {
   wave: (t = 0, amount = 1, toward = [0, 0, 1]) => { const w = Math.sin(t * 6.2); return emote(t, amount, {shift: 0.02, hip: -0.05, tilt: 0.03, turn: 0.04}, [HANG, {up: [0.78, -0.42 + 0.03 * w, 0.42], fore: [0.16 + 0.30 * w, 1, 0.24]}], [{}, {palm: [0.1, 0, 1], grip: 0.06, index: 0.03}], unit(toward), 0.12 + 0.02 * w); },
 };
 // ---------- shaders
-const BONES = 45;
-const VERT = `attribute float aC;uniform vec4 spin;uniform vec3 slide;varying float vC;
+const BONES = DATA ? DATA.bones.length : 47;
+const VERT = `attribute vec2 aC;uniform vec4 spin;uniform vec3 slide;varying float vC;
 attribute vec3 aP,aN;attribute vec4 aT;attribute vec2 aU;attribute vec4 aB,aW;
 uniform vec4 dq[${BONES * 2}];uniform mat4 VP;uniform float K;
 varying vec3 vN,vT,vB,vP;varying vec2 vU;
 vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
+vec3 at(int i){vec4 q=dq[i],e=dq[i+1];return rot(q,aP)+2.*(q.w*e.xyz-e.w*q.xyz+cross(q.xyz,e.xyz));}
 void main(){
   // dual quaternion skinning: joints keep their volume when they bend and twist
   int a=int(aB.x)*2,b=int(aB.y)*2,c=int(aB.z)*2,d=int(aB.w)*2;vec4 q0=dq[a],q1=dq[b],q2=dq[c],q3=dq[d];
   float w1=aW.y*(dot(q0,q1)<0.?-1.:1.),w2=aW.z*(dot(q0,q2)<0.?-1.:1.),w3=aW.w*(dot(q0,q3)<0.?-1.:1.);
   vec4 r=q0*aW.x+q1*w1+q2*w2+q3*w3,e=dq[a+1]*aW.x+dq[b+1]*w1+dq[c+1]*w2+dq[d+1]*w3;float l=1./length(r);r*=l;e*=l;
   vec3 p=rot(r,aP)+2.*(r.w*e.xyz-e.w*r.xyz+cross(r.xyz,e.xyz));
-  vN=rot(r,aN);vT=rot(r,aT.xyz);vB=cross(vN,vT)*aT.w;vP=p*K;vU=aU;vC=aC;
+  vN=rot(r,aN);vT=rot(r,aT.xyz);
+  // over the shoulder the skin follows its muscles, which pull in straight lines: blend the bones' own places there, not their turns
+  if(aC.y>0.){vec3 lp=aW.x*at(a)+aW.y*at(b)+aW.z*at(c)+aW.w*at(d);
+    p=mix(p,lp,aC.y);vN=normalize(mix(vN,aW.x*rot(q0,aN)+aW.y*rot(q1,aN)+aW.z*rot(q2,aN)+aW.w*rot(q3,aN),aC.y));vT=normalize(mix(vT,aW.x*rot(q0,aT.xyz)+aW.y*rot(q1,aT.xyz)+aW.z*rot(q2,aT.xyz)+aW.w*rot(q3,aT.xyz),aC.y));}
+  vB=cross(vN,vT)*aT.w;vP=p*K;vU=aU;vC=aC.x;
 #ifdef SPLIT
   vec3 o=vec3(spin.z,0.,spin.w);vP-=o;
 #define SP(v) v=vec3(spin.x*v.x+spin.y*v.z,v.y,spin.x*v.z-spin.y*v.x)
@@ -204,13 +251,13 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap;uniform vec3 cut;varying float vC;
+varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap,firm;uniform vec3 cut;varying float vC;
 void main(){
 #ifdef SPLIT
   // looking through the cut at the inside of the far surface: painting it one flat colour closes the half exactly
   if(vC*side<-lap)discard;if(!gl_FrontFacing){gl_FragColor=vec4(cut,1.);return;}
 #endif
-  vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=m.xy*2.-1.;vec3 n0=normalize(vN);
+  vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=(m.xy*2.-1.)*(1.+firm*smoothstep(0.,.12,lp.r));vec3 n0=normalize(vN);
   vec3 n=normalize(normalize(vT)*t.x+normalize(vB)*t.y+n0*sqrt(max(.04,1.-dot(t,t)))),v=normalize(eye-vP);
   float shade=m.z,tone=m.w,meat=1.-smoothstep(.35,.8,tone),nv=max(dot(n,v),0.);
   // colour: crease to belly, then towards tendon; trained groups replace the muscle colour only
@@ -256,13 +303,13 @@ function picture(key, s) {
   if (!pics.has(key)) { const by = bytes(s); pics.set(key, createImageBitmap(new Blob([by], {type: by[0] === 0x89 ? 'image/png' : 'image/webp'}), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'})); }
   clearTimeout(sweep); sweep = setTimeout(() => { for (const p of pics.values()) p.then(im => im.close && im.close(), () => 0); pics.clear(); }, 20000); return pics.get(key);
 }
-/** How far each point of the skin lies in front of (+) or behind (-) the plane that parts front from back when the body stands relaxed. */
+/** Per point: how far it lies in front of (+) or behind (-) the plane that parts front from back when the body stands relaxed, and its share of linear blending. */
 function coronal(g, U, r) {
-  const p = solve(r, ...(q => [q.J, q.opts])(poses.relaxed(0))), n = U.n, out = new Float32Array(n), F = r.B.map((b, i) => qrot(qinv(p.Q[i]), [0, 0, 1])), A = r.J.map((h, i) => { const b = r.B[i], s = b.slice(-1); return /^toes/.test(b) ? r.at('foot' + s) : /^(index|grip)/.test(b) ? r.at('hand' + s) : h; });
+  const p = solve(r, ...(q => [q.J, q.opts])(poses.relaxed(0))), n = U.n, F = r.B.map((b, i) => qrot(qinv(p.Q[i]), [0, 0, 1])), A = r.J.map((h, i) => { const b = r.B[i], s = b.slice(-1); return /^toes/.test(b) ? r.at('foot' + s) : /^(index|grip)/.test(b) ? r.at('hand' + s) : h; });
   r.B.forEach((b, i) => { const s = b.slice(-1), D = r.side[s]; if (!D) { if (b === 'head') A[i] = add(A[i], [0, 0, 1], -0.012); return; } const ax = /^uarm/.test(b) ? D.a1 : /^fore/.test(b) ? D.a2 : /^thigh/.test(b) ? D.l1 : /^shin/.test(b) ? D.l2 : /^(hand|index|grip)/.test(b) ? D.reach : null; if (ax) F[i] = unit(off(F[i], ax)); });
-  const whole = r.B.map(b => /^(hand|thumb|index|grip|foot|toes)/.test(b)); // hands and feet stay whole and go with both halves
-  for (let v = 0; v < n; v++) { let c = 0; for (let k = 0; k < 4; k++) { const w = U.weight[v * 4 + k]; if (!w) continue; const i = U.bone[v * 4 + k]; if (whole[i]) continue; const a = A[i], f = F[i]; c += w * ((g.P[v * 3] - a[0]) * f[0] + (g.P[v * 3 + 1] - a[1]) * f[1] + (g.P[v * 3 + 2] - a[2]) * f[2]); } out[v] = c / 255; }
-  return out;
+  const two = new Float32Array(n * 2), whole = r.B.map(b => /^(hand|thumb|index|grip|foot|toes)/.test(b)); // hands and feet stay whole and go with both halves
+  for (let v = 0; v < n; v++) { let c = 0; for (let k = 0; k < 4; k++) { const w = U.weight[v * 4 + k]; if (!w) continue; const i = U.bone[v * 4 + k]; if (whole[i]) continue; const a = A[i], f = F[i]; c += w * ((g.P[v * 3] - a[0]) * f[0] + (g.P[v * 3 + 1] - a[1]) * f[1] + (g.P[v * 3 + 2] - a[2]) * f[2]); } two[v * 2] = c / 255; two[v * 2 + 1] = U.lbs[v] / 255; }
+  return two;
 }
 
 async function create(canvas, opt = {}) {
@@ -290,6 +337,8 @@ async function create(canvas, opt = {}) {
     setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
     setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
     setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
+    /** 0 to 1: how shortened the working muscles are. */
+    setFirm(v) { st.firm = 0.3 * clamp(+v || 0, 0, 1); return api; },
     setSplit(v) { st.split = clamp(+v || 0, 0, 1); return api; },
     setGear(list) { st.gear = 0; if (list && list.length) { const m = gearMesh(list); st.gearBuf = st.gearBuf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.bufferData(gl.ARRAY_BUFFER, m, gl.DYNAMIC_DRAW); st.gear = m.length / 7; } return api; },
     /** null: the body is scaled so it fits the pose's metres (use this with gear). A number: that scale instead, 1 is the body's own height. */
@@ -325,10 +374,10 @@ async function create(canvas, opt = {}) {
       gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
     }
     gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = geo[st.body];
-    [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 1, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
+    [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 2, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
     if (pick) bind(p, [['ids', ids], ['map', maps[st.body].t]]);
-    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
+    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); gl.uniform1f(p.u('firm'), st.firm || 0); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
     for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
   }
