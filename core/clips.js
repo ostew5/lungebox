@@ -66,7 +66,9 @@ const LungeClips = (() => {
     const low = (k, i) => { const y = along(k, t)[i]; return sunk && went < -0.1 && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - went) < 0.2 ? y - sunk : y; };
     const {draw, lower = 0} = LIFTS[id] || {}, far = draw ? blend(m, 0.5)[6][2] - blend(m, 0)[6][2] : 0, pull = draw ? draw * drawn(m, t) : 0, dip = draw ? lower * drawn(m, t) : 0;
     const held = (k, i) => pull && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - far) < 0.2, near = (k, i) => along(k, t)[i] - (held(k, i) ? pull : 0), under = (k, i) => low(k, i - 1) - (held(k, i) ? dip : 0);
-    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = under(k, 2); v[2] = near(k, 2); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], under(k, 2), near(k, 2)], b: [v[3], under(k, 5), near(k, 5)], r}; })};
+    // a machine's own bar goes where ours rests on the trunk
+    const rack = m.moving.length && rackOf(id), shift = rack ? racked(id, m, t, rack) : [0, 0, 0];
+    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = under(k, 2) + shift[1]; v[2] = near(k, 2) + shift[2]; return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], under(k, 2), near(k, 2)], b: [v[3], under(k, 5), near(k, 5)], r}; })};
   }
   /** One mesh as triangles: metres, three corners each, with a shade. */
   function shape(name) {
@@ -115,17 +117,27 @@ const LungeClips = (() => {
   // hips and ahead: a deadlift starts with the hips this much higher and further forward, so ours doesn't fold past our hip limit. mid: the hands
   // stay this close to mid-foot, so the bar goes straight up. draw: a row finishes with the hands this much nearer, our body being thinner than
   // theirs, so the elbows get behind the ribs; lower: and this much lower, to the stomach.
-  const LIFTS = {'machine-seated-cable-row': {draw: 0.14, lower: 0.06}, 'dumbbell-goblet-squat': {sink: 0.035}, 'barbell-deadlift': {hips: 0.08, ahead: 0.14, mid: 0.11}};
+  const LIFTS = {'machine-seated-cable-row': {draw: 0.14, lower: 0.06}, 'dumbbell-goblet-squat': {sink: 0.035}, 'barbell-squat': {sink: 0.065}, 'smith-machine-squat': {sink: 0.1}, 'front-squat': {sink: 0.065}, 'barbell-deadlift': {hips: 0.08, ahead: 0.14, mid: 0.11}};
   /** How far through its pull a row is at t: 0 with the arms out, 1 with the hands in. */
   function drawn(m, t) {
     if (!m.reach) { const z = m.keys.map(v => v[6][2]); m.reach = [Math.min(...z), Math.max(...z)]; }
     return Math.max(0, Math.min(1, (m.reach[1] - blend(m, t)[6][2]) / (m.reach[1] - m.reach[0] || 1)));
+  }
+  /** How far our racked bar is from where their hands hold theirs. */
+  function racked(id, m, t, rack) {
+    const v = blend(m, t), [, up, front] = axes(v[3]), sink = (LIFTS[id] || {}).sink || 0, down = sink ? sink * depth(m, t) : 0;
+    return [1, 2].reduce((out, c) => { out[c] = v[1][c] + up[c] * (0.045 + rack.u) + front[c] * rack.f - (v[6][c] + v[13][c]) / 2 - (c === 1 ? down : 0); return out; }, [0, 0, 0]);
   }
   /** How far down the hips are at t: 0 standing, 1 at the bottom. */
   function depth(m, t) {
     if (!m.hips) { const y = m.keys.map(v => v[0][1]); m.hips = [Math.min(...y), Math.max(...y)]; }
     return Math.max(0, Math.min(1, (m.hips[1] - blend(m, t)[0][1]) / (m.hips[1] - m.hips[0] || 1)));
   }
+  // Where a bar rests on our body, from the base of the neck: across the upper back, or on the front of the shoulders. u up, f forward, half: from
+  // the middle to each hand. pole: which way the elbow points, [out, up, forward].
+  const RACKS = {back: {u: -0.05, f: -0.078, half: 0.33, pole: [0.1, -1, -0.9]}, front: {u: -0.045, f: 0.095, half: 0.372, pole: [0.15, -0.2, 1]}};
+  const rackOf = id => (/^(front-squat|smith-machine-front-squat)$/.test(id) ? RACKS.front
+    : /^(barbell-squat|pause-squat|barbell-banded-back-squat|barbell-box-squats|smith-machine-squat|good-mornings|barbell-split-squat|barbell-reverse-lunge|alternating-barbell-forward-lunges|barbell-walking-lunge|barbell-bulgarian-split-squat|smith-machine-bulgarian-split-squat|single-leg-barbell-squat-low-box)$/.test(id) ? RACKS.back : null);
   /** Every joint at t, in the shape solvePose gives. Their directions, our lengths: hands stay where theirs hold, feet where theirs stand. */
   function pose(id, t, {VEC, LIMB, bendTo, NEAREST}) {
     const m = decode(id);
@@ -149,9 +161,12 @@ const LungeClips = (() => {
     if (tilt > 1e-4) { const about = norm([was[1] * is[2] - was[2] * is[1], was[2] * is[0] - was[0] * is[2], was[0] * is[1] - was[1] * is[0]]); for (const k of ['up', 'front', 'low', 'lowUp']) J[k] = spin(J[k], about, tilt); J.a = Math.atan2(J.lowUp[2], J.lowUp[1]); J.b = Math.atan2(J.up[2], J.up[1]); }
     // a bar pulled down comes further down: by drop metres at the bottom, nothing at the top
     const lower = (fixes[id] || [])[7] || 0, sunk = lower ? lower * pulled(m, t) : 0;
+    const rack = rackOf(id);
     [1, -1].forEach((x, i) => {
       const [sh0, hand0, elbow0, G, ankle0, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
       let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12; let ankle = ankle0;
+      // under a racked bar the shoulders sit the same way on the trunk whoever's movement it is
+      if (rack) sh = add(add(add(n, back), cx, LIMB.sh * x), J.up, -0.012);
       let hand = sunk ? add(hand0, [0, -sunk, 0]) : hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
       if (big.mid) { const mid = ankle0[2] + 0.06; hand = [hand[0], hand[1], Math.max(mid - big.mid, Math.min(mid + big.mid, hand[2]))]; }
       if (big.draw) hand = add(hand, [0, -(big.lower || 0) * drawn(m, t), -big.draw * drawn(m, t)]);
@@ -161,11 +176,14 @@ const LungeClips = (() => {
       // a hand can't come closer to its shoulder than the elbow folds: it goes out wider
       else { const near = len(sub(hand, sh)); if (near < NEAREST) hand = add(hand, cx, x * (Math.sqrt(Math.max(0, NEAREST * NEAREST - near * near + wide * wide)) - wide)); }
       // small corrections that keep the joints inside their limits, found by tools/motion/fit.js: elbow swung round, hand rolled, hands wider, shoulder raised
-      const [swing = 0, roll = 0, out = 0, lift = 0, pin = 0, , bend = 0] = fixes[id] || [];
+      // (a racked bar says where the arms go by itself: of the corrections only the knees apply)
+      const [swing = 0, roll = 0, out = 0, lift = 0, pin = 0, , bend = 0] = rackOf(id) ? [0, 0, 0, 0, 0, 0, (fixes[id] || [])[6]] : fixes[id] || [];
       sh = add(sh, up, lift); hand = add(hand, cx, out * x);
       // an upper arm that should stay still is held towards where it is on average, and the forearm moves from there as theirs does
       if (pin) { const [a, b, c] = m.rest[i], ua = norm(add(mul(norm(sub(elbow0, sh0)), 1 - pin), add(add(mul(cx, a), up, b), front, c), pin)), elbow = add(sh, ua, LIMB.arm); hand = add(elbow, norm(sub(hand0, elbow0)), LIMB.fore); pole = sub(elbow, mul(add(sh, hand), 0.5)); }
       if (swing) pole = spin(pole, norm(sub(hand, sh)), swing * x);
+      // a bar held on the trunk: it lies where our skin is, and the arms go to it
+      if (rack) { hand = add(add(add(J.neck, J.up, rack.u), J.front, rack.f), cx, rack.half * x); pole = add(add(mul(cx, rack.pole[0] * x), J.up, rack.pole[1]), J.front, rack.pole[2]); }
       const arm = bendTo(sh, hand, LIMB.arm, m.flat ? len(sub(hand0, elbow0)) : LIMB.fore, pole);
       const hip = add(add(J.p, lx, LIMB.hip * x), lowUp, -0.02);
       // lying on a bench, hips let down onto the pad would fold the knees up: the foot goes out until the leg is as long from hip to ankle as before
@@ -182,7 +200,9 @@ const LungeClips = (() => {
       J.blade[i] = Math.max(-12, Math.min(14, -dot(sub(arm.mid, sh), front) / LIMB.arm * 18));
       J.side.push({x, sh, elbow: arm.mid, hand: arm.end, el: norm(pole), hip, knee: leg.mid, foot: leg.end, toe, k: norm(k)});
       let [axis, reach, side] = axes(G); if (roll) { axis = spin(axis, reach, roll * x); side = spin(side, reach, roll * x); }
-      let palm = m.flat ? mul(side, -1) : side; // an open hand is measured from its back
+      let palm = m.flat ? mul(side, -1) : side;
+      // round a racked bar: the wrist straight on the forearm, the palm towards the bar
+      if (rack) { reach = norm(sub(arm.end, arm.mid)); axis = cx; const to = rack === RACKS.front ? mul(J.front, -1) : J.front; palm = norm(sub(to, mul(reach, dot(to, reach)))); } // an open hand is measured from its back
       // a wrist only bends so far: past that the hand comes round towards the forearm
       const fore = norm(sub(arm.end, arm.mid)), bent = Math.acos(Math.max(-1, Math.min(1, dot(fore, reach)))), MOST = 32 * Math.PI / 180;
       if (!flat && bent > MOST) { const about = norm([reach[1] * fore[2] - reach[2] * fore[1], reach[2] * fore[0] - reach[0] * fore[2], reach[0] * fore[1] - reach[1] * fore[0]]); axis = spin(axis, about, bent - MOST); palm = spin(palm, about, bent - MOST); reach = spin(reach, about, bent - MOST); }
@@ -199,6 +219,6 @@ const LungeClips = (() => {
     const [a, x] = m.times[i], [b, y] = m.times[i + 1] || m.times[i], k = b > a ? Math.min(1, (f - a) / (b - a)) : 0;
     return {t: x + (y - x) * k, lifted: 0.7};
   }
-  return {has, at, pose, catalog, info: decode, needs, gearAt, machine, shape, /** Which body is about to be posed: it decides how deep each sits on a seat. */ body: kind => { female = kind === 'female'; }, fix: d => { Object.assign(fixes, d); }, setFix: (id, v) => { if (v) fixes[id] = v; else delete fixes[id]; }, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
+  return {has, at, pose, racks: id => !!rackOf(id), catalog, info: decode, needs, gearAt, machine, shape, /** Which body is about to be posed: it decides how deep each sits on a seat. */ body: kind => { female = kind === 'female'; }, fix: d => { Object.assign(fixes, d); }, setFix: (id, v) => { if (v) fixes[id] = v; else delete fixes[id]; }, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
 })();
 if (typeof module !== 'undefined') { globalThis.LungeClips = LungeClips; module.exports = {LungeClips}; }

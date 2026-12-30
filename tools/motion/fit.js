@@ -10,10 +10,7 @@ const STEPS = [[-1, -0.6, -0.3, 0.3, 0.6, 1], [-1.2, -0.6, -0.3, 0.3, 0.6, 1.2],
 const score = id => { const l = R.limits(id), f = R.faults(id); return {cost: l.cost + (FIRM.has(id) ? 2000 : 100) * f.length, limits: l.over, faults: f}; };
 const fixes = {}, skip = {}, seated = fs.existsSync(__dirname + '/settle.json') ? require('./settle.json') : {};
 // seen to be wrong on screen though the rules let them through, or only by bending our shoulder to fit
-const SEEN = {'incline-machine-chest-press': 'finishes at face height, a forearm across the chest at the start',
-  'barbell-squat': 'on our arm lengths the elbows cannot stay under the bar without the shoulder turning out past 90 degrees',
-  'front-squat': 'elbows drop low in front, which loses the bar',
-  'barbell-reverse-lunge': 'the arms come out straight to the sides to hold the bar on the back', 'alternating-barbell-forward-lunges': 'the arms come out straight to the sides to hold the bar on the back'};
+const SEEN = {'incline-machine-chest-press': 'finishes at face height, a forearm across the chest at the start'};
 // where the search would otherwise give a coach's rule away to shave a degree off a joint limit
 const FIRM = new Set(['machine-leg-press']);
 const only = process.argv.slice(2);

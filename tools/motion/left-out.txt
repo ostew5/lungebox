@@ -1,11 +1,6 @@
 bodyweight-squat: squat: arm 123.2, real people 71; squat: not down to parallel
-barbell-squat: on our arm lengths the elbows cannot stay under the bar without the shoulder turning out past 90 degrees
-front-squat: elbows drop low in front, which loses the bar
 barbell-thruster: leap 0.007; hand 0
 bodyweight-squat-to-stand: leap 0.159; jump 15
-smith-machine-squat: squat: hands 2.7, real people 1.8; squat: not down to parallel
-alternating-barbell-forward-lunges: the arms come out straight to the sides to hold the bar on the back
-barbell-reverse-lunge: the arms come out straight to the sides to hold the bar on the back
 barbell-bulgarian-split-squat: hipExt 3
 bulgarian-split-squat: hipExt 3
 dumbbell-bulgarian-split-squat: hipExt 3

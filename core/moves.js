@@ -415,7 +415,7 @@ soft = 0.07; add(at(J.neck, 0, 0.13, 0.04), 0.056, at(J.neck, 0, 0.15, 0.042), 0
   return o;
 }
 /** What's drawn besides the body: only real free weights, the bars you hang from or dip between, and a plain support wherever the body would
- *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark plate}. Boxes turn about the x axis only. */
+ *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark, and 3 up for a plate that turns see through}. Boxes turn about the x axis only. */
 function clipGear(spec, J, t) {
   const {prop: [prop, hands]} = LungeClips.info(spec.clip), load = /^(bar|ez|cambered)/.test(prop) ? 'barbell' : /^dumbbell|goblet/.test(prop) ? (hands === 1 || /goblet/.test(prop) ? 'dumbbell' : 'dumbbells') : /^kettlebell/.test(prop) ? 'kettlebell' : null;
   // the lift's own name sizes its plates: full ones for a squat or a deadlift, small ones for a curl
@@ -437,7 +437,7 @@ function gearShapes(spec, J) {
       for (const x of [-1, 1]) { rod(at(0.42 * x, 0), at(0.68 * x, 0), 0.022); disc(at(0.56 * x, 0), X, 0.2, 0.022); }
     } else {
       const c = /^(calf_raise|lunge|rear_foot_split_squat|step_up)$/.test(mv) ? VEC.add(VEC.add(J.neck, J.up, -0.025), J.front, -0.085) : both, r = /curl|extension|skull|raise$|upright/.test(mv) && mv !== 'calf_raise' ? 0.11 : 0.2;
-      rod(VEC.add(c, X, -0.66), VEC.add(c, X, 0.66), 0.013); for (const x of [-0.6, 0.6]) { disc(VEC.add(c, X, x), X, r, 0.022); disc(VEC.add(c, X, x * 1.08), X, r * 0.6, 0.014, 0); }
+      rod(VEC.add(c, X, -0.66), VEC.add(c, X, 0.66), 0.013); for (const x of [-0.6, 0.6]) { disc(VEC.add(c, X, x), X, r, 0.022, 5); disc(VEC.add(c, X, x * 1.08), X, r * 0.6, 0.014, 3); } // 3 up: a plate, see through when it's in the way
     }
   } else if (load === 'dumbbells') {
     for (const s of J.side) {

@@ -26,7 +26,11 @@ assert(side.hand[1] < side.sh[1] - 0.015, 'hands finish under the shoulders, the
 
 // the big lifts: retargeted to our body where theirs works on it (and held to every rule above), ours where it doesn't
 for (const id of ['barbell-deadlift', 'dumbbell-goblet-squat', 'forward-lunge', 'dumbbell-reverse-lunge', 'machine-leg-press', 'machine-seated-cable-row']) assert(used.includes(id), `${id} should be in use`);
-for (const id of ['barbell-squat', 'front-squat']) assert(CLIP_SKIP.has(id), `${id} keeps our own`);
+// a racked bar lies on our skin and the elbows are under it: nobody holds a squat bar with the arms straight out
+for (const id of ['barbell-squat', 'smith-machine-squat', 'front-squat']) {
+  assert(used.includes(id), `${id} should be in use`);
+  for (const t of [0, 0.5]) { const J = M.solvePose(M.cleanSpec({clip: id, movement: 'squat'}), t); for (const s of J.side) { const grip = s.hand[0] / s.sh[0]; assert(grip > 1.5 && grip < 1.9, `${id} grip ${grip}`); if (t === 0) assert(s.elbow[1] < s.hand[1] - 0.08, `${id}: elbows under the bar`); } }
+}
 // a lunge's step is spread over time: no foot crosses more than 25 cm between two of the 33 moments the rules look at
 const foot = (t, i) => M.solvePose(M.cleanSpec({clip: 'dumbbell-reverse-lunge', movement: 'lunge'}), t).side[i].foot;
 for (let i = 1; i <= 32; i++) for (const s of [0, 1]) assert(M.VEC.len(M.VEC.sub(foot(i / 32, s), foot((i - 1) / 32, s))) < 0.25, `the step jumps at ${i}/32`);
