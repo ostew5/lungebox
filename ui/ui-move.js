@@ -1,5 +1,7 @@
 'use strict';
 /* A look at the animation made for one of your machines (core/newmove.js): keep it, say what's wrong, or remove it. */
+/** Said on every movement AI had a hand in. Unchecked: no model looked at it drawn. */
+const AiMade = ({saved}) => html`<b class="aimade">AI-made${saved.checked ? '' : ', check it looks right'}</b>`;
 function MoveCheck({s: {id}}) {
   const g = gear.list.find(x => x.id === id), [saying, setSaying] = useState(false), [words, setWords] = useState('');
   if (!g) return html`<${Sheet} title="Animation"><p class="grey">This exercise was removed.</p><//>`;
@@ -10,7 +12,7 @@ function MoveCheck({s: {id}}) {
   return html`<${Sheet} title=${g.name}>
     ${busy ? html`<${Working} text="Working out how it moves. This can take a minute."/>` : html`
       ${spec ? html`<${Figure} key=${saved && saved.at} spec=${spec} name=${g.name}/>` : html`<p class="lead">${g.poseWait ? "You're offline. It will be made when you're back." : fits === 'none' ? 'No animation passed the checks for this one.' : 'No animation yet.'}</p>`}
-      ${spec && saved && saved.source && html`<p class="hint">${saved.source}.${fits === 'close' ? ' The closest movement there is, not an exact match.' : ''} No machine is drawn, only what you rest on.</p>`}
+      ${spec && saved && saved.source && html`<p class="hint"><${AiMade} saved=${saved}/> ${saved.source}.${fits === 'close' ? ' Close, not an exact match.' : ''} No machine is drawn, only what you rest on.</p>`}
       ${spec && saved && saved.how && html`<p class="grey" style="margin-top:10px">${saved.how}</p>`}
       ${links.length > 0 && html`<div class="origin"><b>Pages it used</b>${links.map(l => html`<p key=${l.url}><a href=${l.url} target="_blank" rel="noopener noreferrer">${l.title}</a></p>`)}</div>`}
       ${drawError && html`<p class="fail" role="status">${drawError}</p>`}
@@ -21,5 +23,5 @@ function MoveCheck({s: {id}}) {
         : html`${spec && saved && saved.check && html`<button class="btn main" style="margin-top:16px" onClick=${keep}>Looks right</button>`}
           ${spec && aiReady() && html`<button class="btn" onClick=${() => setSaying(true)}>Not quite</button>`}
           ${!spec && aiReady() && html`<button class="btn main" style="margin-top:14px" onClick=${() => askPose(id)}>${saved ? 'Try again' : 'Make an animation'}</button>`}`}
-      ${spec && saved && html`<${Sure} text="Remove this animation" act=${() => { setPose(id, {fits: 'none'}); closeSheet(); }}/>`}`}<//>`;
+      ${spec && saved && html`<button class="btn bad" onClick=${() => { setPose(id, {fits: 'none'}); closeSheet(); }}>Looks wrong</button>`}`}<//>`;
 }

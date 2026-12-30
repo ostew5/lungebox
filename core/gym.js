@@ -127,9 +127,10 @@ async function askPose(id, words = '') {
   try {
     const kit = await moveKit(), x = moveFacts(g), who = p => ({model: p.model, send: sendTo(p)});
     const r = await NewMove.make(x, {...kit, words, current: words ? pictureOf(g.name).spec : null,
-      rapid: {...who(rapid()), search: settings.search !== false && endpointOf(rapid().id).search && !!(g.brand || g.model)}, review: who(review1())});
+      rapid: {...who(rapid()), search: settings.search !== false && endpointOf(rapid().id).search && !!(g.brand || g.model)}, review: who(review1()),
+      eye: [rapid(), review1()].filter(p => !p.blind).map(who)[0] || null});
     if (words && r.fits === 'none') { drawError = "That change didn't pass the checks, so the animation is as it was."; setWait(id, undefined); }
-    else setPose(id, {fits: r.fits, spec: r.spec, at: Date.now(), ...(r.spec ? {check: true, source: NewMove.source(r, x), how: r.how, links: r.links, ...(r.question ? {question: r.question} : {})} : {})});
+    else setPose(id, {fits: r.fits, spec: r.spec, at: Date.now(), ...(r.spec ? {check: true, source: NewMove.source(r, x), how: r.how, links: r.links, checked: r.checked, ...(r.question ? {question: r.question} : {})} : {})});
   } catch (e) {
     if (/^No internet/.test(e.message) && !words) setWait(id, true);
     else drawError = e.message;

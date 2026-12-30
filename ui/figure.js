@@ -20,7 +20,21 @@ async function loadClip(spec) {
   await Promise.all([motionFile('catalog'), motionFile('fix')]); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
   if (LungeClips.has(spec.clip)) if (!spec.bare) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n))); // a bare one is drawn without its machine
 }
-moveKit = async () => ({LB: await loadPerson(), load: loadClip}); // core/gym.js makes movements with these
+/** Three moments of a movement, from the usual view and from another, as one JPEG (base64): what the model is shown to check it. */
+async function lookAt(spec) {
+  const LB = await loadPerson(), kind = bodyKind(), size = 384; await loadClip(spec);
+  const b = await LB.create(document.createElement('canvas'), {body: kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}); if (!b) return null;
+  try {
+    await b.setBody(kind); b.resize(size, size, 1); b.setSize(null); b.setLevels(levelsOf(spec)); LungeClips.body(kind);
+    const out = document.createElement('canvas'), pen = out.getContext('2d'), v = viewOf(spec); out.width = size * 3; out.height = size * 2;
+    for (const [row, view] of [v, [Math.abs(v[0]) > 55 ? 15 : 88, 8]].entries()) for (const [col, t] of (clipOf(spec) ? [0, 0.25, 0.5] : [0, 0.5, 1]).entries()) {
+      const J = solvePose(spec, t); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, t), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, t)); b.setMachine(null);
+      b.setCamera({az: view[0], el: view[1], fov: 20, ...frameFor(spec, view, 1)}).draw(); pen.drawImage(b.gl.canvas, col * size, row * size);
+    }
+    return out.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally { b.destroy(); }
+}
+moveKit = async () => ({LB: await loadPerson(), load: loadClip, look: lookAt}); // core/gym.js makes movements with these
 const viewOf = spec => (spec.made ? spec.made.view : clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };

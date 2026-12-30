@@ -148,6 +148,18 @@ const MoveChecks = (() => {
       if (hinge && (hands - mid < -0.3 || hands - mid > 0.4)) fail('bar', `the weight in the hands isn't over the feet ${when}`);
     }
   }
+  /* Lifts where the hips are what travels, on feet that stay where they are. */
+  const HIPS = /squat|hip thrust|bridge|deadlift|\brdl\b|good ?morning/i, ON_PLATFORM = /hack|sled|pendulum|sissy|jump|hop|box|step|pistol|leg press/i, ONE_FOOT = /split|bulgarian|single.?leg|one.?leg|lunge|pistol|b.stance|step/i;
+  function travel(frames, name, still, fail) {
+    if (!HIPS.test(name) || /leg press|walk|wall.sit|raise/i.test(name)) return;
+    const J0 = frames[0].J;
+    if (!still && Math.max(...frames.map(f => dist(f.J.p, J0.p))) < 0.1) fail('travel', `the hips don't move, only the limbs do`);
+    for (const [i, {J}] of frames.entries()) {
+      const when = WHEN[Math.round(i / (frames.length - 1) * 4)], up = J.side.map(s => Math.min(s.foot[1], s.toe[1] + 0.045) > 0.17);
+      if (!ON_PLATFORM.test(name) && (ONE_FOOT.test(name) ? up[0] && up[1] : up[0] || up[1])) fail('hanging', `the feet hang in the air ${when}`);
+      if (!ONE_FOOT.test(name) && !/jump|hop/i.test(name) && J.side.some((s, k) => dist(s.foot, J0.side[k].foot) > 0.2)) fail('slide', `the feet move when they should stay put ${when}`);
+    }
+  }
   /** The faults of a movement as short facts, [] when it passes. main: the muscles the app says it's for. still: a hold, where nothing changes length. */
   function run(spec, {main = [], still = false, name = '', how = ''} = {}, LB) {
     const faults = new Map(), fail = (key, text) => { if (!faults.has(key)) faults.set(key, text); };
@@ -172,6 +184,12 @@ const MoveChecks = (() => {
         last = p;
       }
       stance(spec, frames, name, how, fail);
+      travel(frames, name, still, fail);
+      // nothing of what's drawn, the posts under a seat included, stands through the body at any moment
+      if (spec.made || spec.bare) for (const {J} of frames) {
+        const boxes = gearShapes(spec, J).filter(g => g.t === 'box' && g.c === 1);
+        if (boxes.some(g => bodyShapes(J).some(q => [0, 0.5, 1].some(u => toBox(VEC.mix(q.a, q.b, u), g) < -0.07)))) fail('crosses', 'the seat or a post stands through the body');
+      }
       // the support holds the body, and the body doesn't sink into it
       if (pads(spec, frames[0].J).length) {
         let nearest = 9, deepest = 0;

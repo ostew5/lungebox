@@ -143,8 +143,8 @@ const NewMove = (() => {
     const J = place(made, body(made, t)), how = anchorOf(made);
     let kept = bends.get(made);
     if (!kept) { // the start, and how far to raise a seat or bench so nothing swings through the floor
-      const seen = [0, 0.5, 1].map(q => place(made, body(made, q))), lift = how === 'pelvis' && made.feet !== 'floor' ? Math.max(0, -Math.min(...seen.map(lowest)) - 0.02) : 0;
-      bends.set(made, kept = {first: shift(seen[0], [0, lift, 0]), lift});
+      const seen = [0, 0.5, 1].map(q => place(made, body(made, q))), planted = [0, 1].map(i => seen.every(J => VEC.len(VEC.sub(J.side[i].foot, seen[0].side[i].foot)) < 0.14)), lift = how === 'pelvis' && (made.feet !== 'floor' || !(planted[0] && planted[1])) ? Math.max(0, -Math.min(...seen.map(lowest)) - 0.02) : 0;
+      bends.set(made, kept = {first: shift(seen[0], [0, lift, 0]), lift, planted});
     }
     const first = kept.first; if (kept.lift) shift(J, [0, kept.lift, 0]);
     J.side.forEach((s, i) => {
@@ -155,7 +155,7 @@ const NewMove = (() => {
         s.knee = leg.mid; s.foot = leg.end; s.toe = VEC.add(leg.end, [0.02 * s.x, -0.045, 0.135]);
       }
       // seated feet that are on the floor stay on their spot: the knee takes up what's left
-      if (made.feet === 'floor' && how === 'pelvis' && was.foot[1] < 0.3) {
+      if (made.feet === 'floor' && how === 'pelvis' && was.foot[1] < 0.3 && kept.planted[i]) {
         const spot = [was.foot[0], 0.08, was.foot[2]], leg = bendTo(s.hip, spot, LIMB.thigh, LIMB.shin, s.k);
         s.toe = VEC.add(leg.end, [0.02 * s.x, -0.045, 0.135]); s.knee = leg.mid; s.foot = leg.end;
       }
@@ -203,7 +203,7 @@ const NewMove = (() => {
   function keysOf(spec) {
     let end = 1;
     if (clipOf(spec)) {
-      const from = solvePose(spec, 0), apart = a => a.side.reduce((n, s, i) => { const o = from.side[i]; return n + VEC.len(VEC.sub(VEC.sub(s.hand, s.sh), VEC.sub(o.hand, o.sh))) + VEC.len(VEC.sub(VEC.sub(s.foot, s.hip), VEC.sub(o.foot, o.hip))); }, Math.abs(a.p[1] - from.p[1]) + VEC.len(VEC.sub(a.up, from.up)));
+      const from = solvePose(spec, 0), apart = a => a.side.reduce((n, s, i) => { const o = from.side[i]; return n + VEC.len(VEC.sub(VEC.sub(s.hand, s.sh), VEC.sub(o.hand, o.sh))) + VEC.len(VEC.sub(VEC.sub(s.foot, s.hip), VEC.sub(o.foot, o.hip))) + 2 * VEC.len(VEC.sub(VEC.sub(s.toe, s.foot), VEC.sub(o.toe, o.foot))); }, Math.abs(a.p[1] - from.p[1]) + VEC.len(VEC.sub(a.up, from.up)));
       let most = 0; end = 0.5; for (let i = 1; i < 32; i++) { const d = apart(solvePose(spec, i / 32)); if (d > most) { most = d; end = i / 32; } }
     }
     const J = [0, end / 2, end].map(t => solvePose(spec, t));
@@ -247,9 +247,11 @@ const NewMove = (() => {
   function gear(spec, J, t = 0) {
     const made = spec.made, box = made && made.support === 'seat' && anchorOf(made) === 'feet';
     let J0 = solvePose(spec, 0); if (box) { const other = solvePose(spec, 1); if (other.p[1] < J0.p[1]) J0 = other; J = {...J, p: J0.p}; }
+    let kind = made ? made.support : spec.support;
+    if ((kind === 'seat' || kind === 'seat_back') && [0, 0.5, 1].some(q => solvePose(spec, q).p[1] > 0.75)) kind = 'none'; // a post would stand through them
     const free = ['barbell', 'smith', 'dumbbells', 'dumbbell', 'kettlebell'].includes(spec.load);
     const held = free ? gearShapes({movement: 'curl', load: spec.load, bench: 'default', grip: 'normal', palms_in: spec.palms_in}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
-    const g = [...held, ...support(made ? made.support : spec.support, J0, box ? J0 : J)];
+    const g = [...held, ...support(kind, J0, box ? J0 : J)];
     if (made && made.hands === 'fixed' && made.support !== 'hanging' && J0.side[0].hand[1] > 0.3) for (const s of J0.side) g.push({t: 'rod', a: VEC.add(s.hand, [0, 0, 1], -0.14), b: VEC.add(s.hand, [0, 0, 1], 0.14), r: 0.018, c: 0});
     return g;
   }
@@ -384,6 +386,20 @@ ${DATA}
 ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: 'json_schema', schema: buildSchema()}}};
   }
 
+  /* ---------- the last look: does the picture show the exercise ---------- */
+  const judgeSchema = () => obj({verdict: {type: 'string', enum: ['yes', 'close', 'no']}, wrong: str('What is wrong, in a few plain words. Empty for yes.')});
+  /** pic: a JPEG as base64, start, middle and end left to right, the usual view on top and another underneath. */
+  function judgeRequest(x, pic, model) {
+    return {model, max_tokens: 4000, system: `You check a drawing of a person doing a gym exercise, before it is shown to someone learning it.
+${DATA}
+
+- No machine is drawn on purpose: only the body, barbells and dumbbells, and a plain seat, bench or bar. Don't fault it for that.
+- Left to right: start, middle and end of one rep. Top row: one view. Bottom row: the same moments from another side.
+- Judge the movement: posture, which joints move and which way, where the feet and hands are.
+- yes: a correct picture of this exercise. close: clearly this exercise, with a detail off that would not mislead. no: a different exercise, the wrong posture, a limb that should move and doesn't, or something a body can't do such as floating or passing through things. If in doubt between close and no, say no.`,
+      messages: [{role: 'user', content: [{type: 'photo', data: pic}, {type: 'text', text: `${facts(x)}\nIs this a correct picture of this exercise?`}]}], output_config: {format: {type: 'json_schema', schema: judgeSchema()}}};
+  }
+
   /* ---------- turning answers into movements ---------- */
   const viewed = made => { const m = clean(made); m.view = viewFor(m); return m; };
   /** A new movement from the build answer. */
@@ -427,8 +443,8 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     if (typeof out.range === 'number' && out.range > 0) { const r = Math.max(0.3, Math.min(1.3, out.range)); for (const k of keys.slice(1)) { for (const n in TORSO) k[n] = k0[n] + (k[n] - k0[n]) * r; k.s.forEach((s, i) => { for (const n in LIMBS) s[n] = k0.s[i][n] + (s[n] - k0.s[i][n]) * r; }); } }
     // a different support can mean a different lower half: sitting from standing or the other way, when the legs aren't what moves
     const still = [0, 1].every(i => Math.abs(k0.s[i].knee - k1.s[i].knee) < 20 && Math.abs(k0.s[i].hip - k1.s[i].hip) < 20);
-    if (still && SEATED.includes(sup) && k0.s[0].hip < 40) for (const k of keys) for (const s of k.s) Object.assign(s, {hip: 90, knee: 90, ankle: 0});
-    if (still && sup === 'none' && k0.s[0].hip > 60 && Math.abs(k0.trunk) < 30) for (const k of keys) for (const s of k.s) Object.assign(s, {hip: 0, knee: 5, ankle: 0});
+    if (still && SEATED.includes(sup) && k0.s[0].hip < 40) for (const k of keys) for (const s of k.s) Object.assign(s, {hip: 90, knee: 90}, TOES.test(x.name) ? {} : {ankle: 0});
+    if (still && sup === 'none' && k0.s[0].hip > 60 && Math.abs(k0.trunk) < 30) for (const k of keys) for (const s of k.s) Object.assign(s, {hip: 0, knee: 5}, TOES.test(x.name) ? {} : {ankle: 0});
     const hs = triple(out.hand_start), he = triple(out.hand_end), dir = {down: [0, -1, -0.15], out: [1, -0.2, -0.1], back: [0.1, -0.3, -1], forward: [0.2, -0.2, 1]}[out.elbow], wide = {narrow: -0.11, wide: 0.13}[out.width] || 0;
     if (hs || he || dir || wide) keys.forEach((k, n) => k.s.forEach(s => {
       const v = armVectors(s), elbow = VEC.mul(v.u, LIMB.arm), now = VEC.add(elbow, v.f, LIMB.fore);
@@ -470,7 +486,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     const a = r.J[0], b = r.J[2], still = part => a.side.every((s, i) => VEC.len(VEC.sub(s[part], b.side[i][part])) < 0.06);
     const feet = still('foot') && a.side.every(s => s.foot[1] < 0.2) ? 'floor' : a.side.every(s => s.foot[1] < 0.12) ? 'floor' : /leg.press|hack.squat|calf.press/.test(id) ? 'plate' : 'free';
     const bent = Math.abs(r.keys[0].s[0].elbow - r.keys[2].s[0].elbow) > 30, hands = still('hand') && bent ? 'fixed' : 'free';
-    const m = id.startsWith('m:') ? id.slice(2) : '', sits = a.p[1] < 0.75 && a.p[1] > 0.3 && a.side[0].knee[1] < a.p[1] + 0.3;
+    const m = id.startsWith('m:') ? id.slice(2) : '', sits = r.J.every(j => j.p[1] < 0.75 && j.p[1] > 0.3 && j.side[0].knee[1] < j.p[1] + 0.3);
     const name = m || id, guess = /pull.?up|chin.?up|hang/.test(name) ? 'hanging' : /kneel|nordic|ab.wheel/.test(name) ? 'kneeling' : /incline/.test(name) && !/push/.test(name) ? 'bench_incline' : /decline/.test(name) && !/push/.test(name) ? 'bench_decline' : r.keys[0].trunk < -60 ? (a.p[1] > 0.3 ? 'bench_flat' : 'none') : /lying.leg.curl|prone|chest.supported/.test(name) ? 'lying_face_down' : /preacher/.test(name) ? 'arm_pad' : sits && r.keys[0].s[0].hip > 55 ? (/machine|press|extension|curl|fly/.test(name) ? 'seat_back' : 'seat') : 'none';
     return {...r, spec, feet, hands, support: guess};
   }
@@ -483,10 +499,11 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   const family = name => FAMILY.findIndex(r => r.test(String(name).replace(/[-_]/g, ' ')));
   const cosmetic = o => !!o.base && typeof o.trunk_start !== 'number' && typeof o.trunk_end !== 'number' && !o.hand_start && !o.hand_end && !o.legs_start && !o.legs_end && !(o.shrug_cm > 0) && typeof o.range !== 'number' && [o.feet, o.hands, o.sides, o.elbow].every(v => !v || v === 'keep');
   /** The whole job. x = {name, equipment, muscle, others, brand, model, setup, photos: [{id, what}]}.
-   *  env = {rapid: {model, send, search}, review: {model, send}, LB, load(spec), hide(id), words, current (a saved spec)}.
-   *  -> {fits: 'made' | 'close' | 'none', spec, base, how, links, searched, calls, faults} */
+   *  env = {rapid: {model, send, search}, review: {model, send}, eye: {model, send} or null if none can see, look(spec) -> a picture, LB,
+   *  load(spec), hide(id), words, current (a saved spec)}.
+   *  -> {fits: 'made' | 'close' | 'none', spec, base, how, links, searched, calls, faults, question, checked: the picture was looked at} */
   async function make(x, env) {
-    const {rapid, review, LB, load = async () => {}, hide = null, words = '', current = null} = env;
+    const {rapid, review, eye = null, look = null, LB, load = async () => {}, hide = null, words = '', current = null} = env;
     let calls = 0, how = '', links = [], searched = 0, faults = [];
     await load(cleanSpec({clip: 'barbell-squat', movement: 'curl'}));
     const list = shortlist(x, 20, hide);
@@ -502,38 +519,52 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     /** One answer, checked, and sent back once with what failed. */
     async function tried(who, req, turn) {
       let out = await ask(who, req), spec = turn(out);
+      /** Once more, told what is wrong with the last answer. */
+      const redo = why => ask(who, {...req, tools: undefined, messages: [...req.messages, {role: 'assistant', content: [{type: 'text', text: JSON.stringify(out)}]}, {role: 'user', content: [{type: 'text', text: `${why}\nAnswer again in the same form, changing only what is needed.`}]}]});
       const unmade = o => ['none', 'cannot_show'].includes(o.base) || o.possible === false;
       if (unmade(out)) return {out, spec: null};
       faults = check(spec, out.base);
       // only the grip or the speed was changed and that's what broke it: the base as it stands will do, with no second call
-      if (faults.length && cosmetic(out)) { const plain = turn({...out, grip: 'keep', width: 'keep', lift_secs: null, lower_secs: null}); if (!check(plain, out.base).length) { faults = []; return {out, spec: plain}; } }
+      if (faults.length && cosmetic(out)) { const plain = turn({...out, grip: 'keep', width: 'keep', lift_secs: null, lower_secs: null}); if (!check(plain, out.base).length) { faults = []; return {out, spec: plain, redo}; } }
       if (faults.length && calls < 3) {
-        const {tools, ...again} = req;
-        out = await ask(who, {...again, messages: [...req.messages, {role: 'assistant', content: [{type: 'text', text: JSON.stringify(out)}]}, {role: 'user', content: [{type: 'text', text: `That movement fails these checks:\n- ${faults.join('\n- ')}\nAnswer again in the same form, changing only what is needed to pass them.`}]}]});
+        out = await redo(`That movement fails these checks:\n- ${faults.join('\n- ')}`);
         spec = turn(out); if (unmade(out)) return {out, spec: null};
         faults = check(spec, out.base);
       }
-      return {out, spec: faults.length ? null : spec};
+      const fixed = async why => { out = await redo(why); const next = turn(out); if (!next || unmade(out)) return null; faults = check(next, out.base); return faults.length ? null : next; };
+      return {out, spec: faults.length ? null : spec, fixed};
     }
-    const done = (fits, spec, base = null) => ({fits, spec: spec || null, base, how, links: links.filter((l, i) => links.findIndex(o => o.url === l.url) === i).slice(0, 5), searched, calls, faults, question});
+    const done = (fits, spec, base = null, checked = false) => ({fits, spec: spec || null, base, how, links: links.filter((l, i) => links.findIndex(o => o.url === l.url) === i).slice(0, 5), searched, calls, faults, question, checked});
+    /** The last step: the model looks at it drawn. Without one that can see, or a call to spare, it goes out unchecked and says so. */
+    async function seen(fits, spec, base = null, fixed = null) {
+      if (!eye || !look || calls >= 3) return done(fits, spec, base);
+      const asked = question;
+      let out;
+      try { const pic = await look(spec); if (!pic) return done(fits, spec, base); out = await ask(eye, judgeRequest(x, pic, eye.model)); } catch (e) { if (/^No internet/.test(e.message)) throw e; question = asked; return done(fits, spec, base); }
+      question = asked;
+      if (out.verdict !== 'no') return done(out.verdict === 'close' ? 'close' : fits, spec, base, out.verdict === 'yes' || out.verdict === 'close');
+      // a no gets one more go if there's a call left, and it can't be looked at again, so it says it wasn't
+      const next = fixed && calls < 3 ? await fixed(`A picture of that movement was looked at and it is wrong: ${JSON.stringify(String(out.wrong || '').slice(0, 200))}`) : null;
+      return next ? done(fits, next, base) : done('none', null);
+    }
     let picked = null;
     if (!words) {
       const r = await tried(rapid, pickRequest(x, list, reads.map(q => q.keys), rapid.model, rapid.search), out => (list.some(e => e.id === out.base) ? fromPick(out, x, reads[list.findIndex(e => e.id === out.base)]) : null));
       picked = list.some(e => e.id === r.out.base) ? r.out.base : null;
       if (!sameKind(x.name, picked || '')) return done('none', null);
-      if (r.spec) return done('made', r.spec, picked);
+      if (r.spec) return seen('made', r.spec, picked, r.fixed);
       if (r.out.base === 'cannot_show') return done('none', null); // better no animation than a wrong still one
     }
     if (words || (!picked && calls < 3)) {
       const now = current && (current.made ? current.made : (() => { const r = keysOf(current); return {keys: r.keys}; })());
       const r = await tried(review, buildRequest(x, examples(), review.model, {notes: how, words, current: now && {support: now.support || current.support, start: full(now.keys[0]), end: full(now.keys[now.keys.length - 1])}}), out => fromBuild(out, x));
-      if (r.spec) return done('made', r.spec);
+      if (r.spec) return seen('made', r.spec, null, r.fixed);
       if (words) return done('none', null); // what they had stays
     }
     // nothing made passed: the movement AI picked, as it stands, said to be only close. Never one it didn't pick.
     if (picked && family(x.name) >= 0 && family(x.name) === family(picked)) {
       const spec = cleanSpec({...specFor(picked, x), bare: true, support: reads[list.findIndex(e => e.id === picked)].support});
-      if (!check(spec, picked).length) return done('close', spec, picked);
+      if (!check(spec, picked).length) return seen('close', spec, picked);
     }
     return done('none', null);
   }
@@ -545,6 +576,6 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     const all = r.base ? [nameOf(r.base), ...from] : from.length ? from : ['its name'];
     return `${r.base ? 'Made from' : 'Made new from'} ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0]}`;
   }
-  return {SUPPORTS, clean, pose, at, gear, hands, support, anatomy, armAngles, armVectors, body, keysOf, shortlist, library, pickRequest, buildRequest, fromPick, fromBuild, read, make, source, nameOf, specFor, posOf};
+  return {SUPPORTS, clean, pose, at, gear, hands, support, anatomy, armAngles, armVectors, body, keysOf, shortlist, library, pickRequest, buildRequest, judgeRequest, fromPick, fromBuild, read, make, source, nameOf, specFor, posOf};
 })();
 if (typeof module !== 'undefined') module.exports = {NewMove};

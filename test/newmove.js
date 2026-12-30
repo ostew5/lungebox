@@ -51,10 +51,21 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   A(C.run(prone, {main: ['Hamstrings'], name: 'Standing Leg Curl'}, LB).some(f => /standing/.test(f)));
   // nothing pushed is drawn: a leg press gets a seat and no plate
   A(!M.gearShapes(prone, M.solvePose(prone, 0), 0).some(g => g.c === 2));
+  // legs that move are not pinned to their spot on the floor, and an ankle that works counts as movement
+  r = await make([pick({legs_start: [90, 40, 90], legs_end: [90, 0, 90]})]); const knees = t => M.solvePose(r.spec, t).side[0].knee[0]; A(knees(0) - knees(1) > 0.1, 'the legs stay pinned');
   // travels across the floor: no animation beats a wrong still one
   r = await make([pick({base: 'cannot_show'})]); A.equal(r.fits, 'none'); A.equal(r.calls, 1);
   r = await make([pick({question: 'Do you face the machine?'})]); A.equal(r.question, 'Do you face the machine?');
   // their words go to the careful model, and a failed change keeps what they had
   r = await make([{possible: false}], x, {words: 'elbows wider', current: old}); A.equal(r.fits, 'none'); A.equal(asked.length, 1); A.equal(asked[0].model, 'careful'); A(/elbows wider/.test(JSON.stringify(asked[0].messages)));
+  // the last look: the drawn movement goes to a model that can see, as one JPEG, and counts as a call
+  const eyes = (answers, ex = x, more = {}) => { asked.length = 0; const send = sender(answers); return N.make(ex, {rapid: {model: 'quick', send}, review: {model: 'careful', send}, eye: {model: 'sees', send}, look: async () => 'JPEGDATA', LB, ...more}); };
+  r = await eyes([pick({}), {verdict: 'yes', wrong: ''}]); A.equal(r.fits, 'made'); A.equal(r.checked, true); A.equal(r.calls, 2); A.equal(asked[1].model, 'sees'); A(/JPEGDATA/.test(JSON.stringify(asked[1].messages)));
+  r = await eyes([pick({}), {verdict: 'close', wrong: 'grip'}]); A.equal(r.fits, 'close');
+  r = await eyes([pick({}), {verdict: 'no', wrong: 'the legs do not move'}, pick({})]); A.equal(r.calls, 3); A(/legs do not move/.test(JSON.stringify(asked[2].messages))); A.equal(r.fits, 'made'); A.equal(r.checked, false, 'a second try was not looked at, so it says so');
+  r = await eyes([pick({}), {verdict: 'no', wrong: 'x'}, pick({base: 'none'})]); A.equal(r.fits, 'none'); A.equal(r.spec, null);
+  r = await eyes([pick({})], x, {eye: null}); A.equal(r.checked, false); A.equal(r.calls, 1);
+  const P = require('../core/providers.js'), AD = P.FORMATS; A(Object.keys(AD).length >= 3);
+  for (const id in AD) if (AD[id].ask) A(/JPEGDATA/.test(JSON.stringify(AD[id].ask(N.judgeRequest(x, 'JPEGDATA', 'm'), {search: false}, false))), id + ' loses the picture');
   console.log('newmove ok');
 })().catch(e => { console.error(e); process.exit(1); });
