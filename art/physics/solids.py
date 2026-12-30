@@ -34,7 +34,7 @@ def one(k):
     z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];best=(0,)
     for soft in [q for q in (1.2,2.2,3.5) if q>=float(os.environ.get('SOFT',1.2))]:   # rounder each time, until no element is a sliver
         if best[0]>.02: break
-        why='';g=gaussian_filter(np.pad(occ,1).astype(np.float32),soft);vv,ff,_,_=marching_cubes(g,.45,spacing=(r,)*3);s=trimesh.Trimesh(vv+lo-r,ff);trimesh.smoothing.filter_taubin(s,iterations=10)
+        why='';g=gaussian_filter(np.pad(occ,1).astype(np.float32),soft);vv,ff,_,_=marching_cubes(g,float(np.clip(np.partition(g.ravel(),-int(occ.sum()))[-int(occ.sum())],.12,.6)),spacing=(r,)*3);s=trimesh.Trimesh(vv+lo-r,ff);trimesh.smoothing.filter_taubin(s,iterations=10)
         for q in (1,.9,1.1,.8,.7,1.2,.6):
             try:
                 w=pm.MeshSet();w.add_mesh(pm.Mesh(np.asarray(s.vertices)*1e3,np.asarray(s.faces)));w.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*q*1e3*.7),featuredeg=60);w.meshing_repair_non_manifold_edges();w.meshing_remove_connected_component_by_face_number(mincomponentsize=20);c=w.current_mesh();c=(c.vertex_matrix()/1e3,c.face_matrix().astype(np.int32))

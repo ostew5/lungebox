@@ -86,10 +86,12 @@ if __name__=='__main__':
     z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)
     to,want,up=(a.t([p[i] for p in P]) for i in range(3));work=os.environ.get('WORK','deltoid').split('|');out=os.environ['OUT'];on=a.t([any(q in n for q in work) for n in a.names])
     def save(): np.savez_compressed(out,poses=np.array(P),names=np.array(a.names),now=np.stack([a.E.cpu().numpy(),a.th.cpu().numpy()],1),**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
+    def squash():   # the most crushed piece of each muscle, as a share of its own volume
+        J=torch.linalg.det(torch.einsum('Zeia,eib->Zeab',a.x[:,a.T],a.g)).amin(0);w=torch.full((a.nm,),9.,dtype=D,device=a.dev).scatter_reduce_(0,a.el,J,'amin');k=w.argsort()[:3].tolist();return 'most squashed',[(a.names[i],round(w[i].item(),2)) for i in k]
     def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);r=(q(~a.fixed)/q(a.fixed).clamp(min=5));w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
-    while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching);save()
+    while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
     for q in (0,.1,.3,.6,1):
         if q and not want.any(): break
-        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G));save()
+        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G),*squash());save()
     say('done, seconds each',round((time.time()-t0)/len(P),1))

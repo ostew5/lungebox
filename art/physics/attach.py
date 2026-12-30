@@ -58,6 +58,13 @@ def one(p):
         how.append(w)
     for q,b in RIDES.items():
         if q in name: on[on==-2]=BN.index(b)
+    room=max(.006,1.5*h)   # held points of the two ends stay clear of each other, or the sliver of muscle between them is crushed when the bones move
+    for _ in range(3):
+        A_,B_=(end==1),(end==2)
+        if not A_.any() or not B_.any(): break
+        da=cKDTree(X[A_]).query(X)[0];db=cKDTree(X[B_]).query(X)[0];drop=(A_&(db<room))|(B_&(da<room))
+        if not drop.any() or (A_&~drop).sum()<3 or (B_&~drop).sum()<3: break
+        end[drop]=0;on[drop]=-2
     fix=end>0;a1=[((end==1)&(lab==c)).any() and ((end==2)&(lab==c)).any() for c in range(k)];I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);phi=np.where(end==2,1.,0.)
     if (~fix).any(): phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
     G=np.einsum('eia,ei->ea',g,phi[T]);flow=np.linalg.norm(G,axis=1);psi=phi   # flow: how much pull squeezes through each spot, which shows where it narrows to tendon

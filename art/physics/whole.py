@@ -116,7 +116,9 @@ class Whole(Batch):
         q=torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[s.pi],Bc,s.ph[s.pjj]).reshape(s.B,-1,12,12);A=torch.zeros(s.B,s.nm*n*n,12,12,dtype=S,device=s.dev).index_add_(1,s.block,q).view(-1,n,n,12,12).permute(0,1,3,2,4).reshape(-1,K,K)
         v=torch.einsum('Zeia,eip->Zeiap',torch.einsum('Zeab,eib->Zeia',s.C,g),s.ph[s.T]).reshape(s.B,s.M,4,12);R=torch.zeros(s.B,s.nm*s.nx*n,12,dtype=S,device=s.dev);ix=(s.slot[s.T][:,:,None]*n+s.kl[s.T][:,None,:]).reshape(-1)
         R.index_add_(1,ix,v[:,:,None].expand(-1,-1,4,-1,-1).reshape(s.B,-1,12));Ws=torch.zeros(s.nm*s.nx,dtype=S,device=s.dev);Ws[s.slot]=s.W.sqrt();R=(R.view(s.B,s.nm*s.nx,K)*Ws[:,None]).view(-1,s.nx,K)
-        A=(A+R.mT@R).double();A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-4*d,1.));s.Li=torch.cholesky_inverse(torch.linalg.cholesky(A)).to(S)
+        A=(A+R.mT@R).double();A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-4*d,1.));L,bad=torch.linalg.cholesky_ex(A);e=1e-3
+        while bool(bad.any()) and e<1: L,bad=torch.linalg.cholesky_ex(A+torch.diag_embed(e*A.diagonal(dim1=1,dim2=2)*(bad>0)[:,None]));e*=10   # a badly squashed muscle: a stiffer coarse step only slows the inner solve
+        s.Li=torch.cholesky_inverse(L).to(S)
     def pre(s,r):
         z=torch.einsum('Znij,Znj->Zni',s.Mi,r);q=torch.zeros(s.B,s.n*s.nm,12,dtype=S,device=s.dev).index_add_(1,s.k,torch.einsum('Zna,np->Znap',r,s.ph).flatten(2));q=(s.Li@q.view(s.B*s.nm,-1,1)).view(s.B,s.n*s.nm,3,4);return (z+torch.einsum('Znap,np->Zna',q[:,s.k],s.ph))*s.fs
     # ---- moving
