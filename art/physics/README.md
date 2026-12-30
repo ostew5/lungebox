@@ -120,6 +120,8 @@ muscle 1.1% left. Raising it stopped at 41
 degrees: the subclavius was crushed in one spot, because a point beside a thin edge was read as being inside it, and because the first solid shapes
 held pieces a few thousandths of a millimetre thin. Both are fixed (`gaps()` in whole.py; `stuff.py` fills shapes from a regular lattice, with thin
 tendons and sheets thickened to fit it, so some thin muscles gain volume: lats 441 to 604 cm3, upper trapezius 109 to 157). `STOP` in gpu.py stiffens
-any piece squashed under 40%. `JOINS` in attach.py holds the arm and shoulder muscles to their textbook bones. The raise is not yet rerun with these.
+any piece squashed under 40%. `JOINS` in attach.py holds the arm and shoulder muscles to their textbook bones. With these all 28 reach 90 degrees (1,565 s for a relaxed and a tensed
+pose, 11.3 GB of the card's 12.3 with the rest of the PC). The relaxed pose has 4.2% left, but that is a slack muscle: under .1 N at any point where
+that was checked on six of the muscles. Subscapularis is crushed to 4% in 13 of its 12,431 pieces, right beside its attachment on the upper arm.
 The set's "Ascending" and "Descending" trapezius labels look swapped: its Ascending part is the one from skull to collarbone.
 Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.

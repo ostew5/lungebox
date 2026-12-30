@@ -61,7 +61,7 @@ class Batch:
         m=s.m;act=act.view(s.B,-1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
         vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-s.SL).clamp(min=0);ke=.03*m.KAP
         ex=torch.exp((5*dm).clamp(max=8));u=(l*s.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/s.S0,l-1/s.S0);te=s.ten;mt=1-te
-        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log();kb=m.KAP;cr=(lj-np.log(STOP)).clamp(max=0)
+        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log();kb=10*m.KAP;cr=(lj-np.log(STOP)).clamp(max=0)
         tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+kb/2*cr**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
         if s.kh is not None: sway=(x-s.at)@s.Ph;E=E+(s.kh*sway**2).sum((1,2))/2
         if not hess: return E

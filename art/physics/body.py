@@ -1,5 +1,5 @@
 """Any muscles of the fitted whole-body set, all in one system: python body.py set.npz 10 0,1 19,60,120 (elbow, effort, arm raise; as whole.py)
-ONLY names the muscles by parts of their names (| between), WORK the ones that tense, OUT the file to save. set.npz comes from pack() below:
+ONLY names the muscles by parts of their names (| between), WORK the ones that tense, OUT the file to save. FROM an earlier result (same set) to start from. set.npz comes from pack() below:
     python body.py pack fitted.npz folder set.npz"""
 import os,sys,time,types,json,glob,numpy as np,torch
 if __name__=='__main__' and sys.argv[1]!='pack': sys.argv[1]=os.path.abspath(sys.argv[1]);os.environ['OUT']=os.path.abspath(os.environ.get('OUT','body.npz'));os.chdir(os.path.dirname(os.path.abspath(__file__)))
@@ -88,7 +88,9 @@ if __name__=='__main__':
     def save(): np.savez_compressed(out,poses=np.array(P),names=np.array(a.names),now=np.stack([a.E.cpu().numpy(),a.th.cpu().numpy()],1),**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
     def squash():   # the most crushed piece of each muscle, as a share of its own volume
         J=torch.linalg.det(torch.einsum('Zeia,eib->Zeab',a.x[:,a.T],a.g)).amin(0);w=torch.full((a.nm,),9.,dtype=D,device=a.dev).scatter_reduce_(0,a.el,J,'amin');k=w.argsort()[:3].tolist();return 'most squashed',[(a.names[i],round(w[i].item(),2)) for i in k]
-    def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);r=(q(~a.fixed)/q(a.fixed).clamp(min=5));w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
+    def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);f=q(~a.fixed);r=f/q(a.fixed).clamp(min=5);w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
+    if os.environ.get('FROM'):   # carry on from the relaxed first pose of an earlier result
+        r=np.load(os.environ['FROM']);n=[str(q) for q in r['names']];a.x=a.t(np.concatenate([r[f'x{n.index(q)}'][:1] for q in a.names],1),D).expand(len(P),-1,-1).clone();a.E=a.t(np.full(len(P),r['now'][0][0]));a.th=a.t(np.full(len(P),r['now'][0][1]));a.f=a.frames(a.E,a.th)
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
     while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
     for q in (0,.1,.3,.6,1):
