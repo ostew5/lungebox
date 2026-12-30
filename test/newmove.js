@@ -25,7 +25,7 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   // each pick is a stub: what comes back for the call, and what was asked
   const asked = [], sender = answers => async req => { asked.push(req); return {status: 200, body: JSON.stringify({stop_reason: 'end_turn', content: [{type: 'text', text: JSON.stringify(answers[Math.min(asked.length, answers.length) - 1])}]})}; };
   const make = (answers, ex = x, more = {}) => { asked.length = 0; const send = sender(answers); return N.make(ex, {rapid: {model: 'quick', send}, review: {model: 'careful', send}, LB, ...more}); };
-  const pick = o => ({how_used: 'Sit and press.', base: 'm:machine_chest_press', support: 'seat_back', trunk_start: null, feet: 'keep', hands: 'keep', grip: 'keep', width: 'keep', sides: 'keep', hand_start: null, hand_end: null, legs_start: null, legs_end: null, shrug_cm: null, elbow: 'keep', range: null, lift_secs: null, lower_secs: null, question: '', ...o});
+  const pick = o => ({how_used: 'Sit and press.', base: 'm:machine_chest_press', support: 'seat_back', trunk_start: null, trunk_end: null, feet: 'keep', hands: 'keep', grip: 'keep', width: 'keep', sides: 'keep', hand_start: null, hand_end: null, legs_start: null, legs_end: null, shrug_cm: null, elbow: 'keep', range: null, lift_secs: null, lower_secs: null, question: '', ...o});
 
   let r = await make([pick({})]);
   A.equal(r.fits, 'made'); A.equal(r.calls, 1); A.equal(r.base, 'm:machine_chest_press'); A.equal(asked[0].model, 'quick'); finite(r.spec); A.deepEqual(r.spec.main, ['Chest']);
@@ -40,6 +40,9 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   A.equal(r.calls, 3); A.equal(asked[1].model, 'careful'); A(/fails these checks/.test(JSON.stringify(asked[2].messages))); A(r.faults.length); A.notEqual(r.fits, 'made');
   if (r.spec) { A.equal(r.fits, 'close'); A.deepEqual(C.run(r.spec, {main: ['Chest']}, LB), []); }
 
+  // a hold stays put; "both" is the arms only; the end of the trunk can be set
+  r = await make([pick({range: 0})]); A(r.spec.made.hold); A.deepEqual(r.spec.made.keys[0], r.spec.made.keys[r.spec.made.keys.length - 1]);
+  r = await make([pick({base: 'm:machine_chest_press', trunk_end: 20})]); A.equal(r.spec.made.keys[r.spec.made.keys.length - 1].trunk, 20);
   // travels across the floor: no animation beats a wrong still one
   r = await make([pick({base: 'cannot_show'})]); A.equal(r.fits, 'none'); A.equal(r.calls, 1);
   r = await make([pick({question: 'Do you face the machine?'})]); A.equal(r.question, 'Do you face the machine?');

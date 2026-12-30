@@ -302,19 +302,20 @@ const NewMove = (() => {
   const nul = schema => ({...schema, type: [schema.type, 'null']});
   const pickSchema = ids => obj({
     how_used: str('One or two plain sentences: how a person sits or stands on it and what moves. From the photos, sticker and any search.'),
-    base: {type: 'string', enum: [...ids, 'none', 'cannot_show'], description: 'The candidate whose joints do the same job. none if no candidate does: a new one is then described, which is better than a weak base. cannot_show: it travels or hops (a walk, carry, jump or shuffle) and no candidate does the same, as the figure stays on one spot.'},
+    base: {type: 'string', enum: [...ids, 'none', 'cannot_show'], description: 'The candidate whose joints do the same job. none if no candidate does: a new one is then described, which is better than a weak base. cannot_show: it travels across the floor (a walk, carry or shuffle), or no choice here can describe how it moves, and no candidate does the same.'},
     support: {type: 'string', enum: SUPPORTS, description: 'What this exercise rests on.'},
     trunk_start: maybe('Trunk lean at the start, only if it differs from the base by 10 or more. Else null.'),
+    trunk_end: maybe('The same at the end of the rep.'),
     feet: {type: 'string', enum: ['keep', ...FEET]}, hands: {type: 'string', enum: ['keep', ...HANDS], description: 'fixed: hands stay on one spot while the body moves'},
     grip: {type: 'string', enum: ['keep', ...GRIP], description: 'over: palms down. under: palms up. in: palms facing'},
-    width: {type: 'string', enum: ['keep', 'narrow', 'normal', 'wide']}, sides: {type: 'string', enum: ['keep', 'both', 'one'], description: 'one: only the first side works, the other stays at its start. hand_start and hand_end then describe the working hand.'},
+    width: {type: 'string', enum: ['keep', 'narrow', 'normal', 'wide']}, sides: {type: 'string', enum: ['keep', 'both', 'one'], description: 'one: only the first arm works, the other stays at its start. both: both arms do what the first does. Legs are not changed by this.'},
     hand_start: {type: ['array', 'null'], items: {type: 'number'}, description: '[out, up, forward] of the hand from its own shoulder in metres, along the trunk. Arm length 0.59. null to keep the base.'},
     hand_end: {type: ['array', 'null'], items: {type: 'number'}, description: 'The same at the end of the rep.'},
     legs_start: {type: ['array', 'null'], items: {type: 'number'}, description: '[hip, hip_out, knee] in degrees at the start, only if the legs differ from the base by 15 or more. Both legs, or the first side when the candidate lists another side. null to keep.'},
     legs_end: {type: ['array', 'null'], items: {type: 'number'}, description: 'The same at the end of the rep.'},
     shrug_cm: maybe('How far the shoulders lift by the end, in cm, for a shrug. Else null.'),
     elbow: {type: 'string', enum: ['keep', 'down', 'out', 'back', 'forward'], description: 'Which way the elbows point'},
-    range: maybe('How much of the base movement is done: 1 the same, 0.5 half. null to keep.'),
+    range: maybe('How much of the base movement is done: 1 the same, 0.5 half, 0 a hold at the start position. null to keep.'),
     lift_secs: maybe('Seconds to lift, null for usual'), lower_secs: maybe('Seconds to lower, null for usual'),
     question: str('One short question to the person, only if you cannot tell which way they face or what moves. Else empty.'),
   });
@@ -332,13 +333,15 @@ const NewMove = (() => {
 
   const round = n => Math.round(n / 5) * 5 || 0;
   const brief = k => { const s = k.s[0], o = k.s[1], side = q => `hip ${round(q.hip)}${Math.abs(q.hip_out) > 12 ? ` out ${round(q.hip_out)}` : ''} knee ${round(q.knee)} arm ${round(q.arm_raise)}/${round(q.arm_plane)} rot ${round(q.arm_rotation)} elbow ${round(q.elbow)}${Math.abs(q.shrug) > 2 ? ` shoulders lifted ${Math.round(q.shrug)} cm` : ''}`; const uneven = ['hip', 'knee', 'arm_raise', 'elbow'].some(n => Math.abs(s[n] - o[n]) > 20); return `trunk ${round(k.trunk)}${Math.abs(k.curl) > 12 ? ` curl ${round(k.curl)}` : ''} ${side(s)}${uneven ? ` | other side ${side(o)}` : ''}`; };
+  const postureOf = k => (k.trunk < -55 ? 'lying on the back' : k.trunk > 70 ? 'face down' : k.s[0].hip > 55 && k.s[0].knee > 45 && Math.abs(k.trunk) < 45 ? 'sitting' : 'upright');
   const full = k => { const side = q => Object.fromEntries(Object.keys(LIMBS).map(n => [n, n === 'shrug' ? Math.round(q[n]) || 0 : round(q[n])])); return {...Object.fromEntries(Object.keys(TORSO).map(n => [n, round(k[n])])), ...side(k.s[0]), other_side: Object.keys(LIMBS).some(n => Math.abs(k.s[0][n] - k.s[1][n]) > 20) ? side(k.s[1]) : null}; };
   /** What is known about the exercise, as data. */
   const facts = x => JSON.stringify({exercise: x.name, equipment: x.equipment, main_muscle: x.muscle, other_muscles: x.others || [], ...(x.brand ? {sticker_brand: x.brand} : {}), ...(x.model ? {sticker_model: x.model} : {}), ...(x.setup ? {sticker_words: x.setup} : {})});
   const photoBlocks = x => (x.photos || []).flatMap(p => [{type: 'text', text: p.what === 'whole' ? 'Photo of the whole machine:' : "Photo of the machine's sticker:"}, {type: 'photo', id: p.id}]);
 
   function pickRequest(x, list, keys, model, search) {
-    const lines = list.map((e, i) => `${e.id}: ${e.id.startsWith('m:') ? MOVES[e.id.slice(2)].about : e.name} | ${e.pos} | ${e.muscles.join(', ')}\n   start: ${brief(keys[i][0])}\n   end: ${brief(keys[i][2])}`).join('\n');
+    const posture = (e, i) => (e.pos === 'hanging' || e.pos === 'kneeling' ? e.pos : postureOf(keys[i][0]));
+    const lines = list.map((e, i) => `${e.id}: ${e.id.startsWith('m:') ? MOVES[e.id.slice(2)].about : e.name} | ${posture(e, i)} | ${e.muscles.join(', ')}\n   start: ${brief(keys[i][0])}\n   end: ${brief(keys[i][2])}`).join('\n');
     const req = {model, max_tokens: 8000, system: `You match a gym exercise, often an unusual machine, to the closest of some known movements, and say how it differs.
 ${DATA}
 
@@ -384,10 +387,13 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   /** The base as it is, or with the changes the pick answer asked for. */
   function fromPick(out, x, base) {
     const spec = specFor(out.base, x), sup = one(out.support, SUPPORTS, 'none');
-    const changed = typeof out.trunk_start === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
+    const changed = typeof out.trunk_start === 'number' || typeof out.trunk_end === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
     if (!changed) return out.base.startsWith('m:') ? spec : cleanSpec({...spec, bare: true, support: sup});
     const keys = base.keys.map(k => ({...k, s: k.s.map(s => ({...s}))})), [k0, , k1] = keys;
     if (typeof out.trunk_start === 'number') { const d = num(out.trunk_start, TORSO.trunk) - k0.trunk; for (const k of keys) k.trunk += d; }
+    if (typeof out.trunk_end === 'number') { const last = keys[keys.length - 1]; last.trunk = num(out.trunk_end, TORSO.trunk); if (keys.length > 2) keys[1].trunk = (k0.trunk + last.trunk) / 2; }
+    const hold = out.range === 0;
+    if (hold) for (const k of keys.slice(1)) Object.assign(k, {...k0, s: k0.s.map(s => ({...s}))});
     if (typeof out.range === 'number' && out.range > 0) { const r = Math.max(0.3, Math.min(1.3, out.range)); for (const k of keys.slice(1)) { for (const n in TORSO) k[n] = k0[n] + (k[n] - k0[n]) * r; k.s.forEach((s, i) => { for (const n in LIMBS) s[n] = k0.s[i][n] + (s[n] - k0.s[i][n]) * r; }); } }
     // a different support can mean a different lower half: sitting from standing or the other way, when the legs aren't what moves
     const still = [0, 1].every(i => Math.abs(k0.s[i].knee - k1.s[i].knee) < 20 && Math.abs(k0.s[i].hip - k1.s[i].hip) < 20);
@@ -407,10 +413,11 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     if (keys.length > 2 && (legsOf(out.legs_start) || legsOf(out.legs_end))) keys[1].s.forEach((s, i) => { for (const n of ['hip', 'hip_out', 'knee']) s[n] = (keys[0].s[i][n] + keys[2].s[i][n]) / 2; });
     if (out.shrug_cm > 0) keys.forEach((k, n) => k.s.forEach((s, i) => { s.shrug = num(out.shrug_cm, LIMBS.shrug) * n / (keys.length - 1); }));
     const turn = {over: -90, under: 90, in: 0}[out.grip]; if (turn !== undefined) for (const k of keys) for (const s of k.s) s.forearm_turn = turn;
-    if (out.sides === 'one') for (const k of keys) k.s[1] = {...k0.s[1]};
-    if (out.sides === 'both') for (const k of keys) k.s[1] = {...k.s[0]};
+    if (out.sides === 'one') { const rest = {...k0.s[1]}; for (const k of keys) k.s[1] = {...rest}; }
+    const ARM = ['arm_raise', 'arm_plane', 'arm_rotation', 'elbow', 'forearm_turn', 'wrist', 'shrug'];
+    if (out.sides === 'both') for (const k of keys) for (const n of ARM) k.s[1][n] = k.s[0][n];
     const J = base.J[0], feet = out.feet && out.feet !== 'keep' ? out.feet : base.feet, grips = one(out.grip, GRIP, k0.s[0].forearm_turn > 45 ? 'under' : k0.s[0].forearm_turn < -45 ? 'over' : 'in');
-    const made = {keys, support: sup, feet, hands: out.hands && out.hands !== 'keep' ? out.hands : base.hands, grip: grips, tempo: [out.lift_secs, out.lower_secs]};
+    const made = {keys, support: sup, feet, hands: out.hands && out.hands !== 'keep' ? out.hands : base.hands, grip: grips, hold, tempo: [out.lift_secs, out.lower_secs]};
     // the seat or the hands stay at the height the base had them, unless the support changed
     const how = anchorOf(clean(made));
     if (how === 'pelvis' && base.support === sup) made.at = J.p.slice();
@@ -418,7 +425,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     return cleanSpec({movement: spec.movement, load: spec.load, made: viewed(made), main: [x.muscle], helping: x.others || []});
   }
   /* Which way a movement's effort goes, by its name, so that "start" and "end" mean the same for every candidate. [name, what grows towards the end] */
-  const EFFORT = [[/leg curl|nordic|hamstring curl/, k => k.knee], [/leg press|leg extension|hack squat|squat|lunge|step up|sit to stand|thruster/, k => -k.knee - k.hip], [/deadlift|good morning|hip thrust|bridge|back extension/, k => -k.hip],
+  const EFFORT = [[/rear delt|reverse (pec|fly)|\bt (fly|raise)/, k => -k.arm_plane], [/leg curl|nordic|hamstring curl/, k => k.knee], [/leg press|leg extension|hack squat|squat|lunge|step up|sit to stand|thruster/, k => -k.knee - k.hip], [/deadlift|good morning|hip thrust|bridge|back extension/, k => -k.hip],
     [/curl|row|pulldown|pull up|pull down|chin up|face pull|shrug/, k => k.elbow + 8 * k.shrug], [/press|push|dip|extension|pushdown|push down|skullcrusher|kickback/, k => -k.elbow], [/raise|fly\b/, k => k.arm_raise + k.arm_plane / 3 + k.hip]];
   /** True when the movement as stored ends where the effort begins. */
   function backwards(name, keys) {
@@ -438,7 +445,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     return {...r, spec, feet, hands, support: guess};
   }
 
-  const cosmetic = o => !!o.base && typeof o.trunk_start !== 'number' && !o.hand_start && !o.hand_end && !o.legs_start && !o.legs_end && !(o.shrug_cm > 0) && typeof o.range !== 'number' && [o.feet, o.hands, o.sides, o.elbow].every(v => !v || v === 'keep');
+  const cosmetic = o => !!o.base && typeof o.trunk_start !== 'number' && typeof o.trunk_end !== 'number' && !o.hand_start && !o.hand_end && !o.legs_start && !o.legs_end && !(o.shrug_cm > 0) && typeof o.range !== 'number' && [o.feet, o.hands, o.sides, o.elbow].every(v => !v || v === 'keep');
   /** The whole job. x = {name, equipment, muscle, others, brand, model, setup, photos: [{id, what}]}.
    *  env = {rapid: {model, send, search}, review: {model, send}, LB, load(spec), hide(id), words, current (a saved spec)}.
    *  -> {fits: 'made' | 'close' | 'none', spec, base, how, links, searched, calls, faults} */
