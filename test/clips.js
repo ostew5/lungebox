@@ -24,6 +24,14 @@ assert.deepStrictEqual([row.main, row.helping], [['Upper back', 'Lats'], ['Bicep
 const at = M.cleanSpec({clip: 'lat-pulldown', movement: 'pulldown'}), J = M.solvePose(at, 0.5), side = J.side[0];
 assert(side.hand[1] < side.sh[1] - 0.015, 'hands finish under the shoulders, the bar at the collarbones');
 
+// the big lifts: retargeted to our body where theirs works on it (and held to every rule above), ours where it doesn't
+for (const id of ['barbell-deadlift', 'dumbbell-goblet-squat', 'forward-lunge', 'dumbbell-reverse-lunge', 'machine-leg-press', 'machine-seated-cable-row']) assert(used.includes(id), `${id} should be in use`);
+for (const id of ['barbell-squat', 'front-squat']) assert(CLIP_SKIP.has(id), `${id} keeps our own`);
+// a lunge's step is spread over time: no foot crosses more than 25 cm between two of the 33 moments the rules look at
+const foot = (t, i) => M.solvePose(M.cleanSpec({clip: 'dumbbell-reverse-lunge', movement: 'lunge'}), t).side[i].foot;
+for (let i = 1; i <= 32; i++) for (const s of [0, 1]) assert(M.VEC.len(M.VEC.sub(foot(i / 32, s), foot((i - 1) / 32, s))) < 0.25, `the step jumps at ${i}/32`);
+// our own squat holds the bar no wider than the widest the reference photos show for a squat, plus the usual allowance
+const sq = M.solvePose(M.cleanSpec({movement: 'squat', load: 'barbell'}), 0).side[0]; assert(sq.hand[0] < 0.43 && sq.elbow[1] < sq.hand[1], 'squat hands and elbows');
 // what ships stays small, and carries both licences
 const size = re => fs.readdirSync(path.join(dir, 'motion')).filter(f => re.test(f)).reduce((n, f) => n + fs.statSync(path.join(dir, 'motion', f)).size, 0);
 assert(size(/^m-.*\.js$/) < 4e6, 'machines under 4 MB'); assert(size(/^c-.*\.js$/) < 2.4e6, 'movements about 1 MB of data');

@@ -42,7 +42,7 @@ const POSE_LIE = {a: -90, p: [0, 0.52, 0], f: [0.24, 0.08, 0.5], k: [0.45, 1, 0.
      over     where the bar sits on the trunk, metres in front of the neck: the hips move so it stays over the middle of the foot
      back     a pad for the back is drawn
      holds    muscles that work by holding still, so they don't change length */
-const BACK = {bl: [14, 0], h: [0.25, -0.095, -0.08], el: [0.3, -1, -1.25], over: -0.085};
+const BACK = {bl: [14, 0], h: [0.18, -0.12, -0.08], el: [0.35, -1, -1.25], over: -0.085};
 const TOES_UP = [0, 0.11, 0.08];
 const CURL_UA = [0.1, -0.99, 0.05], CURL = (s, e) => ({s: {ua: CURL_UA, fa: s}, e: {ua: CURL_UA, fa: e}});
 const curlArms = CURL([0.12, -0.98, 0.16], [0.08, 0.63, 0.775]);
@@ -418,7 +418,9 @@ soft = 0.07; add(at(J.neck, 0, 0.13, 0.04), 0.056, at(J.neck, 0, 0.15, 0.042), 0
  *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark plate}. Boxes turn about the x axis only. */
 function clipGear(spec, J, t) {
   const {prop: [prop, hands]} = LungeClips.info(spec.clip), load = /^(bar|ez|cambered)/.test(prop) ? 'barbell' : /^dumbbell|goblet/.test(prop) ? (hands === 1 || /goblet/.test(prop) ? 'dumbbell' : 'dumbbells') : /^kettlebell/.test(prop) ? 'kettlebell' : null;
-  const held = load ? gearShapes({movement: 'curl', load, bench: 'default', grip: 'normal'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
+  // the lift's own name sizes its plates: full ones for a squat or a deadlift, small ones for a curl
+  const lift = /^(squat|front_squat|deadlift|sumo_deadlift|rack_pull|hip_hinge|good_morning|bent_over_row|pendlay_row|bench_press|overhead_press)$/.test(spec.movement) ? spec.movement : 'curl';
+  const held = load ? gearShapes({movement: lift, load, bench: 'default', grip: 'normal'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
   // a short, fat one is a plate or a roller pad, flat at the ends: drawn as a rod it would be a ball
   return [...held, ...LungeClips.gearAt(spec.clip, t).cables.map(c => (c.r > 0.04 ? {t: 'disc', a: VEC.mix(c.a, c.b, 0.5), b: VEC.norm(VEC.sub(c.b, c.a)), r: c.r, w: VEC.len(VEC.sub(c.b, c.a)) / 2, c: 2} : {t: 'rod', a: c.a, b: c.b, r: c.r, c: 2}))];
 }

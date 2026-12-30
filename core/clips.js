@@ -47,14 +47,26 @@ const LungeClips = (() => {
     const a = keys[i], b = keys[i + 1] || a, f = at.length < 2 ? 0 : Math.max(0, Math.min(1, (t - at[i]) / (at[i + 1] - at[i] || 1)));
     return a.map((x, c) => x + (b[c] - x) * f);
   }
+  // Theirs steps into a lunge in an eighth of the rep, faster than any joint of ours is allowed to travel between two moments. So the step gets
+  // more of the time and the holds less, the path itself unchanged.
+  const EVEN = /lunge/;
+  /** Where on their path the moment t is. */
+  function when(id, m, t) {
+    if (!EVEN.test(id)) return t;
+    if (!m.even) { const far = m.keys.slice(1).map((key, i) => Math.max(...key.map((q, k) => (q.length === 3 ? Math.hypot(q[0] - m.keys[i][k][0], q[1] - m.keys[i][k][1], q[2] - m.keys[i][k][2]) : 0)))), all = far.reduce((a, b) => a + b, 0) || 1; let sum = 0; m.even = [0, ...far.map((d, i) => (sum += 0.5 * (m.at[i + 1] - m.at[i]) + 0.5 * d / all))]; }
+    let i = 0; while (i < m.at.length - 2 && m.even[i + 1] < t) i++;
+    return m.at[i] + (m.at[i + 1] - m.at[i]) * Math.max(0, Math.min(1, (t - m.even[i]) / (m.even[i + 1] - m.even[i] || 1)));
+  }
   /** Every mesh a movement stands among. */
   const needs = id => { const m = decode(id); return m ? [...new Set([...m.still.map(p => p[0]), ...m.moving.map(p => p[0])])] : []; };
   /** Where the machine is at t: still parts [name, x, y, z, turn], moving parts the same, cables [from, to, radius]. */
-  function gearAt(id, t) {
-    const m = decode(id), drop = (fixes[id] || [])[7], sunk = drop ? drop * pulled(m, t) : 0, went = sunk ? blend(m, 0.5)[6][1] - blend(m, 0)[6][1] : 0;
-    // whatever of the machine travels with the hands (the bar, the cable's end) comes down with them
+  function gearAt(id, at) {
+    const m = decode(id), t = when(id, m, at), drop = (fixes[id] || [])[7], sunk = drop ? drop * pulled(m, t) : 0, went = sunk ? blend(m, 0.5)[6][1] - blend(m, 0)[6][1] : 0;
+    // whatever of the machine travels with the hands (the bar, the cable's end) comes down with them, and back with them in a row
     const low = (k, i) => { const y = along(k, t)[i]; return sunk && went < -0.1 && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - went) < 0.2 ? y - sunk : y; };
-    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = low(k, 1); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], low(k, 1), v[2]], b: [v[3], low(k, 4), v[5]], r}; })};
+    const draw = (LIFTS[id] || {}).draw, far = draw ? blend(m, 0.5)[6][2] - blend(m, 0)[6][2] : 0, pull = draw ? draw * drawn(m, t) : 0;
+    const near = (k, i) => { const z = along(k, t)[i]; return pull && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - far) < 0.2 ? z - pull : z; };
+    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = low(k, 1); v[2] = near(k, 2); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], low(k, 1), near(k, 2)], b: [v[3], low(k, 4), near(k, 5)], r}; })};
   }
   /** One mesh as triangles: metres, three corners each, with a shade. */
   function shape(name) {
@@ -99,17 +111,38 @@ const LungeClips = (() => {
     if (!m.span) { const y = m.keys.map(v => v[6][1]); m.span = [Math.min(...y), Math.max(...y)]; }
     return Math.max(0, Math.min(1, (m.span[1] - blend(m, t)[6][1]) / (m.span[1] - m.span[0] || 1)));
   }
+  // What our body needs that theirs doesn't, for the big lifts (metres). sink: a squat goes this much deeper, to put our longer thigh at parallel.
+  // hips and ahead: a deadlift starts with the hips this much higher and further forward, so ours doesn't fold past our hip limit. mid: the hands
+  // stay this close to mid-foot, so the bar goes straight up. draw: a row finishes with the hands this much nearer, our body being thinner than
+  // theirs, so the elbows get behind the ribs.
+  const LIFTS = {'machine-seated-cable-row': {draw: 0.16}, 'dumbbell-goblet-squat': {sink: 0.035}, 'barbell-deadlift': {hips: 0.08, ahead: 0.14, mid: 0.11}};
+  /** How far through its pull a row is at t: 0 with the arms out, 1 with the hands in. */
+  function drawn(m, t) {
+    if (!m.reach) { const z = m.keys.map(v => v[6][2]); m.reach = [Math.min(...z), Math.max(...z)]; }
+    return Math.max(0, Math.min(1, (m.reach[1] - blend(m, t)[6][2]) / (m.reach[1] - m.reach[0] || 1)));
+  }
+  /** How far down the hips are at t: 0 standing, 1 at the bottom. */
+  function depth(m, t) {
+    if (!m.hips) { const y = m.keys.map(v => v[0][1]); m.hips = [Math.min(...y), Math.max(...y)]; }
+    return Math.max(0, Math.min(1, (m.hips[1] - blend(m, t)[0][1]) / (m.hips[1] - m.hips[0] || 1)));
+  }
   /** Every joint at t, in the shape solvePose gives. Their directions, our lengths: hands stay where theirs hold, feet where theirs stand. */
   function pose(id, t, {VEC, LIMB, bendTo, NEAREST}) {
-    const m = decode(id), v = blend(m, t), [p0, n, P, C, Hd] = v, {add, sub, mul, dot, len, norm} = VEC;
+    const m = decode(id);
+    t = when(id, m, t);
+    const big = LIFTS[id] || {}, down = big.sink || big.hips ? depth(m, t) : 0, sunkHips = (big.sink || 0) * down, {add, sub, mul, dot, len, norm} = VEC;
+    // a deeper squat: everything above the knees comes down together, the feet staying put
+    const v = blend(m, t).map((q, k) => (sunkHips && q.length === 3 && (k < 2 || (k - 5) % 7 < 3) ? [q[0], q[1] - sunkHips, q[2]] : q)), [p0, n, P, C, Hd] = v;
     const [lx, lowUp, low] = axes(P), [cx, up, front] = axes(C), head = axes(Hd), p = add(p0, lowUp, 0.02), neck = add(n, up, 0.045);
     // the neck only bends so far from the chest
     let [, hy, hz] = head; const nod = Math.acos(Math.max(-1, Math.min(1, dot(hy, up)))), NECK = 43 * Math.PI / 180;
     if (nod > NECK) { const about = norm([hy[1] * up[2] - hy[2] * up[1], hy[2] * up[0] - hy[0] * up[2], hy[0] * up[1] - hy[1] * up[0]]); hy = spin(hy, about, nod - NECK); hz = spin(hz, about, nod - NECK); }
     const J = {p, mid: add(neck, up, -LIMB.high), neck, up, front, blade: [0, 0], low, lowUp, a: Math.atan2(lowUp[2], lowUp[1]), b: Math.atan2(up[2], up[1]), head: add(add(neck, hy, 0.2), hz, 0.025), side: [], tilt: 0, seated: false, look: hz, lookUp: hy, grips: []};
     // our body is thinner than theirs: hips and chest are each moved until the skin meets the seat or pad (found by tools/motion/settle.js)
-    const [seat = [0, 0, 0], back = [0, 0, 0]] = (fixes[id] || []).slice(female ? 10 : 8);
+    let [seat = [0, 0, 0], back = [0, 0, 0]] = (fixes[id] || []).slice(female ? 10 : 8);
     const was = norm(sub(J.neck, J.p));
+    // hips higher with the shoulders at the same height: the trunk tips further forward and keeps its length
+    if (big.hips) { const up2 = big.hips * down, on = (big.ahead || 0) * down, d = sub(J.neck, add(J.p, [0, 0, on])), far = Math.sqrt(Math.max(0, len(d) ** 2 - (d[1] - up2) ** 2)); seat = [0, up2, on]; back = [0, 0, Math.sign(d[2]) * (far - Math.abs(d[2]))]; }
     J.p = add(J.p, seat); J.neck = add(J.neck, back); J.head = add(J.head, back); J.mid = add(J.mid, add(mul(seat, 0.5), back, 0.5));
     // the trunk itself tilts when the two ends move differently
     const is = norm(sub(J.neck, J.p)), tilt = Math.acos(Math.max(-1, Math.min(1, dot(was, is))));
@@ -120,6 +153,8 @@ const LungeClips = (() => {
       const [sh0, hand0, elbow0, G, ankle0, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
       let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12; let ankle = ankle0;
       let hand = sunk ? add(hand0, [0, -sunk, 0]) : hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
+      if (big.mid) { const mid = ankle0[2] + 0.06; hand = [hand[0], hand[1], Math.max(mid - big.mid, Math.min(mid + big.mid, hand[2]))]; }
+      if (big.draw) hand = add(hand, [0, 0, -big.draw * drawn(m, t)]);
       const d = sub(hand, sh), high = dot(d, up), ahead = dot(d, front), wide = dot(d, cx) * x;
       // a bar across the back: our arms reach it with a wider grip and the elbows under it, without wringing the shoulder
       if (ahead < 0.02 && Math.abs(high) < 0.16 && wide > 0 && !m.flat) { hand = add(hand, cx, x * Math.max(0, 0.3 - wide)); pole = add(add(mul(up, -1), front, -0.25), cx, x * 0.35); }

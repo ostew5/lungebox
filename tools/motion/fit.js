@@ -1,16 +1,23 @@
 // Makes imported movements pass our own checks where a small correction can: elbow swung round, hand rolled, hands wider, shoulder raised, upper
 // arm held still (see pose in core/clips.js). What still fails is listed in CLIP_SKIP, and our own movements are used for it.
 //   node tools/motion/fit.js      writes motion/fix.js and CLIP_SKIP in core/clip-match.js. Run it after convert.py.
+//   node tools/motion/fit.js id   only tries those, and prints what it finds.
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..', '..');
 const M = require(root + '/core/moves.js'), R = require(root + '/test/clips-rules.js');
 const ids = M.VEC && Object.keys(require(root + '/core/clips.js').LungeClips.catalog());
 const C = require(root + '/core/clips.js').LungeClips;
 const STEPS = [[-1, -0.6, -0.3, 0.3, 0.6, 1], [-1.2, -0.6, -0.3, 0.3, 0.6, 1.2], [-0.08, -0.04, 0.04, 0.08], [-0.04, -0.02, 0.02, 0.04], [0.6, 0.85, 1], [0.01, 0.02, 0.04], [-0.5, -0.25, 0.25, 0.5]];
-const score = id => { const l = R.limits(id), f = R.faults(id); return {cost: l.cost + 100 * f.length, limits: l.over, faults: f}; };
+const score = id => { const l = R.limits(id), f = R.faults(id); return {cost: l.cost + (FIRM.has(id) ? 2000 : 100) * f.length, limits: l.over, faults: f}; };
 const fixes = {}, skip = {}, seated = fs.existsSync(__dirname + '/settle.json') ? require('./settle.json') : {};
 // seen to be wrong on screen though the rules let them through, or only by bending our shoulder to fit
-const SEEN = {'incline-machine-chest-press': 'finishes at face height, a forearm across the chest at the start'};
-for (const id of ids) {
+const SEEN = {'incline-machine-chest-press': 'finishes at face height, a forearm across the chest at the start',
+  'barbell-squat': 'on our arm lengths the elbows cannot stay under the bar without the shoulder turning out past 90 degrees',
+  'front-squat': 'elbows drop low in front, which loses the bar',
+  'barbell-reverse-lunge': 'the arms come out straight to the sides to hold the bar on the back', 'alternating-barbell-forward-lunges': 'the arms come out straight to the sides to hold the bar on the back'};
+// where the search would otherwise give a coach's rule away to shave a degree off a joint limit
+const FIRM = new Set(['machine-leg-press']);
+const only = process.argv.slice(2);
+for (const id of only.length ? only : ids) {
   if (SEEN[id]) { skip[id] = [SEEN[id]]; C.setFix(id); continue; }
   // seated on its support first, and kept there
   const rest = seated[id] ? seated[id].fix : [];
@@ -23,6 +30,7 @@ for (const id of ids) {
   if (best.cost > 0) { skip[id] = [...Object.entries(best.limits).map(([k, v]) => `${k} ${+v.toFixed(v < 1 ? 3 : 0)}`), ...best.faults]; C.setFix(id); }
   else if (fix.some(v => (Array.isArray(v) ? v.some(Boolean) : v))) { fixes[id] = fix.map(v => (Array.isArray(v) ? v : +v.toFixed(3))); C.setFix(id, fixes[id]); }
 }
+if (only.length) { for (const id of only) console.log(id, skip[id] ? 'FAILS ' + skip[id].join('; ') : 'passes ' + JSON.stringify(fixes[id] || [])); process.exit(0); }
 fs.writeFileSync(root + '/motion/fix.js', '/* Made by tools/motion/fit.js */\nLungeClips.fix(' + JSON.stringify(fixes) + ');\n');
 const file = root + '/core/clip-match.js';
 fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/const CLIP_SKIP = new Set\(`[^`]*`/, 'const CLIP_SKIP = new Set(`' + Object.keys(skip).join(' ') + '`'));
