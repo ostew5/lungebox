@@ -2,7 +2,7 @@
 // Nothing may throw, nothing that isn't a real number may reach the output, and a backup restores to the same export.
 // Seeded, so a failure repeats: node test/fuzz.js [seed]
 const fs = require('fs'), vm = require('vm'), A = require('assert'), R = __dirname + '/../core/';
-const FILES = ['connector', 'nutrition', 'providers', 'stats', 'weight', 'carry', 'body', 'exercises', 'strength', 'reps', 'gear', 'moves', 'workout', 'training', 'import', 'coach', 'xlsx', 'diary', 'sleep', 'sport', 'gym', 'place', 'next', 'glance', 'data', 'pick'];
+const FILES = ['connector', 'nutrition', 'providers', 'stats', 'weight', 'carry', 'body', 'exercises', 'strength', 'reps', 'gear', 'moves', 'workout', 'training', 'import', 'coach', 'xlsx', 'diary', 'stages','stages-net','record','sleep', 'sport', 'gym', 'place', 'next', 'glance', 'data', 'pick'];
 const CODE = FILES.map(f => new vm.Script(fs.readFileSync(R + f + '.js', 'utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if", 'if'), {filename: f + '.js'}));
 function app(files = {}) {
   const F = {...files}, calls = [], g = {console, URL, TextEncoder, btoa, Intl, Date, Math, JSON, setTimeout, Promise};

@@ -18,6 +18,10 @@
   <uses-permission android:name="android.permission.health.READ_SLEEP"/>
   <!-- Only to read when the screen was on, for sleep. Switched on by the person in Android's settings, and read only while the app is open. -->
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+  <!-- Only between Start sleep and I'm awake. Sound becomes loudness numbers in memory and is never saved or sent. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
   <!-- Keeps a workout running: the next set in a notification, the rest timer, and reminders to log. The sensor permission is
        only here because Android asks for one alongside this type of service. No sensor is read. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -57,6 +61,7 @@
     <activity android:name=".HealthNoteActivity" android:exported="false"/>
     <!-- priority="256" becomes foregroundServiceType="health" in build.py, because the SDK used to build is older than that attribute -->
     <service android:name=".WorkoutService" android:exported="false" android:priority="256"/>
+    <service android:name=".SleepRecorder" android:exported="false" android:priority="128"/>
     <activity-alias android:name=".HealthPermissionNote" android:exported="true" android:targetActivity=".HealthNoteActivity"
         android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
       <intent-filter>

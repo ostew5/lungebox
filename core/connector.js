@@ -71,6 +71,17 @@ const EXTRAS = {
     strict: 0,      // -> true if the phone may refuse that setting to an app installed from a file, until it's allowed on that page
     read: 1,        // (from, ms) -> [[time, 'on' | 'off' | 'lock' | 'unlock' | 'up' | 'down']] since then, oldest first. Only that: never which apps were used
   },
+  Recorder: {     // listens overnight, only between start and stop. Sound becomes ten loudness numbers a second and is never saved or sent. Calls onMic() after ask, and onStart('sleeping' or 'awake')
+                  // from the notification that must show the whole time
+    status: 0,      // -> 'none' without a microphone, 'ask' if not allowed yet, 'on'
+    ask: 0,         // for the microphone and for notifications
+    start: 0,       // -> true if starting. A night that was cut short carries on. Replaces the last night otherwise
+    state: 0,       // -> {start, end, why, running, last, battery, used, charging}. start 0 without a night, end 0 until it ends, why 'you', 'used', 'long' or 'lost', last when its numbers stop, used in percent
+    stop: 2,        // (time it ended, why)
+    drop: 0,        // as if it never started
+    read: 0,        // -> the numbers as base64, a byte each: 0 not recorded, 1 pure silence, else half decibels
+    listen: 1, level: 0,  // (on) for the bar in setup, and how loud it is now in decibels, -1 before anything is heard
+  },
   Health: {       // workouts, sleep and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
                   // weights, fat, sleep [{start, end, awake, app}], sleepAllowed, height or error after read
     name: 0,        // -> what the person knows it as, such as Health Connect

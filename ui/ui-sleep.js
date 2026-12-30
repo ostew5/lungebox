@@ -1,28 +1,33 @@
 'use strict';
 /* Sleep: one card that says where things stand, setup, one night, and the Sleep page. Each stands alone, so it can sit anywhere. The logic is in core/sleep.js. */
-const sleepText = h => { const m = Math.round(h * 60); return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
+const sleepText = h => { const m = Math.round(h * 60); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
+const guessed = n => n.by === 'phone' || n.by === 'sound';
 const near5 = m => Math.round(m / 5) * 5;
 /** A phone's night is an estimate, so it's shown to the nearest 5 minutes and says about. Hours from an old check-in stay as they were typed. */
-const nightHours = n => (n.by === 'phone' ? `about ${sleepText(near5(n.h * 60) / 60)}` : n.from ? sleepText(n.h) : `${+n.h.toFixed(2)} h`);
-const nightTime = (n, t) => hhmm(new Date(n.by === 'phone' ? near5(t / MINUTE) * MINUTE : t));
+const nightHours = n => (guessed(n) ? `about ${sleepText(near5(n.h * 60) / 60)}` : n.from ? sleepText(n.h) : `${+n.h.toFixed(2)} h`);
+const nightTime = (n, t) => hhmm(new Date(guessed(n) ? near5(t / MINUTE) * MINUTE : t));
 const nightTimes = n => (n.from ? `${clock(nightTime(n, n.from))} to ${clock(nightTime(n, n.to))}` : '');
 const healthName = () => (EXTRA.health ? EXTRA.health.name() : 'your health app');
-const nightFromText = n => (n.by === 'phone' ? 'from your phone' : n.by === 'health' ? `from ${healthName()}` : n.from ? 'your times' : 'from a check-in');
+const nightFromText = n => (n.by === 'phone' ? 'from your phone' : n.by === 'sound' ? 'recorded' : n.by === 'health' ? `from ${healthName()}` : n.from ? 'your times' : 'from a check-in');
 const nightLine = n => [nightTimes(n), nightFromText(n)].filter(Boolean).join(', ');
-const openNight = (k = today()) => openSheet('night', {k}), openSetup = () => openSheet('sleepsetup');
+const openNight = (k = today()) => openSheet((sleepLog.nights[k] || {}).sound ? 'nightview' : 'night', {k}), openSetup = () => openSheet(canRecord() ? 'sleeprec' : 'sleepsetup');
 /** Every state in one place: bold line, small line, and where a tap goes. */
 function sleepSays() {
   const st = sleepState(), n = sleepLog.nights[today()], slept = n && `Slept ${nightHours(n)}`;
   return st && {st, ...{
-    off: {b: 'Track your sleep', s: 'Nothing to press at night', go: openSetup, button: 'Set up', shuts: true},
-    unfinished: {b: 'Finish sleep setup', s: 'One Android setting to go', go: openSetup},
+    bed: {b: 'Going to bed?', s: 'Record your sleep', go: startSleep, button: 'Start sleep'},
+    recording: {b: `Recording since ${clock(hhmm(new Date(recorderState().start || Date.now())))}`, s: "Sound isn't saved. Tap when you wake up", go: openRecorder},
+    reading: {b: 'Working out your night', s: 'A few seconds', go: () => {}},
+    sound: {b: slept, s: n && `${nightTimes(n)}. ${n.sound && n.sound.line ? 'Stages estimated' : 'Tap to open'}`, go: () => openNight()},
+    off: {b: 'Track your sleep', s: canRecord() ? 'Light, deep and REM, estimated from sound' : 'Nothing to press at night', go: openSetup, button: 'Set up', shuts: true},
+    unfinished: {b: 'Finish sleep setup', s: 'One Android setting to go', go: () => openSheet('sleepsetup')},
     waiting: {b: 'Sleep is on', s: 'Your first night shows tomorrow morning', go: () => openSheet('sleep')},
     phone: {b: slept, s: n && `${nightLine(n)}. Tap to fix`, go: () => openNight()},
     watch: {b: slept, s: n && nightLine(n), go: () => openNight()},
     typed: {b: slept, s: n && nightLine(n), go: () => openNight()},
     missing: {b: 'No sleep found last night', s: 'Tap to add it', go: () => openNight()},
     removed: {b: 'Last night removed', s: 'Tap to add times', go: () => openNight()},
-    lost: {b: 'Sleep tracking is off', s: settings.sleepFrom === 'watch' ? `${healthName()} no longer shares sleep. Tap to fix` : 'Usage access is off. Tap to fix', go: openSetup},
+    lost: {b: 'Sleep tracking is off', s: settings.sleepFrom === 'watch' ? `${healthName()} no longer shares sleep. Tap to fix` : 'Usage access is off. Tap to fix', go: () => openSheet('sleepsetup')},
     type: {b: "Add last night's sleep", s: 'Type when you slept and woke', go: () => openNight(), shuts: true},
   }[st]};
 }
@@ -30,7 +35,7 @@ function sleepSays() {
 function SleepCard() {
   const x = sleepSays();
   if (!x || (x.shuts && (settings.sleepCardOff || !Object.values(body.days).some(d => d.at)))) return null;
-  return html`<div class="needbox sleepcard"><button class=${'card morning' + (x.shuts ? ' shuts' : '') + (['phone', 'watch', 'typed'].includes(x.st) ? ' did' : '')} onClick=${x.go}><${Icon} n="moon" s=${22}/><span><b>${x.b}</b><small>${x.s}</small></span>${x.button && html`<em>${x.button}</em>`}</button>${x.shuts && html`<button class="dismiss" aria-label="Don't show sleep here" onClick=${() => saveSettings({sleepCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`;
+  return html`<div class="needbox sleepcard"><button class=${'card morning' + (x.shuts ? ' shuts' : '') + (['phone', 'watch', 'typed', 'sound'].includes(x.st) ? ' did' : '')} onClick=${x.go}><${Icon} n="moon" s=${22}/><span><b>${x.b}</b><small>${x.s}</small></span>${x.button && html`<em>${x.button}</em>`}</button>${x.shuts && html`<button class="dismiss" aria-label="Don't show sleep here" onClick=${() => saveSettings({sleepCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`;
 }
 /** For Body and Settings: always there, even after the card is put away. */
 function SleepRow() { const x = sleepSays(); return html`<div class="card tight"><button class="f lk" onClick=${() => openSheet('sleep')}><span class="l">Sleep<small>${x ? x.b : 'Tracked'}</small></span><${Icon} n="next" s=${18}/></button></div>`; }
@@ -74,7 +79,7 @@ function Night({s: {k, add}}) {
   // A bedtime after 3 pm was the evening before.
   const both = d.up && d.bed, to = both && at(k, d.up), from = both && at(d.bed >= '15:00' ? shift(k, -1) : k, d.bed), same = d.bed === start.bed && d.up === start.up;
   const wrong = !both ? '' : to <= from ? 'You woke before you fell asleep. Check both times.' : to - from > 18 * HOUR ? "That's over 18 hours. Check both times." : to > Date.now() ? "That wake time hasn't happened yet." : '';
-  const back = () => { bringBack(k); closeSheet(); notice('Changed back'); }, whose = was && (was.by === 'phone' ? "the phone's times" : was.by === 'health' ? "your watch's times" : 'what you had');
+  const back = () => { bringBack(k); closeSheet(); notice('Changed back'); }, whose = was && (was.by === 'phone' ? "the phone's times" : was.by === 'sound' ? 'the recorded times' : was.by === 'health' ? "your watch's times" : 'what you had');
   return html`<${Sheet} title=${add ? 'Add a night' : k === today() ? 'Last night' : `Night before ${dayWord(k)}`} foot=${html`<button class="btn main" disabled=${!both || !!wrong || same} onClick=${() => { editNight(k, {h: Math.round((to - from) / HOUR * 100) / 100, from, to}); closeSheet(); notice('Saved. Your times are kept for this night'); }}>Save</button>`}>
     ${removed && html`<p class="grey" style="margin:4px 0 12px">You removed this night.</p>`}
     <div class="card tight" style="margin-top:4px">${add && html`<div class="f"><label for="nk">Day you woke up</label><input id="nk" class="when" type="date" max=${today()} value=${k} onChange=${e => e.target.value && e.target.value <= today() && swapSheet('night', {k: e.target.value, add})}/></div>`}
@@ -90,11 +95,14 @@ function Sleep() {
   const month = keys.filter(k => k > shift(T, -30)), avg = month.length ? month.reduce((s, k) => s + N[k].h, 0) / month.length : null, usual = usualNight(N, shift(T, 1)), at = m => clock(hhmm(new Date(keyDate(T).getTime() + near5(m) * MINUTE)));
   const setup = x && ['off', 'unfinished', 'lost'].includes(x.st), phone = settings.sleepFrom === 'phone';
   return html`<${Sheet} title="Sleep">
+    ${last && last.sound && last.sound.line && html`<${StageLine} sound=${last.sound}/><p class="grey" style="margin-bottom:12px">Last night's stages, estimated from sound.</p>`}
     ${x && html`<button class="card rec" style="margin-top:4px" onClick=${x.st === 'waiting' ? () => openNight() : x.go}><b>${x.b}</b><small>${x.st === 'waiting' ? `${x.s}. Tap to add last night yourself` : x.s}</small></button>`}
-    ${month.length > 0 && html`<h2>Last 30 days</h2><div class="card"><div class="total two" style="margin-top:0"><div class="stat"><small>Average</small>${month.some(k => N[k].by === 'phone') ? `About ${sleepText(near5(avg * 60) / 60)}` : sleepText(avg)}</div>${usual ? html`<div class="stat"><small>Usually</small>${at(usual.bed)} to ${at(usual.wake)}</div>` : html`<div class="stat"><small>Nights</small>${month.length}</div>`}</div>
+    ${canRecord() && !['bed', 'recording', 'reading'].includes(x && x.st) && html`<button class="btn main" style="margin-top:10px" onClick=${startSleep}>Start sleep</button>`}
+    ${month.length > 0 && html`<h2>Last 30 days</h2><div class="card"><div class="total two" style="margin-top:0"><div class="stat"><small>Average</small>${month.some(k => guessed(N[k])) ? `About ${sleepText(near5(avg * 60) / 60)}` : sleepText(avg)}</div>${usual ? html`<div class="stat"><small>Usually</small>${at(usual.bed)} to ${at(usual.wake)}</div>` : html`<div class="stat"><small>Nights</small>${month.length}</div>`}</div>
       ${month.length >= 7 && html`<${Line} rows=${month.map(k => ({t: dayNo(k), v: Math.round(N[k].h * 100) / 100, label: dayName(k)}))} fmt=${sleepText} label="Hours asleep" date=${dayDate}/>`}</div>`}
-    <h2>Nights</h2>${listed.length > 0 && html`<div class="card tight">${listed.slice(0, n).map(k => html`<button class="f lk" key=${k} onClick=${() => openNight(k)}><span class="l">${k === T ? 'Last night' : dayName(k)}<small>${!N[k] ? 'Removed' : N[k].by === 'phone' ? nightTimes(N[k]) : nightLine(N[k])}</small></span><span>${N[k] ? nightHours(N[k]) : ''}</span><${Icon} n="next" s=${18}/></button>`)}${listed.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}
+    <${UsualStages}/>
+    <h2>Nights</h2>${listed.length > 0 && html`<div class="card tight">${listed.slice(0, n).map(k => html`<button class="f lk" key=${k} onClick=${() => openNight(k)}><span class="l">${k === T ? 'Last night' : dayName(k)}<small>${!N[k] ? 'Removed' : guessed(N[k]) ? nightTimes(N[k]) : nightLine(N[k])}</small></span><span>${N[k] ? nightHours(N[k]) : ''}</span><${Icon} n="next" s=${18}/></button>`)}${listed.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}
     <button class="btn" style="margin-top:10px" onClick=${() => openSheet('night', {k: T, add: true})}>Add a night</button>
-    ${(canUsePhone() || canUseWatch()) && !setup && html`<h2>Where it comes from</h2><div class="card tight">${canUsePhone() && html`<${Check} id="sa" name="Your phone" about="From when you put it down and pick it up. An estimate" on=${phone} set=${on => { if (!on) saveSettings({sleepFrom: sleepShared ? 'watch' : 'type'}); else if (usageOn()) { startPhoneSleep(); saveSettings({sleepStep: ''}); syncSleep(); } else openSetup(); redraw(); }}/>`}${canUseWatch() && html`<div class="f"><span class="l">Watch or ring<small>${sleepShared ? `Sleep from ${healthName()} is used first` : `More exact, if yours shares sleep with ${healthName()}`}</small></span>${!sleepShared && html`<button class="blue tb" onClick=${() => { saveSettings({sleepStep: 'watch'}); openSetup(); EXTRA.health.ask(); }}>Connect</button>`}</div>`}</div>`}
-    <p class="hint">Your suggested weights take last night into account.${last && last.by === 'phone' ? ' Lying awake after you put the phone down counts as sleep, so fix any night that looks wrong.' : ''}</p><//>`;
+    ${(canUsePhone() || canUseWatch() || canRecord()) && !setup && html`<h2>Where it comes from</h2><div class="card tight">${canRecord() && html`<div class="f"><span class="l">Microphone<small>${settings.sleepMic ? 'Times and estimated stages, on nights you tap Start sleep' : 'Estimates light, deep and REM sleep'}</small></span>${!settings.sleepMic && html`<button class="blue tb" onClick=${() => openSheet('sleeprec')}>Set up</button>`}</div>`}${canUsePhone() && html`<${Check} id="sa" name=${canRecord() ? 'Screen times' : 'Your phone'} about=${canRecord() ? 'For nights you forget to start. From when you put your phone down and pick it up' : 'From when you put it down and pick it up. An estimate'} on=${phone} set=${on => { if (!on) saveSettings({sleepFrom: sleepShared ? 'watch' : settings.sleepMic ? 'mic' : 'type'}); else if (usageOn()) { startPhoneSleep(); saveSettings({sleepStep: ''}); syncSleep(); } else openSheet('sleepsetup'); redraw(); }}/>`}${canUseWatch() && html`<div class="f"><span class="l">Watch or ring<small>${sleepShared ? `Times from ${healthName()} are used first` : `More exact, if yours shares sleep with ${healthName()}`}</small></span>${!sleepShared && html`<button class="blue tb" onClick=${() => { saveSettings({sleepStep: 'watch'}); openSheet('sleepsetup'); EXTRA.health.ask(); }}>Connect</button>`}</div>`}</div>`}
+    <p class="hint">Your suggested weights take last night's hours into account${canRecord() ? ', never the stages' : ''}.${last && last.by === 'phone' ? ' Lying awake after you put the phone down counts as sleep, so fix any night that looks wrong.' : ''}</p><//>`;
 }

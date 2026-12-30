@@ -1,0 +1,286 @@
+package app.servings;
+
+import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.AudioFormat;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.os.BatteryManager;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.text.format.DateFormat;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.Calendar;
+import java.util.Date;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Runs only between Start sleep and I'm awake. Sound goes into a small buffer in memory, becomes ten loudness numbers a second, and is overwritten by
+ * the next second. No sound is ever written to a file, a log or the network. The numbers go to one file, added to once a minute so a dead battery loses
+ * a minute and not the night. What they mean is worked out by the app in the morning (core/stages.js), so nothing heavy runs overnight.
+ */
+public class SleepRecorder extends Service {
+    private static final int ONGOING = 3, IMMUTABLE = 1 << 26;
+    private static final long LONGEST = 14 * 3600000L, IN_USE = 10 * 60000L;
+    private static final int MORNING = 5;
+    /** In the file: 0 is time that wasn't recorded, 1 is the microphone giving pure silence, which is what Android hands over while another app has it. From 2 up it's loudness in half decibels. */
+    static final int GAP = 0, MUTE = 1;
+    private static SleepRecorder live;
+
+    private final Handler handler = new Handler();
+    private PowerManager.WakeLock awake;
+    private Ear ear;
+    private long usingSince;
+
+    // ---- called by the app ----
+
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("sleeprecorder", MODE_PRIVATE); }
+    private static File file(Context c) { return new File(c.getFilesDir(), "night.bin"); }
+    static boolean allowed(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
+    static String status(Context c) { return !c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ? "none" : allowed(c) ? "on" : "ask"; }
+
+    private static boolean running() { SleepRecorder s = live; return s != null && s.ear != null && s.ear.on; }
+    /** Starts a night, or picks up one that Android cut short. The app has to be on screen: Android doesn't let the microphone be switched on from behind. */
+    static boolean start(Context c) {
+        if (running()) return true;
+        if (!allowed(c)) return false;
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis(), from = p.getLong("start", 0);
+        if (from == 0 || p.getLong("end", 0) > 0 || now - from > LONGEST || now < from) {
+            file(c).delete();
+            p.edit().clear().putLong("start", now).putInt("from", battery(c)).commit();
+        }
+        try { return c.startService(new Intent(c, SleepRecorder.class)) != null; } catch (RuntimeException e) { return false; }
+    }
+    private static int battery(Context c) {
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return b == null ? 100 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
+    }
+    /** {start, end, why, running, last, battery, used, charging}. used is how much battery the night took, in percent. start is 0 when there is no night. A night with no end that isn't running was cut short, and last is when its numbers stop. */
+    static String state(Context c) {
+        SharedPreferences p = prefs(c);
+        long start = p.getLong("start", 0);
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        try {
+            return new JSONObject().put("start", start).put("end", p.getLong("end", 0)).put("why", p.getString("why", "")).put("running", running())
+                    .put("last", start == 0 ? 0 : start + file(c).length() * 100)
+                    .put("battery", battery(c))
+                    .put("used", p.getInt("used", 0)).put("charging", b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0).toString();
+        } catch (JSONException e) { return "{}"; }
+    }
+    /** why is 'you', 'used' when the phone was in use in the morning, 'long', 'lost' when Android stopped it. */
+    static void stop(Context c, long end, String why) {
+        SharedPreferences p = prefs(c);
+        if (live != null) live.finish();
+        if (p.getLong("start", 0) > 0 && p.getLong("end", 0) == 0) p.edit().putLong("end", end).putString("why", why).putInt("used", p.getInt("from", 0) - battery(c)).commit();
+        c.stopService(new Intent(c, SleepRecorder.class));
+    }
+    /** As if it never started. */
+    static void drop(Context c) {
+        stop(c, System.currentTimeMillis(), "you");
+        file(c).delete();
+        prefs(c).edit().clear().commit();
+    }
+    static String read(Context c) {
+        try { return file(c).exists() ? Base64.encodeToString(MainActivity.read(file(c)), Base64.NO_WRAP) : ""; } catch (IOException e) { return ""; }
+    }
+
+    // ---- the service ----
+
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            handler.removeCallbacks(up);
+            boolean locked = ((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked();
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction()) || (locked && !Intent.ACTION_USER_PRESENT.equals(i.getAction()))) { usingSince = 0; return; }
+            if (usingSince == 0) usingSince = System.currentTimeMillis();
+            handler.postDelayed(up, IN_USE);
+        }
+    };
+    /** Ten minutes of using the phone in the morning means you're up and forgot. */
+    private final Runnable up = new Runnable() { @Override public void run() {
+        Calendar d = Calendar.getInstance();
+        d.setTimeInMillis(usingSince);
+        int h = d.get(Calendar.HOUR_OF_DAY);
+        // Before five it could be a bad night, and someone who starts in the daytime isn't up just because they're on their phone.
+        if (usingSince > 0 && h >= MORNING && h < 15 && usingSince - prefs(SleepRecorder.this).getLong("start", 0) > 3 * 3600000L) stop(SleepRecorder.this, usingSince, "used");
+        else if (usingSince > 0) handler.postDelayed(this, IN_USE);
+    } };
+    private final Runnable tooLong = new Runnable() { @Override public void run() { stop(SleepRecorder.this, System.currentTimeMillis(), "long"); } };
+
+    @Override public IBinder onBind(Intent i) { return null; }
+
+    @Override public int onStartCommand(Intent i, int flags, int id) {
+        if (ear != null) return START_NOT_STICKY;
+        long start = prefs(this).getLong("start", 0);
+        channel();
+        try { startForeground(ONGOING, note(start)); } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; } // refused, so the app sees it isn't running
+        live = this;
+        awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:sleep");
+        awake.setReferenceCounted(false);
+        long left = Math.max(1000, start + LONGEST - System.currentTimeMillis());
+        awake.acquire(left + 60000);
+        handler.postDelayed(tooLong, left);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(screen, f);
+        ear = new Ear(file(this), start);
+        ear.start();
+        return START_NOT_STICKY; // Android wouldn't let it have the microphone again without the app open
+    }
+    /** Writes what is left, before anything reads it. */
+    private void finish() {
+        if (ear == null) return;
+        ear.on = false;
+        try { ear.join(4000); } catch (InterruptedException e) { /* the last minute is lost */ }
+    }
+    @Override public void onDestroy() {
+        finish();
+        if (live == this) {
+            live = null;
+            unregisterReceiver(screen);
+            if (awake.isHeld()) awake.release();
+        }
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    /** NotificationChannel is newer than the SDK used to build, so it is reached by name. */
+    private void channel() {
+        try {
+            Class<?> k = Class.forName("android.app.NotificationChannel");
+            Object c = k.getConstructor(String.class, CharSequence.class, int.class).newInstance("sleep", "Recording sleep", 2);
+            k.getMethod("setShowBadge", boolean.class).invoke(c, false);
+            NotificationManager.class.getMethod("createNotificationChannel", k).invoke(getSystemService(NOTIFICATION_SERVICE), c);
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+    private Notification note(long start) {
+        Notification.Builder b;
+        try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, "sleep"); } catch (Exception e) { throw new IllegalStateException(e); }
+        return b.setSmallIcon(R.drawable.ic_me).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setShowWhen(false)
+                .setContentTitle("Recording sleep since " + DateFormat.getTimeFormat(this).format(new Date(start))).setContentText("Sound isn't saved")
+                .setContentIntent(open(1, "sleeping")).addAction(new Notification.Action.Builder(null, "I'm awake", open(2, "awake")).build()).build();
+    }
+    private PendingIntent open(int code, String what) {
+        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction("sleep" + code).putExtra("tab", "me").putExtra("start", what)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
+    }
+
+    // ---- listening ----
+
+    /** Turns sound into loudness. With no file it only keeps the latest number, for the level bar during setup. */
+    static final class Ear extends Thread {
+        private static final int[] RATES = {8000, 16000, 44100};
+        volatile boolean on = true;
+        /** Loudness just now in decibels, or -1 before anything was heard. */
+        volatile double level = -1;
+        private final File out;
+        private final long start;
+        private byte[] kept = new byte[700];
+        private int n;
+        private long count; // readings so far, in the file and waiting
+        // Two filters, so rumble below breathing and hiss above it don't count.
+        private final double[][] f = new double[2][5], z = new double[2][2];
+
+        Ear(File out, long start) { super("ear"); this.out = out; this.start = start; count = out == null ? 0 : out.length(); }
+
+        private static AudioRecord mic() {
+            for (int rate : RATES) try {
+                int least = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (least <= 0) continue;
+                // This source is the one phones leave alone: no automatic volume, which would even out the breaths.
+                AudioRecord r = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(least * 2, rate * 2 * 4));
+                if (r.getState() != AudioRecord.STATE_INITIALIZED) { r.release(); continue; }
+                r.startRecording();
+                if (r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) return r;
+                r.release();
+            } catch (RuntimeException e) { /* try the next */ }
+            return null;
+        }
+        private static void filter(double[] f, double hz, double rate, boolean high) {
+            double w = 2 * Math.PI * Math.min(hz, rate * 0.45) / rate, c = Math.cos(w), a = Math.sin(w) / Math.sqrt(2), k = 1 + a, side = (high ? 1 + c : 1 - c) / 2 / k;
+            f[0] = side; f[1] = (high ? -2 : 2) * side; f[2] = side; f[3] = -2 * c / k; f[4] = (1 - a) / k;
+        }
+
+        @Override public void run() {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            while (on) {
+                AudioRecord r = mic();
+                if (r == null) { nap(out == null ? 1000 : 20000); continue; } // another app has it
+                try { listen(r); } finally { try { r.stop(); } catch (IllegalStateException e) { /* already */ } r.release(); }
+                if (on) nap(2000);
+            }
+            fill();
+            flush();
+        }
+        private void nap(long ms) { for (long t = 0; on && t < ms; t += 200) SystemClock.sleep(200); }
+
+        private void listen(AudioRecord r) {
+            int rate = r.getSampleRate(), tenth = rate / 10;
+            // Two seconds at a time overnight, so the processor is mostly idle. Quicker for the level bar.
+            short[] s = new short[tenth * (out == null ? 1 : 20)];
+            filter(f[0], 200, rate, true); filter(f[1], 3500, rate, false);
+            for (double[] a : z) a[0] = a[1] = 0;
+            fill();
+            while (on) {
+                int got = 0;
+                while (got < s.length) { int k = r.read(s, got, s.length - got); if (k <= 0) return; got += k; }
+                for (int at = 0; at < s.length; at += tenth) add(loud(s, at, tenth));
+                if (out != null) { fill(); if (n >= 600) flush(); }
+            }
+        }
+        private int loud(short[] s, int at, int len) {
+            double sum = 0; boolean any = false;
+            for (int i = at; i < at + len; i++) {
+                double v = s[i];
+                if (v != 0) any = true;
+                for (int k = 0; k < 2; k++) { double y = f[k][0] * v + z[k][0]; z[k][0] = f[k][1] * v - f[k][3] * y + z[k][1]; z[k][1] = f[k][2] * v - f[k][4] * y; v = y; }
+                sum += v * v;
+            }
+            if (!any) return MUTE;
+            double db = 10 * Math.log10(sum / len + 1e-3); // 0 is about one step of the microphone, 90 as loud as it goes
+            level = Math.max(0, db);
+            return 2 + (int) Math.max(0, Math.min(250, Math.round((db + 30) * 2)));
+        }
+        private void add(int v) {
+            if (out == null) return;
+            if (n == kept.length) flush();
+            kept[n++] = (byte) v; count++;
+        }
+        /** Keeps the numbers in step with the clock: any stretch the microphone was away for is marked as a gap. Up to five seconds is only the sound still waiting to be read. */
+        private void fill() {
+            if (out == null) return;
+            long due = (System.currentTimeMillis() - start) / 100, most = LONGEST / 100;
+            if (due - count > 50) while (count < due && count < most) add(GAP);
+        }
+        private void flush() {
+            if (out == null || n == 0) return;
+            try { FileOutputStream o = new FileOutputStream(out, true); try { o.write(kept, 0, n); } finally { o.close(); } } catch (IOException e) { count -= n; /* full disk: the gap is marked later */ }
+            n = 0;
+        }
+    }
+
+    // ---- the level bar during setup ----
+
+    private static Ear test;
+    static synchronized void listen(Context c, boolean on) {
+        if (test != null) { test.on = false; test = null; }
+        if (on && !running() && allowed(c)) { test = new Ear(null, 0); test.start(); }
+    }
+    static synchronized double level() { return test == null ? -1 : test.level; }
+}
