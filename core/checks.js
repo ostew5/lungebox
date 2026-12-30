@@ -153,6 +153,7 @@ const MoveChecks = (() => {
     const faults = new Map(), fail = (key, text) => { if (!faults.has(key)) faults.set(key, text); };
     for (const sex of ['male', 'female']) {
       const R = rigOf(LB, sex), frames = []; let last = null;
+      if (typeof LungeClips !== 'undefined') LungeClips.body(sex); // how deep this body sits on a seat
       for (let i = 0; i <= N; i++) {
         const t = i / N, J = solvePose(spec, t), opts = {...LB.hands(spec), ...handOpts(spec, t), rom: JOINT_LIMITS[sex]}, p = LB.solve(R, J, opts), res = measure(R, p, J, spec, opts), when = WHEN[Math.round(t * 4)];
         frames.push({J, R, p, k: p.k, res});

@@ -183,8 +183,10 @@ def convert(source, e, joints):
     return meta, block, machine(h, arr, len(V))
 
 def mesh(source, name):
-    """One piece of equipment, cut down to a few thousand triangles at most: int16 millimetres and triangle indices, one list per shade."""
+    """One piece of equipment, cut down to a few thousand triangles at most: runs of at most 255 byte-sized points and triangle indices, one list per shade."""
     import fast_simplification
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
     f = source / 'data/equipment' / name; h = json.loads(f.with_suffix('.json').read_text()); raw = f.with_suffix('.bin').read_bytes()
     a = lambda k, t: np.frombuffer(raw[h['layout'][k][0]:sum(h['layout'][k])], t)
     v = a('positions', '<f4').reshape(-1, 3).astype(float) * SCALE; index = np.split(a('indices', '<u2').astype(int), np.cumsum(h['counts'])[:-1])
@@ -195,35 +197,46 @@ def mesh(source, name):
         r, g, b = color >> 16 & 255, color >> 8 & 255, color & 255; light = .3 * r + .59 * g + .11 * b
         shades.setdefault(1 if light < 70 else 2 if light > 190 else 0, []).append(tri.reshape(-1, 3))
     out = []; count = 0; size = 0; all_tris = sum(len(t) for l in shades.values() for t in l)
-    # gym machines get about 3000 triangles, a bench or a box about 700: the quadric cut first, then points merged on a widening grid
-    budget = 3200 if name.startswith('gym-') else 700
-    welded = []
+    # every connected part (a tube, a plate, a pad) is thinned on its own, so none is torn or lost: gym machines up to about 9000 triangles in all,
+    # a bench or a box about 700, and never fewer for a part than it needs to keep its outline
+    budget = 6000 if name.startswith('gym-') else 700
+    welded = []; parts = []
     for shade, l in sorted(shades.items()):
         tri = np.concatenate(l)
         _, first, weld = np.unique(np.round(v * 1000).astype(int), axis=0, return_index=True, return_inverse=True); p = v[first]; tri = weld.ravel()[tri]
-        used, tri = np.unique(tri, return_inverse=True); p = p[used]; tri = tri.reshape(-1, 3)
-        share = budget * len(tri) / max(1, all_tris)
-        if len(tri) > share + 40:
-            p2, t2 = fast_simplification.simplify(p.astype(np.float32), tri.astype(np.int32), min(0.97, 1 - share / len(tri)), agg=9)
-            if len(t2): p, tri = np.asarray(p2, float), np.asarray(t2)
-        welded.append((shade, p, tri))
-    cell = 0.008
-    while sum(len(t) for _, _, t in welded) > budget * 1.25 and cell < 0.034:
-        cell *= 1.3
-        for n, (shade, p, tri) in enumerate(welded):
-            _, inv = np.unique(np.floor(p / cell).astype(int), axis=0, return_inverse=True); inv = inv.ravel()
-            q = np.zeros((inv.max() + 1, 3)); np.add.at(q, inv, p); q /= np.bincount(inv)[:, None]; t = inv[tri]
-            t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]
-            if len(t): t = t[np.unique(np.sort(t, 1), axis=0, return_index=True)[1]]
-            welded[n] = (shade, q, t)
+        tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 2] != tri[:, 0])]
+        m = coo_matrix((np.ones(len(tri) * 2), (np.r_[tri[:, 0], tri[:, 1]], np.r_[tri[:, 1], tri[:, 2]])), shape=(len(p),) * 2)
+        lab = connected_components(m, directed=False)[1]
+        for c in np.unique(lab[tri[:, 0]]):
+            used, t = np.unique(tri[lab[tri[:, 0]] == c], return_inverse=True); parts.append((shade, p[used], t.reshape(-1, 3)))
+    def thin(p, t, want):
+        """The part with about `want` triangles, or more where that would change its outline."""
+        size = np.ptp(p, axis=0)
+        while len(t) > want * 1.2:
+            p2, t2 = fast_simplification.simplify(p.astype(np.float32), t.astype(np.int32), 1 - want / len(t), agg=3)
+            if len(t2) and np.all(np.abs(np.ptp(p2, axis=0) - size) <= np.maximum(0.008, size * 0.08)): return np.asarray(p2, float), np.asarray(t2)
+            want *= 1.7
+        return p, t
+    # the share each part keeps, found so the whole comes to the budget with the small parts left whole
+    low, high = 0.0, 1.0
+    for _ in range(20):
+        ratio = (low + high) / 2; total = sum(max(min(len(t), 28), len(t) * ratio) for _, _, t in parts)
+        low, high = (ratio, high) if total < budget else (low, ratio)
+    done = {}
+    for shade, p, t in parts:
+        p, t = thin(p, t, max(min(len(t), 28), len(t) * low))
+        got = done.setdefault(shade, [[], [], 0]); got[0].append(p); got[1].append(t + got[2]); got[2] += len(p)
+    welded = [(shade, np.concatenate(P), np.concatenate(T)) for shade, (P, T, _) in done.items()]
     for shade, p, tri in welded:
         # in runs of at most 255 points, so a corner is one byte
         P, I, ids = [], [], {}
         def flush():
             nonlocal P, I, ids, count, size
             if I:
-                a_ = np.round(np.array(P) * 1000).astype('<i2').tobytes(); b_ = bytes(I)
-                out.append([shade, base64.b64encode(a_).decode(), base64.b64encode(b_).decode()]); count += len(I) // 3; size += len(a_) + len(b_)
+                # a point is one byte a side, counted from the run's corner: a few millimetres at most, as the runs are small
+                q = np.array(P); corner = q.min(0); step = max(0.001, float(np.ptp(q, axis=0).max()) / 255)
+                a_ = np.round((q - corner) / step).astype('u1').tobytes(); b_ = bytes(I)
+                out.append([shade, [round(float(x), 3) for x in corner], round(step, 5), base64.b64encode(a_).decode(), base64.b64encode(b_).decode()]); count += len(I) // 3; size += len(a_) + len(b_)
             P, I, ids = [], [], {}
         for t in tri[np.lexsort(np.round(p[tri].mean(1) / 0.25).astype(int).T)]:
             if len(P) > 252: flush()
