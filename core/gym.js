@@ -35,9 +35,9 @@ const asExercise = g => ({name: g.name, muscle: mainOf(g), more: byShare(g.start
 function addGear(d) {
   const at = (d.gym || '').trim(), gym = !isFree(d) && at ? gymNamed(at) : null;
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
-  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
+  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, ...(d.whole ? {whole: d.whole} : {}), brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
-  if (!item.type && ['w', 'b'].includes(item.kind)) askPose(item.id); // not in the library, so its name may not say how it moves
+  if (needsMove(item)) askPose(item.id); // not in the library and no name match, so ask how it moves
   // Adding a machine mid-workout says which gym this is, unless you've already said.
   if (gym && !(training1() && active.gymPicked)) pickGym(gym);
   return name;
@@ -71,15 +71,27 @@ function startStarter(picked) {
   saveActive({...active, blocks: [...active.blocks, ...names.filter(n => !active.blocks.some(b => b.ex === n)).map(n => newBlock(n, {...(findExercise(n).kind === 't' ? {} : {lo: 8, hi: 12}), starter: true, sets: [newSet(), newSet()]}))]});
 }
 /** Takes it off your list. Anything logged on it stays, and adding the same name again picks its history back up. */
-function removeGear(id) { const g = gear.list.find(x => x.id === id); saveGear({list: gear.list.filter(x => x.id !== id)}); if (g && g.photo) Native.deletePhoto(g.photo); }
+function removeGear(id) { const g = gear.list.find(x => x.id === id); saveGear({list: gear.list.filter(x => x.id !== id)}); for (const x of g ? [g.photo, g.whole] : []) if (x) Native.deletePhoto(x); }
 
-let showGear = () => {};
+let showGear = () => {}, showEdit = () => {};
 const setPending = (id, c) => saveGear({pending: gear.pending.map(p => (p.id === id ? {...p, ...c} : p))});
-const dropPending = (id, keep) => { const p = gear.pending.find(x => x.id === id); if (p) p.photos.forEach(x => x === keep || Native.deletePhoto(x)); saveGear({pending: gear.pending.filter(x => x.id !== id)}); };
+const dropPending = (id, keep) => { const p = gear.pending.find(x => x.id === id); if (p) [...p.photos, p.whole].forEach(x => !x || [].concat(keep).includes(x) || Native.deletePhoto(x)); saveGear({pending: gear.pending.filter(x => x.id !== id)}); };
 /** Opens the camera for a machine's sticker. */
 const snapMachine = () => Native.compose('Photo of a machine', 'Photograph the sticker that says what it is', JSON.stringify({gear: true, live: !!(active && !active.editing)}), 'Anything to add? e.g. the brand', 'Next');
+/** Opens the camera for a second photo, of the whole machine. to: {id} an item of yours, or {pending}. */
+const snapWhole = to => Native.compose('The whole machine', 'Stand back so the seat, pads and handles are all in the picture', JSON.stringify({gear: true, ...to}), 'Anything to add?', 'Next');
+/** The second photo came in: it joins what it was taken for, and only the last one is kept. */
+function wholeCaptured(q, from) {
+  const [whole, ...spare] = q.photos; spare.forEach(x => Native.deletePhoto(x));
+  const old = from.pending ? gear.pending.find(x => x.id === from.pending) : gear.list.find(x => x.id === from.id);
+  if (!whole || !old) return q.photos.forEach(x => Native.deletePhoto(x));
+  if (old.whole) Native.deletePhoto(old.whole);
+  if (from.pending) { setPending(old.id, {whole}); showGear(old.id); }
+  else { editGear(old.id, {whole}); showEdit(old.id); }
+}
 /** Photos of a machine came in. Works without AI too: then you type what it is. */
 function gearCaptured(q, from) {
+  if (from.pending || from.id) return wholeCaptured(q, from);
   const p = {id: uid(), photos: q.photos, note: q.note, status: 'typed', live: !!from.live};
   saveGear({pending: [...gear.pending, p]});
   showGear(p.id);
@@ -95,15 +107,38 @@ function pictureOf(name) {
   return {spec, fits: spec ? 'name' : 'unknown'};
 }
 const drawing = new Set(); let drawError = '';
-const setPose = (id, pose) => saveGear({list: gear.list.map(g => (g.id === id ? {...g, pose} : g))});
-/** Has AI pick the movement for something typed or photographed. */
-async function askPose(id) {
+const setPose = (id, pose) => saveGear({list: gear.list.map(g => (g.id === id ? {...g, pose, poseWait: undefined} : g))});
+const setWait = (id, poseWait) => saveGear({list: gear.list.map(g => (g.id === id ? {...g, poseWait} : g))});
+/* Making a movement needs the body, to check it, and the imported movements. The screens say how to load them (ui/figure.js). */
+let moveKit = null;
+/** Nothing here matches it well, so it's worth asking AI how it moves. */
+const needsMove = g => !!g && !g.type && ['w', 'b'].includes(g.kind) && !clipFor(g.name, g.equip);
+/** What AI is told about an item: its name, what the sticker said and up to two photos of it. */
+function moveFacts(g) {
+  const e = asExercise(g), photos = [['sticker', g.photo], ['whole', g.whole]].filter(([, id]) => id && Native.hasPhoto(id)).map(([what, id]) => ({what, id}));
+  return {name: g.name, equipment: g.equip, muscle: e.muscle, others: e.more, brand: g.brand, model: g.model, setup: g.setup, photos: rapid().blind ? [] : photos};
+}
+/** Has AI match or make the movement for something typed or photographed. words: what the person said wasn't right about the one shown.
+ *  A new one waits to be looked at (pose.check). Offline it's left to try again when the connection is back. */
+async function askPose(id, words = '') {
   const g = gear.list.find(x => x.id === id);
-  if (!g || drawing.has(id) || !aiReady()) return;
+  if (!g || drawing.has(id) || !aiReady() || !moveKit) return;
   drawing.add(id); drawError = ''; redraw();
-  try { setPose(id, await askMovement(aboutMove(asExercise(g)), rapid().model, sendTo(rapid()))); } catch (e) { drawError = e.message; }
+  try {
+    const kit = await moveKit(), x = moveFacts(g), who = p => ({model: p.model, send: sendTo(p)});
+    const r = await NewMove.make(x, {...kit, words, current: words ? pictureOf(g.name).spec : null,
+      rapid: {...who(rapid()), search: settings.search !== false && endpointOf(rapid().id).search && !!(g.brand || g.model)}, review: who(review1()),
+      eye: [rapid(), review1()].filter(p => !p.blind).map(who)[0] || null});
+    if (words && r.fits === 'none') { drawError = "That change didn't pass the checks, so the animation is as it was."; setWait(id, undefined); }
+    else setPose(id, {fits: r.fits, spec: r.spec, at: Date.now(), ...(r.spec ? {check: true, source: NewMove.source(r, x), how: r.how, links: r.links, checked: r.checked, ...(r.question ? {question: r.question} : {})} : {})});
+  } catch (e) {
+    if (/^No internet/.test(e.message) && !words) setWait(id, true);
+    else drawError = e.message;
+  }
   drawing.delete(id); redraw();
 }
+/** Anything left waiting for a connection has another go. */
+function retryMoves() { if (moveKit && aiReady()) for (const g of gear.list) if (g.poseWait) askPose(g.id); }
 async function identify(id) {
   const p = gear.pending.find(x => x.id === id);
   if (!p || running.has(id)) return;

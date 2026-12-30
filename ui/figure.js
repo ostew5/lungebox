@@ -18,8 +18,23 @@ function motionFile(name) {
 async function loadClip(spec) {
   if (!spec || !spec.clip) return;
   await Promise.all([motionFile('catalog'), motionFile('fix')]); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
-  if (LungeClips.has(spec.clip)) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n)));
+  if (LungeClips.has(spec.clip)) if (!spec.bare) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n))); // a bare one is drawn without its machine
 }
+/** Three moments of a movement, from the usual view and from another, as one JPEG (base64): what the model is shown to check it. */
+async function lookAt(spec) {
+  const LB = await loadPerson(), kind = bodyKind(), size = 384; await loadClip(spec);
+  const b = await LB.create(document.createElement('canvas'), {body: kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}); if (!b) return null;
+  try {
+    await b.setBody(kind); b.resize(size, size, 1); b.setSize(null); b.setLevels(levelsOf(spec)); LungeClips.body(kind);
+    const out = document.createElement('canvas'), pen = out.getContext('2d'), v = viewOf(spec); out.width = size * 3; out.height = size * 2;
+    for (const [row, view] of [v, [Math.abs(v[0]) > 55 ? 15 : 88, 8]].entries()) for (const [col, t] of (clipOf(spec) ? [0, 0.25, 0.5] : [0, 0.5, 1]).entries()) {
+      const J = solvePose(spec, t); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, t), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, t)); b.setMachine(null);
+      b.setCamera({az: view[0], el: view[1], fov: 20, ...frameFor(spec, view, 1)}).draw(); pen.drawImage(b.gl.canvas, col * size, row * size);
+    }
+    return out.toDataURL('image/jpeg', 0.85).split(',')[1];
+  } finally { b.destroy(); }
+}
+moveKit = async () => ({LB: await loadPerson(), load: loadClip, look: lookAt}); // core/gym.js makes movements with these
 const viewOf = spec => viewFor(spec);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -64,8 +79,8 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (spec && spec.clip && !clipOf(spec) && waiting !== spec.clip) { waiting = spec.clip; loadClip(spec).then(() => { if (clipOf(spec)) waiting = ''; shown = ''; }); }
     if (spec) {
       // a rep as it's done under load (see repAt), and the working muscles firm as they shorten
-      const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
-      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && LungeClips.machine(spec.clip, r ? r.t : 1, J.mid)); b.setSplit(0);
+      const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : spec.made ? NewMove.at(spec, clock) : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
+      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
       b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
@@ -171,7 +186,7 @@ async function drawStills() {
       if (!stills.has(job.key)) {
         if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}));
         const b = await stillPen; if (!b) break;
-        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && LungeClips.machine(job.spec.clip, at, J.mid)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && !job.spec.bare ? LungeClips.machine(job.spec.clip, at, J.mid) : null); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
         const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));
