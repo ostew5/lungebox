@@ -128,3 +128,11 @@ solver gave up too soon: it now waits 25 steps for an improvement (`patience`), 
 The stiffness, the coarse step and the contact search now work in slices: same answers, 2.0 GB at the peak instead of 5.6 for the 28 (on the processor).
 The set's "Ascending" and "Descending" trapezius labels look swapped: its Ascending part is the one from skull to collarbone.
 Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.
+
+### All 238 at once, and the leg's joints
+
+`all-muscles-solid.npz` (238 parts, 2.2 million tets) settled at rest to 2.5% in 69 minutes on the RTX 4070, 11.3 GB of the card's 12.3 with the rest
+of the PC. `drawall.py` draws it. A few thin strands sprang loose; `attach.py` now holds dead-end strands where they lie on bone (not rerun).
+`body.py` has a hip, knee, ankle and wrist (`BEND=90,90,0,0`), with middles found from the bones' shapes. The kneecap turns with the shin. Toes and
+fingers don't bend, and the spine is one piece. Calf muscles end on group 9, the top of the heel's tendon, which the heel pulls along.
+Bending the leg with muscles on is not yet run to the end.

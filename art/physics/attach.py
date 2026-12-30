@@ -6,6 +6,7 @@ from multiprocessing import Pool
 from scipy.sparse.csgraph import dijkstra,connected_components
 from scipy.spatial import cKDTree
 from lineup import surface
+from body import group
 NEAR=.0035
 SPINE=' vertebra';BY_HAND={   # where the marks cover only a small part of the muscle: which bones each end takes (parts of names)
  'Latissimus dorsi':((SPINE,'sacrum','hip bone','twelfth rib','eleventh rib','tenth rib','middle line'),('humerus',)),
@@ -17,7 +18,7 @@ JOINS=(   # textbook ends of the arm and shoulder muscles (first, second), check
  ('Lateral head of triceps','right humerus','right ulna'),('Medial head of triceps','right humerus','right ulna'),('Long head of triceps','right scapula','right ulna'),('pectoralis major',None,'right humerus'),('Latissimus',None,'right humerus'),
  ('Teres m','right scapula','right humerus'),('spinatus','right scapula','right humerus'),('Subscapularis','right scapula','right humerus'),('part of deltoid',None,'right humerus'),('Transverse part of trap',None,'right scapula'),
  ('Short head of biceps femoris','right femur','right fibula'),('Extensor carpi radialis longus','right humerus','right second metacarpal bone'),('Extensor carpi radialis brevis','right humerus','right third metacarpal bone'),
- ('Ulnar head of flexor carpi ulnaris','right ulna','right pisiform bone'),('Humeral head of extensor carpi ulnaris','right humerus','right fifth metacarpal bone'),('Posterior belly of digastric','right temporal bone','hyoid bone'))
+ ('Ulnar head of flexor carpi ulnaris','right ulna','right pisiform bone'),('Humeral head of extensor carpi ulnaris','right humerus','right fifth metacarpal bone'),('Extensor digitorum longus','right fibula','right lateral cuneiform bone'),('Posterior belly of digastric','right temporal bone','hyoid bone'))
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 def start(a,marks):
@@ -82,6 +83,9 @@ def one(p):
             db=cKDTree(BP.data[BI==BN.index(b)]).query(X)[0];E=end==t;good=E&(db<.015)
             if good.sum()<3: good=sf&(end!=3-t)&(db<=np.partition(np.where(sf&(end!=3-t),db,9),12)[12]);moved.append([t,round(float(db[good].max()*1e3),1)])
             end[E]=0;on[E]=-2;end[good]=t;on[good]=BN.index(b)
+    if k==1 and (end==1).any() and (end==2).any():   # ends far too close together for the muscle's length: one mark is off, so that end goes to where its bone is touched further away
+        short=dijkstra(W,False,np.where(end==2)[0],min_only=True);span=short.max();moved.append(['apart',round(float(np.median(short[end==1])/span),2)])
+        if 'Short head of biceps femoris' in name: b=on[end==1][0];db=cKDTree(BP.data[BI==b]).query(X)[0];good=sf&(short>.4*span)&(db<.008)&(end==0);end[end==1]=0;end[good]=1;on[good]=b
     for c in range(k):   # held points of a piece's two ends stay clear of each other, or the sliver of muscle between them is crushed when the bones move
         me=lab==c;room=min(max(.006,1.5*h),.2*np.linalg.norm(np.ptp(X[me],0)))
         for _ in range(3):
@@ -98,6 +102,14 @@ def one(p):
         how.append('tips')
     fix=end>0;a1=[((end==1)&(lab==c)).any() and ((end==2)&(lab==c)).any() for c in range(k)];I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);phi=np.where(end==2,1.,0.)
     if (~fix).any(): phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
+    q_=np.linalg.norm(np.einsum('eia,ei->ea',g,phi[T]),axis=1);still=np.zeros(N);np.maximum.at(still,T.ravel(),np.repeat(q_,4));m=~fix&sf&(still<.12*np.average(q_,weights=V))&(bd<.006)&(dijkstra(W,False,np.where(fix)[0],min_only=True)>.02)   # long strands no pull runs through (dead ends) spring loose: where they lie on bone, they are held there
+    gr=np.array([group(b) for b in BN]);side=np.zeros(N,int)
+    for t in (1,2): w=end==t;side[np.isin(gr[bi],np.unique(np.where(on[w]>=0,gr[on[w]],4)))]=t   # only on a bone that moves with one of its ends, or it would tie down a muscle that must slide past
+    m&=side>0
+    for t in (1,2):   # and well away from the other end, or the muscle between them is crushed when the joint bends
+        w=np.where(end==3-t)[0]
+        if len(w) and len(set(gr[on[on>=0]]))>1: m&=~((side==t)&(dijkstra(W,False,w,min_only=True)<max(.07,.45*np.ptp(X,0).max())))
+    if m.any(): end[m]=side[m];on[m]=bi[m];fix=end>0;phi=np.where(end==2,1.,0.);phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
     G=np.einsum('eia,ei->ea',g,phi[T]);flow=np.linalg.norm(G,axis=1);psi=phi   # flow: how much pull squeezes through each spot, which shows where it narrows to tendon
     for q in range(12):   # fibres: even spacing from end to end, so they run straight for a small attachment instead of all changing right beside it
         w=np.linalg.norm(np.einsum('eia,ei->ea',g,psi[T]),axis=1);w=np.clip(w/np.average(w,weights=V),.03,30)**2;K=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V*w).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);u=psi.copy();u[~fix]=sl.spsolve(K[~fix][:,~fix].tocsc(),-K[~fix][:,fix]@psi[fix]);psi=(psi+u)/2 if q else (2*psi+u)/3
@@ -105,7 +117,7 @@ def one(p):
     if not ok.all() and ok.any(): A[~ok]=A[ok][cKDTree(c[ok]).query(c[~ok])[1]]
     free=~fix[T].all(1)&ok;q=np.where(free)[0] if free.any() else np.arange(len(T));o=q[np.argsort(n[q])];w=np.cumsum(V[o]);L_=1/max(n[o[np.searchsorted(w,w[-1]/2)]],1);area=V.sum()/max(L_,1e-6)
     np.savez_compressed(p,X=X.astype(np.float32),T=T.astype(np.int32),name=name,end=end.astype(np.int8),on=on.astype(np.int16),fib=A.astype(np.float32),flow=(flow*max(L_,1e-6)).astype(np.float32),phi=phi.astype(np.float32))
-    return dict(name=name,how=sorted(set(how)),pieces=k,loose=int(k-sum(a1)),held=[int((end==1).sum()),int((end==2).sum())],bones=[sorted({BN[b] if b>=0 else ('middle line' if b==-1 else 'soft') for b in np.unique(on[end==s])}) for s in (1,2)],moved=moved,fibre_mm=round(L_*1e3),cm3=round(V.sum()*1e6,1))
+    return dict(name=name,how=sorted(set(how)),pieces=k,loose=int(k-sum(a1)),held=[int((end==1).sum()),int((end==2).sum())],bones=[sorted({BN[b] if b>=0 else ('middle line' if b==-1 else 'soft') for b in np.unique(on[end==s])}) for s in (1,2)],moved=moved,strands=int(m.sum()),fibre_mm=round(L_*1e3),cm3=round(V.sum()*1e6,1))
 def safe(p):
     try: return one(p)
     except Exception as e: return dict(name=os.path.basename(p),why=type(e).__name__+': '+str(e)[:90])

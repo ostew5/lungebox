@@ -149,7 +149,7 @@ class Whole(Batch):
         while bool((at<1-1e-6).any()):
             st=1-at;s.find(s.x);was=(s.gaps(s.x)[0]-s.roff).amin(1).clamp(max=0)
             while True:
-                f=s.frames(E0+(at+st)*(E1-E0),T0+(at+st)*(T1-T0));x=s.x
+                f=s.frames(E0+(at+st)*(E1-E0),T0+(at+st).view(-1,*[1]*(T0.dim()-1))*(T1-T0));x=s.x
                 for q,w in s.follow.items(): (R,t),(P,u)=s.f[q],f[q];x=x+w[None,:,None]*(((s.x-t[:,None])@R)@P.mT+u[:,None]-s.x)
                 x=s.seat(x,f);bad=(torch.linalg.det(torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g)).amin(1)<=.02)&(st>.01)
                 s.find(x);g,_,_,_=s.gaps(x);bad=bad|(((g-s.roff).amin(1)<was-SINK)&(st>.12))   # nor may the guess push one muscle deep into another
