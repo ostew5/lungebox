@@ -64,6 +64,7 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   r = await eyes([pick({}), {verdict: 'close', wrong: 'grip'}]); A.equal(r.fits, 'close');
   r = await eyes([pick({}), {verdict: 'no', fault: 'other', wrong: 'the elbows could bend less'}]); A.equal(r.fits, 'close', 'a no with no named fault is only close'); A.equal(r.calls, 2);
 r = await eyes([pick({}), {verdict: 'no', fault: 'through_body', wrong: 'the bar goes through the legs'}, pick({base: 'none'})]); A.equal(r.fits, 'none', 'a bar or seat through the body is a no');
+r = await eyes([pick({}), {verdict: 'no', fault: 'missing_weight', wrong: 'no barbell'}, pick({base: 'none'})]); A.equal(r.fits, 'none', 'a missing weight is a no');
   r = await eyes([pick({}), {verdict: 'no', fault: 'wrong_joint_moving', wrong: 'the legs do not move'}, pick({})]); A.equal(r.calls, 3); A(/legs do not move/.test(JSON.stringify(asked[2].messages))); A.equal(r.fits, 'made'); A.equal(r.checked, false, 'a second try was not looked at, so it says so');
   r = await eyes([pick({}), {verdict: 'no', fault: 'wrong_exercise', wrong: 'x'}, pick({base: 'none'})]); A.equal(r.fits, 'none'); A.equal(r.spec, null);
   r = await eyes([pick({})], x, {eye: null}); A.equal(r.checked, false); A.equal(r.calls, 1);
