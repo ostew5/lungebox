@@ -25,7 +25,7 @@ async function lookAt(spec) {
   const LB = await loadPerson(), kind = bodyKind(), size = 384; await loadClip(spec);
   const b = await LB.create(document.createElement('canvas'), {body: kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}); if (!b) return null;
   try {
-    await b.setBody(kind); b.resize(size, size, 1); b.setSize(null); b.setLevels(levelsOf(spec)); LungeClips.body(kind);
+    await b.setBody(kind); b.resize(size, size, 1); b.setSize(null); b.setSwell(1); b.setLevels(levelsOf(spec)); LungeClips.body(kind);
     const out = document.createElement('canvas'), pen = out.getContext('2d'), v = viewOf(spec); out.width = size * 3; out.height = size * 2;
     for (const [row, view] of [v, [Math.abs(v[0]) > 55 ? 15 : 88, 8]].entries()) for (const [col, t] of (clipOf(spec) ? [0, 0.25, 0.5] : [0, 0.5, 1]).entries()) {
       const J = solvePose(spec, t); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, t), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, t)); b.setMachine(null);
@@ -35,6 +35,9 @@ async function lookAt(spec) {
   } finally { b.destroy(); }
 }
 moveKit = async () => ({LB: await loadPerson(), load: loadClip, look: lookAt}); // core/gym.js makes movements with these
+/** How much of the swell shows at this moment of a rep (r as repAt gives it, or null for a still one). Most of it is there for the whole set,
+ *  as muscle under load is, and the rest comes and goes with the lift. */
+const swellAt = r => (r ? 0.6 + 0.4 * r.lifted : 1);
 const viewOf = spec => viewFor(spec);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
@@ -78,15 +81,15 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     const levels = JSON.stringify(w.spec ? levelsOf(w.spec) : w.levels); if (levels !== lvl) { lvl = levels; b.setLevels(JSON.parse(levels)); }
     if (spec && spec.clip && !clipOf(spec) && waiting !== spec.clip) { waiting = spec.clip; loadClip(spec).then(() => { if (clipOf(spec)) waiting = ''; shown = ''; }); }
     if (spec) {
-      // a rep as it's done under load (see repAt), and the working muscles firm as they shorten
+      // a rep as it's done under load (see repAt). The working muscles thicken as they shorten, a little more as the weight goes up (swellAt)
       const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : spec.made ? NewMove.at(spec, clock) : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
-      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
+      b.setSize(null); b.setSwell(w.spec ? swellAt(r) : swellAt(r) * glide(act.t / 0.45) * glide((act.secs - act.t) / 0.5)); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
       b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
-      b.setGear(null); b.setMachine(null); b.setFirm(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
+      b.setGear(null); b.setMachine(null); b.setSwell(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
       b.setPulse(w.lit ? [w.lit] : null, w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
@@ -187,7 +190,7 @@ async function drawStills() {
       if (!stills.has(job.key)) {
         if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: paletteFor(LB, job.look, CARD), both: false, preserve: true}));
         const b = await stillPen; if (!b) break;
-        b.setPalette(paletteFor(window.LungeBody, job.look, CARD)); await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && !job.spec.bare ? LungeClips.machine(job.spec.clip, at, J.mid) : null); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        b.setPalette(paletteFor(window.LungeBody, job.look, CARD)); await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); b.setSwell(1); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && !job.spec.bare ? LungeClips.machine(job.spec.clip, at, J.mid) : null); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
         const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));
@@ -197,7 +200,7 @@ async function drawStills() {
   stillRest = setTimeout(() => { if (stillPen && !stillBusy) { stillPen.then(b => b && b.destroy(), () => 0); stillPen = null; } }, 5000);
 }
 function Still({spec}) {
-  const at = useRef(null), kind = bodyKind(), look = lookId(), size = Math.round(48 * Math.min(3, devicePixelRatio || 1)), key = [window.APP_VERSION || '', look, kind, size, JSON.stringify(spec)].join('|');
+  const at = useRef(null), kind = bodyKind(), look = lookId(), size = Math.round(48 * Math.min(3, devicePixelRatio || 1)), key = [window.APP_VERSION || '', 'swell', look, kind, size, JSON.stringify(spec)].join('|');
   useEffect(() => {
     const el = at.current, done = pic => el.getContext('2d').drawImage(pic, 0, 0);
     const eye = new IntersectionObserver(async es => {

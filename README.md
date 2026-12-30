@@ -43,7 +43,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)
       looks.js            the ways the two can be drawn: Classic, Pop art, Lava and so on
       figure.js           runs John and Jane: your muscles on Me, your exercises, the avatar choice
-      person.js           their two bodies and the renderer, with no library; built by art/bodies (MakeHuman CC0 base)
+      person.js           their two bodies and the renderer, with no library; built by art/bodies (MakeHuman CC0 base); working muscles thicken as they shorten
       routine.js          what they do when picked, from CMU motion capture; built by art/mocap
       ui-wide.js          laptop layouts and export
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, the next-set glow, widgets, files, dictation (Java)
