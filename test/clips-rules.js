@@ -8,7 +8,8 @@ const SEATED = require(path.join(__dirname, '..', 'tools', 'motion', 'settle.jso
 const rulesFor = {};
 for (const e of LIBRARY) { const id = CLIP_FOR[e.name], s = id && M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (s && !rulesFor[id]) rulesFor[id] = s; }
 // Holding a bar across the back takes the shoulder to the end of its turn outwards, past the study's average (90 degrees): lifters do go there,
-// and it was chosen over showing the arms held out straight. Ours is 27.4 over, Jane only.
+// and it was chosen over showing the arms held out straight. Jane reads 27.4 over. John's elbow is folded past where test/limits.js can read the
+// turn (140 degrees), so the check passes over him: worked out the same way regardless, he is about 42 over.
 const RACKED = 28;
 /** How far an imported movement is from passing: 0 passes. quick: the limits only, as one number to shrink. */
 function limits(id) {
