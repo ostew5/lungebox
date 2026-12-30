@@ -132,7 +132,7 @@ const answerFat = (k, id, f) => editMeal(k, id, m => { m.fat = f.id; if (f.g) m.
 
 const OFFLINE = "No internet. It will try again when you're back online";
 /** The connection is back: what was waiting for it has another go. */
-window.onOnline = () => { for (const k of allDays().slice(-3)) for (const m of loadDay(k).meals) if (m.offline && aiReady()) work(k, m.id); };
+window.onOnline = () => { retryMoves(); for (const k of allDays().slice(-3)) for (const m of loadDay(k).meals) if (m.offline && aiReady()) work(k, m.id); };
 async function work(k, id, pick = rapid()) {
   const meal = loadDay(k).meals.find(m => m.id === id);
   if (!meal || running.has(id)) return;
@@ -664,7 +664,7 @@ function restore(text) {
   for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const clean = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).length) { editBody(k, clean); kilos++; } }
   const fresh = (now, more) => (Array.isArray(more) ? more.filter(x => x && named(x.name) && !now.some(y => (x.id ? y.id === x.id : y.name === x.name))) : []);
   if (data.gear && Array.isArray(data.gear.list)) {
-    const g = data.gear, more = fresh(gear.list, g.list).filter(x => x.start && x.kind && !gearOf(x.name)).map(x => ({...x, photo: x.photo && Native.hasPhoto(x.photo) ? x.photo : null}));
+    const g = data.gear, more = fresh(gear.list, g.list).filter(x => x.start && x.kind && !gearOf(x.name)).map(x => ({...x, photo: x.photo && Native.hasPhoto(x.photo) ? x.photo : null, ...(x.whole ? {whole: Native.hasPhoto(x.whole) ? x.whole : null} : {})}));
     saveGear({since: Math.min(gear.since, g.since || gear.since), gyms: [...gear.gyms, ...fresh(gear.gyms, g.gyms)], list: [...gear.list, ...more]});
   }
   // Routines from before the equipment list name exercises you haven't added, so they stay out.

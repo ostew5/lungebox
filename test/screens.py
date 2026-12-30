@@ -180,9 +180,44 @@ async def main():
     assert await drawn(q)>20,'the figure is blank'; await shot(q,'mv1',760); await q.click('[aria-label=Pause]'); assert await q.locator('[aria-label=Play]').count(); await q.evaluate("go({sheets:[]});openSheet('exercise',{name:'Iso Converge 3000'})"); await q.wait_for_timeout(60); assert not await q.locator('.figure').count()
     await g.context.close()
     await i.context.close()
-    await q.click('text=Make an animation'); await q.wait_for_timeout(60); r=(await q.evaluate('calls.at(-1)')); assert 'Iso Converge 3000' in json.dumps(r[1]) and r[1]['url'].startswith('https://api.anthropic.com')
-    await q.evaluate("([i,t])=>onApi(i,200,t)",[r[0],json.dumps(dict(stop_reason='end_turn',content=[dict(type='text',text=json.dumps(dict(fits='close',movement='machine_chest_press',load='handles',bench='default',grip='normal',palms_in=False)))]))]); await q.wait_for_timeout(600); assert await q.locator('.figure').count()==1 and await q.is_visible('text=/closest movement/'); assert (await J(q,'gear'))['list'][1]['pose']['spec']['movement']=='machine_chest_press'
-    await q.click('text=Hide this animation'); await q.wait_for_timeout(50); assert not await q.locator('.figure').count(); await q.evaluate("go({sheets:[]});openSheet('exercise',{name:'Treadmill'})"); await q.wait_for_timeout(60); assert not await q.locator('.figure').count() and not await q.is_visible('text=Make an animation')
+    # an exercise nothing matches: AI picks the nearest known movement, it's checked here and shown for a look
+    async def respond(x,o,n0):
+      for _ in range(200):
+        if await x.evaluate('calls.filter(c=>c[1]&&c[1].url).length')>n0: break
+        await x.wait_for_timeout(50)
+      r=await x.evaluate('calls.filter(c=>c[1]&&c[1].url).at(-1)'); await x.evaluate("([i,t])=>onApi(i,200,t)",[r[0],json.dumps(dict(stop_reason='end_turn',content=[dict(type='text',text=json.dumps(o))]))]); return r
+    asked_=lambda x:x.evaluate('calls.filter(c=>c[1]&&c[1].url).length')
+    # after an answer the figure is drawn and sent back to be looked at, as one picture
+    async def look(x,n0,verdict='yes'):
+      for _ in range(600):
+        if await asked_(x)>n0+1: break
+        await x.wait_for_timeout(50)
+      r=await respond(x,dict(verdict=verdict,wrong=''),n0+1); assert 'correct picture' in json.dumps(r[1]) and len(json.dumps(r[1]))>9000, 'no picture was sent'
+    picked=dict(how_used='You sit and push the handles.',base='m:machine_chest_press',support='seat_back',trunk_start=None,feet='keep',hands='keep',grip='keep',width='keep',sides='keep',hand_start=None,hand_end=None,elbow='keep',range=None,lift_secs=None,lower_secs=None)
+    n0=await asked_(q); await q.click('text=Make an animation'); r=await respond(q,picked,n0); await look(q,n0); assert 'Iso Converge 3000' in json.dumps(r[1]) and r[1]['url'].startswith('https://api.anthropic.com')
+    await q.wait_for_selector('text=Looks right'); assert await q.is_visible('text=/Made from Machine chest press/') and await q.is_visible('text=AI-made') and not await q.is_visible('text=/check it looks right/'); assert await drawn(q)>20; await shot(q,'mv3',760,False)
+    p_=(await J(q,'gear'))['list'][1]['pose']; assert p_['spec']['movement']=='machine_chest_press' and p_['check'] and p_['fits']=='made',p_
+    await q.click('text=Looks right'); await q.wait_for_timeout(80); assert 'check' not in (await J(q,'gear'))['list'][1]['pose']
+    # not quite: one more round with their words, on the review model
+    await q.click('text=Change this animation'); await q.click('text=Not quite'); await q.fill("[aria-label=\"What's wrong\"]",'my elbows flare out'); await shot(q,'mv4',760,False); n0=await asked_(q); await q.click('text=Try again')
+    side=dict(hip=90,hip_out=8,knee=90,ankle=0,arm_raise=70,arm_plane=20,arm_rotation=20,elbow=110,forearm_turn=-90,wrist=0); key=lambda **o:dict(trunk=-10,curl=0,twist=0,side_bend=0,other_side=None,**{**side,**o})
+    r=await respond(q,dict(how_used='Seated press.',possible=True,support='seat_back',feet='floor',hands='free',grip='over',hold=False,lift_secs=1.5,lower_secs=2,start=key(),middle=None,end=key(arm_raise=85,arm_plane=80,elbow=15,arm_rotation=0)),n0); await look(q,n0); assert 'my elbows flare out' in json.dumps(r[1])
+    await q.wait_for_timeout(700); p_=(await J(q,'gear'))['list'][1]['pose']; assert p_['spec']['made'] and p_['check'],p_; assert await drawn(q)>20; await shot(q,'mv5',760,False)
+    await q.click('text=Looks right'); await q.wait_for_timeout(300); assert await q.locator('.figure canvas').count()==1; await shot(q,'mv6',760)
+    # it can be removed, and asked for again later. Offline it waits, and is made when the connection is back
+    await q.click('text=Change this animation'); await q.wait_for_selector('.sheet .figure canvas'); await q.wait_for_timeout(600); await q.click('button.bad:has-text("Looks wrong")'); await q.wait_for_timeout(120); assert not await q.locator('.figure').count() and await q.is_visible('text=/No animation moves like this one/')
+    n0=await asked_(q); await q.click('.sheet >> text=Try again')
+    for _ in range(100):
+      if await asked_(q)>n0: break
+      await q.wait_for_timeout(50)
+    r=await q.evaluate('calls.filter(c=>c[1]&&c[1].url).at(-1)'); await q.evaluate("i=>onApi(i,0,'offline')",r[0]); await q.wait_for_timeout(150); assert (await J(q,'gear'))['list'][1]['poseWait']; assert await q.is_visible("text=/offline/")
+    n0=await asked_(q); await q.evaluate('onOnline()'); await respond(q,{**picked,'question':'Do you face the weights?'},n0); await look(q,n0); await q.wait_for_selector('text=Looks right'); assert not (await J(q,'gear'))['list'][1].get('poseWait')
+    assert await q.is_visible('text=Do you face the weights?') and await q.is_visible("[aria-label=\"What's wrong\"]") and await q.is_visible('button:has-text("Answer")'); await shot(q,'mv8',760,False)
+    await q.evaluate("go({sheets:[]});openSheet('exercise',{name:'Treadmill'})"); await q.wait_for_timeout(60); assert not await q.locator('.figure').count() and not await q.is_visible('text=Make an animation')
+    # a second photo, of the whole machine, from the edit screen
+    await q.evaluate("go({sheets:[]});openSheet('editgear',{id:'Iso'})"); await q.wait_for_timeout(100); await shot(q,'mv7',1200); await q.click('text=Photograph the whole machine'); c=await q.evaluate("calls.filter(c=>c[0]==='compose').at(-1)"); assert c[1]=='The whole machine' and c[5]=='Next',c
+    await q.evaluate("t=>{queue=[{photos:['a'],note:'',at:Date.now(),tag:t}];onQueue()}",c[3]); await q.wait_for_timeout(100); assert (await J(q,'gear'))['list'][1]['whole']=='a'
+    await q.evaluate("setPose('Iso',{fits:'none'});go({sheets:[]})")
     await q.evaluate("go({sheets:[]});openSheet('exercises')"); await q.wait_for_timeout(500); assert await q.locator('canvas.still').count()==1; await shot(q,'mv2',760)
     # a still is drawn once and kept on the phone: opened again it comes back without any drawing surface being made
     inked="(()=>{const c=document.querySelector('canvas.still');return c.getContext('2d').getImageData(0,0,c.width,c.height).data.some((v,i)=>i%4===3&&v>0)})()"
