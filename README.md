@@ -102,4 +102,6 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 
 ## Changes
 
-Work goes on a branch and a pull request, which runs the tests. Merging to `main` publishes the website, and a new version in `version.json` also makes an Android release.
+Work collects on a branch with no pull request, which runs nothing on GitHub: run `test/run.sh` on your own machine instead. Try it on a phone with `python3 build.py beta`, which makes Lungebox Beta, an app of its own beside the real one with its own data and an orange icon. It's signed with a separate key, kept out of the repository (`BETA_KEY` says where).
+
+When there's enough for a big release, raise `version.json` and open one pull request, which runs the tests. Merging to `main` publishes the website and makes the Android release.
