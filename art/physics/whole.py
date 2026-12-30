@@ -9,6 +9,7 @@ from shoulder import pose,REST
 HOLD=float(os.environ.get('HOLD',1000))   # N per metre across the arm, per muscle: a guess at the wrapping that keeps a slack muscle in place
 PUSH,EASE=1e8,1e-4   # muscle on muscle: Pa per metre of overlap, and the first tenth of a millimetre comes on gradually so points don't flicker in and out of touch
 BEND=.004   # metres: how tightly surfaces are taken to curve where they touch
+SINK=.0025
 REACH=.004   # how close two surfaces must be to be watched during a step
 NEARBY=8   # triangles looked at per point
 def closest(p,a,b,c):
@@ -20,6 +21,7 @@ def closest(p,a,b,c):
     o=torch.zeros_like(v);q=(d4-d3)/((d4-d3)+(d5-d6)).clamp(min=e);put((va<=0)&(d4>=d3)&(d5>=d6),1-q,q);put((vb<=0)&(d2>=0)&(d6<=0),o,d2/(d2-d6).clamp(min=e));put((vc<=0)&(d1>=0)&(d3<=0),d1/(d1-d3).clamp(min=e),o)
     put((d6>=0)&(d5<=d6),o,o+1);put((d3>=0)&(d4<=d3),o+1,o);put((d1<=0)&(d2<=0),o,o);return torch.stack([1-v-w,v,w],-1)
 class Whole(Batch):
+    leap=.003   # less than REACH, so nothing passes through a thin muscle unseen
     def __init__(s,names,B,dev=None):
         src=compile(open('muscle.py').read(),'muscle.py','exec');s.names=names;s.ms=[];argv,sys.argv=sys.argv,['x']
         for n in names: m=types.ModuleType(n);m.NAME=n;m.NEAR=();m.SPLIT=True;exec(src,m.__dict__);s.ms.append(m)
@@ -125,11 +127,12 @@ class Whole(Batch):
     def move(s,E,th,tol=2e-3,step=7.5,**k):
         go=lambda a,b:a+(b-a).clamp(-step,step);E0,T0=s.E,s.th;E1,T1=go(E0,E),go(T0,th);at=torch.zeros(s.B,dtype=D,device=s.dev);rest=torch.full((s.B,s.nm),.03,dtype=D,device=s.dev);its=0
         while bool((at<1-1e-6).any()):
-            st=1-at
+            st=1-at;s.find(s.x);was=(s.gaps(s.x)[0]-s.roff).amin(1).clamp(max=0)
             while True:
                 f=s.frames(E0+(at+st)*(E1-E0),T0+(at+st)*(T1-T0));x=s.x
                 for q,w in s.follow.items(): (R,t),(P,u)=s.f[q],f[q];x=x+w[None,:,None]*(((s.x-t[:,None])@R)@P.mT+u[:,None]-s.x)
                 x=s.seat(x,f);bad=(torch.linalg.det(torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g)).amin(1)<=.02)&(st>.01)
+                s.find(x);g,_,_,_=s.gaps(x);bad=bad|(((g-s.roff).amin(1)<was-SINK)&(st>.12))   # nor may the guess push one muscle deep into another
                 if not bool(bad.any()): break
                 st=torch.where(bad,st/2,st)
             at=at+st;s.f=f;s.x=x;its+=s.settle(rest,tol=tol,**k)[2]
@@ -138,11 +141,11 @@ if __name__=='__main__':
     names=os.environ.get('ONLY','biceps,brachialis,triceps').split(',');work=os.environ.get('WORK','biceps,brachialis').split(',');out=os.environ.get('OUT','whole.npz')
     degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[1:3],sys.argv[3] if len(sys.argv)>3 else str(REST)));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();a=Whole(names,len(P));say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);say('set up on',a.dev)
     to,want,up=(a.t([p[i] for p in P]) for i in range(3))
+    def save(): np.savez(out,poses=np.array(P),now=np.stack([a.E.cpu().numpy(),a.th.cpu().numpy()],1),**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy() for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})   # after every stage, so a run that is cut off keeps what it had
     a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest')
-    while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching)
+    while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching);save()
     on=a.t([n in work for n in names])
-    for q in (0,.1,.3,.6,1): G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)));say('effort',q,'steps',it,'inner',a.its,'left',round(float(r.max()),5))
+    for q in (0,.1,.3,.6,1): G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)));say('effort',q,'steps',it,'inner',a.its,'left',[round(q,4) for q in r.tolist()]);save()
     say('done, seconds each',round((time.time()-t0)/len(P),1));cut=lambda q,i:q[a.at0[i]:a.at0[i+1]].cpu().numpy();nrm=G.norm(dim=2)
     for j,(d,e,u) in enumerate(P):
         for i,m in enumerate(a.ms): f=cut(nrm[j],i);m.report(f'raised {u:.0f} elbow {d:g} effort {e:g} {names[i]}',cut(a.x[j],i),cut(G[j],i),f[~m.fix].sum()/max(f[m.fix].sum(),5))
-    np.savez(out,poses=np.array(P),**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy() for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})

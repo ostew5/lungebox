@@ -5,6 +5,7 @@ needs only element-by-element products, plus a small matrix for the motion of 48
 import torch,numpy as np
 D=torch.float64;S=torch.float32   # equations in double; the inner solve in single, which a gaming card runs far faster
 class Batch:
+    leap=.01   # metres: furthest any point goes in one step
     def __init__(s,m,B,sdfs=None,dev=None):
         s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
         s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.S0,s.SL=t(m.S0),t(m.SL);s.free=t(~m.fix).view(1,-1,1)
@@ -103,7 +104,7 @@ class Batch:
             rs.append(r);done=done|s.stuck(hist,rs)
             if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
             if bool(done.all()): break
-            b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);t=(.01/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
+            b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);t=(s.leap/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
             for _ in range(20):
                 E=s.pieces(x+t.view(-1,1,1)*dx,act,False);bad=(E>E0+1e-4*t*sl+1e-12*E0.abs())&(t>0)
                 if not bool(bad.any()): break
