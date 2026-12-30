@@ -100,6 +100,12 @@ def one(p):
         o=np.where(me)[0];u=o[dijkstra(W,False,o[0])[o].argmax()];du=dijkstra(W,False,u);v=o[du[o].argmax()];dv=dijkstra(W,False,v)
         for s,q in ((1,du),(2,dv)): m=me&(q<=np.partition(q[me],min(3,me.sum()//3))[min(3,me.sum()//3)]);end[me&(end==s)]=0;end[m]=s;on[m]=np.where(bd<NEAR,bi,-2)[m]
         how.append('tips')
+    gr=np.array([group(b) for b in BN]);of=np.where(on>=0,gr[on],4)
+    for c in range(k):   # where a joint lies between the two ends, the wider one keeps clear of the other: held right up to it, the muscle over the joint has no room to give
+        me=lab==c;e_=[np.where(me&(end==t))[0] for t in (1,2)]
+        if not all(len(q) for q in e_) or set(of[e_[0]])&set(of[e_[1]]): continue
+        big,small=(0,1) if len(e_[0])>=len(e_[1]) else (1,0);dd=dijkstra(W,False,e_[small],min_only=True);span=dd[me].max();cut=e_[big][dd[e_[big]]<min(.06,.25*span)]
+        if len(e_[big])-len(cut)>=12: end[cut]=0;on[cut]=-2;moved.append(['cleared',len(cut)])
     fix=end>0;a1=[((end==1)&(lab==c)).any() and ((end==2)&(lab==c)).any() for c in range(k)];I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);phi=np.where(end==2,1.,0.)
     if (~fix).any(): phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
     q_=np.linalg.norm(np.einsum('eia,ei->ea',g,phi[T]),axis=1);still=np.zeros(N);np.maximum.at(still,T.ravel(),np.repeat(q_,4));m=~fix&sf&(still<.12*np.average(q_,weights=V))&(bd<.006)&(dijkstra(W,False,np.where(fix)[0],min_only=True)>.02)   # long strands no pull runs through (dead ends) spring loose: where they lie on bone, they are held there
