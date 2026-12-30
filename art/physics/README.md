@@ -3,12 +3,12 @@
 One biceps on its bones, solved to balance at each elbow angle, relaxed and flexed.
 Not part of the app: it is the source the app's small muscle shortcut will learn from.
 
-    pip install numpy scipy trimesh tetgen scikit-image rtree embreex fast-simplification matplotlib pypardiso
+    pip install numpy scipy trimesh tetgen scikit-image rtree embreex fast-simplification matplotlib pypardiso pymeshlab
     python fem.py .009 0,30,60,90,120     # mesh size in metres, elbow angles; -v detail, -r carry on from out.npz
     python draw.py                        # biceps.png
 
 Needs the male reference model, unzipped to `art/bodies/ref/src_m/` (see `art/bodies/SOURCES.md`), or `REF` set to the folder holding `src_m`.
-Runs on the processor, not the graphics card yet.
+`fem.py` runs on the processor.
 
 Known gaps: no sheet of tendon spreading into the muscle, so its deep lower edge drags; no brachialis movement,
 skin, fascia or neighbours; the belly gets wider when it contracts, where people's get narrower at 30% effort.
@@ -41,5 +41,18 @@ The abstract does not give the study's elbow angle.
 ## Graphics card version: `gpu.py`, `check.py`
 
 Many positions at once in PyTorch. Against `muscle.py`: forces and matrix agree to rounding, two whole poses to 0.003 mm.
-Only run on a processor so far, never on a graphics card. `check.py` times it, using the files in the project's
-`muscle-physics/pc` folder (saved meshes, arm parts, reference shapes).
+`data/` holds what `check.py` needs, so the full model is not required. On an RTX 4070 (12 GB) the first version took 5.5 s per
+position at 16 at once, with the same shapes to 0.003 mm; 64 did not fit. Since then the inner solve is in single precision and
+has a coarse step (48 clumps of points), which took it from 926 rounds to 101 on one test step, with the same answer.
+
+## Triceps
+
+`NAME='triceps'` in `muscle.py`; `pair.py` now runs all three arm muscles (`ONLY`, `WORK` and `OUT` choose others).
+Long, lateral and medial heads as one body, fibres leaning about 10 degrees back to a tendon sheet over the lower back surface.
+Its triangles are evened out with `pymeshlab` first (needs the `libopengl0` system package): the grooves between the heads
+otherwise leave slivers that stop the solver at full effort.
+
+Alone, relaxed to full effort: 53 to 56 mm thick at 0 degrees, 51 to 53 at 45, 53 to 50 at 90. Leftover force under 0.03%.
+Leverage at the elbow, full effort: 2.3 to 2.6 cm at 0 degrees, 2.8 to 3.2 at 45, 1.9 to 2.2 at 90. Published (Murray 2000):
+average 2.0, peak 2.3. So it is too long at 45 degrees. The hinge was checked against the bone and is within about 5 mm.
+No published figure for how much a triceps thickens has been found.
