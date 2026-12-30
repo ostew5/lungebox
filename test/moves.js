@@ -7,6 +7,10 @@ if(v)A(P.VEC.len(P.VEC.sub(s[e],[v[0]*s.x,v[1],v[2]]))<=tol,`${e} misses in ${m}
  for(const q of b)A(Math.min(q.a[1]-q.ra,q.b[1]-q.rb)>-.035,m+' goes through the floor');}}
 const of=(name,equipment,muscle)=>P.matchSpec({name,equipment,muscle}),lib=LIBRARY.map(e=>of(e.name,e.equip,e.muscle));A(lib.filter(Boolean).length>=126);
 A.equal(of('Bench Press (Barbell)','Barbell','Chest').movement,'bench_press');A.equal(of('Seated Leg Curl (Machine)','Machine','Hamstrings').movement,'seated_leg_curl');A.equal(of('Running','None','Cardio'),null);
+A.equal(of('Bicep Curl (Machine)','Machine','Biceps').movement,'preacher_curl');A.equal(of('Seated Row (Machine)','Machine','Upper back').movement,'machine_row');A.equal(of('Seated Cable Row - V Grip (Cable)','Cable','Upper back').movement,'seated_row');
+A.equal(P.cleanSpec({movement:'seated_row',load:'handles'}).movement,'machine_row','an answer saved before the row machine had its own movement');A.equal(P.cleanSpec({movement:'curl',load:'handles'}).movement,'preacher_curl');
+// nothing of a machine is drawn: only free weights, the bars you hang from or dip between, and plain supports
+for(const e of LIBRARY){const s=of(e.name,e.equip,e.muscle);if(!s||e.equip!=='Machine'&&e.equip!=='Cable'||/smith/i.test(e.name))continue;const g=P.gearShapes(s,P.solvePose(s,.5));A(g.every(x=>x.t==='box')||/^(pull_up|dip)$/.test(s.movement),e.name+' draws more than a support');A(g.length<=8,e.name+' has too much round it')}
 A.equal(P.cleanSpec({movement:'constructor'}),null);A.equal(P.cleanSpec({movement:'bench_press',load:'__proto__',main:['Chest','x']}).load,'none');
 global.obj=p=>({type:'object',properties:p});
 (async()=>{let asked;const run=out=>{global.converse=async r=>{asked=r;return{out}};return P.askMovement({name:'Hammer Strength thing',equipment:'Machine',muscle:'Chest',others:['Triceps']},'m')};
