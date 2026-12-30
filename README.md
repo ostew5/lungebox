@@ -42,7 +42,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       diary.js            saved data, settings, the live workout, jobs, backup
       glance.js           the short summary that home screen widgets draw from
       data.js xlsx.js     every table in one place, and the Excel file made from it
-    ui/                   the shared screens and styles. Three tabs: Train, Eat (each platform's own camera screen) and Me (ui-me.js)
+    ui/                   the shared screens and styles. On a phone: Train, Eat and Sleep pages (ui-home.js), with each platform's own camera screen for logging food. A laptop has its own layout (ui-wide.js)
       body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)
       looks.js            the ways the two can be drawn: Classic, Pop art, Lava and so on
       figure.js           runs John and Jane: your muscles on Me, your exercises, the avatar choice
