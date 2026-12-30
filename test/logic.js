@@ -15,6 +15,15 @@ const opts={model:'claude-haiku-5-5',search:true,country:'AU',timezone:'Australi
  const s=JSON.stringify(q.output_config); A(!/minimum|oneOf|nullable/.test(s));
  const at=h=>N.dayFraction(new Date(2026,11,28,h),'07:00','21:00'); A.equal(at(14),.5);A.equal(at(5),0);A.equal(at(23),1);
  const P=(...a)=>N.pace(...a).state;
+ // ---- where you'd be by now
+ {const B=(h,m=0,k='target',g=2800)=>N.byNow(k,g,N.dayFraction(new Date(2026,11,28,h,m),'07:00','21:00'));
+ A.equal(B(6),null);A.equal(B(7),null);A.equal(B(10,30),700);A.equal(B(14),1400);A.equal(B(17,30),2100);A.equal(B(21),null);A.equal(B(23),null);
+ A.equal(B(14,0,'reach',150),75);A.equal(B(14,0,'flex',300),150);A.equal(B(14,0,'limit',2300),null);A.equal(B(14,0,'target',0),null);A.equal(N.byNow('target',2800,N.dayFraction(new Date(2026,11,28,14),'21:00','07:00')),null);
+ const L=(have,by,o)=>N.byNowLine(have,by,2800,o);
+ A.equal(L(280,640),"About 640 kcal by now. You're 360 behind.");A.equal(L(500,640),"About 640 kcal by now. You're on pace.");A.equal(L(1200,640),"About 640 kcal by now. You're 560 ahead.");A.equal(L(3400,1400),"About 1,400 kcal by now. You're 2,000 ahead.");
+ A.equal(L(280,640,{losing:true}),'About 640 kcal by now. No need to catch up.');A.equal(L(280,640,{losing:true,quiet:true}),'About 640 kcal by now.');
+ A.equal(L(500,2400,{losing:true,under:true}),'About 2,400 kcal by now. If that was all, add a meal or a snack.');A.equal(L(0,3),'');
+ A.equal(L(280,640,{unit:'kJ',per:4.184}),"About 2,680 kJ by now. You're 1,510 behind.");}
  A.equal(P('reach',40,150,.5),'behind');A.equal(P('reach',75,150,.5),'on');A.equal(P('reach',150,150,.5),'hit');A.equal(P('reach',100,150,null),'short');
  A.equal(P('target',2300,2000,.5),'over');A.equal(P('target',1500,2000,.5),'ahead');A.equal(P('target',1950,2000,null),'hit');A.equal(P('limit',500,2000,.5),'under');A.equal(P('limit',2001,2000,1),'over');
  const m3={photos:['a','b','c'],note:''},rq=c=>N.analyse(m3,opts,async()=>({status:200,body:JSON.stringify({stop_reason:'end_turn',usage:{},content:[{type:'text',text:JSON.stringify({meal_name:'x',items:[item],meal_photo:c,problem:''})}]})}));

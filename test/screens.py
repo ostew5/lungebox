@@ -244,6 +244,25 @@ async def main():
     await y.context.close()
     n=await page({'plan':json.dumps(dict(id='x',at=1798000000000,photos=[],note='',status='working',eaten=[])),'2026-12-20':json.dumps(dict(date='2026-12-20',meals=[]))},'me'); assert (await J(n,'plan'))['status']=='failed'; await n.click('.tile >> text=Training'); await n.wait_for_timeout(50); await n.evaluate("go({sheets:[]});openSheet('body')"); await n.wait_for_timeout(50)
     await n.context.close()
+    # ---- where you'd be by now: a marker on each bar and one line for calories
+    def fed(q,**day): return json.dumps(dict(date='2026-12-28',meals=[dict(id='b',time='08:00',note='',photos=[],status='done',name='Toast',items=[dict(name='Toast',basis='1',quantity=q,how_worked_out='',source='manual',source_detail='',confidence='high',per_basis=dict(energy_kcal=100,protein_g=5,carbs_g=15,fat_g=2,fibre_g=1,sugar_g=1,saturated_fat_g=0,sodium_mg=100))])],**day))
+    def sets(**k): return json.dumps(dict(dict(goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,sodium_mg=2300),start='07:00',end='21:00'),**k))
+    ln=lambda g:g.locator('.today .bynow'); mk=lambda g:g.locator('.today .bar u')
+    k=await page({'settings':sets(),'2026-12-28':fed(3)},'me',w=390); await k.set_viewport_size(dict(width=390,height=844))
+    assert await ln(k).inner_text()=="About 1,700 kcal by now. You're 1,400 behind." and await mk(k).count()==4
+    assert await k.evaluate("getComputedStyle(document.querySelector('.bynow')).color")=='rgb(152, 152, 159)'
+    bars=await k.evaluate("[...document.querySelectorAll('.today .bar')].map(b=>{const u=b.querySelector('u').getBoundingClientRect(),r=b.getBoundingClientRect();return [(u.x+u.width/2-r.x)/r.width,u.width,u.height-r.height]})"); assert all(abs(a-8.5/14)<.02 and w>=3 and h>=6 for a,w,h in bars),bars
+    assert await k.locator('.today').get_by_role('img',name="Marker for where you'd be by now, protein").count()==1
+    await shot(k,'bn1',None,False); await k.clock.fast_forward('01:00:00'); await k.clock.run_for(61000); await k.wait_for_timeout(100); assert (await ln(k).inner_text()).startswith('About 1,900 kcal')
+    await ln(k).click(); await k.wait_for_timeout(100); assert await k.locator('#eating').is_visible() and (await k.locator('#st').bounding_box())['y']<844; await shot(k,'bn2',None,False); await k.evaluate('onBack()'); await k.wait_for_timeout(50)
+    await k.click('text=That was everything today'); await k.wait_for_timeout(50); assert not await ln(k).count() and not await mk(k).count()
+    await k.context.close()
+    for name,files,line,marks in (('early',{'settings':sets(start='16:00')},0,0),('ended',{'settings':sets(end='15:00')},0,0),('low',{'settings':sets(goals=dict(energy_kcal=900,protein_g=150))},0,0),('nocal',{'settings':sets(goals=dict(protein_g=150,sodium_mg=2300))},0,1),('nogoal',{'settings':sets(goals={})},0,0),('losing',{'settings':sets(aim='lose'),'2026-12-28':fed(12)},'About 1,700 kcal by now. No need to catch up.',4),('late',{'settings':sets(aim='lose',end='17:00'),'2026-12-28':fed(3)},'About 2,380 kcal by now. If that was all, add a meal or a snack.',4),('over',{'settings':sets(),'2026-12-28':fed(34)},"About 1,700 kcal by now. You're 1,700 ahead.",4)):
+      k=await page(files,'me',w=390); assert await mk(k).count()==marks,(name,await mk(k).count())
+      assert (await ln(k).inner_text()==line) if line else not await ln(k).count(),(name,await k.inner_text('.card'))
+      if name in('late','over'): await shot(k,'bn-'+name,None,False)
+      await k.context.close()
+    w=await page({'settings':sets(),'2026-12-28':fed(3)},'me',w=1280); assert await ln(w).count()==1 and await mk(w).count()==4; await shot(w,'bn-wide',None,False); await w.context.close()
     # ---- no AI: find food in the list, or type the numbers in
     f=await page({'settings':json.dumps(dict(goals=dict(energy_kcal=1800,protein_g=155),aim='lose'))},'me',key='false'); await f.evaluate("queue=[{photos:[],note:'spaghetti bolognese',at:Date.now()}];onQueue()"); await f.wait_for_timeout(100)
     assert await f.input_value('.find')=='spaghetti bolognese' and await f.is_visible('text=/With an AI service added/') and not await f.evaluate('F["2026-12-28"]||null'); await shot(f,'f1',None,False)

@@ -262,6 +262,20 @@ function dayFraction(now, start, end) {
 /** From here a gap is hard to close by the end of the day. Earlier, being behind isn't a problem, so nothing is flagged. */
 const LATE = 0.75;
 
+/** Where an even spread across the eating day would have you by now. Null when there's nothing to say: no goal, a limit,
+ *  before the day starts or once it has ended. */
+const byNow = (kind, goal, frac) => (goal && kind !== 'limit' && frac > 0 && frac < 1 ? goal * frac : null);
+/** The line under the calorie bar. per turns kcal into the unit shown. losing: never ask them to catch up. under: far too little late in the day,
+ *  so it says what the under-eating card says. quiet: that card is up, so nothing here may argue with it. */
+function byNowLine(have, by, goal, {unit = 'kcal', per = 1, losing = false, under = false, quiet = false} = {}) {
+  const say = v => (Math.round(v * per / 10) * 10).toLocaleString(), gap = by - have, head = `About ${say(by)} ${unit} by now.`;
+  if (say(by) === '0') return '';
+  if (under) return `${head} If that was all, add a meal or a snack.`;
+  if (Math.abs(gap) <= goal * 0.1) return `${head} You're on pace.`;
+  if (gap < 0) return `${head} You're ${say(-gap)} ahead.`;
+  return !losing ? `${head} You're ${say(gap)} behind.` : quiet ? head : `${head} No need to catch up.`;
+}
+
 /** How one nutrient is going. frac is null for days that are over. */
 function pace(kind, have, goal, frac, lo = goal) {
   const over = have - goal, live = frac !== null, diff = live ? have - goal * frac : 0, tol = goal * 0.1;
@@ -415,4 +429,4 @@ const ideaItem = i => ({name: i.title, count_seen: null, how_worked_out: (i.port
   per_basis: {energy_kcal: i.energy_kcal, protein_g: i.protein_g, carbs_g: i.carbs_g, fat_g: i.fat_g, fibre_g: i.fibre_g, sugar_g: null, saturated_fat_g: null, sodium_mg: null},
   source: 'estimate', source_detail: 'Based on the suggested portions', confidence: 'medium'});
 
-if (typeof module !== 'undefined') module.exports = {dayOfNote, timeOfNote, todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};
+if (typeof module !== 'undefined') module.exports = {byNow, byNowLine, dayOfNote, timeOfNote, todayLine, comingDays, looksAhead, SAFETY, converse, str, num, maybe, obj, reviewDay, FATS, fatItem, LATE, faults, paceStatus, suggest, buildPlanRequest, ideaItem, NUTRIENTS, dayTotals, analyse, buildRequest, clean, totals, pace, dayFraction, SCHEMA};
