@@ -25,6 +25,8 @@ Tried: marking tendon by where the pull is concentrated instead of by height. Th
 Biceps and brachialis, each solved against the other's latest shape for a few rounds. The biceps has a tendon sheet
 inside its lower half, which fixed the dragging edge. Checked at 0, 45 and 90 degrees; 120 not run to the end.
 
-At 90 degrees flexed: biceps 56 to 69 mm thick, 72 to 84 mm wide (people get narrower), elbow leverage 4.2 cm.
-Still wrong: the brachialis loses 7% of its volume and pulls only 17 N at 90 degrees; at 45 degrees flexed the shapes
-were still moving 2.7 mm between rounds.
+At 90 degrees, relaxed to flexed: biceps 59 to 62 mm thick, 71 to 79 mm wide, slice 31 to 39 cm2, front pushed out 12 mm,
+elbow leverage 4.1 cm. Brachialis pulls 215 N. (Before short fibres were made to pull less, the biceps read 56 to 69 mm
+thick and the brachialis pulled 17 N: weak sections had collapsed on themselves.)
+Still wrong: the biceps gets wider, where people get narrower; the brachialis loses about 5% of its volume;
+its leverage is 0.9 cm. At 0 degrees flexed the shapes were still moving 1.7 mm between rounds. Rechecked at 0 and 90 only.

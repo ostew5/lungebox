@@ -1,4 +1,5 @@
 """One muscle on its bones: finite elements solved to balance with Newton's method."""
+from scipy.special import erf
 import pypardiso,sys,time,json,numpy as np,trimesh,tetgen,scipy.sparse as sp,scipy.sparse.linalg as sl
 from scipy.ndimage import gaussian_filter,distance_transform_edt,map_coordinates
 from skimage.measure import marching_cubes
@@ -6,7 +7,7 @@ from load import parts
 get=parts();hum=get(339);NAME=globals().get('NAME','biceps');v,f=get({'biceps':139,'brachialis':141}[NAME]);NB=get({'biceps':141,'brachialis':139}[NAME])
 HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX);SHO=np.array([.165,.525,-.03])
 ELB=np.array([.255,.243,-.025]);AX=np.cross(HAX,[0,0,1.]);AX/=np.linalg.norm(AX)
-DN=2.5;SIG=3e5;KAP=1e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;VERB='-v' in sys.argv
+DN=2.5;SIG=3e5;KAP=2e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;VERB='-v' in sys.argv
 def grid(meshes,r,pad=8):
     P=np.concatenate([m[0] for m in meshes]);lo=P.min(0)-pad*r;n=np.ceil((P.max(0)+pad*r-lo)/r).astype(int);occ=np.zeros(n,bool)
     for vv,ff in meshes:   # winding along x, per solid, so overlapping surfaces count as filled
@@ -30,7 +31,7 @@ def grid_sdf(ms,R=.001):
     occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
 if NAME=='biceps': top=X[:,1]>.533;bot=X[:,1]<.2
 else:   # grows off the front of the lower half of the upper arm bone, ends on the forearm just past the elbow
-    hs,hl=grid_sdf([hum]);hd=map_coordinates(hs,((X-hl)/.001).T,order=1,mode='nearest');top=(hd<.003)&(X[:,1]>.31);bot=X[:,1]<.215
+    hs,hl=grid_sdf([hum]);hd=map_coordinates(hs,((X-hl)/.001).T,order=1,mode='nearest');top=(hd<.003)&(X[:,1]>.31);bot=X[:,1]<.23
 fix=top|bot;assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
 I=np.repeat(T,4,1).ravel();J_=np.tile(T,(1,4)).ravel()
 L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,vol).ravel(),(I,J_)),(N,N));phi=np.where(bot,1.,0);phi[~fix]=sl.spsolve(L[~fix][:,~fix],-L[~fix][:,fix]@phi[fix])
@@ -40,7 +41,7 @@ c=X[T].mean(1);ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));dens=nn_[:,0];
 # the lower tendon carries on up inside the belly as a thin upright sheet that the deep fibres pull on
 SW,ST,SF_=[float(q) for q in __import__('os').environ.get('SHEET','.012,.36,.6').split(',')]
 sd=np.cross(HAX,[0,0,1.]);tc=X[(X[:,1]>.215)&(X[:,1]<.245)];lat=(c-SHO)@sd;lat0=np.median((tc-SHO)@sd)
-sheet=SF_*np.exp(-((lat-lat0)/SW)**2)*ss((ST-c[:,1])/.06);ten=np.maximum(ten,sheet) if NAME=='biceps' else ten;mus=ten<.05
+sheet=SF_*np.exp(-((lat-lat0)/SW)**2)*ss((ST-c[:,1])/.06);ten=np.maximum(ten,sheet) if NAME=='biceps' else np.maximum(np.where(np.isin(np.arange(M),np.where(bot[T].any(1))[0]),1,ends*ss((dens/ref-DN)/DN)*(dens>1e-3)),.3*(top[T].sum(1)>=1));mus=ten<.05
 mu=(1-ten)*MU_M+ten*MU_T;Vn=np.bincount(T.ravel(),np.repeat(vol,4),N)
 print(f'{N} points, {M} tets, volume {vol.sum()*1e6:.0f} cm3, ends {top.sum()}/{bot.sum()}',flush=True)
 R=.001
@@ -51,7 +52,7 @@ set_obs(NB)
 ob=lambda x:map_coordinates(sdf,((x-lo)/R).T,order=1,mode='nearest');obg=lambda x:np.stack([map_coordinates(d,((x-lo)/R).T,order=1,mode='nearest') for d in dg],1)
 off=np.minimum(ob(X),0);surf=np.zeros(N,bool);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]])
 _,i,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);SF=s4[i[n==1]];surf[SF]=True
-ka=np.zeros(N);np.add.at(ka,SF,trimesh.Trimesh(X,SF,process=False).area_faces[:,None]/3);kc=ka*2e8*(~fix)  # 2e8 Pa per metre
+ka=np.zeros(N);np.add.at(ka,SF,trimesh.Trimesh(X,SF,process=False).area_faces[:,None]/3);kc=ka*5e8*(~fix)  # 2e8 Pa per metre
 E3=np.zeros((3,3,3));E3[0,1,2]=E3[1,2,0]=E3[2,0,1]=1;E3[0,2,1]=E3[2,1,0]=E3[1,0,2]=-1
 DC=np.einsum('ikm,jln->ijkln m'.replace(' ',''),E3,E3)   # d cof_ij / dF_kl = eps_ikm eps_jln F_mn
 dof=(T[:,:,None]*3+np.arange(3)).reshape(M,12);RI=np.repeat(dof,12,1).ravel();CI=np.tile(dof,(1,12)).ravel()
@@ -60,16 +61,16 @@ def pieces(x,act,hess):
     F=np.einsum('eia,eib->eab',x[T],g);J=np.linalg.det(F)
     if J.min()<=.02: return (np.inf,)*3
     vn=np.bincount(T.ravel(),np.repeat(J*vol,4),N)/Vn;p=KAP*(vn-1);Ic=(F*F).sum((1,2));fa=np.einsum('eab,eb->ea',F,a);l=np.linalg.norm(fa,axis=1);d=np.maximum(l-1,0);ke=.03*KAP
-    ex=np.exp(np.minimum(5*d,8));psi=(1-ten)*(act*SIG*l+3e4*((ex-1)/5-d))+ten*ET*d*d/2;s=(1-ten)*(act*SIG+3e4*(ex-1))+ten*ET*d
+    ex=np.exp(np.minimum(5*d,8));u=(l*S0-1)/.45;lo_=u<0;fa_=np.where(lo_,np.exp(-u*u),1.);Fa=np.where(lo_,.45*np.sqrt(np.pi)/2*erf(u)/S0,l-1/S0);psi=(1-ten)*(act*SIG*Fa+3e4*((ex-1)/5-d))+ten*ET*d*d/2;s=(1-ten)*(act*SIG*fa_+3e4*(ex-1))+ten*ET*d
     gap=np.minimum(ob(x)-off,0)
-    En=(vol*(mu/2*(J**(-2/3)*Ic-3)+ke/2*(J-1)**2+psi)).sum()+(KAP/8*Vn*(vn-1)**2).sum()*1+(kc*gap**2/2).sum()
-    C=np.linalg.inv(F).transpose(0,2,1)*J[:,None,None];k=mu*J**(-2/3);pe=p[T].sum(1)/4+ke*(J-1);pe=pe
+    En=(vol*(mu/2*(J**(-2/3)*Ic-3)+ke/2*np.log(J)**2+psi)).sum()+(KAP/8*Vn*(vn-1)**2).sum()*1+(kc*gap**2/2).sum()
+    C=np.linalg.inv(F).transpose(0,2,1)*J[:,None,None];k=mu*J**(-2/3);lj=np.log(J);pe=p[T].sum(1)/4+ke*lj/J
     P=k[:,None,None]*(F-(Ic/3/J)[:,None,None]*C)+pe[:,None,None]*C+(s/l)[:,None,None]*np.einsum('ea,eb->eab',fa,a)
     G=np.zeros((N,3));np.add.at(G,T,np.einsum('eab,eib,e->eia',P,g,vol));nn=obg(x);G+=(kc*gap)[:,None]*nn
     if not hess: return En,G,None
     c9=C.reshape(M,9);f9=F.reshape(M,9);dC=np.einsum('ijklnm,emn->eijkl',DC,F).reshape(M,9,9);O=lambda p,q:p[:,:,None]*q[:,None,:]
-    h=k[:,None,None]*(np.eye(9)-2/3*(O(f9,c9)+O(c9,f9))/J[:,None,None]+(5/9*Ic/J**2)[:,None,None]*O(c9,c9))+(pe-k*Ic/3/J)[:,None,None]*dC+ke*O(c9,c9)
-    nh=fa/l[:,None];ds=(1-ten)*3e4*5*ex*(d>0)+ten*ET*(d>0);q=ds[:,None,None]*O(nh,nh)+(s/l)[:,None,None]*(np.eye(3)-O(nh,nh))
+    h=k[:,None,None]*(np.eye(9)-2/3*(O(f9,c9)+O(c9,f9))/J[:,None,None]+(5/9*Ic/J**2)[:,None,None]*O(c9,c9))+(pe-k*Ic/3/J)[:,None,None]*dC+(ke*(1-lj)/J**2)[:,None,None]*O(c9,c9)
+    nh=fa/l[:,None];ds=(1-ten)*(3e4*5*ex*(d>0)+act*SIG*np.where(lo_,-2*u*fa_*S0/.45,0))+ten*ET*(d>0);q=ds[:,None,None]*O(nh,nh)+(s/l)[:,None,None]*(np.eye(3)-O(nh,nh))
     h+=np.einsum('eac,eb,ed->eabcd',q,a,a).reshape(M,9,9);w,Q=np.linalg.eigh(h);h=np.einsum('eij,ej,ekj->eik',Q,np.maximum(w,1.),Q).reshape(M,3,3,3,3)
     Ke=np.einsum('eabcd,eib,ejd,e->eiajc',h,g,g,vol).reshape(M,12,12);K=sp.csr_matrix((Ke.ravel(),(RI,CI)),(3*N,3*N))
     B=np.einsum('eab,eib,e->eia',C,g,vol);B=sp.csr_matrix((np.tile(B.reshape(M,1,12),(1,4,1)).ravel(),(np.repeat(T,12,1).ravel(),np.tile(dof,(1,4)).ravel())),(N,3*N))
@@ -80,7 +81,7 @@ def rot(th):
     k=AX;C=np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]]);return np.eye(3)+np.sin(th)*C+(1-np.cos(th))*C@C
 if (rot(.5)@np.array([0,-.2,0]))[2]<0: AX=-AX
 flen=lambda x:np.average(np.linalg.norm(np.einsum('eia,eib,eb->ea',x[T],g,a),axis=1)[mus],weights=vol[mus])
-def newton(x,act,tol=2e-3,maxit=60):
+def newton(x,act,tol=3e-4,maxit=60):
     best=[]
     for it in range(maxit):
         E0,G,K=pieces(x,act,True);r=np.linalg.norm(G[~fix],axis=1).sum()/max(np.linalg.norm(G[fix],axis=1).sum(),1)
@@ -107,7 +108,7 @@ def report(tag,x,G=None,r=0,th=0):
 
 def go(x,th,act,**k):
     x=x.copy();x[bot]=(X[bot]-ELB)@rot(np.radians(th)).T+ELB;return newton(x,act,**k)
-fl=lambda x:np.exp(-((flen(x)*S0-1)/.45)**2)
+fl=lambda x:np.exp(-(max(flen(x)*S0-1,0)/.45)**2)   # over-stretched fibres: average, short ones: each on its own
 def advance(x,th,new):
     while th<new-1e-9:
         stp=new-th
