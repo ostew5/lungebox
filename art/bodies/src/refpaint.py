@@ -10,20 +10,20 @@ def m(piece, name, group, run, a=0., b=1., amp=6., tone=0., tend=.95, fib=1., ap
     T[name] = dict(piece=piece, name=name, group=group, run=run, a=a, b=b, amp=amp, tone=tone, tend=tend, fib=fib * (1.35 if tone < .5 else 1), apex=apex)
 ARM, PEC, DELT, TRAP, LAT, HIP = 'arm', (.232, 1.385, .02), (.305, 1.365, .0), (.20, 1.50, -.04), (.20, 1.34, -.02), (.17, .87, -.02)
 m(108, 'pec sternal', 'Chest', 'fan', .03, .92, 9, apex=PEC); m(107, 'pec clavicular', 'Chest', 'fan', .03, .92, 7, apex=PEC); m(109, 'pec abdominal', 'Chest', 'fan', 0, .92, 5, apex=PEC)
-m(131, 'delt front', 'Shoulders', 'fan', .06, .86, 8, apex=DELT); m(131, 'delt middle', 'Shoulders', 'fan', .09, .84, 9, apex=DELT); m(131, 'delt rear', 'Shoulders', 'fan', .06, .86, 8, apex=DELT)
+m(131, 'delt front', 'Shoulders', 'fan', .05, .92, 8, apex=DELT); m(131, 'delt middle', 'Shoulders', 'fan', .08, .91, 9, apex=DELT); m(131, 'delt rear', 'Shoulders', 'fan', .05, .92, 8, apex=DELT)
 m(139, 'biceps', 'Biceps', ARM, .22, .90, 10); m(141, 'brachialis', 'Biceps', ARM, .3, .98, 5)
 m(145, 'triceps lateral', 'Triceps', ARM, .05, .72, 9); m(146, 'triceps long', 'Triceps', ARM, .05, .70, 9); m(147, 'triceps medial', 'Triceps', ARM, .2, .88, 6)
 for p_, n_, b_ in ((159, 'brachioradialis', 1.52), (157, 'extensor radialis long', 1.42), (155, 'extensor radialis short', 1.55), (151, 'extensor digitorum', 1.66), (149, 'extensor ulnaris', 1.68), (171, 'flexor ulnaris', 1.70), (163, 'flexor digitorum', 1.72), (165, 'palmaris', 1.50), (167, 'flexor radialis', 1.58), (169, 'pronator', 1.45)):
     m(p_, n_, 'Forearms', ARM, .7, b_, 5.5)
 m(175, 'thumb muscles', 'Forearms', ARM, 1.4, 1.84, 3)
-m(100, 'trapezius upper', 'Traps', 'fan', .03, .93, 10, fib=1.4, apex=TRAP); m(100, 'trapezius', 'Upper back', 'fan', .08, .90, 9, fib=1.5, apex=TRAP)
+m(100, 'trapezius upper', 'Traps', 'fan', .03, .93, 9, fib=1.1, apex=TRAP); m(100, 'trapezius', 'Upper back', 'fan', .08, .90, 8, fib=1.05, apex=TRAP)
 m(101, 'lat', 'Lats', 'fan', .02, .92, 8, fib=1.5, apex=LAT); m(101, 'fascia', 'Lower back', 'axis', amp=1, tone=.88, fib=.8); m(101, 'erector', 'Lower back', 'axis', .1, .84, 5, tone=.06)
 m(135, 'teres major', 'Upper back', 'axis', .06, .9, 9, fib=1.5); m(137, 'infraspinatus', 'Upper back', 'fan', .08, .88, 9, fib=1.5, apex=DELT)
-m(110, 'rectus', 'Core', 'axis', 0, .96, 9.5); m(111, 'oblique', 'Core', 'slant', 0, .97, 4); m(111, 'sheath', None, 'slant', amp=.3, tone=.34, fib=.9)
+m(110, 'rectus', 'Core', 'axis', 0, .96, 9.5); m(111, 'oblique', 'Core', 'slant', 0, .97, 4, fib=1.4); m(111, 'sheath', None, 'slant', amp=.3, tone=.34, fib=.9)
 for i_, p_ in enumerate((124, 125, 126, 127, 129)): m(p_, 'serratus%d' % i_, 'Core', 'axis', .02, .93, 4.5)
 m(185, 'glute med', 'Glutes', 'fan', .03, .9, 7, apex=HIP); m(187, 'glute max', 'Glutes', 'fan', .04, .9, 8, apex=HIP)
 m(189, 'tfl', 'Glutes', 'leg', -.3, .2, 5, tend=.75); m(189, 'it band', None, 'leg', amp=1.2, tone=.78)
-m(191, 'rectus femoris', 'Quads', 'penn', .06, .81, 9); m(193, 'vastus medialis', 'Quads', 'leg', 0, .95, 10); m(195, 'vastus lateralis', 'Quads', 'leg', 0, .89, 8); m(211, 'sartorius', 'Quads', 'leg', -.05, .93, 5)
+m(191, 'rectus femoris', 'Quads', 'penn', .06, .74, 9); m(193, 'vastus medialis', 'Quads', 'leg', 0, .88, 10); m(195, 'vastus lateralis', 'Quads', 'leg', 0, .82, 8); m(211, 'sartorius', 'Quads', 'leg', -.05, .93, 5)
 m(213, 'gracilis', 'Adductors', 'leg', 0, .80, 4); m(203, 'adductor magnus', 'Adductors', 'leg', 0, .84, 5); m(209, 'adductor longus', 'Adductors', 'leg', 0, .80, 6); m(205, 'pectineus', 'Adductors', 'axis', .03, .92, 4)
 m(197, 'biceps femoris', 'Hamstrings', 'leg', .12, .78, 9); m(199, 'semimembranosus', 'Hamstrings', 'leg', .12, .76, 7); m(201, 'semitendinosus', 'Hamstrings', 'leg', .1, .70, 7)
 m(225, 'gastrocnemius medial', 'Calves', 'leg', 0, 1.55, 9); m(225, 'gastrocnemius lateral', 'Calves', 'leg', 0, 1.50, 8); m(225, 'achilles', None, 'leg', amp=2.5, tone=1, fib=.7)
@@ -32,7 +32,7 @@ m(215, 'tibialis anterior', None, 'leg', 1.05, 1.76, 6.5); m(217, 'toe extensor'
 m(54, 'scm', None, 'axis', .1, .94, 5); m(53, 'infrahyoid', None, 'axis', amp=2.5, tone=.12); m(68, 'infrahyoid2', None, 'axis', amp=2, tone=.12); m(71, 'infrahyoid3', None, 'axis', amp=2, tone=.12); m(73, 'scalenes', None, 'axis', amp=3)
 for p_, n_ in ((238, 'ulna'), (239, 'radius'), (233, 'pelvis'), (328, 'iliac crest'), (329, 'sacrum'), (333, 'sternum'), (337, 'clavicle'), (387, 'femur'), (388, 'tibia'), (389, 'fibula'), (391, 'patella'), (335, 'scapula')):
     m(p_, n_, None, 'axis', amp=dict(patella=5, clavicle=4).get(n_, 1.5), tone=1, fib=.35)
-m(None, 'ab line', 'Core', 'axis', amp=.3, tone=.76, fib=.5); m(None, 'spine line', None, 'axis', amp=.4, tone=.8, fib=.6); m(None, 'knee side', None, 'axis', amp=.6, tone=.5, fib=.7)
+m(None, 'ab line', 'Core', 'axis', amp=.3, tone=.76, fib=.5); m(None, 'spine line', None, 'axis', amp=.4, tone=.68, fib=.8); m(None, 'knee side', None, 'axis', amp=.6, tone=.5, fib=.7)
 m(None, 'deep', None, 'axis', amp=0, tone=.22, fib=.8)          # hollows where nothing of theirs reaches the skin
 NAMES = list(T)
 def register():
@@ -80,7 +80,7 @@ def paint(d, r, hit):
     # the shin is a narrow strip of bone, with muscle either side of it well down the leg
     q = (lab == I('tibia')) & (lv > 1.14) & (lv < 1.74); put(q & (lu > 2), 'tibialis anterior'); put(q & (lu < -48), 'soleus')
     # soleus shows either side of the Achilles tendon below the calf heads
-    q = np.isin(lab, [I('gastrocnemius medial'), I('gastrocnemius lateral')]) & (lv > 1.50) & (lv < 1.86); put(q, 'soleus')
+    q = np.isin(lab, [I('gastrocnemius medial'), I('gastrocnemius lateral')]) & (lv < 1.86) & (lv > np.interp(ba, [0, 14, 30, 46, 62], [1.52, 1.60, 1.66, 1.56, 1.38])); put(q, 'soleus')
     lab[(lv > .72) & (lv < 1.1) & (ba < 58) & (np.abs(lu) > 115) & ~onarm & np.isin(lab, [I(x) for x in NAMES if T[x]['group'] in ('Quads', 'Adductors', 'Glutes')])] = I('deep')
     lab[(lv > .55) & (lv < .84) & (np.abs(lu) > 135) & ~onarm & np.isin(lab, [I(x) for x in NAMES if T[x]['group'] == 'Quads'])] = -1      # no quad shows from behind
     body = lab >= 0
@@ -89,7 +89,7 @@ def paint(d, r, hit):
     half = .0037 + .0038 * np.clip(np.abs(cx_ - .045) / .040, 0, 1.3) ** 4       # thin across the middle of each belly, wide at its corners, so they read round
     for ys in ((1.229, 1.237, 1.216), (1.164, 1.172, 1.155), (1.098, 1.106, 1.094)): put(rect & (np.abs(cy_ - np.interp(cx_, [.006, .047, .09], ys)) < half), 'ab line')
     mid_ = ((lab == I('rectus')) | (lab == I('sheath'))) & (cx_ < .0046) & (cz_ > 0); put(mid_, 'ab line')
-    back = ((lab == I('trapezius')) | (lab == I('trapezius upper'))) & (cz_ < 0); put(back & (np.abs(cx_) < np.interp(cy_, [1.2, 1.3, 1.42, 1.455, 1.505, 1.555, 1.60], [.001, .003, .004, .009, .022, .006, .002])), 'spine line')
+    back = ((lab == I('trapezius')) | (lab == I('trapezius upper'))) & (cz_ < 0); put(back & (np.abs(cx_) < np.interp(cy_, [1.2, 1.3, 1.42, 1.455, 1.505, 1.555, 1.60], [0, .0025, .004, .009, .017, .006, .002])), 'spine line')
     q = (lab == I('femur')) | (lab == I('tibia')); knee = q & (lv > .8) & (lv < 1.16); ba = np.abs(np.where(lu < 0, lu + 360, lu) - 180); put(knee & (ba < 75), 'deep'); put(knee & (ba >= 75) & (np.abs(lu) > 38), 'knee side')
     c_ = (lab == I('clavicle')).astype(np.float32)
     for _ in range(9): c_ = S @ c_
@@ -173,6 +173,11 @@ def overlay(base, p, lab, s, w, skull, corners, bary):
     around it (corners) with their weights (bary)."""
     keep = [i for i, x in enumerate(muscles.M[:base]) if x['name'] in ('wrist band', 'ankle band')]
     put = (lab != -2) & (lab != -3) & ~skull & ~np.isin(lab, keep); near = corners[np.arange(len(corners)), bary.argmax(1)]
+    # where the painted layout reads better than the reference, it stays: the abdominal wall, the shoulder blade and the front of the knee
+    nm = list(p['names']); old = np.array([x['name'] for x in muscles.M[:base]] + ['', '', '']); was = old[np.where(lab >= 0, np.minimum(lab, base - 1), -1)]; is_ = lambda *k: np.isin(p['lab'][near], [nm.index(i) for i in k])
+    put &= ~(np.char.startswith(was, 'rectus') | is_('rectus', 'ab line', 'sheath') & (lab >= 0))
+    put &= ~(np.isin(was, ['infraspinatus', 'teres major', 'teres minor']) & is_('trapezius', 'lat', 'infraspinatus', 'teres major', 'spine line'))
+    put &= ~np.isin(was, ['patella', 'quad tendon', 'tibia#lig'])
     fid = p['fid'][corners].reshape(len(corners), -1); fw = (p['fw'][corners] * bary[:, :, None]).reshape(len(corners), -1)
     score = np.stack([(fw * (fid == fid[:, [c]])).sum(1) for c in range(fid.shape[1])], 1); k = fid[np.arange(len(fid)), score.argmax(1)]
     same = (p['lab'][corners] == k[:, None]) * bary + 1e-9 * bary; same /= same.sum(1, keepdims=True)
