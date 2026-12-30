@@ -539,10 +539,10 @@ function strengthHistory() {
 }
 
 /* ---------- starting up ---------- */
-/** Equipment added before the big lifts had their own shares gets them, unless you've changed its muscles. */
+/** Equipment added before a lift had its own shares gets them, unless you've changed its muscles. */
 function newShares() {
   const had = {'Deadlift (Barbell)': [['Lower back'], ['Glutes', 'Hamstrings', 'Traps']], 'Squat (Barbell)': [['Quads'], ['Glutes', 'Lower back']], 'Overhead Press (Barbell)': [['Shoulders'], ['Triceps']],
-    'Seated Overhead Press (Barbell)': [['Shoulders'], ['Triceps']], 'Bent Over Row (Barbell)': [['Upper back'], ['Lats', 'Biceps']], 'Hip Thrust (Barbell)': [['Glutes'], ['Hamstrings']]};
+    'Seated Overhead Press (Barbell)': [['Shoulders'], ['Triceps']], 'Bent Over Row (Barbell)': [['Upper back'], ['Lats', 'Biceps']], 'Hip Thrust (Barbell)': [['Glutes'], ['Hamstrings']], 'Hip Adduction (Machine)': [['Adductors'], []]};
   const flat = m => JSON.stringify(Object.entries(m).sort()), moved = [];
   const list = gear.list.map(g => {
     const lib = SHARES[g.type] && LIBRARY.find(e => e.name === g.type);

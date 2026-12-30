@@ -130,6 +130,9 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
   // equipment saved with the old flat map moves to the new one, unless its muscles were changed
   const item=(id,start)=>({id,name:id,type:'Deadlift (Barbell)',kind:'w',equip:'Barbell',gym:null,start,step:2.5,added:1}),u=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[item('a',{'Lower back':.526,Glutes:.158,Hamstrings:.158,Traps:.158}),item('b',{Glutes:1})]})});
   A.equal(u.run("gear.list[0].start.Quads"),.2);A.deepEqual(J(u.run('gear.list[1].start')),{Glutes:1});
+  // a hip adduction machine added before glutes counted gets them, one set by hand doesn't
+  const add=(id,start)=>({...item(id,start),type:'Hip Adduction (Machine)',equip:'Machine'}),v=app({gear:JSON.stringify({since:0,gyms:[],gym:null,pending:[],list:[add('a',{Adductors:1}),add('b',{Adductors:.5,Quads:.5})]})});
+  A.deepEqual(J(v.run('gear.list.map(g=>g.start)')),[{Adductors:.77,Glutes:.23},{Adductors:.5,Quads:.5}]);
   r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Fly (Machine)')));addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')))");
   A.deepEqual(J(r.run("['Triceps Rope Pushdown','Chest Fly (Machine)','Chest Press (Machine)','Incline Bench Press (Barbell)'].map(n=>likeness('Bench Press (Barbell)',n))")),[2,1,0,0]);
   A.deepEqual(J(r.run("['Chest Press (Machine)','Incline Bench Press (Barbell)','Lat Pulldown (Cable)','Deadlift (Barbell)'].map(movement)")),['press','press','pulldown','hinge']);}
