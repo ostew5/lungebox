@@ -38,7 +38,7 @@ def muscle(z,i,grp):
     soft=fix&(on==-2)   # ends in a sheet or skin: rides with whatever its nearest held neighbour rides on
     if soft.any() and (fix&~soft).any(): from scipy.spatial import cKDTree;m.bone[soft]=m.bone[fix&~soft][cKDTree(X[fix&~soft]).query(X[soft])[1]]
     if any(q in str(z['names'][i]) for q in ('head of gastrocnemius','Soleus','Calcaneal tendon')): m.bone[soft]=9   # they end in the heel's tendon
-    if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=6   # its long sheet runs down to the shin
+    if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=5   # its long sheet lies along the thigh, and the model stops at the hip: riding with the shin threw it forward
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None;m.end=end
     f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
