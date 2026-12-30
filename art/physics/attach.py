@@ -11,11 +11,13 @@ SPINE=' vertebra';BY_HAND={   # where the marks cover only a small part of the m
  'Latissimus dorsi':((SPINE,'sacrum','hip bone','twelfth rib','eleventh rib','tenth rib','middle line'),('humerus',)),
  'part of trapezius':((SPINE,'occipital','middle line'),('scapula','clavicle')),'Sternocostal head of pectoralis':(('body of organ','manubrium'),('humerus',)),'Clavicular head of pectoralis':(('clavicle',),('humerus',)),
  'Rectus abdominis':(('hip bone',),('costal cartilage','xiphoid','body of organ'))}
-RIDES={'Short head of biceps':'right radius','Rhomboid minor':'seventh cervical vertebra'}   # where an end runs into another muscle's tendon or stops just short: what it moves with
+RIDES={'Short head of biceps brachii':'right radius','Rhomboid minor':'seventh cervical vertebra'}   # where an end runs into another muscle's tendon or stops just short: what it moves with
 JOINS=(   # textbook ends of the arm and shoulder muscles (first, second), checked after everything else; None leaves an end as found
  ('Long head of biceps brachii','right scapula','right radius'),('Short head of biceps brachii','right scapula','right radius'),('Brachialis','right humerus','right ulna'),('Coracobrachialis','right scapula','right humerus'),
  ('Lateral head of triceps','right humerus','right ulna'),('Medial head of triceps','right humerus','right ulna'),('Long head of triceps','right scapula','right ulna'),('pectoralis major',None,'right humerus'),('Latissimus',None,'right humerus'),
- ('Teres m','right scapula','right humerus'),('spinatus','right scapula','right humerus'),('Subscapularis','right scapula','right humerus'),('part of deltoid',None,'right humerus'),('Transverse part of trap',None,'right scapula'))
+ ('Teres m','right scapula','right humerus'),('spinatus','right scapula','right humerus'),('Subscapularis','right scapula','right humerus'),('part of deltoid',None,'right humerus'),('Transverse part of trap',None,'right scapula'),
+ ('Short head of biceps femoris','right femur','right fibula'),('Extensor carpi radialis longus','right humerus','right second metacarpal bone'),('Extensor carpi radialis brevis','right humerus','right third metacarpal bone'),
+ ('Ulnar head of flexor carpi ulnaris','right ulna','right pisiform bone'),('Humeral head of extensor carpi ulnaris','right humerus','right fifth metacarpal bone'),('Posterior belly of digastric','right temporal bone','hyoid bone'))
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 def start(a,marks):
