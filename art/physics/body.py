@@ -106,10 +106,26 @@ class Body(Whole):
                 if w.any(): lu=lu or m.sl.splu(m.L[f][:,f].tocsc());w[f]=lu.solve(-m.L[f][:,m.fix]@w[m.fix])
                 W[b].append(np.clip(w,0,1))
         W={b:s.t(np.concatenate(w)) for b,w in W.items()};arm=s.t([any(k in n for k in ('biceps','triceps','rachialis')) for n in s.names],torch.bool);s.arm=arm;s.keep=s.t([bool(l) or (m.bone[m.fix]==1).any() or (m.bone[m.fix]==8).any() or m.X[:,1].mean()<-.05 or 'Diaphragm' in n for l,m,n in zip(arm.tolist(),s.ms,s.names)],torch.bool);s.stay={b:w**8 for b,w in W.items()};ex=torch.where(arm[s.mus],4.,1.);return {b:w**ex for b,w in W.items()}
+    def lies(s):
+        """Which limb piece each spot lies along (shared over 8 cm at a joint). The wrapping round a limb holds a belly to that piece, whatever its ends hold on to."""
+        j={k:v.cpu().numpy() for k,v in s.J.items()};E=s.ELB.cpu().numpy();fore=j['wrist']-E;reach=np.linalg.norm(fore);fore=fore/reach;W={b:np.zeros(s.m.N) for b in (0,1,4,5,6,7,8)};on=lambda u:np.clip(u/.08+.5,0,1)
+        for i,m in enumerate(s.ms):
+            k=slice(s.at0[i],s.at0[i+1]);b=set(m.bone[m.fix].tolist())
+            if b&{0,1,2,8}: u=(m.X-E)@fore;c=[(0,1),(1,on(u)),(8,on(u-reach))]
+            elif b<={4}: c=[(4,1)]
+            else: c=[(4,1)]+[(g,on(j[q][1]-m.X[:,1])) for g,q in ((5,'hip'),(6,'knee'),(7,'ankle'))]
+            for q,(g,w) in enumerate(c): W[g][k]=w*(1-(c[q+1][1] if q+1<len(c) else 0))
+        unit=lambda v:v/np.linalg.norm(v);ax={0:HAX,1:fore,8:fore,4:np.array([0,-1.,0]),5:unit(j['knee']-j['hip']),6:unit(j['ankle']-j['knee']),7:np.array([0,0,1.])}
+        return {b:(s.t(w),s.t(ax[b])) for b,w in W.items() if w.any()}
     def wrap(s):
-        to=s.X.expand(s.B,-1,-1);tot=torch.zeros(s.nm,dtype=D,device=s.dev).index_add_(0,s.mus,s.Vn)
-        for q,w in s.stay.items(): R,t=s.f[q];to=to+w[None,:,None]*(s.X@R.mT+t[:,None]-s.X)
-        h=s.t(HAX);s.at,s.Ph=to,s.I-h[:,None]*h;s.kh=(HOLD*s.keep[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
+        if not hasattr(s,'lie'): s.lie=s.lies()
+        old=s.X.expand(s.B,-1,-1);tot=torch.zeros(s.nm,dtype=D,device=s.dev).index_add_(0,s.mus,s.Vn);h=s.t(HAX)
+        for q,w in s.stay.items(): R,t=s.f[q];old=old+w[None,:,None]*(s.X@R.mT+t[:,None]-s.X)
+        to,al=torch.zeros_like(s.x),torch.zeros_like(s.x)
+        for q,(w,a) in s.lie.items():
+            R,t=s.f[q] if q else (s.I.expand(s.B,3,3),torch.zeros(s.B,3,dtype=D,device=s.dev));to=to+w[None,:,None]*(s.X@R.mT+t[:,None]);al=al+w[None,:,None]*(R@a)[:,None]
+        upper=s.arm[s.mus][None,:,None];al=torch.where(upper,h.expand_as(al),al/al.norm(dim=2,keepdim=True).clamp(min=1e-9))
+        s.at=torch.where(upper,old,to);s.Ph=s.I-al[...,None]*al[...,None,:];s.kh=(HOLD*s.keep[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
 if __name__=='__main__':
     if sys.argv[1]=='pack': pack(*sys.argv[2:5]);sys.exit()
     z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));legs=[float(q) for q in os.environ.get('BEND','0,0,0,0').split(',')];P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)

@@ -126,7 +126,7 @@ class Whole(Batch):
             c=b-a;T=s.T[e0:e1];g=s.gs[e0:e1];pi,pj=s.pi[p0:p1],s.pjj[p0:p1];k=s.pair[16*e0:16*e1]-p0;Bc=torch.zeros(s.B,p1-p0,3,3,dtype=S,device=s.dev)
             for i in range(e0,e1,SLICE): e=slice(i,min(i+SLICE,e1));Bc.index_add_(1,s.pair[16*e.start:16*e.stop]-p0,torch.einsum('Zeabcd,eib,ejd->Zeijac',s.H[:,e],s.gs[e],s.gs[e]).reshape(s.B,-1,3,3))
             dg=pi==pj;Bc[:,dg]+=s.tD[:,x0:x1]
-            if s.hs: Bc[:,dg]+=s.hs[0][:,x0:x1][...,None]*s.hs[1]
+            if s.hs: Bc[:,dg]+=s.hs[0][:,x0:x1][...,None]*(s.hs[1][:,x0:x1] if s.hs[1].dim()==4 else s.hs[1])
             A=torch.zeros(s.B,c*n*n,12,12,dtype=S,device=s.dev);bl=s.block[p0:p1]-a*n*n
             for i in range(0,p1-p0,100000): e=slice(i,i+100000);A.index_add_(1,bl[e],torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[pi[e]],Bc[:,e],s.ph[pj[e]]).reshape(s.B,-1,12,12))
             A=A.view(-1,n,n,12,12).permute(0,1,3,2,4).reshape(-1,K,K);nx=int(s.big[a:b].max());sl=(s.mus[x0:x1]-a)*nx+s.locl[x0:x1];R=torch.zeros(s.B,c*nx*n,12,dtype=S,device=s.dev)

@@ -64,7 +64,7 @@ class Batch:
         ex=torch.exp((5*dm).clamp(max=8));u=(l*s.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/s.S0,l-1/s.S0);te=s.ten;mt=1-te
         psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log();kb=10*m.KAP;cr=(lj-np.log(STOP)).clamp(max=0)
         tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+kb/2*cr**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
-        if s.kh is not None: sway=(x-s.at)@s.Ph;E=E+(s.kh*sway**2).sum((1,2))/2
+        if s.kh is not None: sway=((x-s.at)[...,None,:]@s.Ph)[...,0,:];E=E+(s.kh*sway**2).sum((1,2))/2
         if not hess: return E
         c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
         k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+(ke*lj+kb*cr)/J;v=lambda q:q[...,None,None];sl=st/l
@@ -88,7 +88,7 @@ class Batch:
         s.C,s.W,s.gs,s.fs=(q.to(S) for q in (s.C,W,s.g,s.free));s.hs=None if s.kh is None else (s.kh.to(S),s.Ph.to(S));return E,G
     def mul(s,x):
         F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.gs);dv=(s.C*F).sum((2,3));pn=s.gather(dv[:,:,None].expand(-1,-1,4))*s.W
-        h=s.hs[0]*(x@s.hs[1]) if s.hs else 0;P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
+        h=s.hs[0]*(x[...,None,:]@s.hs[1])[...,0,:] if s.hs else 0;P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
         return (s.gather(torch.einsum('Zeab,eib->Zeia',P,s.gs))+s.touch_mul(x)+h)*s.fs
     def eig(s,q):
         try: return torch.linalg.eigh(q)
