@@ -1,5 +1,5 @@
 """Fits an anatomy set (its bones and muscles) onto our own skeleton: each bone is matched to ours, then everything between is carried along smoothly.
-usage: REF=folder python lineup.py muscles.npz skeleton.npz out.npz     The sets are metres, right side at -x, front at -y, up +z; ours is front +z, up +y, one side at +x."""
+usage: REF=folder python lineup.py muscles.npz skeleton.npz out.npz [marks.npz]     The sets are metres, right side at -x, front at -y, up +z; ours is front +z, up +y, one side at +x."""
 import sys,numpy as np
 from scipy.spatial import cKDTree
 from scipy.interpolate import RBFInterpolator
@@ -12,6 +12,12 @@ OURS={'right humerus':339,'right scapula':335,'right clavicle':337,'right femur'
  **{f'right {V6[i]} metacarpal bone':c for i,c in enumerate((267,264,278,280,283))},**{f'right {V6[i]} metatarsal bone':c for i,c in enumerate((422,418,434,435,439))},
  'proximal phalanx of right index finger':263,'proximal phalanx of right middle finger':277,'proximal phalanx of right ring finger':293,'proximal phalanx of right little finger':282,'proximal phalanx of right thumb':266,'proximal phalanx of right big toe':423}
 JOIN={'hips':['left hip bone','right hip bone'],'sternum':['manubrium','body of organ','xiphoid process'],'skull':['frontal bone','occipital bone','left parietal bone','right parietal bone','left temporal bone','right temporal bone','sphenoid bone','left zygomatic bone','right zygomatic bone','left maxilla','right maxilla']}
+def plain(n):   # Z-Anatomy's bone names in BodyParts3D's words
+    side={'r':'right ','l':'left '}.get(n[-1],'') if n[-2:-1]=='.' else '';b=(n[:-2] if side else n);F=dict(first='thumb',second='index finger',third='middle finger',fourth='ring finger',fifth='little finger')
+    if b.startswith('Vertebra '): return V6[int(b[10:])-1]+{'C':' cervical',"T":' thoracic','L':' lumbar'}[b[9]]+' vertebra'
+    if ' phalanx of ' in b: a,c=b.lower().split(' phalanx of ');o,p=c.split(' finger of ');return a+' phalanx of '+side+(F[o] if p=='hand' else 'big toe' if o=='first' else 'little toe' if o=='fifth' else o+' toe')
+    return {'Axis (C2)':'axis','Atlas (C1)':'atlas','Manubrium of sternum':'manubrium','Body of sternum':'body of organ','Xiphoid process':'xiphoid process'}.get(b,side+(b[0].lower()+b[1:]))
+EAR=('Malleus','Incus','Stapes')   # may come from a model that bars commercial use
 turn=lambda v:np.c_[-v[:,0],v[:,2],-v[:,1]].astype(float)
 def pick(v,n,seed=0):
     r=np.random.default_rng(seed);p=[int(r.integers(len(v)))];d=((v-v[p[0]])**2).sum(1)
@@ -32,7 +38,7 @@ def match(a,b,M,t):
         n=r[w].mean()
     return M,t,n
 def fit(bones):
-    get=parts();theirs={bones['names'][i]:(turn(bones[f'v{i}']),bones[f'f{i}'][:,::-1]) for i in range(len(bones['names']))}
+    get=parts();theirs={plain(str(q)) if '.' in ''.join(map(str,bones['names'])) else str(q):(turn(bones[f'v{i}']),bones[f'f{i}'][:,::-1]) for i,q in enumerate(bones['names']) if not str(q).startswith(EAR)}
     for k,l in JOIN.items():
         v=[];f=[];n=0
         for q in l: v.append(theirs[q][0]);f.append(theirs[q][1]+n);n+=len(v[-1])
@@ -64,4 +70,7 @@ if __name__=='__main__':
     for i in range(len(mus['names'])): out[f'v{i}']=go(turn(mus[f'v{i}'])).astype(np.float32);out[f'f{i}']=mus[f'f{i}'][:,::-1]
     b=[k for k in theirs if k in OURS or k.startswith('right') or 'right' in k];out['bones']=np.array(b)
     for i,k in enumerate(b): out[f'bv{i}']=go(theirs[k][0]).astype(np.float32);out[f'bf{i}']=theirs[k][1]
+    if len(sys.argv)>4:   # where muscles meet bone
+        t=np.load(sys.argv[4]);j=[i for i in range(len(t['names'])) if str(t['side'][i])[0].lower()!='l'];out['marks']=t['names'][j];out['on']=np.array([plain(str(q)) for q in t['bone'][j]])
+        for n,i in enumerate(j): out[f'mv{n}']=go(turn(t[f'v{i}'])).astype(np.float32);out[f'mf{n}']=t[f'f{i}'][:,::-1]
     np.savez_compressed(sys.argv[3],**out)
