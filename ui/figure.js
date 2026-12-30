@@ -61,8 +61,14 @@ const splitAt = ratio => ({target: [0, 0.93, 0], dist: 2.02 / 2 / Math.tan(10 * 
 /** The head and shoulders of a body standing at rest, cut from the canvas it was just drawn on. */
 function headOf(cv, ratio) {
   try {
-    const px = cv.height / (2.02 * Math.max(1, 0.95 / ratio)), size = 0.5 * px, c = document.createElement('canvas'); c.width = c.height = 96;
-    c.getContext('2d').drawImage(cv, cv.width / 2 - size / 2, cv.height / 2 - (1.82 - 0.93) * px, size, size, 0, 0, 96, 96); return c.toDataURL();
+    const px = cv.height / (2.02 * Math.max(1, 0.95 / ratio)), all = document.createElement('canvas'), w = all.width = Math.round(0.4 * px), h = all.height = Math.round(cv.height / 2), a = all.getContext('2d', {willReadFrequently: true});
+    a.drawImage(cv, (cv.width - w) / 2, 0, w, h, 0, 0, w, h);
+    // The top of the head is the first row with something solid in it, wherever the body stands and however it's drawn.
+    const d = a.getImageData(0, 0, w, h).data, seen = y => { for (let i = y * w * 4, end = i + w * 4; i < end; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) return true; return false; };
+    let top = 0; while (top < h && !seen(top)) top++;
+    if (top >= h) return '';
+    const size = 0.36 * px, c = document.createElement('canvas'); c.width = c.height = 96;
+    c.getContext('2d').drawImage(cv, (cv.width - size) / 2, top - 0.05 * px, size, size, 0, 0, 96, 96); return c.toDataURL();
   } catch (e) { return ''; }
 }
 
@@ -154,7 +160,7 @@ async function runFigure(cv, want, opts = {}) {
     b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
     if (key && key === shown) return; shown = key; paint(w, ratio); s.drawn = cv.clientWidth + cv.clientHeight / 1e4;
     // A picture of the head, for the button that opens You.
-    if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > 0.3 && s.faced !== look + kind) { s.faced = look + kind; w.onFace(headOf(cv, ratio)); }
+    if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > 0.3 && s.faced !== look + kind) { const face = headOf(cv, ratio); if (face) { s.faced = look + kind; w.onFace(face); } }
   };
   /* touch: a tap picks a muscle, holding or dragging sideways turns the body, and a vertical drag still scrolls the page */
   let from = null, timer = 0;
