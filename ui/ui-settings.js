@@ -45,6 +45,7 @@ function Settings({s = {}}) {
     <button class="btn" style="margin-bottom:10px" onClick=${() => openSheet('export')}>Choose what to export</button><button class="btn" onClick=${exportAll}>Make a backup</button><button class="btn" onClick=${() => Native.restore()}>Restore a backup or import from Hevy</button><p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p><p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}
     <div class="card tight" style="margin-top:28px"><button class="f lk" onClick=${() => openSheet('facts')}><span class="l">Safety and accuracy</span><${Icon} n="next" s=${18}/></button></div>
+    <p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
     <p class="hint">Lungebox ${window.APP_VERSION || ''}</p><//>`;
 }
 

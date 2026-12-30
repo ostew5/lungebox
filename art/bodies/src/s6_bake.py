@@ -1,7 +1,7 @@
 """Step 6. Bakes the sculpt onto the light mesh's uvs: tangent-space normals per body, plus shared shade (occlusion, creases, fibre
 streaks), tone (muscle to tendon) and muscle-group id. Works at 2048 and halves. Writes work/bake.npz."""
 import sys, os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import numpy as np, numba as nb, muscles, cv2
+import numpy as np, numba as nb, muscles, cv2, refpaint
 from scipy.spatial import cKDTree
 from assign import assign
 from rast import vnormals
@@ -47,7 +47,7 @@ if __name__ == '__main__':
     P = at(d['male'].astype(float)); Wt = np.empty((len(tt), d['W'].shape[1]), np.float32)
     for c_ in range(Wt.shape[1]): Wt[:, c_] = at(d['W'][:, c_])
     eye = np.r_[d['chart'], d['chart']][tt] == 6
-    lab, s, w, x = assign(d, P, Wt); lab[eye] = -3; del Wt; x = {k: v for k, v in x.items() if k in ('skull', 'hand', 'foot')}; nT = len(lab); print('texels', nT, 'of', R * R)
+    lab, s, w, x = assign(d, P, Wt); base, paint = refpaint.load(W + 'paint.npz'); lab, s, w, put, near = refpaint.overlay(base, paint, lab, s, w, x['skull'], Ft[tt], bb); over = paint['over'][near] > 0; lab[eye] = -3; put &= ~eye; del Wt; x = {k: v for k, v in x.items() if k in ('skull', 'hand', 'foot')}; nT = len(lab); print('texels', nT, 'of', R * R)
     # tidy the borders: median filter on the label image, then re-read position along and across for the texels that changed hands
     Li = np.zeros((R, R), np.uint8); Li[mask] = lab + 4; Li = cv2.medianBlur(fill(Li, mask), 7)[mask].astype(int) - 4; ch = np.where((Li != lab) & (Li >= 0))[0]
     for k in np.unique(Li[ch]):
@@ -58,7 +58,12 @@ if __name__ == '__main__':
     # distance to the nearest border between two muscles
     Limg = np.full((R, R), -999); Limg[mask] = L; e = np.zeros((R, R), bool)
     for ax in (0, 1): df = (np.diff(Limg, axis=ax) != 0); sl = [slice(None)] * 2; sl[ax] = slice(0, -1); a = Limg[tuple(sl)]; sl2 = [slice(None)] * 2; sl2[ax] = slice(1, None); b = Limg[tuple(sl2)]; e[tuple(sl)] |= df & (a != -999) & (b != -999)
-    db, _ = cKDTree(P[e[mask]]).query(P, workers=-1)
+    db, jb = cKDTree(P[e[mask]]).query(P, workers=-1)
+    # which of the two muscles at the nearest border this texel belongs to decides whether it lies over or under, so the edge runs clean
+    Mimg = np.full((R, R), -999); Mimg[mask] = lab; other = np.full((R, R), -999)
+    for ax in (1, 0): nxt = np.roll(Mimg, -1, ax); d_ = (np.roll(Limg, -1, ax) != Limg) & (nxt != -999); other[d_] = nxt[d_]
+    ea = Mimg[mask][e[mask]]; eb = other[mask][e[mask]]; la = ea[jb]; lb_ = eb[jb]; opp = np.where(lab == la, lb_, la)
+    both = put & (opp >= base) & (lab >= base); over = np.where(both, paint['pair'][np.clip(lab - base, 0, None), np.clip(opp - base, 0, None)] > 0, over)
     # physical size of each muscle, for fibre spacing
     tone = np.zeros(nT); hf = np.zeros(nT); alb = np.ones(nT); fine = at(d['male'].astype(float)); area = np.ones(nT)
     pu = np.zeros((R, R, 3)); pu[mask] = P; dA = np.zeros((R, R)); dA[:-1, :-1] = np.linalg.norm(np.cross(pu[1:, :-1] - pu[:-1, :-1], pu[:-1, 1:] - pu[:-1, :-1]), axis=2); dA = dA[mask]; dA[dA > 1e-5] = np.median(dA)
@@ -66,20 +71,26 @@ if __name__ == '__main__':
         I = np.where(lab == k)[0]
         if len(I) < 30: continue
         si = s[I]; b = np.clip((si * 16).astype(int), 0, 15); cs = np.array([P[I][b == j].mean(0) for j in range(16) if (b == j).sum() > 4]); ln = max(np.linalg.norm(np.diff(cs, axis=0), axis=1).sum() * 1.05, .01); wd = dA[I].sum() / ln
+        ref = m['chart'] == 'ref'; ln = m['len'] if ref else ln                      # the reference knows its own length, hidden parts and all
         nf = max(4, wd / .0043); sl = si * ln / .060; wi = w[I]; a = noise(wi * nf, sl, k); b2 = noise(wi * nf * 2.3 + 7, sl * 1.6, k + 50); c3 = noise(wi * nf * .4 + 3, sl * .5, k + 90); fib = .55 * a + .45 * b2
-        jag = (noise(wi * nf * .8, si * 0 + 3, k + 20) - .5) * .020 + (noise(wi * nf * 1.7, si * 0 + 9, k + 30) - .5) * .022; f = .015 / ln; j = jag / ln
+        jag = (noise(wi * nf * .8, si * 0 + 3, k + 20) - .5) * .020 + (noise(wi * nf * 1.7, si * 0 + 9, k + 30) - .5) * .022; jag *= .75 if ref else 1.; f = (.024 if ref else .015) / ln; j = jag / ln; reach = min(1., .22 / ln) if ref else 1.
+        # tendons narrow to a point: at its edges a belly carries on further than in the middle
+        sp_ = (np.abs(wi - .5) * 2) ** 2 * .045 / ln if ref else 0.
         te = 0. * si
-        if m['t0'] > 0: te = np.maximum(te, 1 - smooth(m['t0'] + j - f, m['t0'] + j + 2.2 * f, si))
-        if m['t1'] < 1: te = np.maximum(te, smooth(m['t1'] + j - 2.2 * f, m['t1'] + j + f, si))
+        if m['t0'] > 0: te = np.maximum(te, 1 - smooth(m['t0'] + j - f, m['t0'] + j + 2.2 * f, si + sp_))
+        if m['t1'] < 1: te = np.maximum(te, smooth(m['t1'] + j - 2.2 * f, m['t1'] + j + f, si - sp_))
         ends = 0 * si
-        if m['t0'] > 0: ends = np.maximum(ends, 1 - smooth(m['t0'], m['t0'] + .30, si + jag / ln))
-        if m['t1'] < 1: ends = np.maximum(ends, smooth(m['t1'] - .34, m['t1'], si + jag / ln))
+        if m['t0'] > 0: ends = np.maximum(ends, 1 - smooth(m['t0'], m['t0'] + .30 * reach, si + jag / ln))
+        if m['t1'] < 1: ends = np.maximum(ends, smooth(m['t1'] - .34 * reach, m['t1'], si + jag / ln))
         te = np.maximum(te, .38 * ends * (.55 + .9 * (c3 - .2))) * m['tend'];   # bellies pale gradually towards their tendons
         belly = np.exp(-((wi - .5) / .27) ** 2) * smooth(.05, .4, si) * (1 - smooth(.6, .95, si)); streak = (1 - m['tone']) * (.34 * np.maximum(0, c3 - .45) * 1.6 + .20 * belly * (.35 + 1.3 * fib))
         if m['tone'] < .5 and m['fib'] >= 1: te = np.maximum(te, streak + .16 * (fib - .5) * 2 + .05)   # paler fibre bundles inside the belly
         tone[I] = m['tone'] + (1 - m['tone']) * np.clip(te, 0, 1); amt = m['fib'] * (1 - .55 * (tone[I] > .6)); hf[I] = amt * (.00055 * (a - .5) + .00030 * (b2 - .5) + .00025 * (c3 - .5)); alb[I] = 1 - amt * (.36 * (1 - fib) + .16 * (1 - c3))
     body = lab >= 0; pale = np.array([m['tone'] for m in muscles.M] + [1, 1, 1.])[lab]; head = x['skull']
-    cr = np.exp(-(db / .0021) ** 1.25) * body; hf -= .00075 * cr * (1 - .4 * pale) * np.where(head, .5, 1); alb *= 1 - .46 * cr * (1 - .65 * pale) * np.where(head, .7, 1)
+    cr = np.exp(-(db / .0021) ** 1.25) * body
+    # where the reference lies, a border is one muscle passing over another: shade the lower one, leave the upper edge clean and a little lit
+    cr = np.where(put, np.where(over, .22 * np.exp(-(db / .0012) ** 1.5), np.exp(-(db / .0036) ** 1.25)), cr); hf -= .00075 * cr * (1 - .4 * pale) * np.where(head, .5, 1); alb *= 1 - .46 * cr * (1 - .65 * pale) * np.where(head, .7, 1)
+    alb *= 1 + .07 * np.where(put & over, np.exp(-((db - .0032) / .0022) ** 2), 0) * (1 - pale)
     # hands and feet: pale, with cords running to each finger and toe, and muscle pads in the palm
     nm = d['bones'].tolist(); H = d['male_J']; J = lambda k: H[nm.index(k)]; base = np.load(W + 'base.npz'); sk = None
     from mhbase import skeleton
