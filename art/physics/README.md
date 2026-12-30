@@ -41,9 +41,18 @@ The abstract does not give the study's elbow angle.
 ## Graphics card version: `gpu.py`, `check.py`
 
 Many positions at once in PyTorch. Against `muscle.py`: forces and matrix agree to rounding, two whole poses to 0.003 mm.
-`data/` holds what `check.py` needs, so the full model is not required. On an RTX 4070 (12 GB) the first version took 5.5 s per
-position at 16 at once, with the same shapes to 0.003 mm; 64 did not fit. Since then the inner solve is in single precision and
-has a coarse step (48 clumps of points), which took it from 926 rounds to 101 on one test step, with the same answer.
+`data/` holds what `check.py` needs, so the full model is not required. On an RTX 4070 (12 GB), biceps, 21 steps,
+same shapes as the processor to 0.002 mm:
+
+| At once | Seconds each | First version |
+|---|---|---|
+| 2 | 2.6 | 5.9 |
+| 16 | 1.47 | 5.5 |
+| 32 | 1.48 | out of memory |
+| 64 | 5.1 (card full) | out of memory |
+
+Use 16 to 32. The gain came from doing the inner solve in single precision and adding a coarse step (48 clumps of points):
+926 rounds became 126 at most. The slowest part is now `pieces()`, building the matrices.
 
 ## Triceps
 
