@@ -44,7 +44,7 @@ finite(M.cleanSpec(JSON.parse(JSON.stringify(M.cleanSpec({movement: 'curl', made
   r = await make([pick({range: 0})]); A(r.spec.made.hold); A.deepEqual(r.spec.made.keys[0], r.spec.made.keys[r.spec.made.keys.length - 1]);
   r = await make([pick({base: 'm:machine_chest_press', trunk_end: 20})]); A.equal(r.spec.made.keys[r.spec.made.keys.length - 1].trunk, 20);
   // what must never be shown: a standing lift that would tip over, a side plank answered with a front one, a name that says standing drawn lying
-  const tipped = M.cleanSpec({movement: 'curl', load: 'barbell', made: {keys: [{trunk: 20}, {trunk: 95, s: [{hip: -20}, {hip: -20}]}]}, main: ['Hamstrings']});
+  const tipped = M.cleanSpec({movement: 'curl', load: 'barbell', made: {keys: [{}, {trunk: 90, s: [{hip: 90, arm_raise: 100, arm_plane: 90}, {hip: 90, arm_raise: 100, arm_plane: 90}]}]}, main: ['Hamstrings']});
   A(C.run(tipped, {main: ['Hamstrings'], name: 'Deficit Romanian Deadlift'}, LB).some(f => /fall over|bar|weight/.test(f)), 'tipping over passes');
   r = await make([pick({base: 'm:plank'})], {...x, name: 'Side Plank Machine', muscle: 'Core'}); A.equal(r.fits, 'none');
   const prone = M.cleanSpec({movement: 'curl', made: {keys: [{trunk: 90}, {trunk: 90, s: [{knee: 100}, {knee: 100}]}], support: 'lying_face_down', feet: 'free'}, main: ['Hamstrings']});
