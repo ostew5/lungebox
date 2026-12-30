@@ -38,7 +38,7 @@ def muscle(z,i,grp):
     s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~fix;return m
 def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
     from scipy.ndimage import distance_transform_edt as e,gaussian_filter
-    from solids import fill
+    from fill import fill
     o=np.zeros(n,bool)
     for a,b in zip(v,f): o|=fill(a.astype(float),b,lo,n,r)!=0
     return gaussian_filter((e(~o)-e(o)).astype(np.float32)*r,1.)
