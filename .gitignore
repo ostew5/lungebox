@@ -10,3 +10,4 @@ art/bodies/tmp/
 art/bodies/body.js
 art/physics/card*.npz
 art/physics/whole*.npz
+art/physics/_skipped.*

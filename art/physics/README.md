@@ -71,3 +71,19 @@ No published figure for how much a triceps thickens has been found.
 Biceps and brachialis at full effort, triceps relaxed. Biceps thickness relaxed to flexed: 51 to 52 mm at 0 degrees, 54 to 57 at 45,
 57 to 63 at 90. Shapes still moved 0.3 to 2.4 mm in the last round (worst at 0 degrees flexed). At 90 degrees relaxed the biceps had
 2.5% of its force left over, so it was not fully settled. The brachialis still loses up to 6% of its volume.
+
+## All muscles in one go: `whole.py`
+
+    python whole.py 0,45,90 0,1                                        # elbow angles, efforts; saves whole.npz
+    ONLY=biceps,brachialis,triceps,deltoid WORK=deltoid,triceps python whole.py 10 0,1 60,120,150
+    python drawcard.py whole.npz arm.png
+
+Taking turns (`pair.py`, `card.py`) agreed when the muscles tensed, but a relaxed biceps at 45 degrees ended 13 mm apart between the
+two versions. Three things caused it, and all are fixed here: each muscle saw the others as rigid; nothing kept a slack muscle from
+flopping (now 1,000 N per metre of sideways drift, a guess, not used on the deltoid); and the body model's muscles overlap by up to
+17 mm. `SPLIT` in `muscle.py` gives each shared spot to one muscle, which leaves at most about 3 mm (`data/split_*.npz`), so volumes
+are smaller: biceps 455, brachialis 138, triceps 457, deltoid 535 cm3. Reached by two different routes, the relaxed arm at 45 degrees
+now differs by 0.1 to 0.2 mm on average per muscle, 5 mm at worst, and settling it again moves nothing.
+
+Bones: `shoulder.py` turns the shoulder blade and collarbone with the arm, using the same published figures as the app's own figures.
+Seen from the upper arm, so the elbow muscles are unchanged. The deltoid is hollowed where the model runs it through the joint.
