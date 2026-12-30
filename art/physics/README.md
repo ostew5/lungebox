@@ -20,7 +20,7 @@ Tried: marking tendon by where the pull is concentrated instead of by height. Th
 ## Two muscles: `muscle.py`, `pair.py`
 
     python pair.py 0,45,90 relaxed & python pair.py 0,45,90 flexed    # flexed waits for each relaxed shape
-    python drawpair.py                                                # needs out.npz from fem.py
+    python drawpair.py                                                # arm.png; "pair" for the two-muscle run
 
 Biceps and brachialis, each solved against the other's latest shape for a few rounds. The biceps has a tendon sheet
 inside its lower half, which fixed the dragging edge. Checked at 0, 45 and 90 degrees; 120 not run to the end.
