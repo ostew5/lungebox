@@ -514,6 +514,8 @@ function viewFor(spec) {
   const main = (spec.main || [])[0];
   if (/^(Lats|Upper back|Traps|Lower back)$/.test(main)) return [145, 12];
   if (main === 'Calves') return [90, 8];
+  // from their side the far handle of the hack squat lines up with the face
+  if (clipOf(spec) === 'machine-hack-squat') return [35, 12];
   return clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view;
 }
 /** name plus what the app already knows about the exercise. null: nothing here fits. */
