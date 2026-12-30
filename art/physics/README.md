@@ -65,3 +65,9 @@ Alone, relaxed to full effort: 53 to 56 mm thick at 0 degrees, 51 to 53 at 45, 5
 Leverage at the elbow, full effort: 2.3 to 2.6 cm at 0 degrees, 2.8 to 3.2 at 45, 1.9 to 2.2 at 90. Published (Murray 2000):
 average 2.0, peak 2.3. So it is too long at 45 degrees. The hinge was checked against the bone and is within about 5 mm.
 No published figure for how much a triceps thickens has been found.
+
+## Three muscles together
+
+Biceps and brachialis at full effort, triceps relaxed. Biceps thickness relaxed to flexed: 51 to 52 mm at 0 degrees, 54 to 57 at 45,
+57 to 63 at 90. Shapes still moved 0.3 to 2.4 mm in the last round (worst at 0 degrees flexed). At 90 degrees relaxed the biceps had
+2.5% of its force left over, so it was not fully settled. The brachialis still loses up to 6% of its volume.
