@@ -4,3 +4,4 @@
 dist/
 test/*.png
 __pycache__/
+art/bodies/ref/

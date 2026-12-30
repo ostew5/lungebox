@@ -199,7 +199,7 @@ async def main():
     await q.context.close()
 
     # ---- good to know: comes first, once, and stays in Settings
-    c=await BR.new_context(viewport=dict(width=384,height=760),device_scale_factor=2); o=await page({**F,'settings':F['settings'].replace('"notice": 1','"notice": 0')},'me'); assert await o.is_visible('text=Before you start'); await shot(o,'no1',1100); await o.click('text=I understand'); await o.wait_for_timeout(50); assert not await o.is_visible('text=Before you start') and (await J(o,'settings'))['notice']==1; await o.evaluate("openSheet('settings')"); await o.click('text=Safety and accuracy'); await o.wait_for_timeout(50); assert await o.is_visible('text=/Never use Lungebox to check for allergens/')
+    c=await BR.new_context(viewport=dict(width=384,height=760),device_scale_factor=2); o=await page({**F,'settings':F['settings'].replace('"notice": 1','"notice": 0')},'me'); assert await o.is_visible('text=Before you start'); await shot(o,'no1',1100); await o.click('text=I understand'); await o.wait_for_timeout(50); assert not await o.is_visible('text=Before you start') and (await J(o,'settings'))['notice']==1; await o.evaluate("openSheet('settings')"); assert await o.is_visible('text=Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0'); await o.click('text=Safety and accuracy'); await o.wait_for_timeout(50); assert await o.is_visible('text=/Never use Lungebox to check for allergens/')
     await o.context.close()
 
     # ---- the first screen can't be walked past, and its button is on screen without scrolling

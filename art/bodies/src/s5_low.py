@@ -5,7 +5,7 @@ import numpy as np
 W = HERE + '/../work/'; TARGET = int(os.environ.get('HALF_TRIS', 5980))
 d = np.load(W + 'dense.npz'); q = np.load(W + 'sculpt.npz'); F1 = d['F1']; uvq = d['uv1']; ch = d['chart1']
 used = np.unique(F1); mp = np.full(F1.max() + 1, -1); mp[used] = np.arange(len(used)); T = np.vstack([F1[:, [0, 1, 2]], F1[:, [0, 2, 3]]]); T = mp[T]; Tc = np.r_[ch, ch]; tuv = np.vstack([uvq[:, [0, 1, 2]], uvq[:, [0, 2, 3]]]).astype(float)
-Pm = q['male_lo'][used].astype(float); Pf = q['female_lo'][used].astype(float) * 1.05; mid = d['mid'][used]; WT = d['W'][used]; nm = d['bones'].tolist(); n = len(Pm)
+Pm = q['male_lo0'][used].astype(float); Pf = q['female_lo0'][used].astype(float) * 1.05; mid = d['mid'][used]; WT = d['W'][used]; nm = d['bones'].tolist(); n = len(Pm)
 # wedges: vertex + chart-side uv
 wk = {}; Wd = np.zeros_like(T)
 for i in range(len(T)):
