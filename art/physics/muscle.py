@@ -26,7 +26,10 @@ def mesh(h,r=.001):
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 H=globals().get('H',.009)
-X,T=mesh(H);g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)
+import os;mf=f'mesh_{NAME}.npz'   # a saved mesh, so every computer works on the same points
+if os.path.exists(mf): X,T=[np.load(mf)[k] for k in 'XT']
+else: X,T=mesh(H)
+g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)
 def grid_sdf(ms,R=.001):
     occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
 if NAME=='biceps': top=X[:,1]>.533;bot=X[:,1]<.2

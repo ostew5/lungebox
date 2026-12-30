@@ -28,5 +28,18 @@ inside its lower half, which fixed the dragging edge. Checked at 0, 45 and 90 de
 At 90 degrees, relaxed to flexed: biceps 59 to 62 mm thick, 71 to 79 mm wide, slice 31 to 39 cm2, front pushed out 12 mm,
 elbow leverage 4.1 cm. Brachialis pulls 215 N. (Before short fibres were made to pull less, the biceps read 56 to 69 mm
 thick and the brachialis pulled 17 N: weak sections had collapsed on themselves.)
-Still wrong: the biceps gets wider, where people get narrower; the brachialis loses about 5% of its volume;
+Still wrong: the brachialis loses about 5% of its volume;
 its leverage is 0.9 cm. At 0 degrees flexed the shapes were still moving 1.7 mm between rounds. Rechecked at 0 and 90 only.
+
+### Width, checked properly (`site.py`)
+
+The study behind "people get narrower" measured all the elbow flexors together, from 60% of the way down the upper arm to
+5 cm below that, at 30% effort. Measured there, at 30% effort: at 90 degrees width falls 10 mm or so at every spot, but thickness
+falls 0 to 2 mm where the study's rises; at 0 degrees thickness rises 1 to 4 mm at the upper four spots, width stays within 2 mm.
+The abstract does not give the study's elbow angle.
+
+## Graphics card version: `gpu.py`, `check.py`
+
+Many positions at once in PyTorch. Against `muscle.py`: forces and matrix agree to rounding, two whole poses to 0.003 mm.
+Only run on a processor so far, never on a graphics card. `check.py` times it, using the files in the project's
+`muscle-physics/pc` folder (saved meshes, arm parts, reference shapes).
