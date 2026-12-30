@@ -109,3 +109,12 @@ lacks. Still missing: psoas minor and styloglossus. These are the muscles of a l
 362 cm3 against 438 and 535 in the model used so far.
 
     python solids.py fitted.npz folder        # a solid mesh per muscle, overlaps shared out, bones cut away; report.json lists them all
+    python attach.py fitted.npz folder attachments.txt   # both ends and the fibre direction of each
+    python body.py pack fitted.npz folder set.npz
+    OUT=res.npz WORK=deltoid python body.py set.npz 10 0,1 90
+    python drawbody.py res.npz set.npz res.png
+
+`body.py` runs any of these muscles together, on five moving groups of bones (upper arm, forearm, shoulder blade, collarbone, the rest). First
+run on the RTX 4070: 28 shoulder and upper arm muscles (33,269 points, 102,491 elements) with the arm hanging settled in 357 s, worst
+muscle 1.1% left. Raising it stopped after 34 degrees: the subclavius was crushed to 3% in one spot because its two held ends nearly met. The
+ends are now kept apart (not yet rerun). Muscles pinned only to the chest, spine or head move with the chest; the forearm muscles are not in yet.
