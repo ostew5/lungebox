@@ -328,7 +328,7 @@ function Exercises({s}) {
 /** The moving figure on an exercise's page, and what to do when it's missing or wrong. */
 function Picture({e}) {
   const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && !g.type && aiReady(), busy = g && drawing.has(g.id), saved = g && g.pose, open = () => openSheet('move', {id: g.id});
-  return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${saved && saved.source && spec && html`<p class="hint"><${AiMade} saved=${saved}/> ${saved.source}.</p>`}${own && spec && saved && saved.source && html`<button class="more blue" onClick=${() => setPose(g.id, {fits: 'none'})}>Looks wrong</button>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
+  return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${saved && saved.source && spec && html`<p class="hint"><${AiMade} saved=${saved}/> ${saved.source}.</p>`}${own && spec && saved && saved.source && html`<button class="more blue" style="margin-right:20px" onClick=${() => setPose(g.id, {fits: 'none'})}>Looks wrong</button>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
     ${spec && fits === 'close' && html`<p class="hint">Close, not an exact match.</p>`}
     ${g && g.poseWait && html`<p class="hint">Its animation will be made when you're back online.</p>`}
     ${own && fits === 'none' && html`<p class="hint">No animation moves like this one yet.</p>`}
