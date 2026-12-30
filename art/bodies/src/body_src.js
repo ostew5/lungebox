@@ -227,6 +227,9 @@ const VERT = `attribute vec2 aC;uniform vec4 spin;uniform vec3 slide;varying flo
 attribute vec3 aP,aN;attribute vec4 aT;attribute vec2 aU;attribute vec4 aB,aW;
 uniform vec4 dq[${BONES * 2}];uniform mat4 VP;uniform float K;
 varying vec3 vN,vT,vB,vP;varying vec2 vU;
+#ifdef LOOK
+varying vec3 vR;uniform highp float shell;
+#endif
 vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 vec3 at(int i){vec4 q=dq[i],e=dq[i+1];return rot(q,aP)+2.*(q.w*e.xyz-e.w*q.xyz+cross(q.xyz,e.xyz));}
 void main(){
@@ -245,6 +248,9 @@ void main(){
 #define SP(v) v=vec3(spin.x*v.x+spin.y*v.z,v.y,spin.x*v.z-spin.y*v.x)
   SP(vP);SP(vN);SP(vT);SP(vB);vP+=o+slide;
 #endif
+#ifdef LOOK
+  vR=aP;vP+=normalize(vN)*shell;
+#endif
   gl_Position=VP*vec4(vP,1.);}`;
 const FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -252,10 +258,20 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap,firm;uniform vec3 cut;varying float vC;
+#ifdef LOOK
+varying vec3 vR;uniform highp float shell;uniform float time,cell;
+/*TOOLS*/
+#endif
 void main(){
 #ifdef SPLIT
   // looking through the cut at the inside of the far surface: painting it one flat colour closes the half exactly
-  if(vC*side<-lap)discard;if(!gl_FrontFacing){gl_FragColor=vec4(cut,1.);return;}
+  if(vC*side<-lap)discard;
+#endif
+#ifdef LOOK
+  if(shell>0.){float edge=abs(dot(normalize(vN),normalize(eye-vP)));gl_FragColor=vec4(HALO,1.);return;}
+#endif
+#ifdef SPLIT
+  if(!gl_FrontFacing){gl_FragColor=vec4(cut,1.);return;}
 #endif
   vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=(m.xy*2.-1.)*(1.+firm*smoothstep(0.,.12,lp.r));vec3 n0=normalize(vN);
   vec3 n=normalize(normalize(vT)*t.x+normalize(vB)*t.y+n0*sqrt(max(.04,1.-dot(t,t)))),v=normalize(eye-vP);
@@ -269,7 +285,14 @@ void main(){
   vec3 fill=mix(cG,cS,n.y*.5+.5);vec3 h=normalize(L+v);float nh=max(dot(n,h),0.);
   float sp=(pow(nh,16.)*.45+pow(nh,56.)*.55*(.5+tone))*kn.y*max(d+.1,0.)*shade;float rim=pow(1.-nv,3.2)*kn.x*(.45+.55*smoothstep(-.4,.7,n.y))*smoothstep(.2,.9,shade);
   vec3 o=c*(cS*w*1.18+fill*.40*occ)+c*c*max(0.,.32-abs(d))*.35+sp*cS+rim*cR;
-  gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`;
+  vec3 q=sqrt(max(o,0.));
+#ifdef LOOK
+  // a look paints over the usual colour. white: a muscle that's pulsing or picked out
+  float lv=smoothstep(.1,1.,lp.r),f=pow(1.-nv,2.6);vec3 rf=reflect(-v,n);
+  /*PAINT*/
+  q=mix(q,vec3(1.),pulse*lp.g*meat*(.35+.65*body)*.6);
+#endif
+  gl_FragColor=vec4(q,1.);}`;
 const QUAD = 'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
 const JOIN = 'precision mediump float;varying vec2 u;uniform sampler2D a,b,c,d;void main(){gl_FragColor=vec4(texture2D(a,u).r,texture2D(b,u).r,texture2D(c,u).r,texture2D(d,u).r);}';
 // group ids to levels, softened over a 3x3 neighbourhood
@@ -318,6 +341,9 @@ async function create(canvas, opt = {}) {
   const gl = canvas.getContext('webgl', {antialias: true, alpha: false, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
   const U = unpack(), prog = (v, f, attrs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const c = {}; return {p, u: n => (n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)))}; };
   const ATT = ['aP', 'aN', 'aT', 'aU', 'aB', 'aW', 'aC'], CUT = '#define SPLIT\n', main = prog(VERT, FRAG, ATT), pickP = prog(VERT, PICK, ATT), lazy = {}, join = prog(QUAD, JOIN, ['p']), level = prog(QUAD, LEVEL, ['p']), shadowP = prog(SH_V, SH_F, ['p']), gearP = prog(GEAR_V, GEAR_F, ['aP', 'aN']);
+  /** The program for one look (see setPalette), made the first time it's drawn. */
+  const styled = (k, cut) => { const id = `look ${k.id} ${cut}`, top = (cut ? CUT : '') + '#define LOOK\n'; return lazy[id] || (lazy[id] = prog(top + VERT, top + `#define HALO ${k.halo ? k.halo.colour : 'vec3(0.)'}\n` + FRAG.replace('/*TOOLS*/', () => k.tools || '').replace('/*PAINT*/', () => k.paint), ATT)); };
+  const most = gl.getExtension('EXT_blend_minmax');
   const buf = (d, t = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindBuffer(t, b); gl.bufferData(t, d, gl.STATIC_DRAW); return b; }, B = {uv: buf(U.uv), bone: buf(U.bone), weight: buf(U.weight), quad: buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), index: buf(U.index, gl.ELEMENT_ARRAY_BUFFER)}, geo = {};
   const tex = (min, mag) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, mag], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
   const target = s => { const t = tex(gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, s, s, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return {t, f, s}; };
@@ -335,12 +361,16 @@ async function create(canvas, opt = {}) {
   await need(st.body); if (opt.both !== false) await need(st.body === 'male' ? 'female' : 'male');
   const api = {gl, GROUPS, tris: U.tris, verts: U.n,
     async setBody(b) { await need(b); st.body = b; if (st.last) api.setPose(...st.last); return api; },
+    /** A palette can carry a look: {id, paint, tools, halo}. paint is GLSL that sets q, the colour, from what the body's shader already worked out,
+     *  tools is GLSL to go before it. halo {size, colour, solid} is drawn round the outline: a glow, or a line of ink if solid. */
     setPalette(p) { const q = typeof p === 'string' ? PALETTES[p] : {...PALETTES.app, ...p}; st.pal = {}; for (const k in q) st.pal[k] = typeof q[k] === 'string' ? hex(q[k]) : q[k]; return api; },
     setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
     setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
     setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
     /** 0 to 1: how shortened the working muscles are. */
     setFirm(v) { st.firm = 0.3 * clamp(+v || 0, 0, 1); return api; },
+    /** Seconds, for a look that moves. */
+    setTime(v) { st.time = v % 1000; return api; },
     setSplit(v) { st.split = clamp(+v || 0, 0, 1); return api; },
     /** The machine an imported movement stands among, or null. {still, moving: [{data, key, r, t}], at: the middle of the body}. Each is triangles as
      *  gearMesh gives them, kept by its key; r (3 by 3, by columns) and t move one. One draw call each. */
@@ -363,7 +393,7 @@ async function create(canvas, opt = {}) {
     return {M, E, X, Y, F};
   }
   function frame(w, h, pick, ox = 0, oy = 0) {
-    const P = st.pal, V = view(w, h), cut = st.split > 0.0005, key = pick ? 'pick' : 'main', p = cut ? lazy[key] || (lazy[key] = prog(CUT + VERT, CUT + (pick ? PICK : FRAG), ATT)) : pick ? pickP : main, L = unit(add(add(mul(V.X, -0.5), V.Y, 0.62), V.F, -0.72)), r = rigs[st.body], at = b => mul(st.pose.H[r.id(b)], st.k);
+    const P = st.pal, V = view(w, h), cut = st.split > 0.0005, key = pick ? 'pick' : 'main', look = !pick && P.look, p = look ? styled(look, cut) : cut ? lazy[key] || (lazy[key] = prog(CUT + VERT, CUT + (pick ? PICK : FRAG), ATT)) : pick ? pickP : main, L = unit(add(add(mul(V.X, -0.5), V.Y, 0.62), V.F, -0.72)), r = rigs[st.body], at = b => mul(st.pose.H[r.id(b)], st.k);
     if (!pick && st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, valT); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 16, 1, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, vals); quad(level, lev, [['ids', ids], ['val', valT]]); st.dirty = false; }
     gl.viewport(ox, oy, w, h); if (pick) gl.clearColor(0, 0, 0, 0); else gl.clearColor(...P.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // one part, or two halves: how far each has turned and moved
@@ -384,8 +414,18 @@ async function create(canvas, opt = {}) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
     if (pick) bind(p, [['ids', ids], ['map', maps[st.body].t]]);
     else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); gl.uniform1f(p.u('firm'), st.firm || 0); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
-    for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
-      gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
+    const half = m => { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
+      gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); };
+    if (look) {
+      gl.uniform1f(p.u('time'), st.time || 0); gl.uniform1f(p.u('cell'), clamp(h / 100, 3, 9));
+      if (look.halo) { // the body again, a little bigger and inside out, before the body itself. A glow keeps the brightest, so where limbs overlap it doesn't pile up
+        const soft = !look.halo.solid; if (soft) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (most) gl.blendEquation(most.MAX_EXT); gl.depthMask(false); }
+        gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(p.u('shell'), look.halo.size); parts.forEach(half); gl.cullFace(gl.BACK); if (cut) gl.disable(gl.CULL_FACE);
+        if (soft) { gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.depthMask(true); }
+      }
+      gl.uniform1f(p.u('shell'), 0);
+    }
+    parts.forEach(half);
     if (!pick && st.machine && !cut) { // after the body, so what's in front of it can be seen through
       const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
       gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));

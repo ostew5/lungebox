@@ -63,13 +63,13 @@ function recentLifts() { const seen = new Set(), out = []; for (const w of track
      {levels, lit, lively, onAct}   stand split into front and back. lit = a muscle to pick out. lively = greet, pose and train now and then
    Press and hold to join the halves and turn the body. Let go and it splits again. */
 async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
-  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: {...LB.PALETTES.app, bg}, both: false}); if (!b) return null;
+  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
   let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
   const sheets = window.document.getElementsByClassName('sheet');
   /** A sheet or menu lies over this figure. */
   const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
   const s = {split: 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
-  let kind = bodyKind(), lvl = '', waiting = '';
+  let kind = bodyKind(), look = lookId(), lvl = '', waiting = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);
   let lifts = null;
   const begin = (name, secs, lift) => { s.act = {name, secs, t: 0, lift}; };
@@ -90,7 +90,7 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
       b.setPulse(w.lit ? [w.lit] : null, w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
-    b.draw();
+    b.setTime(calmly.matches ? 0 : now); b.draw();
   };
   const step = (w, dt) => {
     s.clock += s.play ? dt : 0; now += dt;
@@ -124,6 +124,7 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (busy) { slow = dt > (s.held ? 0.03 : 0.05) ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
     if (!w.spec && !s.greeted) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
     step(w, dt);
+    if (look !== lookId()) { look = lookId(); b.setPalette(paletteFor(LB, look, bg)); shown = ''; }
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
     b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
     if (key && key === shown) return; shown = key; paint(w, ratio);
@@ -184,9 +185,9 @@ async function drawStills() {
     while (stillQueue.length) {
       const job = stillQueue.shift();
       if (!stills.has(job.key)) {
-        if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}));
+        if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: paletteFor(LB, job.look, CARD), both: false, preserve: true}));
         const b = await stillPen; if (!b) break;
-        await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && !job.spec.bare ? LungeClips.machine(job.spec.clip, at, J.mid) : null); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        b.setPalette(paletteFor(window.LungeBody, job.look, CARD)); await loadClip(job.spec); await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); LungeClips.body(job.kind); const at = clipOf(job.spec) ? 0.5 : 0.92, J = solvePose(job.spec, at), v = viewOf(job.spec); b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, at), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J, at)); b.setMachine(clipOf(job.spec) && !job.spec.bare ? LungeClips.machine(job.spec.clip, at, J.mid) : null); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
         const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));
@@ -196,14 +197,14 @@ async function drawStills() {
   stillRest = setTimeout(() => { if (stillPen && !stillBusy) { stillPen.then(b => b && b.destroy(), () => 0); stillPen = null; } }, 5000);
 }
 function Still({spec}) {
-  const at = useRef(null), kind = bodyKind(), size = Math.round(48 * Math.min(3, devicePixelRatio || 1)), key = [window.APP_VERSION || '', kind, size, JSON.stringify(spec)].join('|');
+  const at = useRef(null), kind = bodyKind(), look = lookId(), size = Math.round(48 * Math.min(3, devicePixelRatio || 1)), key = [window.APP_VERSION || '', look, kind, size, JSON.stringify(spec)].join('|');
   useEffect(() => {
     const el = at.current, done = pic => el.getContext('2d').drawImage(pic, 0, 0);
     const eye = new IntersectionObserver(async es => {
       if (!es.some(e => e.isIntersecting)) return; eye.disconnect();
       if (stills.has(key)) return done(stills.get(key));
       const kept = await savedStill(key); if (kept) return done(keepStill(key, kept));
-      stillQueue.push({key, kind, spec, size, done}); drawStills();
+      stillQueue.push({key, kind, look, spec, size, done}); drawStills();
     }, {rootMargin: '200px'});
     eye.observe(el); return () => eye.disconnect();
   }, [key]);
@@ -223,7 +224,23 @@ function AvatarPick({on, pick}) {
     if (calmly.matches) return paint(kind, 0);
     let from = null; const step = async now => { if (me !== run.current) return; if (from === null) from = now; const t = (now - from) / 1000; await paint(kind, t < routineLong(kind) ? t : 0); if (t < routineLong(kind)) requestAnimationFrame(step); }; requestAnimationFrame(step);
   };
-  useEffect(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 600; pen.current = loadPerson().then(LB => LB.create(c, {body: on, palette: {...LB.PALETTES.app, bg: CARD}, both: true, preserve: true})).then(b => b && b.setSize(1).setLevels(Object.fromEntries(GROUPS.map(g => [g, 0.75])))).catch(() => null); pen.current.then(b => setReady(!!b)); return () => { run.current = -1e9; pen.current.then(b => b && b.destroy()); }; }, []);
+  useEffect(() => { const c = document.createElement('canvas'); c.width = 360; c.height = 600; pen.current = loadPerson().then(LB => LB.create(c, {body: on, palette: paletteFor(LB, lookId(), CARD), both: true, preserve: true})).then(b => b && b.setSize(1).setLevels(Object.fromEntries(GROUPS.map(g => [g, 0.75])))).catch(() => null); pen.current.then(b => setReady(!!b)); return () => { run.current = -1e9; pen.current.then(b => b && b.destroy()); }; }, []);
   useEffect(() => { if (ready) play(on); }, [ready, on]);
   return html`<p style="margin:18px 0 10px">Who should show your workouts?</p><div class="who">${Object.entries(AVATARS).map(([id, name]) => html`<button key=${id} class=${'choice ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => { if (on === id && ready) play(id); else pick(id); }}><canvas width="360" height="600" ref=${el => { refs.current[id] = el; }} aria-hidden="true"/><b>${name}</b></button>`)}</div>`;
+}
+/** Every look, on your own figure, flexing. One hidden canvas draws them all, once each. */
+function Looks() {
+  const refs = useRef({}), kind = bodyKind(), who = AVATARS[kind], on = lookId(), [broken, setBroken] = useState(false);
+  useEffect(() => {
+    let gone = false, b = null; const c = document.createElement('canvas'); c.width = 400; c.height = 440;
+    (async () => {
+      const LB = await loadPerson(); b = await LB.create(c, {body: kind, palette: paletteFor(LB, on, CARD), both: false, preserve: true}); if (!b) return setBroken(true);
+      // some muscles worked hard and some only helping, as that's what a look has to show
+      b.setSize(1).setLevels({Chest: 1, Biceps: 1, Quads: 0.9, Shoulders: 0.7, Lats: 0.7, Triceps: 0.35, Core: 0.3, Forearms: 0.3, Calves: 0.3}); b.setPose(LB.poses.flex(1, 1)); b.setCamera({az: 14, el: 4, fov: 20, target: [0, 1.0, 0], dist: 6});
+      for (const id of [on, ...Object.keys(LOOKS).filter(x => x !== on)]) { if (gone) break; b.setPalette(paletteFor(LB, id, CARD)).draw(); const el = refs.current[id]; if (el) el.getContext('2d').drawImage(c, 0, 0); await new Promise(requestAnimationFrame); }
+    })().catch(() => setBroken(true)).then(() => { if (b) b.destroy(); });
+    return () => { gone = true; };
+  }, []);
+  return html`<${Sheet} title=${`${who}'s look`}><p class="grey" style="margin:4px 0 12px">Used everywhere ${who} shows up. In every look, main muscles stand out more than helping ones.</p>
+    <div class="who looks">${Object.entries(LOOKS).map(([id, k]) => html`<button key=${id} class=${'choice ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => saveSettings({look: id})}>${!broken && html`<canvas width="400" height="440" ref=${el => { refs.current[id] = el; }} aria-hidden="true"/>`}<b>${k.name}</b><small>${k.about}</small></button>`)}</div><//>`;
 }
