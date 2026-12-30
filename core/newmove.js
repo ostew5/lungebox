@@ -388,7 +388,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
 
   /* ---------- the last look: does the picture show the exercise ---------- */
   /* A "no" takes the animation away, so it has to name one of these. Anything else it dislikes counts as close. */
-  const FAULTS = ['wrong_exercise', 'floating_or_unsupported', 'wrong_joint_moving', 'wrong_direction'];
+  const FAULTS = ['wrong_exercise', 'floating_or_unsupported', 'wrong_joint_moving', 'wrong_direction', 'through_body'];
   const judgeSchema = () => obj({verdict: {type: 'string', enum: ['yes', 'close', 'no']}, fault: {type: 'string', enum: ['none', ...FAULTS, 'other'], description: 'The fault you can see that makes it a no. none for yes.'}, wrong: str('What is wrong, in a few plain words. Empty for yes.')});
   const verdictOf = out => (out.verdict === 'no' && !FAULTS.includes(out.fault) ? 'close' : out.verdict);
   /** pic: a JPEG as base64, start, middle and end left to right, the usual view on top and another underneath. */
@@ -402,7 +402,7 @@ ${DATA}
 - Left to right: start, middle and end of one rep. Top row: one view. Bottom row: the same moments from another side. For a hold, three pictures that look the same are correct.
 - Judge the movement: posture, which joints move and which way, where the feet and hands are.
 - yes: a correct picture of this exercise. close: clearly this exercise, with a detail off that would not mislead, such as a joint that moves a little when it should stay still.
-- no: only for a fault you can see and name: wrong_exercise (a different exercise, or the wrong posture such as standing instead of lying), floating_or_unsupported (the body hangs in the air or rests on nothing), wrong_joint_moving (the joint that should move stays still, or another does the work), wrong_direction (it moves the wrong way). Anything else is close.`,
+- no: only for a fault you can see and name: wrong_exercise (a different exercise, or the wrong posture such as standing instead of lying), floating_or_unsupported (the body hangs in the air or rests on nothing), wrong_joint_moving (the joint that should move stays still, or another does the work), wrong_direction (it moves the wrong way), through_body (a bar or seat passes through the body). Anything else is close.`,
       messages: [{role: 'user', content: [{type: 'photo', data: pic}, {type: 'text', text: `${facts(x)}\nIs this a correct picture of this exercise?`}]}], output_config: {format: {type: 'json_schema', schema: judgeSchema()}}};
   }
 
