@@ -7,7 +7,7 @@ function LowCard({kcal, use, keep}) {
     <button class="btn main" style="margin-top:10px" onClick=${() => use(floor)}>Use ${say(floor)}</button><button class="btn" style="background:var(--raise)" onClick=${() => keep(kcal)}>My doctor or dietitian set this</button></div>`;
 }
 function Settings({s = {}}) {
-  useEffect(() => { if (s.at === 'goals') requestAnimationFrame(() => document.getElementById('goals').scrollIntoView()); }, []);
+  useEffect(() => { if (s.at) requestAnimationFrame(() => document.getElementById(s.at).scrollIntoView()); }, []);
   const crash = Native.crash(), a = rapid(), b = review1(), canSearch = endpointOf(a.id).search, p = profile, fat = lastBody('fat'), kg = lastBody('kg');
   const [wrong, setWrong] = useState({}), [ask, setAsk] = useState(0), goal = settings.goals.energy_kcal, under = ask || (goal && goal < myFloor() && settings.lowOk !== goal ? goal : 0);
   // Carbs and fat follow the calories, and it says so.
@@ -36,17 +36,17 @@ function Settings({s = {}}) {
     <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0, creatineChosen: true})}/></div>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>
     <h2>Foods you don't eat</h2><${DietPicker}/>
-    <h2>Eating day</h2>
+    <h2 id="eating">Eating day</h2>
     <div class="card tight"><div class="f"><label for="st">First food</label><input id="st" type="time" value=${settings.start} onChange=${e => e.target.value && saveSettings({start: e.target.value})}/></div>
       <div class="f"><label for="en">Last food</label><input id="en" type="time" value=${settings.end} onChange=${e => e.target.value && saveSettings({end: e.target.value})}/></div></div>
-    <p class="hint">${minutes(settings.end) <= minutes(settings.start) ? 'Last food needs to be later than first food.' : 'Pace is a rough guide from an even spread across these hours. What counts is the day\'s total, so it only flags a gap late in the day.'}</p>
+    <p class="hint">${minutes(settings.end) <= minutes(settings.start) ? 'Last food needs to be later than first food.' : 'The markers on Me show an even spread across these hours. It is a rough guide, and what counts is the day\'s total.'}</p>
     <h2>Units</h2><div class="card tight"><${Check} id="kj" name="Show kilojoules" on=${settings.kj} set=${kj => saveSettings({kj})}/><${Check} id="lbu" name="Weights in pounds" about="Lifting weights. Body weight stays in kg" on=${settings.lb} set=${lb => saveSettings({lb})}/></div>
     <h2>Your data</h2><button class="btn main" onClick=${exportXlsx}>Export to Excel</button><p class="hint" style="margin-bottom:14px">Every meal, food, set and check-in in one workbook, laid out so Claude or any other AI can analyse it straight away.</p>
     <button class="btn" style="margin-bottom:10px" onClick=${() => openSheet('export')}>Choose what to export</button><button class="btn" onClick=${exportAll}>Make a backup</button><button class="btn" onClick=${() => Native.restore()}>Restore a backup or import from Hevy</button><p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p><p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}
     <div class="card tight" style="margin-top:28px"><button class="f lk" onClick=${() => openSheet('facts')}><span class="l">Safety and accuracy</span><${Icon} n="next" s=${18}/></button></div>
     <p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
-    <p class="hint">Lungebox ${window.APP_VERSION || ''}</p><//>`;
+    <p class="hint">Lungebox ${window.APP_VERSION || ''}</p><p class="hint">How John and Jane's shoulders move is worked out from muscle studies by Ruslan Gadzhiev (CC Attribution).</p><//>`;
 }
 
 /* ---------- AI services ---------- */

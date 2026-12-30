@@ -10,8 +10,6 @@ function loadPerson() {
 }
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-/** 0 to 1 and back: two seconds each way with a short hold at both ends. */
-const repAt = c => { const u = (c % 4.4) / 2.2, h = u < 1 ? u : 2 - u; return glide((h - 0.08) / 0.84); };
 const PAGE = '#000000', CARD = '#1c1c1e';
 const levelsOf = spec => Object.fromEntries(GROUPS.map(g => [g, spec.main.includes(g) ? 1 : spec.helping.includes(g) ? 0.35 : 0]));
 
@@ -38,7 +36,10 @@ function recentLifts() { const seen = new Set(), out = []; for (const w of track
    Press and hold to join the halves and turn the body. Let go and it splits again. */
 async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
   const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: {...LB.PALETTES.app, bg}, both: false}); if (!b) return null;
-  let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, touched = window.document.timeline.currentTime;
+  let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
+  const sheets = window.document.getElementsByClassName('sheet');
+  /** A sheet or menu lies over this figure. */
+  const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
   const s = {split: 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
   let kind = bodyKind(), lvl = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);
@@ -48,14 +49,15 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     const act = s.act, spec = w.spec || (act && act.lift && act.lift.spec);
     const levels = JSON.stringify(w.spec ? levelsOf(w.spec) : w.levels); if (levels !== lvl) { lvl = levels; b.setLevels(JSON.parse(levels)); }
     if (spec) {
-      const t = calmly.matches && !s.play ? 1 : repAt(w.spec ? s.clock : act.t), J = solvePose(spec, t), v = s.yaw === null ? MOVES[spec.movement].view : [s.yaw, s.tilt];
-      b.setSize(null); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, t)}); b.setGear(gearShapes(spec, J)); b.setSplit(0);
+      // a rep as it's done under load (see repAt), and the working muscles firm as they shorten
+      const still = calmly.matches && !s.play, r = still ? null : repAt(spec.movement, w.spec ? s.clock : act.t), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? MOVES[spec.movement].view : [s.yaw, s.tilt];
+      b.setSize(null); b.setFirm(r ? r.lifted : 0); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J)); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
       b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
-      b.setGear(null); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
+      b.setGear(null); b.setFirm(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
       b.setPulse(w.lit ? [w.lit] : null, w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
@@ -78,18 +80,19 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (w.lively && !calmly.matches && s.wait > 9) {
       if (!lifts) lifts = recentLifts();
       s.turn++; const lift = lifts.length && s.turn % 3 !== 0 ? lifts[(s.turn - Math.floor(s.turn / 3) - 1) % lifts.length] : null;
-      lift ? begin('lift', 8.8, lift) : begin('routine', routineLong(kind)); if (w.onAct) w.onAct(lift ? lift.name : null);
+      lift ? begin('lift', 2 * REP_SECS, lift) : begin('routine', routineLong(kind)); if (w.onAct) w.onAct(lift ? lift.name : null);
     }
     return false;
   };
   const frame = t => {
     if (dead) return; id = requestAnimationFrame(frame);
     const w = want(), busy = w.spec || s.act || s.held || s.split < 1 || s.yaw;
-    if (!seen || document.hidden) { last = t; return; }
-    if (!busy && t - last < 48) return;               // breathing doesn't need more than 20 frames a second
+    if (!seen || document.hidden || covered(t)) { last = t; return; } // nothing is drawn where nobody can see it
+    // 30 pictures a second is smooth for a lift, 60 only while a finger is turning it, and breathing needs no more than 20
+    const every = s.held ? 14 : busy ? 30 : 48; if (t - last < every) return;
     if (!w.spec && !s.act && t - touched > 90000) return; // nobody has touched the phone for a while: hold still and save the battery
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
-    if (busy) { slow = dt > 0.03 ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
+    if (busy) { slow = dt > (s.held ? 0.03 : 0.05) ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
     if (!w.spec && !s.greeted) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
     step(w, dt);
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
@@ -128,31 +131,54 @@ function Guy({levels, lit, lively, label, tap, bg, fallback, foot}) {
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }
 
-/* Small still pictures. One hidden canvas draws each once, a frame apart, and the result is kept flat. */
-const stills = new Map(), stillQueue = []; let stillPen = null, stillBusy = false;
-async function drawStills() {
-  if (stillBusy) return; stillBusy = true;
+/* Small still pictures of each exercise. One hidden canvas draws each the first time it's seen, a frame apart. They're kept in memory and on the
+   phone (their own database, so backups never carry them), and the hidden canvas is let go once the list has what it needs. */
+const stills = new Map(), stillQueue = [], STILL_MOST = 300; let stillPen = null, stillBusy = false, stillRest = 0, stillDb = null;
+const keepStill = (key, pic) => { stills.set(key, pic); if (stills.size > STILL_MOST) stills.delete(stills.keys().next().value); return pic; };
+/** The store of pictures, or null where the phone won't keep one. Nothing here may get in the way of drawing. */
+const stillStore = () => stillDb || (stillDb = new Promise(ok => { try { const r = indexedDB.open('lungebox-stills', 1); r.onupgradeneeded = () => r.result.createObjectStore('p').createIndex('at', 'at'); r.onsuccess = () => ok(r.result); r.onerror = r.onblocked = () => ok(null); } catch (e) { ok(null); } }));
+async function savedStill(key) {
+  const db = await stillStore(); if (!db) return null;
+  const png = await new Promise(ok => { try { const r = db.transaction('p').objectStore('p').get(key); r.onsuccess = () => ok(r.result && r.result.png); r.onerror = () => ok(null); } catch (e) { ok(null); } });
+  return png ? createImageBitmap(png).catch(() => null) : null;
+}
+/** Keeps one picture, letting the oldest go once there are too many. */
+async function saveStill(key, png) {
   try {
-    if (!stillPen) { const c = document.createElement('canvas'); c.width = c.height = 144; stillPen = loadPerson().then(LB => LB.create(c, {body: bodyKind(), palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true})); }
-    const b = await stillPen;
-    while (b && stillQueue.length) {
+    const at = (await stillStore()).transaction('p', 'readwrite').objectStore('p'); at.put({png, at: Date.now()}, key);
+    const n = at.count(); n.onsuccess = () => { let extra = n.result - STILL_MOST; if (extra > 0) at.index('at').openCursor().onsuccess = e => { const c = e.target.result; if (c && extra-- > 0) { c.delete(); c.continue(); } }; };
+  } catch (e) { /* full or not allowed: it's drawn again next time */ }
+}
+async function drawStills() {
+  if (stillBusy) return; stillBusy = true; clearTimeout(stillRest);
+  try {
+    while (stillQueue.length) {
       const job = stillQueue.shift();
       if (!stills.has(job.key)) {
-        await b.setBody(job.kind); b.setSize(null); const J = solvePose(job.spec, 0.92), v = MOVES[job.spec.movement].view; b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, 0.92)}); b.setGear(gearShapes(job.spec, J)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
-        const c = document.createElement('canvas'); c.width = c.height = 144; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); stills.set(job.key, c); await new Promise(requestAnimationFrame);
+        if (!stillPen) stillPen = loadPerson().then(LB => LB.create(document.createElement('canvas'), {body: job.kind, palette: {...LB.PALETTES.app, bg: CARD}, both: false, preserve: true}));
+        const b = await stillPen; if (!b) break;
+        await b.setBody(job.kind); b.resize(job.size, job.size, 1); b.setSize(null); const J = solvePose(job.spec, 0.92), v = MOVES[job.spec.movement].view; b.setLevels(levelsOf(job.spec)); b.setPose(J, {...window.LungeBody.hands(job.spec), ...handOpts(job.spec, 0.92), rom: JOINT_LIMITS[job.kind]}); b.setGear(gearShapes(job.spec, J)); b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(job.spec, v, 1)}).draw();
+        const c = document.createElement('canvas'); c.width = c.height = job.size; c.getContext('2d').drawImage(b.gl.canvas, 0, 0); keepStill(job.key, c); c.toBlob(png => png && saveStill(job.key, png)); await new Promise(requestAnimationFrame);
       }
       job.done(stills.get(job.key));
     }
   } catch (e) { stillQueue.length = 0; }
   stillBusy = false;
+  stillRest = setTimeout(() => { if (stillPen && !stillBusy) { stillPen.then(b => b && b.destroy(), () => 0); stillPen = null; } }, 5000);
 }
 function Still({spec}) {
-  const at = useRef(null), kind = bodyKind(), key = kind + JSON.stringify(spec);
+  const at = useRef(null), kind = bodyKind(), size = Math.round(48 * Math.min(3, devicePixelRatio || 1)), key = [window.APP_VERSION || '', kind, size, JSON.stringify(spec)].join('|');
   useEffect(() => {
-    const el = at.current, eye = new IntersectionObserver(es => { if (!es.some(e => e.isIntersecting)) return; eye.disconnect(); stillQueue.push({key, kind, spec, done: c => el.getContext('2d').drawImage(c, 0, 0)}); drawStills(); }, {rootMargin: '200px'});
+    const el = at.current, done = pic => el.getContext('2d').drawImage(pic, 0, 0);
+    const eye = new IntersectionObserver(async es => {
+      if (!es.some(e => e.isIntersecting)) return; eye.disconnect();
+      if (stills.has(key)) return done(stills.get(key));
+      const kept = await savedStill(key); if (kept) return done(keepStill(key, kept));
+      stillQueue.push({key, kind, spec, size, done}); drawStills();
+    }, {rootMargin: '200px'});
     eye.observe(el); return () => eye.disconnect();
   }, [key]);
-  return html`<canvas class="still" width="144" height="144" ref=${at} aria-hidden="true"/>`;
+  return html`<canvas class="still" width=${size} height=${size} ref=${at} aria-hidden="true"/>`;
 }
 const soft = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 /** Asked only when someone would rather not say their sex. Picking one plays their routine. */
