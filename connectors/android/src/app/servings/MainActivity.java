@@ -230,6 +230,16 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         js("window.onPlace&&onPlace(" + JSONObject.quote(status) + "," + json + ")");
     }
 
+    /** The night screen: stays on, as dim as the phone goes, until it's put away. */
+    void night(final boolean on) {
+        SleepRecorder.nightShown = on;
+        runOnUiThread(new Runnable() { @Override public void run() {
+            android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
+            if (on) p.flags |= android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; else p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            p.screenBrightness = on ? 0.01f : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            getWindow().setAttributes(p);
+        } });
+    }
     void tellSleep(String json) { js("window.onSleep&&onSleep(" + (json == null ? "null" : JSONObject.quote(json)) + ")"); }
 
     void tellHealth(String json) {
@@ -282,6 +292,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         leftAt = System.currentTimeMillis();
         if (looking != null) looking.finish();  // never looks while the app is away
         SleepRecorder.listen(this, false);
+        SleepRecorder.left(this);
         updateCamera();
     }
 

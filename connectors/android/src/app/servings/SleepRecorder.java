@@ -71,6 +71,37 @@ public class SleepRecorder extends Service {
         Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return b == null ? 100 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
     }
+    /** A line in the night's own record, so a night that went wrong can say what happened. */
+    private static synchronized void note(Context c, String what) {
+        SharedPreferences p = prefs(c);
+        String was = p.getString("log", "");
+        if (was.length() < 6000) p.edit().putString("log", was + System.currentTimeMillis() + " " + what + "\n").commit();
+    }
+    /** [[time, what, detail]] since the night started, with Android's own record of why the app closed (Android 11 and later). */
+    static String log(Context c) {
+        SharedPreferences p = prefs(c);
+        long start = p.getLong("start", 0);
+        org.json.JSONArray out = new org.json.JSONArray();
+        if (start == 0) return "[]";
+        for (String l : p.getString("log", "").split("\n")) { int i = l.indexOf(' '); if (i > 0) out.put(new org.json.JSONArray().put(Long.parseLong(l.substring(0, i))).put(l.substring(i + 1)).put("")); }
+        try {
+            Object m = c.getSystemService(ACTIVITY_SERVICE);
+            for (Object x : (java.util.List<?>) m.getClass().getMethod("getHistoricalProcessExitReasons", String.class, int.class, int.class).invoke(m, c.getPackageName(), 0, 0)) {
+                long at = (Long) x.getClass().getMethod("getTimestamp").invoke(x);
+                if (at >= start) out.put(new org.json.JSONArray().put(at).put("exit" + x.getClass().getMethod("getReason").invoke(x)).put(String.valueOf(x.getClass().getMethod("getDescription").invoke(x))));
+            }
+        } catch (Exception e) { /* older than Android 11 */ }
+        return out.toString();
+    }
+    /** May it run without the phone's battery saving closing it? */
+    static boolean free(Context c) { return ((PowerManager) c.getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()); }
+    /** The night screen is up, which isn't using the phone. */
+    static volatile boolean nightShown;
+    /** Called when the app is left with the screen on: from here on the phone is being used, though Android sends nothing to say so. */
+    static void left(Context c) {
+        SleepRecorder s = live;
+        if (s != null && s.usingSince == 0 && ((PowerManager) c.getSystemService(POWER_SERVICE)).isInteractive()) { s.usingSince = System.currentTimeMillis(); s.handler.removeCallbacks(s.up); s.handler.postDelayed(s.up, IN_USE); }
+    }
     /** {start, end, why, running, last, battery, used, charging}. used is how much battery the night took, in percent. start is 0 when there is no night. A night with no end that isn't running was cut short, and last is when its numbers stop. */
     static String state(Context c) {
         SharedPreferences p = prefs(c);
@@ -87,6 +118,7 @@ public class SleepRecorder extends Service {
     static void stop(Context c, long end, String why) {
         SharedPreferences p = prefs(c);
         if (live != null) live.finish();
+        if (p.getLong("end", 0) == 0) note(c, "stop " + why);
         if (p.getLong("start", 0) > 0 && p.getLong("end", 0) == 0) p.edit().putLong("end", end).putString("why", why).putInt("used", p.getInt("from", 0) - battery(c)).commit();
         c.stopService(new Intent(c, SleepRecorder.class));
     }
@@ -113,6 +145,7 @@ public class SleepRecorder extends Service {
     };
     /** Ten minutes of using the phone in the morning means you're up and forgot. */
     private final Runnable up = new Runnable() { @Override public void run() {
+        if (nightShown && MainActivity.inFront) { usingSince = 0; return; } // left() starts it again
         Calendar d = Calendar.getInstance();
         d.setTimeInMillis(usingSince);
         int h = d.get(Calendar.HOUR_OF_DAY);
@@ -148,7 +181,7 @@ public class SleepRecorder extends Service {
         if (ear != null) return START_NOT_STICKY;
         long start = prefs(this).getLong("start", 0);
         channel();
-        try { startForeground(ONGOING, note(start)); } catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; } // refused, so the app sees it isn't running
+        try { startForeground(ONGOING, note(start)); } catch (RuntimeException e) { note(this, "refused"); stopSelf(); return START_NOT_STICKY; } // refused, so the app sees it isn't running
         live = this;
         awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:sleep");
         awake.setReferenceCounted(false);
@@ -159,7 +192,9 @@ public class SleepRecorder extends Service {
         f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screen, f);
+        note(this, file(this).length() > 0 ? "again" : "start");
         ear = new Ear(file(this), start);
+        ear.said = this;
         ear.start();
         look.run();
         return START_NOT_STICKY; // Android wouldn't let it have the microphone again without the app open
@@ -171,6 +206,7 @@ public class SleepRecorder extends Service {
         try { ear.join(4000); } catch (InterruptedException e) { /* the last minute is lost */ }
     }
     @Override public void onDestroy() {
+        if (ear != null && ear.on) note(this, "closed");
         finish();
         if (live == this) {
             live = null;
@@ -211,6 +247,8 @@ public class SleepRecorder extends Service {
         /** Loudness just now in decibels, or -1 before anything was heard. */
         volatile double level = -1;
         private final File out;
+        private Context said;
+        private boolean lost;
         private final long start;
         private byte[] kept = new byte[700];
         private int n;
@@ -242,7 +280,8 @@ public class SleepRecorder extends Service {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             while (on) {
                 AudioRecord r = mic();
-                if (r == null) { nap(out == null ? 1000 : 20000); continue; } // another app has it
+                if (r == null) { if (said != null && !lost) { lost = true; note(said, "nomic"); } nap(out == null ? 1000 : 20000); continue; } // another app has it
+                if (lost) { lost = false; note(said, "mic"); }
                 try { listen(r); } finally { try { r.stop(); } catch (IllegalStateException e) { /* already */ } r.release(); }
                 if (on) nap(2000);
             }

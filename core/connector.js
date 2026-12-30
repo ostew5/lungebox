@@ -81,6 +81,9 @@ const EXTRAS = {
     stop: 2,        // (time it ended, why)
     drop: 0,        // as if it never started
     read: 0,        // -> the numbers as base64, a byte each: 0 not recorded, 1 pure silence, else half decibels
+    awake: 1,       // (on) the night screen is up: keep the screen on and as dim as it goes, until told otherwise
+    log: 0,         // -> [[time, what, detail]] for this night. what: 'start', 'again', 'refused', 'nomic', 'mic', 'closed', 'stop why', or 'exit' and Android's number for why the app closed
+    free: 0, askFree: 0,  // is battery saving kept from closing it, and ask for that
     listen: 1, level: 0,  // (on) for the bar in setup, and how loud it is now in decibels, -1 before anything is heard
   },
   Alarm: {        // wakes the person. The latest time must be given to the phone's own alarm clock at once, and ring whatever happens to the app or the recording. Calls onStart('awake') when they say they're up,

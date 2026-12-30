@@ -83,6 +83,15 @@ final class Extras {
         @JavascriptInterface public void drop() { SleepRecorder.drop(app); }
         @JavascriptInterface public String read() { return SleepRecorder.read(app); }
         @JavascriptInterface public void listen(boolean on) { SleepRecorder.listen(app, on); }
+        @JavascriptInterface public void awake(boolean on) { app.night(on); }
+        @JavascriptInterface public String log() { return SleepRecorder.log(app); }
+        @JavascriptInterface public boolean free() { return SleepRecorder.free(app); }
+        @JavascriptInterface public void askFree() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                try { app.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + app.getPackageName()))); }
+                catch (RuntimeException e) { app.open(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), 0); }
+            } });
+        }
         @JavascriptInterface public double level() { return SleepRecorder.level(); }
     }
 

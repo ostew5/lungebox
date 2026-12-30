@@ -132,6 +132,8 @@ final class Alarm {
             live = this;
             p.edit().putInt("rung", p.getInt("rung", 0) + 1).commit();
             startForeground(NOTE, note());
+            // Android only opens the full screen by itself when the phone is locked or dark. With the night screen kept on, it would be a small banner.
+            if (MainActivity.inFront) startActivity(new Intent(this, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:alarm");
             awake.acquire(RINGS + 60000);
             since = System.currentTimeMillis();
