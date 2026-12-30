@@ -8,7 +8,10 @@ const C = require(root + '/core/clips.js').LungeClips;
 const STEPS = [[-1, -0.6, -0.3, 0.3, 0.6, 1], [-1.2, -0.6, -0.3, 0.3, 0.6, 1.2], [-0.08, -0.04, 0.04, 0.08], [-0.04, -0.02, 0.02, 0.04], [0.6, 0.85, 1], [0.01, 0.02, 0.04], [-0.5, -0.25, 0.25, 0.5]];
 const score = id => { const l = R.limits(id), f = R.faults(id); return {cost: l.cost + 100 * f.length, limits: l.over, faults: f}; };
 const fixes = {}, skip = {}, seated = fs.existsSync(__dirname + '/settle.json') ? require('./settle.json') : {};
+// seen to be wrong on screen though the rules let them through, or only by bending our shoulder to fit
+const SEEN = {'incline-machine-chest-press': 'finishes at face height, a forearm across the chest at the start'};
 for (const id of ids) {
+  if (SEEN[id]) { skip[id] = [SEEN[id]]; C.setFix(id); continue; }
   // seated on its support first, and kept there
   const rest = seated[id] ? seated[id].fix : [];
   let fix = [0, 0, 0, 0, 0, 0, 0, seated[id] ? seated[id].drop : 0, ...rest]; C.setFix(id, fix); let best = score(id);

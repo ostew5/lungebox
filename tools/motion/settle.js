@@ -13,10 +13,12 @@ for (const id of only.length ? only : Object.keys(C.catalog())) {
   // each body on its own: they aren't as thick as each other
   ['male', 'female'].forEach((sex, which) => {
     C.body(sex);
-    for (let pass = 0; pass < 8; pass++) {
+    for (let pass = 0; pass < 12; pass++) {
       C.setFix(id, fix); const seen = [0, 0.5].map(t => contact(id, t, sex)), move = {};
       for (const k of held) { const g = seen.map(c => c[k]).filter(Boolean); if (g.length) move[k] = V.mul(g[0].dir, Math.max(-0.08, Math.min(0.08, g.reduce((n, x) => n + x.gap, 0) / g.length))); }
       // with a back pad, the hips go towards it until they meet it (sliding up a seat under them) and the shoulders go by their own gap
+      // the last passes leave the middle of the back out, so the parts that rest end up touching
+      if (pass > 7) delete move.low;
       const seat = move.low ? V.add(move.seat || [0, 0, 0], move.low) : move.seat || move.back || move.front, back = move.back || move.front || move.seat; if (!seat) break;
       fix[8 + which * 2] = V.add(fix[8 + which * 2], seat); fix[9 + which * 2] = V.add(fix[9 + which * 2], back);
     }

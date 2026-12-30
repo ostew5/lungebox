@@ -20,7 +20,7 @@ async function loadClip(spec) {
   await Promise.all([motionFile('catalog'), motionFile('fix')]); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
   if (LungeClips.has(spec.clip)) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n)));
 }
-const viewOf = spec => (clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view);
+const viewOf = spec => viewFor(spec);
 const calmly = matchMedia('(prefers-reduced-motion: reduce)');
 const glide = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 const PAGE = '#000000', CARD = '#1c1c1e';

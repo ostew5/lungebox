@@ -44,7 +44,7 @@ function press(id) {
   if (!chest && !over) return [];
   C.body('male'); let high = -9, up = 1;
   for (let i = 0; i <= 8; i++) { const J = M.solvePose(M.cleanSpec({clip: id, movement: 'curl'}), i / 8); for (const s of J.side) high = Math.max(high, chest ? s.hand[1] - s.sh[1] : M.VEC.dot(M.VEC.sub(s.hand, s.sh), J.up)); up = Math.min(up, J.up[1]); }
-  if (chest && up > 0.6 && high > (/incline/i.test(name) ? 0.3 : 0.12)) return [`chest press: the hands finish ${Math.round(high * 100)} cm above the shoulders`];
+  if (chest && up > 0.6 && high > (/incline/i.test(name) ? 0.15 : 0.12)) return [`chest press: the hands finish ${Math.round(high * 100)} cm above the shoulders`];
   return over && high < 0.3 ? [`overhead press: the hands only reach ${Math.round(high * 100)} cm above the shoulders`] : [];
 }
 /** The coach's rules it breaks: those of the library exercise it stands for, and which way a press goes. */

@@ -117,8 +117,8 @@ const LungeClips = (() => {
     // a bar pulled down comes further down: by drop metres at the bottom, nothing at the top
     const lower = (fixes[id] || [])[7] || 0, sunk = lower ? lower * pulled(m, t) : 0;
     [1, -1].forEach((x, i) => {
-      const [sh0, hand0, elbow0, G, ankle, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
-      let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12;
+      const [sh0, hand0, elbow0, G, ankle0, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
+      let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12; let ankle = ankle0;
       let hand = sunk ? add(hand0, [0, -sunk, 0]) : hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
       const d = sub(hand, sh), high = dot(d, up), ahead = dot(d, front), wide = dot(d, cx) * x;
       // a bar across the back: our arms reach it with a wider grip and the elbows under it, without wringing the shoulder
@@ -132,7 +132,10 @@ const LungeClips = (() => {
       if (pin) { const [a, b, c] = m.rest[i], ua = norm(add(mul(norm(sub(elbow0, sh0)), 1 - pin), add(add(mul(cx, a), up, b), front, c), pin)), elbow = add(sh, ua, LIMB.arm); hand = add(elbow, norm(sub(hand0, elbow0)), LIMB.fore); pole = sub(elbow, mul(add(sh, hand), 0.5)); }
       if (swing) pole = spin(pole, norm(sub(hand, sh)), swing * x);
       const arm = bendTo(sh, hand, LIMB.arm, m.flat ? len(sub(hand0, elbow0)) : LIMB.fore, pole);
-      const hip = add(add(J.p, lx, LIMB.hip * x), lowUp, -0.02); let k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
+      const hip = add(add(J.p, lx, LIMB.hip * x), lowUp, -0.02);
+      // lying on a bench, hips let down onto the pad would fold the knees up: the foot goes out until the leg is as long from hip to ankle as before
+      if (front[1] > 0.7 && seat[1] < -0.02 && ankle[1] < 0.2) { const was = len(sub(ankle, sub(hip, seat))), dx = ankle[0] - hip[0], dy = ankle[1] - hip[1], z = Math.sqrt(Math.max(0, was * was - dx * dx - dy * dy)); if (z > Math.abs(ankle[2] - hip[2])) ankle = [ankle[0], ankle[1], hip[2] + z * Math.sign(ankle[2] - hip[2])]; }
+      let k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
       if (bend) { k = spin(k, norm(sub(ankle, hip)), bend * x); leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k); }
       // the ankle only bends so far: past that the foot comes along with the shin
       const [fx, fy, fz] = axes(F), shin = norm(sub(leg.mid, leg.end)); let way = add(add(mul(fx, 0.02 * x), fy, -0.045), fz, 0.135);
