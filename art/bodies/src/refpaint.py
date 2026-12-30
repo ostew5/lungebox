@@ -37,6 +37,8 @@ m(None, 'deep', None, 'axis', amp=0, tone=.22, fib=.8)          # hollows where 
 NAMES = list(T)
 def register():
     """Adds the reference muscles to the painted list, once; returns where they start. 'ref' is not a chart, so they are never drawn by hand."""
+    for x in muscles.M:
+        if x['name'] == 'tibia#knee': x['tone'] = .5                      # the sides of the knee: mid grey, the kneecap and its ligament stay pale
     if not any(x['chart'] == 'ref' for x in muscles.M):
         for n in NAMES:
             t = T[n]; muscles.M.append(dict(name=n, key=n.split(' 2')[0], group=G.index(t['group']) + 1 if t['group'] else 0, chart='ref', L=None, R=None, amp=t['amp'], t0=t['a'], t1=t['b'], tone=t['tone'], tend=t['tend'], sharp=1., fib=t['fib']))
@@ -173,12 +175,15 @@ def overlay(base, p, lab, s, w, skull, corners, bary):
     around it (corners) with their weights (bary)."""
     keep = [i for i, x in enumerate(muscles.M[:base]) if x['name'] in ('wrist band', 'ankle band')]
     put = (lab != -2) & (lab != -3) & ~skull & ~np.isin(lab, keep); near = corners[np.arange(len(corners)), bary.argmax(1)]
-    # where the painted layout reads better than the reference, it stays: the abdominal wall and flank, the shoulder blade and the front of the knee
+    # where the painted layout reads better than the reference, it stays: the abdominal wall and flank, the shoulder blade the hamstrings and the knee
     nm = list(p['names']); old = np.array([x['name'] for x in muscles.M[:base]] + ['', '', '']); was = old[np.where(lab >= 0, np.minimum(lab, base - 1), -1)]; is_ = lambda *k: np.isin(p['lab'][near], [nm.index(i) for i in k])
     put &= ~(np.char.startswith(was, 'rectus') | is_('rectus', 'ab line', 'sheath') & (lab >= 0))
     put &= ~(np.isin(was, ['infraspinatus', 'teres major', 'teres minor']) & is_('trapezius', 'lat', 'infraspinatus', 'teres major', 'spine line'))
     put &= ~(np.char.startswith(was, 'oblique') & is_('oblique', 'sheath', 'deep', 'rectus', 'lat'))
-    put &= ~np.isin(was, ['patella', 'quad tendon', 'tibia#lig'])
+    put &= ~np.isin(was, ['patella', 'quad tendon', 'tibia#lig', 'popliteal', 'tibia#knee'])
+    put &= ~np.isin(was, ['biceps femoris', 'semitendinosus', 'semimembranosus'])                  # two long bellies parting round the hollow of the knee
+    put &= ~(np.isin(was, ['vastus medialis', 'vastus lateralis', 'rectus femoris', 'thighfill']) & (s > .6))   # the quads come down beside the kneecap
+    put &= ~((was != '') & is_('femur', 'tibia', 'patella', 'knee side') & np.isin(was, ['thighfill', 'shankfill', 'it band', 'sartorius', 'gracilis']))
     fid = p['fid'][corners].reshape(len(corners), -1); fw = (p['fw'][corners] * bary[:, :, None]).reshape(len(corners), -1)
     score = np.stack([(fw * (fid == fid[:, [c]])).sum(1) for c in range(fid.shape[1])], 1); k = fid[np.arange(len(fid)), score.argmax(1)]
     same = (p['lab'][corners] == k[:, None]) * bary + 1e-9 * bary; same /= same.sum(1, keepdims=True)
