@@ -1,0 +1,69 @@
+"""Finds both ends of every solid muscle and which way its fibres run: python attach.py fitted.npz folder attachments.txt
+Ends come from the set's own marks on the bones where it has them, else from where the muscle touches bone. Adds them to each file in the folder.
+end 0 none, 1 first, 2 second. on: which bone a held point rides on (number in `bones`), -1 the middle line of the body, -2 nothing hard (skin or a sheet of tendon)."""
+import sys,os,glob,json,numpy as np,scipy.sparse as sp,scipy.sparse.linalg as sl
+from multiprocessing import Pool
+from scipy.sparse.csgraph import dijkstra,connected_components
+from scipy.spatial import cKDTree
+from lineup import surface
+NEAR=.0035
+SPINE=' vertebra';BY_HAND={   # where the marks cover only a small part of the muscle: which bones each end takes (parts of names)
+ 'Latissimus dorsi':((SPINE,'sacrum','hip bone','twelfth rib','eleventh rib','tenth rib','middle line'),('humerus',)),
+ 'Rectus abdominis':(('hip bone',),('costal cartilage','xiphoid','body of organ'))}
+def grads(X,T):
+    D=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
+def start(a,marks):
+    global BP,BI,BN,MK,PT
+    d=np.load(a);BN=[str(q) for q in d['bones']];P=[surface(d[f'bv{i}'].astype(float),d[f'bf{i}'],3000) for i in range(len(BN))];BI=np.repeat(np.arange(len(BN)),3000);BP=cKDTree(np.concatenate(P))
+    names=[str(q) for q in d['marks']];on=[str(q) for q in d['on']];MK={};PT={}
+    for l in open(marks,encoding='utf-8-sig'):
+        c=l.rstrip('\n').split('\t')
+        if len(c)>=6 and c[1] in names:
+            i=names.index(c[1]);PT[c[1]]=d[f'mv{i}'].astype(float) if len(d[f'mv{i}'])>200 else surface(d[f'mv{i}'].astype(float),d[f'mf{i}'],400)
+            if float(c[5])<8: MK.setdefault(c[0],[]).append((c[1],BN.index(on[i]) if on[i] in BN else -2,1 if c[3]=='origin' else 2))
+def one(p):
+    z=np.load(p);X=z['X'].astype(float);T=z['T'].astype(int);name=str(z['name']);g,V=grads(X,T);b=V<0;T[b]=T[b][:,[0,2,1,3]];g,V=grads(X,T);N=len(X);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,i,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);SF=s4[i[n==1]];sf=np.zeros(N,bool);sf[SF]=True
+    e=np.unique(np.sort(np.concatenate([T[:,[a,b]] for a in range(4) for b in range(a)]),1),axis=0);W=sp.csr_matrix((np.linalg.norm(X[e[:,0]]-X[e[:,1]],axis=1),e.T),(N,N));k,lab=connected_components(W,directed=False);h=np.median(W.data)
+    bd,bi=BP.query(X);bi=BI[bi];touch=sf&(bd<NEAR);end=np.zeros(N,int);on=np.full(N,-2);how=[]
+    hand=next((v for q,v in BY_HAND.items() if name.startswith(q)),None)
+    for s,B in enumerate(hand or (),1):
+        for b in B: m=(end==0)&((sf&(np.abs(X[:,0])<.004)&(np.abs(X[:,1]-X[:,1].mean())>-1)) if b=='middle line' else touch&np.array([b in q for q in BN])[bi]);end[m]=s;on[m]=-1 if b=='middle line' else bi[m]
+    for patch,bone,side in [] if hand else MK.get(name,[]):
+        q=cKDTree(PT[patch]).query(X)[0];m=sf&(q<max(.002,.45*h))&(end==0)
+        if m.sum()<4: m=sf&(end==0)&(q<=np.partition(np.where(sf,q,9),4)[4])&(q<.012)
+        end[m]=side;on[m]=bone
+    for c in range(k):
+        me=lab==c
+        if me.sum()<4: continue
+        have=[((end==s)&me).sum()>=3 for s in (1,2)];w=''
+        if not any(have):   # no marks: split the bones it touches into the two groups furthest apart
+            B=[b for b in np.unique(bi[touch&me]) if (touch&me&(bi==b)).sum()>=3];C=np.array([X[touch&me&(bi==b)].mean(0) for b in B])
+            if len(B)>=2:
+                D=((C[:,None]-C[None])**2).sum(2);i,j=np.unravel_index(D.argmax(),D.shape);t=(C-C[i])@(C[j]-C[i])/D[i,j]
+                for b,s in zip(B,t): m=touch&me&(bi==b);end[m]=1 if s<.5 else 2;on[m]=b
+                w='bones'
+            else:
+                o=np.where(me)[0];u=o[dijkstra(W,False,o[0])[o].argmax()];du=dijkstra(W,False,u);v=o[du[o].argmax()];dv=dijkstra(W,False,v);t=du/(du+dv+1e-9);L=du[v]
+                for s,q in ((1,du),(2,dv)):
+                    m=me&sf&(q<max(.12*L,1.5*h));end[m]=s;n_=m&(bd<NEAR);on[m]=np.where(bd<NEAR,bi,np.where(np.abs(X[:,0])<.004,-1,-2))[m]
+                w='length'
+        elif not all(have):   # one end marked: the other is the bone, or the middle line, far along from it
+            s=2 if have[0] else 1;d=dijkstra(W,False,np.where((end==3-s)&me)[0],min_only=True);L=d[me].max();mid=sf&(np.abs(X[:,0])<.004)
+            m=me&(end==0)&(touch|mid)&(d>.55*L);on[m]=np.where(touch,bi,-1)[m];w='far bone' if m.sum()>=3 else 'far end'
+            if m.sum()<3: m=me&sf&(end==0)&(d>.88*L)
+            end[m]=s
+        else: w='marks'
+        how.append(w)
+    fix=end>0;a1=[((end==1)&(lab==c)).any() and ((end==2)&(lab==c)).any() for c in range(k)];I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);phi=np.where(end==2,1.,0.)
+    if (~fix).any(): phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
+    G=np.einsum('eia,ei->ea',g,phi[T]);n=np.linalg.norm(G,axis=1);ok=n>1e-2*np.average(n,weights=V);c=X[T].mean(1);A=G/np.maximum(n,1e-9)[:,None]
+    if not ok.all() and ok.any(): A[~ok]=A[ok][cKDTree(c[ok]).query(c[~ok])[1]]
+    L_=1/np.average(n[ok],weights=V[ok]) if ok.any() else 0;area=V.sum()/max(L_,1e-6)
+    np.savez_compressed(p,X=X.astype(np.float32),T=T.astype(np.int32),name=name,end=end.astype(np.int8),on=on.astype(np.int16),fib=A.astype(np.float32),flow=(n*max(L_,1e-6)).astype(np.float32),phi=phi.astype(np.float32))
+    return dict(name=name,how=sorted(set(how)),pieces=k,loose=int(k-sum(a1)),held=[int((end==1).sum()),int((end==2).sum())],bones=[sorted({BN[b] if b>=0 else ('middle line' if b==-1 else 'soft') for b in np.unique(on[end==s])}) for s in (1,2)],fibre_mm=round(L_*1e3),cm3=round(V.sum()*1e6,1))
+if __name__=='__main__':
+    a,b,m=sys.argv[1:4]
+    with Pool(int(os.environ.get('JOBS',4)),start,(a,m)) as p:
+        R=[]
+        for r in p.imap_unordered(one,sorted(glob.glob(os.path.join(b,'[0-9]*.npz')))): R.append(r);print(json.dumps(r),flush=True)
+    json.dump(sorted(R,key=lambda r:r['name']),open(os.path.join(b,'ends.json'),'w'),indent=0)

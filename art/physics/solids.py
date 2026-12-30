@@ -23,11 +23,10 @@ def mend(v,f):   # where a surface crosses itself: repair each separate piece
     return np.concatenate(V),np.concatenate(F).astype(np.int32)
 def one(k):
     d=D;name=str(d['names'][k]);t0=time.time();v,f=d[f'v{k}'].astype(float),d[f'f{k}'];m=trimesh.Trimesh(v,f,process=False);thin=2*abs(m.volume)/m.area;vol=abs(m.volume)*1e6
-    r=float(np.clip(thin/4,.0004,.001));h=float(np.clip(thin*1.6,.0025,.009));r=max(r,(np.prod(np.ptp(v,0)+.02)/6e7)**(1/3));pad=int(np.ceil(.008/r));lo=v.min(0)-pad*r;n=np.ceil((np.ptp(v,0))/r).astype(int)+2*pad;hi=lo+n*r
+    r=float(np.clip(thin/4,.0004,.001));h=float(np.clip(thin*1.6,.0025,.009));r=max(r,(np.prod(np.ptp(v,0)+.02)/3e7)**(1/3));pad=int(np.ceil(.008/r));lo=v.min(0)-pad*r;n=np.ceil((np.ptp(v,0))/r).astype(int)+2*pad;hi=lo+n*r
     w=fill(v,f,lo,n,r);sg=1 if (w>0).sum()>=(w<0).sum() else -1;occ=w*sg>0;was=occ.sum();deep=lambda o:(lambda q:q/(maximum_filter(q,max(3,int(.012/r)|1))+1))(distance_transform_edt(o));mine=deep(occ);shared=0
     if not occ.any(): return dict(name=name,why='empty')
     for q,b in enumerate(d['bones']):
-        if str(b) in ('hips','sternum','skull'): continue
         bv=d[f'bv{q}'].astype(float)
         if (bv.max(0)<lo).any() or (bv.min(0)>hi).any(): continue
         occ&=fill(bv,d[f'bf{q}'],lo,n,r)==0
@@ -38,7 +37,7 @@ def one(k):
         if (u.max(0)<lo+pad*r).any() or (u.min(0)>hi-pad*r).any(): continue
         o=fill(u,d[f'f{q}'],lo,n,r)!=0;s=o&occ
         if not s.any(): continue
-        e=deep(o);lose=s&((e>mine)|((e==mine)&(q<k)));shared=max(shared,s.sum()/was);occ[lose]=False
+        w=np.where(s);m=int(.012/r)+2;C=tuple(slice(max(i.min()-m,0),i.max()+m+1) for i in w);e=deep(o[C]);mi=mine[C];lose=s[C]&((e>mi)|((e==mi)&(q<k)));shared=max(shared,s.sum()/was);occ[C]&=~lose
     lb,c=label(occ)
     if not c: return dict(name=name,why='all of it lies inside bone or other muscles')
     z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];g=gaussian_filter(np.pad(occ,1).astype(np.float32),1.2);vv,ff,_,_=marching_cubes(g,.45,spacing=(r,)*3);s=trimesh.Trimesh(vv+lo-r,ff);trimesh.smoothing.filter_taubin(s,iterations=10);best=(0,);why=''
@@ -49,7 +48,7 @@ def one(k):
             X,T=tetgen.TetGen(*c).tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=(h*q)**3/8)[:2];X,T=np.asarray(X),np.asarray(T);g,V=quality(X,T)
         except Exception as e: why=str(e)[:60] or type(e).__name__;continue
         if g.min()>best[0]: best=(g.min(),X,T,V.sum()*1e6)
-        if g.min()>.05 or (q==.8 and best[0]>.02): break
+        if g.min()>.05 or (len(T)>40000 and g.min()>.01) or (q==.8 and best[0]>.02): break
     if len(best)==1: return dict(name=name,why='no mesh: '+why)
     _,X,T,V=best;np.savez_compressed(os.path.join(OUT,f'{k:03d}.npz'),X=X.astype(np.float32),T=T.astype(np.int32),name=name)
     return dict(name=name,was=round(vol,2),now=round(V,2),bone=round(float(bone),3),shared=round(float(shared),3),points=len(X),tets=len(T),worst=round(float(best[0]),3),h=round(h*1e3,1),s=round(time.time()-t0))

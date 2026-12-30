@@ -68,7 +68,7 @@ if __name__=='__main__':
     for k,(M,t,e) in fits.items(): print(f'{k:42s} off {e*1e3:5.1f} mm  scale {s(M):.2f}')
     go=carry(A,B,fits);out={'names':mus['names']}
     for i in range(len(mus['names'])): out[f'v{i}']=go(turn(mus[f'v{i}'])).astype(np.float32);out[f'f{i}']=mus[f'f{i}'][:,::-1]
-    b=[k for k in theirs if k in OURS or k.startswith('right') or 'right' in k];out['bones']=np.array(b)
+    b=[k for k in theirs if 'left ' not in k and k not in JOIN and not any(q in k for q in ('incisor','canine','molar'))];out['bones']=np.array(b)
     for i,k in enumerate(b): out[f'bv{i}']=go(theirs[k][0]).astype(np.float32);out[f'bf{i}']=theirs[k][1]
     if len(sys.argv)>4:   # where muscles meet bone
         t=np.load(sys.argv[4]);j=[i for i in range(len(t['names'])) if str(t['side'][i])[0].lower()!='l'];out['marks']=t['names'][j];out['on']=np.array([plain(str(q)) for q in t['bone'][j]])
