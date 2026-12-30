@@ -32,13 +32,19 @@ bodyweight-alternating-lateral-lunge: leap 0.161; jump 3
 dumbbell-lateral-lunge: leap 0.039
 cossack-squat: hipAbd 8
 dumbbell-cossack-squat: hipAbd 8
-machine-leg-press: leg_press: arm 93.5, real people 40; leg_press: arm 93.7, real people 41; leg_press: knee 51.3, real people 84
-calf-press: calf_press: arm 91.4, real people 36; calf_press: knees 6 cm out of true; calf_press: foots 7 cm out of true; calf_press: foots 6 cm out of true; calf_press: foots 5 cm out of true; calf_press: knees 5 cm out of true; calf_press: foots 4 cm out of true; calf_press: knees 3 cm out of true; calf_press: foots 2 cm out of true; calf_press: knees 4 cm out of true; calf_press: knees 8 cm out of true; calf_press: foots 3 cm out of true; calf_press: knees 9 cm out of true
+machine-leg-press: leg_press: arm 82.0, real people 40; leg_press: arm 82.1, real people 41
+machine-45-degree-single-leg-press: low contact 0.002
+calf-press: low contact 0.004; calf_press: knees 4 cm out of true; calf_press: knees 9 cm out of true; calf_press: foots 3 cm out of true; calf_press: knees 10 cm out of true; calf_press: foots 5 cm out of true; calf_press: foots 6 cm out of true; calf_press: foots 7 cm out of true
 pendulum-squat-v-squat: hack_squat: trunk 22.0, real people 55
 sissy-squat: sissy_squat: hands 6 cm out of true; sissy_squat: elbows 7 cm out of true
-seated-leg-curl: seated_leg_curl: elbows 24 cm out of true
-lying-leg-curl: lying_leg_curl: spine 21.498, at most 8
+machine-leg-extension: leg_extension: kneeDrift 0.097, at most 0.04
+seated-leg-curl: seated_leg_curl: elbow 140.7, real people 105; seated_leg_curl: elbow 141.8, real people 109; seated_leg_curl: knee 174.9, real people 144; seated_leg_curl: elbows 15 cm out of true; seated_leg_curl: kneeDrift 0.062, at most 0.04
+lying-leg-curl: lying_leg_curl: spine 21.498, at most 8; lying_leg_curl: kneeDrift 0.060, at most 0.04
+dumbbell-leg-curl: jump 70
+band-leg-curl: jump 56; hipExt 0.108
+cable-single-leg-laying-leg-curl: jump 51
 eccentric-nordic-assisted: leap 0.06
+towel-slide-leg-curl: floor 0.05; back contact 0.07
 dumbbell-curl: curl: elbowDrift 0.164, at most 0.04
 barbell-deadlift: hipFlex 2; deadlift: barFromMidfoot 0.169, at most 0.14
 snatch-grip-deadlift: hipFlex 12
@@ -47,25 +53,80 @@ barbell-stiff-leg-deadlifts: hip_hinge: knee 160.4, real people 126
 dumbbell-stiff-leg-deadlift: hip_hinge: knee 161.3, real people 126
 romanian-deadlift-hamstring-sweeps: leap 0.042
 kettlebell-swing: swing: knee 122.9, real people 154; swing: wrist 57.083, at most 45
-machine-45-degree-back-extension: back_extension: spine 19.996, at most 8
+glute-bridge: floor 0.044; back contact 0.07; glute_bridge: through the floor
+barbell-glute-bridge: floor 0.052; back contact 0.073
+band-glute-bridge: floor 0.044; back contact 0.07
+frog-pump: floor 0.027; back contact 0.074
+single-leg-glute-bridge: floor 0.044; back contact 0.07
+barbell-hip-thrust: hip_thrust: hips not level at the top
+dumbbell-feet-elevated-glute-bridge: floor 0.059; back contact 0.066
+machine-hip-thrust: hip_thrust: hips not level at the top
+single-leg-slider-leg-curl: floor 0.05; back contact 0.07
+stability-ball-leg-curl: floor 0.079; back contact 0.072
+machine-45-degree-back-extension: seat contact 0.001; back_extension: spine 19.996, at most 8
+b-stance-back-extension: hipExt 4; seat contact 0.002
+dumbbell-back-extension: seat contact 0.001
 reverse-hyperextension: leap 0.048
+supermans: hipExt 12
+dumbbell-superman: hipExt 12
+banded-clamshell: glenohumeral 8; floor 0.08; seat contact 0.077; back contact 0.075
+bodyweight-hip-abduction: foot 0.005; glenohumeral 8; floor 0.078; seat contact 0.065; back contact 0.068
 fire-hydrants: hipAbd 8
 dumbbell-single-leg-calf-raise: calf_raise: hands 28 cm out of true; calf_raise: elbows 13 cm out of true; calf_raise: knees 13 cm out of true; calf_raise: foots 32 cm out of true; calf_raise: hands 27 cm out of true; calf_raise: hands 26 cm out of true; calf_raise: hands 24 cm out of true; calf_raise: hands 23 cm out of true; calf_raise: hands 21 cm out of true; calf_raise: hands 20 cm out of true; calf_raise: foots 33 cm out of true; calf_raise: hands 18 cm out of true; calf_raise: hands 17 cm out of true; calf_raise: foots 34 cm out of true; calf_raise: hands 16 cm out of true; calf_raise: foots 35 cm out of true; calf_raise: wrist 53.554, at most 45
-barbell-incline-bench-press: bench_press: knee 78.4, real people 113
-decline-barbell-bench-press: bench_press: trunk 107.7, real people 76; bench_press: knee 66.7, real people 113
-band-pullover: shoulderOut 13
+banded-eccentric-tibialis-raise: seat contact 0.001
+barbell-bench-press: low contact 0.024; back contact 0.001
+wide-grip-barbell-bench-press: low contact 0.024
+barbell-close-grip-bench-press: low contact 0.024; back contact 0.004
+reverse-grip-barbell-bench-press: low contact 0.024
+barbell-incline-bench-press: seat contact 0.005; bench_press: knee 73.7, real people 113
+barbell-high-incline-bench-press: seat contact 0.004; low contact 0.006
+decline-barbell-bench-press: low contact 0.023; bench_press: trunk 111.0, real people 76; bench_press: trunk 113.3, real people 83; bench_press: knee 60.6, real people 113
+smith-machine-bench-press: low contact 0.022; back contact 0.001
+smith-machine-close-grip-bench-press: low contact 0.022
+smith-machine-incline-bench-press: seat contact 0.002; low contact 0.007
+smith-machine-decline-bench-press: low contact 0.015
+jm-press: low contact 0.024
+barbell-floor-press: seat contact 0.068; back contact 0.076; low contact 0.088
+dumbbell-bench-press: low contact 0.022
+dumbbell-incline-bench-press: seat contact 0.003; low contact 0.008
+dumbbell-decline-bench-press: low contact 0.015
+neutral-grip-dumbbell-bench-press: low contact 0.022
+dumbbell-neutral-high-incline-bench-press: seat contact 0.002; low contact 0.008
+floor-press: seat contact 0.068; back contact 0.08; low contact 0.088
+dumbbell-single-arm-chest-press: low contact 0.021
+kettlebell-bench-press: low contact 0.021
+kettlebell-incline-bench-press: seat contact 0.001; low contact 0.009
+kettlebell-floor-press: seat contact 0.068; back contact 0.08; low contact 0.088
+dumbbell-chest-fly: low contact 0.022
+dumbbell-incline-chest-fly: seat contact 0.002; low contact 0.007
+dumbbell-decline-chest-fly: low contact 0.016
+incline-dumbbell-fly-with-twist: seat contact 0.002; low contact 0.007
+cable-bench-chest-fly: low contact 0.022
+cable-bench-press: low contact 0.022
+cable-incline-bench-press: seat contact 0.001; low contact 0.008
+cable-decline-bench-press: low contact 0.015
+barbell-pullover: low contact 0.021
+dumbbell-pullover: low contact 0.021
+front-raise-and-pullover: low contact 0.021
+band-pullover: leap 0.021; seat contact 0.07; back contact 0.076; low contact 0.089
+barbell-skullcrusher: low contact 0.021
+ez-bar-skullcrusher: low contact 0.021
+dumbbell-skullcrusher: low contact 0.021
+dumbbell-decline-skullcrusher: low contact 0.016
+tate-press: low contact 0.021
 bench-dips: bench_dip: elbow 118.9, real people 159; bench_dip: knee 119.8, real people 160
+machine-chest-press: chest press: the hands finish 27 cm above the shoulders
+lever-lying-chest-press-plate-loaded: low contact 0.02
 seated-barbell-military-press: overhead_press: barFromMidfoot 0.557, at most 0.14
 behind-the-neck-press: shoulderOut 10
 standing-alternating-dumbbell-overhead-press: shoulderOut 4
 arnold-press: shoulderOut 2; arnold_press: arm 97.7, real people 175
 dumbbell-push-press: shoulderOut 4
-machine-plate-loaded-front-military-press: shoulderOut 5; overhead_press: trunk 45.8, real people 8; overhead_press: trunk 47.6, real people 13
-dumbbell-seated-full-lateral-raise: leap 0.003; glenohumeral 0.643
+machine-plate-loaded-front-military-press: neck 0.07; low contact 0.001; overhead_press: trunk 49.7, real people 8; overhead_press: trunk 51.9, real people 13; overhead_press: forearm 53.907, at most 35
 cable-low-single-arm-lateral-raise: lateral_raise: elbow 88.9, real people 142; lateral_raise: elbow 89.1, real people 161; lateral_raise: arm 72.3, real people 31; lateral_raise: hands 2.5, real people 3.4; lateral_raise: hands 21 cm out of true; lateral_raise: elbows 19 cm out of true; lateral_raise: hands 22 cm out of true; lateral_raise: hands 23 cm out of true; lateral_raise: hands 25 cm out of true; lateral_raise: hands 28 cm out of true; lateral_raise: hands 32 cm out of true; lateral_raise: hands 35 cm out of true; lateral_raise: hands 38 cm out of true; lateral_raise: hands 41 cm out of true; lateral_raise: hands 43 cm out of true; lateral_raise: hands 44 cm out of true; lateral_raise: hands 45 cm out of true
-machine-lateral-raise: lateral_raise: elbow 93.6, real people 142; lateral_raise: elbow 95.1, real people 161; lateral_raise: hands 2.2, real people 3.4
-dumbbell-seated-rear-delt-fly: hipFlex 1
-anti-gravity-press: shoulderOut 10; glenohumeral 0.642
+machine-lateral-raise: lateral_raise: hands 2.4, real people 3.4
+dumbbell-seated-rear-delt-fly: hipFlex 12
+anti-gravity-press: shoulderOut 12; glenohumeral 0.541
 cuban-press: leap 0.017; shoulderOut 5
 broomstick-pass-throughs: hand 0.001; jump 85; leap 0.073; shoulderOut 15; shoulderIn 16
 band-shoulder-dislocates: jump 85; leap 0.072; shoulderOut 16
@@ -74,29 +135,39 @@ alternating-hammer-curl: hand 0; leap 0.008
 cross-body-hammer-curl: leap 0.018
 zottman-curl: hand 0.005; supination 0.163
 cable-bar-curl: hand 0.001
-dumbbell-incline-curl: incline_curl: elbowDrift 0.208, at most 0.04
-dumbbell-concentration-curl: hipFlex 2; concentration_curl: spine 8.422, at most 8
+dumbbell-incline-curl: hand 0.002; seat contact 0.005; low contact 0.006; incline_curl: elbowDrift 0.239, at most 0.04
+dumbbell-incline-hammer-curl: low contact 0.008
+dumbbell-concentration-curl: hipFlex 1; concentration_curl: spine 8.422, at most 8
 machine-preacher-curl: preacher_curl: arm 116.1, real people 61; preacher_curl: arm 120.4, real people 68; preacher_curl: spine 14.498, at most 8
 cable-rope-overhead-tricep-extension: glenohumeral 12; pushdown: knees 19 cm out of true; pushdown: foots 45 cm out of true; pushdown: elbowDrift 0.131, at most 0.04
 cable-overhead-straight-bar-extensions: glenohumeral 6
-dumbbell-seated-overhead-tricep-extension: overhead_extension: hip 114.3, real people 160; overhead_extension: hip 114.6, real people 171; overhead_extension: knee 87.7, real people 161; overhead_extension: knee 87.7, real people 163
+dumbbell-seated-overhead-tricep-extension: overhead_extension: hip 109.0, real people 160; overhead_extension: hip 109.3, real people 171; overhead_extension: knee 87.8, real people 161; overhead_extension: knee 87.8, real people 163; overhead_extension: elbowDrift 0.224, at most 0.04
 barbell-bent-over-row: bent_over_row: shoulder blades reach at the start and pull together at the end
 pendlay-row: pendlay_row: the elbow should finish behind the ribs; pendlay_row: shoulder blades reach at the start and pull together at the end
 kettlebell-gorilla-row: hipFlex 0.369
 dumbbell-single-arm-row: one_arm_row: the elbow should finish behind the ribs; one_arm_row: shoulder blades reach at the start and pull together at the end
 landmine-t-bar-rows: bent_over_row: knee 119.7, real people 152; bent_over_row: hands 0.6, real people 1.5; bent_over_row: the elbow should finish behind the ribs; bent_over_row: shoulder blades reach at the start and pull together at the end
 machine-seated-cable-row: seated_row: the elbow should finish behind the ribs; seated_row: shoulder blades reach at the start and pull together at the end
-wide-grip-seated-cable-row: seated_row: shoulder blades reach at the start and pull together at the end
-machine-neutral-row: machine_row: arm 73.5, real people 36; machine_row: the elbow should finish behind the ribs; machine_row: shoulder blades reach at the start and pull together at the end
+wide-grip-seated-cable-row: seated_row: arm 66.6, real people 25; seated_row: the elbow should finish behind the ribs; seated_row: shoulder blades reach at the start and pull together at the end
+machine-neutral-row: machine_row: the elbow should finish behind the ribs; machine_row: shoulder blades reach at the start and pull together at the end
 chin-ups: pull_up: hands 1.0, real people 2.1
 foot-assisted-pull-up: foot 0.071
 muscle-up: leap 0.216
+narrow-pulldown: pulldown: arm 72.4, real people 36
 band-kneeling-pulldown: shoulderOut 2; supination 0.299
-machine-pulldown: pulldown: wrist 48.944, at most 45
-press-sit-up: hipFlex 2
+crunches: floor 0.044; neck 0.091; seat contact 0.098; back contact 0.125; low contact 0.111; crunch: hip 123.7, real people 75; crunch: through the floor
+press-sit-up: floor 0.081; hipFlex 11; back contact 0.098
 v-up: leap 0.047
-dead-bug: leap 0.031; shoulderIn 0.858; glenohumeral 9
-decline-crunch: crunch: hip 122.2, real people 75
+lying-straight-leg-raise: floor 0.006; seat contact 0.043; back contact 0.038; low contact 0.07
+reverse-crunch: floor 0.003; back contact 0.045; low contact 0.062
+dead-bug: leap 0.006; seat contact 0.075; back contact 0.075; low contact 0.086
+dead-bug-weighted: leap 0.013; shoulderIn 4; seat contact 0.075; back contact 0.075; low contact 0.086
+dumbbell-russian-twist: seat contact 0.015
+bodyweight-russian-twist: seat contact 0.015
+decline-crunch: seat contact 0.015; back contact 0.047; low contact 0.024; crunch: hip 131.5, real people 75
+decline-sit-up: seat contact 0.002
+dumbbell-decline-crunch-behind-head: seat contact 0.018; back contact 0.047; low contact 0.024
+bench-dragon-flag: back contact 0.019
 mountain-climber: hipFlex 2; foot 0.009
 bird-dog: leap 0.045; jump 49; shoulderElev 3; glenohumeral 0.698
 hanging-leg-raise: leap 0.085
@@ -137,13 +208,20 @@ broad-jump: leap 0.302; shoulderIn 20
 suspension-assisted-reverse-lunge: hipExt 23
 suspension-knee-tuck: foot 0.005
 suspension-atomic-push-up: foot 0.004
+suspension-hamstring-curl: floor 0.08; back contact 0.077
+suspension-hip-press: floor 0.066; back contact 0.072
+suspension-hamstring-stretch: floor 0.003; seat contact 0.036; back contact 0.037; low contact 0.066
 suspension-lunge: hipExt 16
 suspension-burpee: hipExt 18; leap 0.063; hipFlex 43; jump 89; foot 0.079; wristExt 7; shoulderIn 7
-pilates-mermaid: hipAbd 0.458; leap 0.035; wristExt 3
-thomas-test-hip-extension: hipFlex 2
+pilates-mermaid: hipAbd 0.505; leap 0.032; wristExt 3; floor 0.003
+knee-flexion-extension-range-of-motion: floor 0.003; seat contact 0.048; back contact 0.048; low contact 0.082
+supine-overhead-shoulder-flexion-test: seat contact 0.071; back contact 0.078; low contact 0.096
+abdominals-stretch-variation-four: floor 0.014; seat contact 0.087; back contact 0.075; low contact 0.124
+thomas-test-hip-extension: low contact 0.016
+thoracic-extension-over-foam-roller: seat contact 0
 open-book-rotation: leap 0.002
 frog-rock-backs: hipAbd 0.344; foot 0.078; hipFlex 0.113; anklePlantar 4
-prone-press-up-spinal-extension: spineExt 9
+prone-press-up-spinal-extension: spineExt 9; front contact 0.021
 abdominals-stretch-variation-one: spineExt 9
 half-kneeling-hip-flexor-rock: hipExt 5
 leg-swings-front-to-back: hipExt 5
@@ -151,14 +229,17 @@ single-leg-balance-reach: leap 0.137; hipAbd 11; hipExt 6
 walking-knee-hugs: leap 0.043; hipAdd 8; foot 0.018
 spiderman-stretch: hipAbd 26; leap 0.178; hipExt 100; foot 0.085; jump 58
 worlds-greatest-stretch: leap 0.225; hipAbd 27; hipExt 103; foot 0.101; jump 71; shoulderOut 19
+neck-curl: low contact 0.02
 running-intervals: foot 0.013
 high-knees-running: foot 0.029
 bounds: foot 0.019
-indoor-cycling-spin-bike: hipFlex 0.035
-cycling-intervals: hipFlex 3
-steady-state-rowing-machine: hipFlex 25; hipAdd 2; foot 0.008
-rowing-intervals: hipFlex 25; hipAdd 2; foot 0.008
-rowing-sprint: hipFlex 25; hipAdd 2; foot 0.008
+indoor-cycling-spin-bike: hipFlex 2; hipAbd 1
+steady-state-ride: hipFlex 1
+cycling-intervals: hipFlex 6; hipAbd 1
+cycling-sprint: hipFlex 7
+steady-state-rowing-machine: hipFlex 37; hipAdd 4; foot 0.032; seat contact 0.001
+rowing-intervals: hipFlex 37; hipAdd 4; foot 0.032; seat contact 0.001
+rowing-sprint: hipFlex 37; hipAdd 4; foot 0.033; seat contact 0.006
 shadow-boxing: hand 0.013; leap 0
 freestyle-swim: jump 88; glenohumeral 11
 swim-sprint-intervals: jump 88; glenohumeral 6

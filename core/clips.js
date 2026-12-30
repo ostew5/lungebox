@@ -3,7 +3,7 @@
    own proportions. tools/motion/convert.py writes motion/*.js. Each file is only loaded when a figure asks for one of its movements.
    A movement is: [key poses, timing points, frames a second, [camera turn, camera height], how closed the hands are, hands lie flat, weight, data]. */
 const LungeClips = (() => {
-  const raw = {}, meshes = {}, fixes = {}, read = new Map(); let list = null;
+  const raw = {}, meshes = {}, fixes = {}, read = new Map(); let list = null, female = false;
   const node = typeof require === 'function' && typeof module !== 'undefined';
   /** In tests the files are read straight from disk. The apps load them with a script tag first (see loadClip in ui/figure.js). */
   const file = name => { if (node) try { require(`../motion/${name}.js`); } catch (e) { /* not there */ } };
@@ -51,13 +51,15 @@ const LungeClips = (() => {
   const needs = id => { const m = decode(id); return m ? [...new Set([...m.still.map(p => p[0]), ...m.moving.map(p => p[0])])] : []; };
   /** Where the machine is at t: still parts [name, x, y, z, turn], moving parts the same, cables [from, to, radius]. */
   function gearAt(id, t) {
-    const m = decode(id);
-    return {still: m.still, moving: m.moving.map(([name, k]) => [name, ...along(k, t)]), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: v.slice(0, 3), b: v.slice(3), r}; })};
+    const m = decode(id), drop = (fixes[id] || [])[7], sunk = drop ? drop * pulled(m, t) : 0, went = sunk ? blend(m, 0.5)[6][1] - blend(m, 0)[6][1] : 0;
+    // whatever of the machine travels with the hands (the bar, the cable's end) comes down with them
+    const low = (k, i) => { const y = along(k, t)[i]; return sunk && went < -0.1 && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - went) < 0.2 ? y - sunk : y; };
+    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = low(k, 1); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], low(k, 1), v[2]], b: [v[3], low(k, 4), v[5]], r}; })};
   }
   /** One mesh as triangles: metres, three corners each, with a shade. */
   function shape(name) {
     const m = meshes[name]; if (!m) return null; if (m.flat) return m.flat;
-    return (m.flat = m.list.map(([shade, p, i]) => { const P = new Int16Array(bytes(p).buffer), I = bytes(i), out = new Float32Array(I.length * 3); for (let k = 0; k < I.length; k++) for (let c = 0; c < 3; c++) out[k * 3 + c] = P[I[k] * 3 + c] / 1000; return {shade, p: out}; }));
+    return (m.flat = m.list.map(([shade, corner, step, p, i]) => { const P = bytes(p), I = bytes(i), out = new Float32Array(I.length * 3); for (let k = 0; k < I.length; k++) for (let c = 0; c < 3; c++) out[k * 3 + c] = corner[c] + P[I[k] * 3 + c] * step; return {shade, p: out}; }));
   }
   /** Corners with their face's normal and shade, seven numbers each, as the renderer takes them. turn and at move them first (the still parts). */
   function solid(list, turn, at) {
@@ -92,6 +94,11 @@ const LungeClips = (() => {
 
   /** v turned about the unit axis k by a radians. */
   const spin = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = (v[0] * k[0] + v[1] * k[1] + v[2] * k[2]) * (1 - c); return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * d, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * d, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * d]; };
+  /** How far down its travel a pull is at t: 0 with the hands at their highest, 1 at their lowest. */
+  function pulled(m, t) {
+    if (!m.span) { const y = m.keys.map(v => v[6][1]); m.span = [Math.min(...y), Math.max(...y)]; }
+    return Math.max(0, Math.min(1, (m.span[1] - blend(m, t)[6][1]) / (m.span[1] - m.span[0] || 1)));
+  }
   /** Every joint at t, in the shape solvePose gives. Their directions, our lengths: hands stay where theirs hold, feet where theirs stand. */
   function pose(id, t, {VEC, LIMB, bendTo, NEAREST}) {
     const m = decode(id), v = blend(m, t), [p0, n, P, C, Hd] = v, {add, sub, mul, dot, len, norm} = VEC;
@@ -100,10 +107,19 @@ const LungeClips = (() => {
     let [, hy, hz] = head; const nod = Math.acos(Math.max(-1, Math.min(1, dot(hy, up)))), NECK = 43 * Math.PI / 180;
     if (nod > NECK) { const about = norm([hy[1] * up[2] - hy[2] * up[1], hy[2] * up[0] - hy[0] * up[2], hy[0] * up[1] - hy[1] * up[0]]); hy = spin(hy, about, nod - NECK); hz = spin(hz, about, nod - NECK); }
     const J = {p, mid: add(neck, up, -LIMB.high), neck, up, front, blade: [0, 0], low, lowUp, a: Math.atan2(lowUp[2], lowUp[1]), b: Math.atan2(up[2], up[1]), head: add(add(neck, hy, 0.2), hz, 0.025), side: [], tilt: 0, seated: false, look: hz, lookUp: hy, grips: []};
+    // our body is thinner than theirs: hips and chest are each moved until the skin meets the seat or pad (found by tools/motion/settle.js)
+    const [seat = [0, 0, 0], back = [0, 0, 0]] = (fixes[id] || []).slice(female ? 10 : 8);
+    const was = norm(sub(J.neck, J.p));
+    J.p = add(J.p, seat); J.neck = add(J.neck, back); J.head = add(J.head, back); J.mid = add(J.mid, add(mul(seat, 0.5), back, 0.5));
+    // the trunk itself tilts when the two ends move differently
+    const is = norm(sub(J.neck, J.p)), tilt = Math.acos(Math.max(-1, Math.min(1, dot(was, is))));
+    if (tilt > 1e-4) { const about = norm([was[1] * is[2] - was[2] * is[1], was[2] * is[0] - was[0] * is[2], was[0] * is[1] - was[1] * is[0]]); for (const k of ['up', 'front', 'low', 'lowUp']) J[k] = spin(J[k], about, tilt); J.a = Math.atan2(J.lowUp[2], J.lowUp[1]); J.b = Math.atan2(J.up[2], J.up[1]); }
+    // a bar pulled down comes further down: by drop metres at the bottom, nothing at the top
+    const lower = (fixes[id] || [])[7] || 0, sunk = lower ? lower * pulled(m, t) : 0;
     [1, -1].forEach((x, i) => {
       const [sh0, hand0, elbow0, G, ankle, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
-      let sh = add(add(add(n, cx, LIMB.sh * x), up, dot(r, up)), front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12;
-      let hand = hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
+      let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12;
+      let hand = sunk ? add(hand0, [0, -sunk, 0]) : hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
       const d = sub(hand, sh), high = dot(d, up), ahead = dot(d, front), wide = dot(d, cx) * x;
       // a bar across the back: our arms reach it with a wider grip and the elbows under it, without wringing the shoulder
       if (ahead < 0.02 && Math.abs(high) < 0.16 && wide > 0 && !m.flat) { hand = add(hand, cx, x * Math.max(0, 0.3 - wide)); pole = add(add(mul(up, -1), front, -0.25), cx, x * 0.35); }
@@ -116,7 +132,7 @@ const LungeClips = (() => {
       if (pin) { const [a, b, c] = m.rest[i], ua = norm(add(mul(norm(sub(elbow0, sh0)), 1 - pin), add(add(mul(cx, a), up, b), front, c), pin)), elbow = add(sh, ua, LIMB.arm); hand = add(elbow, norm(sub(hand0, elbow0)), LIMB.fore); pole = sub(elbow, mul(add(sh, hand), 0.5)); }
       if (swing) pole = spin(pole, norm(sub(hand, sh)), swing * x);
       const arm = bendTo(sh, hand, LIMB.arm, m.flat ? len(sub(hand0, elbow0)) : LIMB.fore, pole);
-      const hip = add(add(p, lx, LIMB.hip * x), lowUp, -0.02); let k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
+      const hip = add(add(J.p, lx, LIMB.hip * x), lowUp, -0.02); let k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
       if (bend) { k = spin(k, norm(sub(ankle, hip)), bend * x); leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k); }
       // the ankle only bends so far: past that the foot comes along with the shin
       const [fx, fy, fz] = axes(F), shin = norm(sub(leg.mid, leg.end)); let way = add(add(mul(fx, 0.02 * x), fy, -0.045), fz, 0.135);
@@ -145,6 +161,6 @@ const LungeClips = (() => {
     const [a, x] = m.times[i], [b, y] = m.times[i + 1] || m.times[i], k = b > a ? Math.min(1, (f - a) / (b - a)) : 0;
     return {t: x + (y - x) * k, lifted: 0.7};
   }
-  return {has, at, pose, catalog, info: decode, needs, gearAt, machine, fix: d => { Object.assign(fixes, d); }, setFix: (id, v) => { if (v) fixes[id] = v; else delete fixes[id]; }, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
+  return {has, at, pose, catalog, info: decode, needs, gearAt, machine, shape, /** Which body is about to be posed: it decides how deep each sits on a seat. */ body: kind => { female = kind === 'female'; }, fix: d => { Object.assign(fixes, d); }, setFix: (id, v) => { if (v) fixes[id] = v; else delete fixes[id]; }, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
 })();
 if (typeof module !== 'undefined') { globalThis.LungeClips = LungeClips; module.exports = {LungeClips}; }
