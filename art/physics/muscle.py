@@ -21,11 +21,13 @@ def grid(meshes,r,pad=8):
         np.add.at(w,(ix,yz[ri,0],yz[ri,1]),-np.sign(m.face_normals[ti,0]).astype(int));occ|=np.cumsum(w,0)[:-1]>0
     return occ,lo
 def mesh(h,r=.001):
-    occ,lo=grid(HEADS,r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),.8),.4,spacing=(r,)*3)
+    occ,lo=grid(HEADS,r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),1.8 if NAME=='triceps' else .8),.4,spacing=(r,)*3)
     m=trimesh.Trimesh(vv+lo,ff);m=max(m.split(only_watertight=False),key=lambda q:len(q.vertices));trimesh.smoothing.filter_taubin(m,iterations=10)
     m=m.simplify_quadric_decimation(face_count=int(m.area/(.433*h*h)))
+    if NAME=='triceps':   # even triangles: the grooves between its heads otherwise leave slivers that stop the solver
+        import pymeshlab as pm;q=pm.MeshSet();q.add_mesh(pm.Mesh(m.vertices*1e3,m.faces));q.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*500),featuredeg=60);q.meshing_repair_non_manifold_edges();w=q.current_mesh();m=trimesh.Trimesh(w.vertex_matrix()/1e3,w.face_matrix())
     t=tetgen.TetGen(np.asarray(m.vertices),np.asarray(m.faces).astype(np.int32))
-    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6);return np.asarray(r[0]),np.asarray(r[1])
+    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6*(.5 if NAME=="triceps" else 1));return np.asarray(r[0]),np.asarray(r[1])
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 H=globals().get('H',.009)
