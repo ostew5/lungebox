@@ -82,6 +82,11 @@ const EXTRAS = {
     read: 0,        // -> the numbers as base64, a byte each: 0 not recorded, 1 pure silence, else half decibels
     listen: 1, level: 0,  // (on) for the bar in setup, and how loud it is now in decibels, -1 before anything is heard
   },
+  Alarm: {        // wakes the person. The latest time must be given to the phone's own alarm clock at once, and ring whatever happens to the app or the recording. Calls onStart('awake') when they say they're up,
+                  // after ending the recording itself
+    set: 1,         // (json {at, window, quiet, vibrate, snooze}, or '' for none) -> true if set. window: minutes it may ring early if the recorder hears them sleeping lightly, 0 for exactly then
+    state: 0,       // -> {at, next, ringing, volume}. at 0 when none is set, next later than at after a snooze, volume 0 when the phone's alarms are silent
+  },
   Health: {       // workouts, sleep and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
                   // weights, fat, sleep [{start, end, awake, app}], sleepAllowed, height or error after read
     name: 0,        // -> what the person knows it as, such as Health Connect

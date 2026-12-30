@@ -635,7 +635,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         runOnUiThread(new Runnable() { @Override public void run() { capture.add(id, small); } });
     }
 
-    private static byte[] read(InputStream in) throws IOException {
+    static byte[] read(InputStream in) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         byte[] buf = new byte[16384];
         for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);

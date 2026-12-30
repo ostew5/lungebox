@@ -37,13 +37,16 @@ def web():
     (out / 'sw.js').write_text(sw.replace('__HASH__', h.hexdigest()[:12]).replace('__FILES__', json.dumps(files)))
     print('web', VERSION['name'], sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) // 1024, 'KB')
 
-def service_type(data):
-    """Android 14 needs foregroundServiceType on its two services, an attribute newer than the SDK Ubuntu packages. Android finds attributes by
-    number, so the manifest is compiled with a stand-in (priority, used nowhere else) and its number is swapped for the real one."""
+def newer_attributes(data):
+    """Android 14 needs foregroundServiceType on services, and an alarm that survives a restart needs directBootAware. Both are newer than the SDK Ubuntu packages. Android finds
+    attributes by number, so the manifest is compiled with stand-ins (priority and multiprocess, used nowhere else) and their numbers are swapped for the real ones.
+    Android also expects each element's attributes in order of number, so a stand-in must come after every ordinary attribute on its element."""
     b = bytearray(data); pool = struct.unpack_from('<I', b, 12)[0]; ids = 8 + pool
     kind, _, size = struct.unpack_from('<HHI', b, ids); assert kind == 0x0180, 'no attribute table'
-    at = [i for i in range(ids + 8, ids + size, 4) if struct.unpack_from('<I', b, i)[0] == 0x0101001c]; assert len(at) == 1, at
-    struct.pack_into('<I', b, at[0], 0x01010599); return bytes(b)
+    for stand_in, real in ((0x0101001c, 0x01010599), (0x01010013, 0x01010505)):
+        at = [i for i in range(ids + 8, ids + size, 4) if struct.unpack_from('<I', b, i)[0] == stand_in]; assert len(at) == 1, (hex(stand_in), at)
+        struct.pack_into('<I', b, at[0], real)
+    return bytes(b)
 
 def android(beta=False):
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
@@ -78,7 +81,7 @@ def android(beta=False):
     with zipfile.ZipFile(tmp / 'raw.apk') as old, zipfile.ZipFile(tmp / 'new.apk', 'w') as new:
         for f in old.infolist():
             out = zipfile.ZipInfo(f.filename, (2009, 1, 1, 0, 0, 0)); out.compress_type = f.compress_type
-            new.writestr(out, service_type(old.read(f)) if f.filename == 'AndroidManifest.xml' else old.read(f))
+            new.writestr(out, newer_attributes(old.read(f)) if f.filename == 'AndroidManifest.xml' else old.read(f))
         new.write(tmp / 'classes.dex', 'classes.dex', zipfile.ZIP_DEFLATED)
     run('zipalign', '-f', '-p', '4', tmp / 'new.apk', tmp / 'aligned.apk')
     run('apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:servings', '--v4-signing-enabled', 'false', '--out', apk, tmp / 'aligned.apk')

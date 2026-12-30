@@ -2,16 +2,21 @@
 /* Recording a night: setup, the dark screen while it runs, and the morning after. Each stands alone, like the rest of ui-sleep.js. The logic is in core/record.js. */
 const near15 = m => Math.round(m / 15) * 15;
 const openRecorder = () => go({msg: '', sheets: [...ui.sheets.filter(s => s.kind !== 'sleeping'), {kind: 'sleeping', key: uid()}]});
-/** Start sleep: straight away, or setup the first time. */
+/** Start sleep: setup the first time, then the alarm, then the dark screen. */
 function startSleep() {
   if (!settings.sleepMic || !mayRecord()) return openSheet('sleeprec');
   if (recorderState().running) return openRecorder();
-  if (!startRecording()) return notice("Couldn't start recording. Your times can still be tracked");
-  openRecorder();
-  // The phone can still refuse a moment later.
-  setTimeout(() => { const st = recorderState(); if (st.start && !st.end && !st.running) { EXTRA.recorder.drop(); go({sheets: ui.sheets.filter(s => s.kind !== 'sleeping')}); notice("Couldn't start recording. Your times can still be tracked"); } }, 2500);
+  if (EXTRA.alarm) openSheet('bedtime'); else beginNight();
 }
-const wakeUp = () => { go({sheets: ui.sheets.filter(s => s.kind !== 'sleeping')}); finishRecording(); };
+/** The alarm is with Android by now, so whatever happens to the recording, it rings. */
+function beginNight() {
+  const failed = () => notice(`Couldn't start recording. ${alarmSet() ? `Your alarm is still set for ${alarmTime(alarmSet())}` : 'Your times can still be tracked'}`);
+  if (!startRecording()) return failed();
+  go({msg: '', sheets: [...ui.sheets.filter(s => !['sleeping', 'bedtime'].includes(s.kind)), {kind: 'sleeping', key: uid()}]});
+  // The phone can still refuse a moment later.
+  setTimeout(() => { const st = recorderState(); if (st.start && !st.end && !st.running) { EXTRA.recorder.drop(); go({sheets: ui.sheets.filter(s => s.kind !== 'sleeping')}); failed(); } }, 2500);
+}
+const wakeUp = () => { const at = alarmSet(); stopAlarm(); if (at) notice(`Your ${alarmTime(at)} alarm is off`); go({sheets: ui.sheets.filter(s => s.kind !== 'sleeping')}); finishRecording(); };
 recordNote = k => { const open = ui.sheets.filter(s => s.kind !== 'sleeping'); go({sheets: k ? [...open, {kind: 'nightview', k, key: uid()}] : open}); if (!k) notice("That was too short to count as a night, so it wasn't kept"); };
 window.onMic = () => { if (mayRecord() && ui.sheets.some(s => s.kind === 'sleeprec')) ui.micNo = false; else ui.micNo = true; redraw(); };
 
@@ -27,7 +32,7 @@ function RecordSetup() {
   if (!ok) return ui.micNo ? wrap('The microphone is off', html`<div class="card"><p>Lungebox can't record without the microphone. It can still track your times.</p></div><button class="btn main" style="margin-top:16px" onClick=${() => { ui.micNo = false; EXTRA.recorder.ask(); }}>Allow the microphone</button>`, justTimes) : wrap('Record your sleep', html`<${Working} text="Waiting for Android"/>`);
   return wrap('Set up your phone', html`<div class="card steps"><ol><li>Near your head, on the bedside table or the edge of the mattress.</li><li>Microphone end uncovered, not under the pillow.</li><li>Plugged in if you can.</li></ol></div>
     <${Hearing}/><p class="hint">A partner, pet, fan or music can make stages harder to work out. Your times will still be there.</p>
-    <button class="btn main" style="margin-top:16px" onClick=${() => { EXTRA.recorder.listen(false); saveSettings({sleepMic: true}); closeSheet(); startSleep(); }}>Start sleep</button><button class="more blue" onClick=${() => { saveSettings({sleepMic: true, ...(settings.sleepFrom ? {} : {sleepFrom: 'mic'})}); closeSheet(); notice('Ready. Tap Start sleep when you go to bed'); }}>I'll start it at bedtime</button>`);
+    <button class="btn main" style="margin-top:16px" onClick=${() => { EXTRA.recorder.listen(false); saveSettings({sleepMic: true}); closeSheet(); startSleep(); }}>${EXTRA.alarm ? 'Continue' : 'Start sleep'}</button><button class="more blue" onClick=${() => { saveSettings({sleepMic: true, ...(settings.sleepFrom ? {} : {sleepFrom: 'mic'})}); closeSheet(); notice('Ready. Tap Start sleep when you go to bed'); }}>I'll start it at bedtime</button>`);
 }
 /** Proof that it can hear, before a whole night depends on it. The bar is loudness over the quietest it has been. */
 function Hearing() {
@@ -47,14 +52,35 @@ function Hearing() {
   return html`<div class="card hearing"><div class="hear"><i style=${`transform:scaleX(${s.v.toFixed(2)})`}/></div><p role="status">${s.said || 'Listening'}</p></div>`;
 }
 
+/* ---------- the alarm ---------- */
+const alarmTime = t => clock(hhmm(new Date(t)));
+const alarmSays = () => { const at = alarmSet(); return at ? `Alarm ${settings.alarmMode === 'easy' ? 'by' : 'at'} ${alarmTime(at)}` : 'No alarm'; };
+/** Asked every night, opening on whatever was used last. */
+function Bedtime() {
+  const [mode, setMode] = useState(settings.alarmMode), [time, setTime] = useState(settings.alarmAt), at = nextAt(time), far = at - Date.now(), easy = mode === 'easy';
+  const start = () => { saveSettings({alarmMode: mode, alarmAt: time}); if (mode === 'none') stopAlarm(); else if (!setAlarm(at)) return notice("Android wouldn't set the alarm. Use your clock app tonight, or choose No alarm"); beginNight(); };
+  return html`<${Sheet} title="Start sleep" foot=${html`<button class="btn main" onClick=${start}>Start sleep</button>`}><${Seg} name="Alarm" items=${[['easy', 'Easy wake-up'], ['exact', 'Exact time'], ['none', 'No alarm']]} on=${mode} pick=${setMode}/>
+    ${mode === 'none' ? html`<p class="grey" style="margin-top:16px">Your sleep is still recorded. Nothing will wake you.</p>` : html`<div class="card tight" style="margin-top:12px"><${TimeStep} id="al" name=${easy ? 'Wake me by' : 'Wake me at'} v=${time} set=${v => v && setTime(v)} start="06:30"/></div>
+      <p class="grey" style="margin-top:12px">${easy ? `It rings from ${alarmTime(Math.max(Date.now(), at - settings.alarmWindow * MINUTE))}, when you seem closest to waking, and never later than ${alarmTime(at)}.` : `It rings at ${alarmTime(at)}, however deeply you're sleeping.`} That's ${sleepText(Math.max(1, Math.round(far / MINUTE)) / 60)} from now.</p>
+      ${alarmState().volume === 0 && html`<p class="hint warn" role="alert">Your phone's alarm volume is off, so the alarm would be silent. Turn it up first.</p>`}`}<//>`;
+}
+/** An alarm still to come after the recording has ended, so it can be turned off. */
+const AlarmLeft = () => { const at = alarmSet(); return at > 0 && !recorderState().running && html`<div class="card tight" style="margin-top:12px"><div class="f"><span class="l">Alarm set for ${alarmTime(at)}</span><button class="blue tb" onClick=${() => { stopAlarm(); redraw(); notice('Alarm off'); }}>Turn off</button></div></div>`; };
+function AlarmSettings() {
+  if (!EXTRA.alarm) return null;
+  const pick = (name, key, items) => html`<div class="f"><span class="l">${name}</span></div><div style="padding:0 0 12px"><${Seg} name=${name} items=${items.map(m => [m, `${m} min`])} on=${settings[key]} pick=${v => saveSettings({[key]: v})}/></div>`;
+  return html`<h2>Alarm</h2><div class="card tight">${pick('Easy wake-up can ring this much early', 'alarmWindow', [15, 30, 45])}${pick('Snooze', 'alarmSnooze', [5, 9, 15])}<${Check} id="aq" name="Start quiet" about="Gets louder over a minute" on=${settings.alarmQuiet} set=${alarmQuiet => saveSettings({alarmQuiet})}/><${Check} id="av" name="Vibrate" on=${settings.alarmVibrate} set=${alarmVibrate => saveSettings({alarmVibrate})}/></div>
+    ${!alarmSet() && html`<button class="btn" style="margin-top:10px" onClick=${() => notice(setAlarm(Date.now() + 15000, 0) ? 'Rings in 15 seconds. Lock your phone to try it' : "Android wouldn't set the alarm")}>Try the alarm</button>`}<p class="hint">It uses your phone's alarm sound and alarm volume. It still rings if recording stops or your phone restarts, but not if your phone is off.</p>`;
+}
+
 /* ---------- the dark screen ---------- */
 function Sleeping() {
   const [now, setNow] = useState(Date.now()), [hold, setHold] = useState(false), timer = useRef(null), st = recorderState(), early = now - st.start < REC.undo;
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 5000); return () => { clearInterval(t); clearTimeout(timer.current); }; }, []);
   const down = () => { setHold(true); timer.current = setTimeout(wakeUp, 1000); }, up = () => { setHold(false); clearTimeout(timer.current); };
   const low = st.battery < REC.low && !st.charging;
-  return html`<div class="sheet sleeping"><main><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. You can lock your phone' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${low && html`<p>Battery is at ${st.battery}%. Plug in if you can</p>`}</main>
-    <div class="foot">${early ? html`<button class="btn" onClick=${() => { cancelRecording(); closeSheet(); notice('Recording cancelled'); }}>Cancel</button>`
+  return html`<div class="sheet sleeping"><main><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. You can lock your phone' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${EXTRA.alarm && html`<p>${alarmSays()}</p>`}${low && html`<p>Battery is at ${st.battery}%. Plug in if you can</p>`}</main>
+    <div class="foot">${early ? html`<button class="btn" onClick=${() => { cancelRecording(); stopAlarm(); closeSheet(); notice('Recording cancelled'); }}>Cancel</button>`
       // A screen reader sends a click with no pointer behind it, which counts as meaning it.
       : html`<button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && wakeUp()}><i/><span>${hold ? 'Keep holding' : "I'm awake"}</span></button><small>Hold for a second</small>`}</div></div>`;
 }
@@ -104,7 +130,7 @@ function NightView({s: {k}}) {
   return html`<${Sheet} title=${k === today() ? 'Last night' : `Night before ${dayWord(k)}`}><p class="bignight">${nightHours(n).replace(/^a/, 'A')}</p><div class="nighttimes"><span class="grey">${nightLine(n)}</span><button class="blue" onClick=${() => openSheet('night', {k})}>Fix the times</button></div>
     ${s.why === 'used' && n.by === 'sound' && html`<p class="grey">Stopped for you when you picked up your phone.</p>`}${s.why === 'lost' && html`<p class="grey">Recording stopped at ${clock(hhmm(new Date(s.end)))}, because the phone turned off or Android closed the app.</p>`}
     ${s.line ? html`<${StageLine} sound=${s}/><p class="grey" style="margin-top:12px">Stages are estimated from sound and are often wrong for part of the night. Look at the pattern over a few weeks, not one night.</p>` : html`<div class="card" style="margin-top:14px"><b>Times only</b><p class="grey" style="margin-top:4px">${WHY_NOT[s.say] || WHY_NOT.noise}</p></div>`}
-    ${first && html`<p class="grey" style="margin-top:10px">Your alarm still comes from your clock app.</p>`}
+    <${AlarmLeft}/>${first && !EXTRA.alarm && html`<p class="grey" style="margin-top:10px">Your alarm still comes from your clock app.</p>`}
     ${st.end === s.end && html`<h2>While this is being tested</h2><p class="grey">The night used ${Math.max(0, st.used)}% of your battery${st.charging ? ', though it may have been plugged in' : ''}. You can save the loudness numbers behind this night. They hold no sound.</p><button class="btn" style="margin-top:10px" onClick=${() => Native.exportFile(`lungebox-night-${k}.bin`, 'application/octet-stream', EXTRA.recorder.read())}>Save the numbers</button>`}<//>`;
 }
 /** The person's own usual minutes, once there are seven nights with clear stages. */

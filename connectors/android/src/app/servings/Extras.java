@@ -22,6 +22,7 @@ final class Extras {
         web.addJavascriptInterface(new WidgetBridge(), "NativeWidgets");
         web.addJavascriptInterface(new SleepBridge(), "NativeSleep");
         web.addJavascriptInterface(new RecorderBridge(), "NativeRecorder");
+        web.addJavascriptInterface(new AlarmBridge(), "NativeAlarm");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
     }
 
@@ -83,6 +84,11 @@ final class Extras {
         @JavascriptInterface public String read() { return SleepRecorder.read(app); }
         @JavascriptInterface public void listen(boolean on) { SleepRecorder.listen(app, on); }
         @JavascriptInterface public double level() { return SleepRecorder.level(); }
+    }
+
+    final class AlarmBridge {
+        @JavascriptInterface public boolean set(String json) { return Alarm.set(app, json); }
+        @JavascriptInterface public String state() { return Alarm.state(app); }
     }
 
     final class HealthBridge {
