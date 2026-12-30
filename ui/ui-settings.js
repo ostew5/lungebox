@@ -46,6 +46,7 @@ function Settings({s = {}}) {
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}
     <div class="card tight" style="margin-top:28px"><button class="f lk" onClick=${() => openSheet('facts')}><span class="l">Safety and accuracy</span><${Icon} n="next" s=${18}/></button></div>
     <p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
+    <p class="hint">Some movements and all gym machines are adapted from work by Mustafa Cihat Aykaş and devteamdrew (MIT licence).</p>
     <p class="hint">Lungebox ${window.APP_VERSION || ''}</p><p class="hint">How John and Jane's shoulders move is worked out from muscle studies by Ruslan Gadzhiev (CC Attribution).</p><//>`;
 }
 

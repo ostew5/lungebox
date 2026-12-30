@@ -110,7 +110,7 @@ function solve(R, J, opts = {}) {
   const put = (b, q, h) => { const i = R.id(b); Q[i] = q; H[i] = h || add(H[R.parent[i]], qrot(Q[R.parent[i]], sub(R.J[i], R.J[R.parent[i]]))); };
   const qh = basis(J.lowUp, J.low), qc = basis(J.up, J.front), mid = mul(add(R.side.L.hip, R.side.R.hip), 0.5), hipMid = sc(mul(add(S[0].hip, S[1].hip), 0.5));
   put('hips', qh, add(hipMid, qrot(qh, sub(R.at('hips'), mid)))); put('spine1', qslerp(qh, qc, 0.5)); put('chest', qc);
-  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0]), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), (opts.brace ? 0.1 : 0.6) * lv); }
+  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), opts.lookUp || (Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0])), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), (opts.brace ? 0.1 : 0.6) * lv); }
   if (opts.tilt) hq = qmul(hq, qaxis([0, 0, 1], opts.tilt));
   put('neck', qslerp(qc, hq, 0.45)); put('head', hq);
   for (const j of S) {
@@ -279,9 +279,11 @@ const PICK = 'precision highp float;varying vec2 vU;varying float vC;uniform flo
 const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;void main(){g=box.xy+p*box.zw;gl_Position=VP*vec4(g.x,0.,g.y,1.);}';
 const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
 
-const GEAR_V = 'attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;varying vec3 vN,vP;varying float vK;void main(){vP=aP*K;vN=aN.xyz;vK=aN.w;gl_Position=VP*vec4(vP,1.);}';
-const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);vec3 c=vK<.5?c0:vK<1.5?c1:c2;float m=vK<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
-  float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;gl_FragColor=vec4(sqrt(max(o,0.)),1.);}`;
+const GEAR_V = 'attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;uniform mat3 R;uniform vec3 T;varying vec3 vN,vP;varying float vK;void main(){vP=(R*aP+T)*K;vN=R*aN.xyz;vK=aN.w;gl_Position=VP*vec4(vP,1.);}';
+const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;uniform vec4 fade;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);vec3 c=vK<.5?c0:vK<1.5?c1:c2;float m=vK<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
+  float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;
+  // a machine part between the eye and the body turns see through, so the working muscle is never hidden
+  vec3 e=normalize(eye-fade.xyz),d=vP-fade.xyz;float ahead=dot(d,e);vec3 side=d-ahead*e;side.y*=.55;float a=1.-fade.w*.82*smoothstep(-.02,.14,ahead)*(1.-smoothstep(.22,.5,length(side)));gl_FragColor=vec4(sqrt(max(o,0.)),a);}`;
 /** Turns gearShapes' list into one triangle list: rods as round-ended cylinders, discs with a softened edge, boxes with rounded edges. */
 const CIRCLE = n => Array.from({length: n + 1}, (_, i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)]), C10 = CIRCLE(12), C28 = CIRCLE(36);
 const BOX = (() => { const o = [], T = [-1, -0.999, 0.999, 1]; for (let f = 0; f < 6; f++) { const a = f >> 1, s = f & 1 ? 1 : -1, b = (a + 1) % 3, c = (a + 2) % 3; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => { const p = [0, 0, 0], n = [0, 0, 0]; p[a] = s; p[b] = u < 2 ? -1 : 1; p[c] = v < 2 ? -1 : 1; n[a] = s; n[b] = u === 0 ? -1 : u === 3 ? 1 : 0; n[c] = v === 0 ? -1 : v === 3 ? 1 : 0; const l = Math.hypot(...n); return {p, n: n.map(x => x / l)}; }), t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) o.push(q[k]); } } return o; })();
@@ -324,7 +326,7 @@ async function create(canvas, opt = {}) {
   const only = n => { for (let i = 0; i < 7; i++) i < n ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i); };
   const quad = (p, tg, list) => { gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, tg.f); gl.viewport(0, 0, tg.s, tg.s); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); bind(p, list); only(1); gl.bindBuffer(gl.ARRAY_BUFFER, B.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tg.t); gl.generateMipmap(gl.TEXTURE_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
   const [shade, tone, ids] = await Promise.all([load('shade', DATA.shade), load('tone', DATA.tone), load('ids', DATA.ids)]), maps = {}, rigs = {}, lev = target(512), valT = tex(gl.NEAREST, gl.NEAREST), vals = new Uint8Array(32), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  const st = {body: opt.body || 'male', pal: null, cam: null, dq: new Float32Array(BONES * 8), dirty: true, pulse: 0, pose: null, shadow: opt.shadow !== false, k: 1, split: 0, gear: 0, gearBuf: null};
+  const st = {body: opt.body || 'male', pal: null, cam: null, dq: new Float32Array(BONES * 8), dirty: true, pulse: 0, pose: null, shadow: opt.shadow !== false, k: 1, split: 0, gear: 0, gearBuf: null, machine: null, machineBufs: new Map()};
   async function need(b) {
     if (maps[b]) return; const g = U.bodies[b], [x, y] = await Promise.all([load(b + 'x', DATA[b].nx), load(b + 'y', DATA[b].ny)]), m = target(1024); quad(join, m, [['a', x], ['b', y], ['c', shade], ['d', tone]]); gl.deleteTexture(x); gl.deleteTexture(y);
     if (aniso) { gl.bindTexture(gl.TEXTURE_2D, m.t); gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); }
@@ -340,6 +342,9 @@ async function create(canvas, opt = {}) {
     /** 0 to 1: how shortened the working muscles are. */
     setFirm(v) { st.firm = 0.3 * clamp(+v || 0, 0, 1); return api; },
     setSplit(v) { st.split = clamp(+v || 0, 0, 1); return api; },
+    /** The machine an imported movement stands among, or null. {still, moving: [{data, key, r, t}], at: the middle of the body}. Each is triangles as
+     *  gearMesh gives them, kept by its key; r (3 by 3, by columns) and t move one. One draw call each. */
+    setMachine(m) { st.machine = m || null; return api; },
     setGear(list) { st.gear = 0; if (list && list.length) { const m = gearMesh(list); st.gearBuf = st.gearBuf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.bufferData(gl.ARRAY_BUFFER, m, gl.DYNAMIC_DRAW); st.gear = m.length / 7; } return api; },
     /** null: the body is scaled so it fits the pose's metres (use this with gear). A number: that scale instead, 1 is the body's own height. */
     setSize(s) { st.size = s; if (st.pose) st.k = s || st.pose.k; return api; },
@@ -370,8 +375,9 @@ async function create(canvas, opt = {}) {
     }
     gl.enable(gl.DEPTH_TEST);
     const lights = q => { const m3 = (n, c) => gl.uniform3fv(q.u(n), c.map(v => v * v)); gl.uniform3fv(q.u('eye'), V.E); gl.uniform3fv(q.u('L'), L); m3('cS', P.sky); m3('cG', P.ground); m3('cR', P.rim); return m3; };
+    const still = () => { gl.uniformMatrix3fv(gearP.u('R'), false, [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.uniform3f(gearP.u('T'), 0, 0, 0); };
     if (!pick && st.gear && !cut) {
-      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
+      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); still(); gl.uniform4f(gearP.u('fade'), 0, 0, 0, 0); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
     }
     gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = geo[st.body];
     [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 2, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
@@ -380,9 +386,19 @@ async function create(canvas, opt = {}) {
     else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); gl.uniform1f(p.u('firm'), st.firm || 0); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
     for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
+    if (!pick && st.machine && !cut) { // after the body, so what's in front of it can be seen through
+      const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
+      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
+      for (const part of [M.still, ...M.moving]) {
+        if (!part || !part.data.length) continue; let buf = st.machineBufs.get(part.key);
+        if (!buf) { buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, part.data, gl.STATIC_DRAW); st.machineBufs.set(part.key, buf); if (st.machineBufs.size > 24) { const [old, b] = st.machineBufs.entries().next().value; st.machineBufs.delete(old); gl.deleteBuffer(b); } } else gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix3fv(gearP.u('R'), false, part.r || [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.uniform3fv(gearP.u('T'), part.t || [0, 0, 0]); gl.drawArrays(gl.TRIANGLES, 0, part.data.length / 7);
+      }
+      gl.disable(gl.BLEND);
+    }
   }
   api.setPalette(opt.palette || 'app').setCamera({}).setLevels({}).setPose(poses.relaxed(0)); return api;
 }
-root.LungeBody = {create, GROUPS, PALETTES, poses, solve, rig, hands, SPLIT};
+root.LungeBody = {create, GROUPS, PALETTES, poses, solve, rig, hands, unpack, SPLIT};
 if (typeof module !== 'undefined') module.exports = root.LungeBody;
 })(typeof window !== 'undefined' ? window : globalThis);

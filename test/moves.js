@@ -5,7 +5,7 @@ for(const m in P.MOVES){const sp=P.cleanSpec({movement:m,load:'none',main:['Ches
  if(t!==.5)for(const s of J.side)for(const[k,e,tol]of[['hw','hand',.03],['f','foot',.02]]){const v=(s.x<0&&w[k+'2'])||w[k];if(k==='f'&&w.th)continue; // a leg given by its angles has no spot to hit
 if(v)A(P.VEC.len(P.VEC.sub(s[e],[v[0]*s.x,v[1],v[2]]))<=tol,`${e} misses in ${m}`)}
  for(const q of b)A(Math.min(q.a[1]-q.ra,q.b[1]-q.rb)>-.035,m+' goes through the floor');}}
-const of=(name,equipment,muscle)=>P.matchSpec({name,equipment,muscle}),lib=LIBRARY.map(e=>of(e.name,e.equip,e.muscle));A(lib.filter(Boolean).length>=126);
+const of=(name,equipment,muscle)=>P.drawnSpec({name,equipment,muscle}),lib=LIBRARY.map(e=>of(e.name,e.equip,e.muscle));A(lib.filter(Boolean).length>=126);
 A.equal(of('Bench Press (Barbell)','Barbell','Chest').movement,'bench_press');A.equal(of('Seated Leg Curl (Machine)','Machine','Hamstrings').movement,'seated_leg_curl');A.equal(of('Running','None','Cardio'),null);
 A.equal(of('Bicep Curl (Machine)','Machine','Biceps').movement,'preacher_curl');A.equal(of('Seated Row (Machine)','Machine','Upper back').movement,'machine_row');A.equal(of('Seated Cable Row - V Grip (Cable)','Cable','Upper back').movement,'seated_row');
 A.equal(P.cleanSpec({movement:'seated_row',load:'handles'}).movement,'machine_row','an answer saved before the row machine had its own movement');A.equal(P.cleanSpec({movement:'curl',load:'handles'}).movement,'preacher_curl');
