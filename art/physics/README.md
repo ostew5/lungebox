@@ -96,3 +96,13 @@ guess would push one muscle more than 2.5 mm deeper into another. On the process
 On the RTX 4070 (1,035 s for six poses, 172 s each) five of six poses settled at 60, 120 and 150 degrees, relaxed and at full effort,
 to 0.5% or better (before: 18% to 1,463% left when flexed). At 120 degrees flexed the slack biceps kept 2.8%, about 0.4 N, because it ran
 into the limit of 60 steps, which is now 150 while tensing (not rerun yet).
+
+## Every muscle: `lineup.py`
+
+    REF=../bodies/ref python lineup.py muscles.npz skeleton.npz fitted.npz
+    python drawset.py fitted.npz fitted.png
+
+Carries a whole anatomy set over to our skeleton. 57 of its bones are matched to ours one by one, then everything between them follows
+smoothly. For BodyParts3D the bones end 0.5 to 7 mm off on average. Its muscles are those of a leaner man: biceps 230 cm3 and deltoid
+362 cm3 against 438 and 535 in the model used so far, surfaces 6 to 12 mm apart where both have the muscle. Missing from it: lats, front
+abs, the two inner layers of the belly wall, quadratus lumborum, multifidus, jaw and most face muscles.
