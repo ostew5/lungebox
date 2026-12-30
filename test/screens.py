@@ -205,7 +205,8 @@ async def main():
       if await asked_(q)>n0: break
       await q.wait_for_timeout(50)
     r=await q.evaluate('calls.filter(c=>c[1]&&c[1].url).at(-1)'); await q.evaluate("i=>onApi(i,0,'offline')",r[0]); await q.wait_for_timeout(150); assert (await J(q,'gear'))['list'][1]['poseWait']; assert await q.is_visible("text=/offline/")
-    n0=await asked_(q); await q.evaluate('onOnline()'); await respond(q,picked,n0); await q.wait_for_selector('text=Looks right'); assert not (await J(q,'gear'))['list'][1].get('poseWait')
+    n0=await asked_(q); await q.evaluate('onOnline()'); await respond(q,{**picked,'question':'Do you face the weights?'},n0); await q.wait_for_selector('text=Looks right'); assert not (await J(q,'gear'))['list'][1].get('poseWait')
+    assert await q.is_visible('text=Do you face the weights?') and await q.is_visible("[aria-label=\"What's wrong\"]") and await q.is_visible('button:has-text("Answer")'); await shot(q,'mv8',760,False)
     await q.evaluate("go({sheets:[]});openSheet('exercise',{name:'Treadmill'})"); await q.wait_for_timeout(60); assert not await q.locator('.figure').count() and not await q.is_visible('text=Make an animation')
     # a second photo, of the whole machine, from the edit screen
     await q.evaluate("go({sheets:[]});openSheet('editgear',{id:'Iso'})"); await q.wait_for_timeout(100); await shot(q,'mv7',1200); await q.click('text=Photograph the whole machine'); c=await q.evaluate("calls.filter(c=>c[0]==='compose').at(-1)"); assert c[1]=='The whole machine' and c[5]=='Next',c
