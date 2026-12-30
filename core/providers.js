@@ -23,6 +23,8 @@ function checkUrl(text) {
 }
 
 const photoData = id => `photo-base64:${id}`, photoUrl = id => `photo-dataurl:${id}`; // the platform swaps these for the picture
+/* A picture drawn here (core/newmove.js) comes as its own JPEG, in data, and needs no swapping. */
+const jpegData = b => b.data || photoData(b.id), jpegUrl = b => (b.data ? `data:image/jpeg;base64,${b.data}` : photoUrl(b.id));
 const textOf = c => (typeof c === 'string' ? c : c.filter(b => b.type === 'text').map(b => b.text).join('\n'));
 const wantsSearch = body => (body.tools || []).some(t => t.name === 'web_search');
 const inWords = body => `${body.system}\n\nAnswer with one JSON object and nothing else: no explanation, no code fences. It must match this JSON Schema:\n${JSON.stringify(body.output_config.format.schema)}`;
@@ -31,14 +33,14 @@ const inWords = body => `${body.system}\n\nAnswer with one JSON object and nothi
 const FORMATS = {
   messages: {
     path: ep => (/\/v1$/.test(ep.url) ? '/messages' : '/v1/messages'), models: ep => (/\/v1$/.test(ep.url) ? '/models?limit=1000' : '/v1/models?limit=1000'), headers: {'anthropic-version': '2026-10-21'},
-    ask: (body, ep, plain) => { const {output_config, system, ...rest} = body; return {...rest, system: plain ? inWords(body) : system, ...(plain ? {} : {output_config}), messages: body.messages.map(m => ({...m, content: Array.isArray(m.content) ? m.content.map(b => (b.type === 'photo' ? {type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: photoData(b.id)}} : b)) : m.content}))}; },
+    ask: (body, ep, plain) => { const {output_config, system, ...rest} = body; return {...rest, system: plain ? inWords(body) : system, ...(plain ? {} : {output_config}), messages: body.messages.map(m => ({...m, content: Array.isArray(m.content) ? m.content.map(b => (b.type === 'photo' ? {type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: jpegData(b)}} : b)) : m.content}))}; },
     read: r => r,
     list: r => (r.data || []).map(m => ({id: m.id, name: m.display_name || m.id})),
   },
   responses: {
     path: () => '/responses', models: () => '/models', headers: {},
     ask: (body, ep, plain) => ({model: body.model, max_output_tokens: body.max_tokens, store: false, instructions: plain ? inWords(body) : body.system,
-      input: body.messages.map(m => ({role: m.role, content: m.role === 'assistant' ? textOf(m.content) : m.content.map(b => (b.type === 'photo' ? {type: 'input_image', image_url: photoUrl(b.id), detail: 'high'} : {type: 'input_text', text: b.text}))})),
+      input: body.messages.map(m => ({role: m.role, content: m.role === 'assistant' ? textOf(m.content) : m.content.map(b => (b.type === 'photo' ? {type: 'input_image', image_url: jpegUrl(b), detail: 'high'} : {type: 'input_text', text: b.text}))})),
       ...(plain ? {} : {text: {format: {type: 'json_schema', name: 'answer', strict: true, schema: body.output_config.format.schema}}}),
       ...(wantsSearch(body) ? {tools: [{type: 'web_search'}], include: ['web_search_call.action.sources']} : {})}),
     read: r => {
@@ -51,7 +53,7 @@ const FORMATS = {
   gemini: {
     path: (ep, body) => `/models/${encodeURIComponent(body.model.replace(/^models\//, ''))}:generateContent`, models: () => '/models?pageSize=1000', headers: {},
     ask: (body, ep, plain) => ({systemInstruction: {parts: [{text: plain ? inWords(body) : body.system}]},
-      contents: body.messages.map(m => ({role: m.role === 'assistant' ? 'model' : 'user', parts: m.role === 'assistant' ? [{text: textOf(m.content)}] : m.content.map(b => (b.type === 'photo' ? {inlineData: {mimeType: 'image/jpeg', data: photoData(b.id)}} : {text: b.text}))})),
+      contents: body.messages.map(m => ({role: m.role === 'assistant' ? 'model' : 'user', parts: m.role === 'assistant' ? [{text: textOf(m.content)}] : m.content.map(b => (b.type === 'photo' ? {inlineData: {mimeType: 'image/jpeg', data: jpegData(b)}} : {text: b.text}))})),
       generationConfig: {maxOutputTokens: body.max_tokens, ...(plain ? {} : {responseMimeType: 'application/json', responseJsonSchema: body.output_config.format.schema})},
       ...(wantsSearch(body) ? {tools: [{googleSearch: {}}]} : {})}),
     read: r => {
@@ -63,7 +65,7 @@ const FORMATS = {
   chat: {
     path: () => '/chat/completions', models: () => '/models', headers: {},
     ask: (body, ep, plain) => ({model: body.model, max_tokens: body.max_tokens, stream: false,
-      messages: [{role: 'system', content: plain ? inWords(body) : body.system}, ...body.messages.map(m => ({role: m.role, content: m.role === 'assistant' ? textOf(m.content) : m.content.some(b => b.type === 'photo') ? m.content.map(b => (b.type === 'photo' ? {type: 'image_url', image_url: {url: photoUrl(b.id)}} : {type: 'text', text: b.text})) : textOf(m.content)}))],
+      messages: [{role: 'system', content: plain ? inWords(body) : body.system}, ...body.messages.map(m => ({role: m.role, content: m.role === 'assistant' ? textOf(m.content) : m.content.some(b => b.type === 'photo') ? m.content.map(b => (b.type === 'photo' ? {type: 'image_url', image_url: {url: jpegUrl(b)}} : {type: 'text', text: b.text})) : textOf(m.content)}))],
       ...(plain ? {} : {response_format: {type: 'json_schema', json_schema: {name: 'answer', strict: true, schema: body.output_config.format.schema}}}),
       ...(wantsSearch(body) ? {tools: [{type: 'openrouter:web_search'}]} : {}), ...(ep.type === 'openrouter' && !plain ? {provider: {require_parameters: true}} : {})}),
     read: r => {

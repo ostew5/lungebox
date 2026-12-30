@@ -110,7 +110,7 @@ h3{font-size:16px;font-weight:600}
 .after{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.after p{display:flex;justify-content:space-between;gap:12px;margin-top:4px}
 .more{min-height:44px;margin-top:4px}
 .item .f input:not([type=checkbox]){background:var(--raise)}
-.hint.warn{color:var(--warn)}
+.hint.warn{color:var(--warn)}.aimade{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-right:4px;color:#fff;font-weight:600;font-size:12px}
 .fatask{margin:0 -16px;padding:0 16px 18px}.item+.fatask,.photos+.fatask{margin-top:16px}.fatask p{margin-bottom:10px}
 .weigh{display:flex;align-items:center;gap:10px;margin-top:12px}.weigh .l{flex:1;min-width:0}.weigh small{display:block;color:var(--grey);font-size:14px}.weigh small.warn{color:var(--warn)}
 .weigh input{width:76px;height:44px;border-radius:10px;background:var(--raise);text-align:center;flex:none}.weigh .pill{flex:none}.weigh .pill:disabled{color:#8e8e93}

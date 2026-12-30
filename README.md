@@ -26,6 +26,9 @@ There is no server. Everything stays on your device, and photos go straight to y
       reps.js             training goals with their research, and a model that learns your rep ranges
       next.js             what to do next in a session
       moves.js            the animated movements, which one an exercise is, and how to do each
+      newmove.js          a movement for an exercise nothing matches: made from the nearest one, or new, as joint angles
+      checks.js           what a movement has to pass, used by the tests and by the phone
+      clips.js            imported movements and machines, loaded from motion/ when a figure needs them; clip-match.js picks one
       gear.js             what a machine or typed exercise is, which muscles it starts on, and a first session
       place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
@@ -88,9 +91,13 @@ The app was called Servings, then Forkcast. The Android package is still `app.se
 
 `core/reps.js` is a second, smaller model for rep ranges. Each exercise has its own estimate that starts at the goal's range, moves fast for a few sessions, then settles. Two odd sessions in a row wake it up again. It also sorts exercises into heavier and lighter styles when they clearly differ.
 
-AI does two small jobs: reading a machine's sticker (or placing an exercise the library doesn't have), and naming the columns of an unknown app's export. Matching, muscle shares, conversion and suggestions are all plain code.
+AI does a few small jobs: reading a machine's sticker (or placing an exercise the library doesn't have), working out how an unmatched exercise moves, and naming the columns of an unknown app's export. Muscle shares, conversion and suggestions are all plain code.
 
 Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` simulates lifters with a known truth to check changes against. If the model does worse than repeating your last weights on your own data, the app stops using it.
+
+## Imported movements
+
+`motion/` holds movements and machines converted from [talktofit-3d-exercises](https://github.com/cihataykas/talktofit-3d-exercises) (MIT; machines from gym3d, MIT), both licences beside them. Make them again with `tools/motion/convert.py`, then `settle.js` (sits the body on seats and pads), then `fit.js` (small corrections; lists what still fails in `left-out.txt` and our own movement is used).
 
 ## Changes
 

@@ -3,13 +3,14 @@
 import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent; dist = root / 'dist'
 VERSION = json.loads((root / 'version.json').read_text())
-SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'moves.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js', 'pick.js',
-           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
+SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js', 'pick.js',
+           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['person.js', 'app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 
 def shared(out):
     shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
     for f in SHARED: shutil.copy(next(p for p in (root / 'core' / f, root / 'ui' / f) if p.exists()), out)
+    shutil.copytree(root / 'motion', out / 'motion')   # imported movements and machines, each loaded when a figure needs it
     p = out / 'connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{VERSION['name']}';\n")
 
 def web():
@@ -29,10 +30,12 @@ def web():
     for n, s, i in (('icon-180.png', 180, 1.35), ('icon-192.png', 192, 1.35), ('icon-512.png', 512, 1.35), ('icon-maskable.png', 512, 1.1)): icon(n, s, i)
     files = ['./'] + sorted(f.name for f in out.iterdir() if f.suffix in ('.js', '.css', '.woff2', '.webmanifest', '.png', '.mp3'))
     sw, h = (src / 'sw.src.js').read_text(), hashlib.sha256()
-    for f in sorted(out.iterdir()): h.update(f.read_bytes())
+    files += sorted(f.relative_to(out).as_posix() for f in (out / 'motion').rglob('*.js'))
+    for f in sorted(out.rglob('*')):
+        if f.is_file(): h.update(f.read_bytes())
     h.update(sw.encode())
     (out / 'sw.js').write_text(sw.replace('__HASH__', h.hexdigest()[:12]).replace('__FILES__', json.dumps(files)))
-    print('web', VERSION['name'], sum(f.stat().st_size for f in out.iterdir()) // 1024, 'KB')
+    print('web', VERSION['name'], sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) // 1024, 'KB')
 
 def service_type(data):
     """Android 14 needs foregroundServiceType on the workout service, an attribute newer than the SDK Ubuntu packages. Android finds attributes by
