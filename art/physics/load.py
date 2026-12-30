@@ -1,8 +1,11 @@
 import numpy as np,scipy.sparse as s,scipy.sparse.csgraph as g,glob,os
 U=0.11 # metres per model unit
+HERE=os.path.dirname(os.path.abspath(__file__))
 def parts():
+    ref=glob.glob(os.path.join(os.environ.get('REF',os.path.join(HERE,'../bodies/ref')),'src_m','*.OBJ'))
+    if not ref: d=np.load(os.path.join(HERE,'data','arm.npz'));return lambda c:(d[f'v{c}'],d[f'f{c}'])   # just the arm, so other computers don't need the whole model
     V=[];F=[]
-    for l in open(glob.glob(os.path.join(os.environ.get('REF',os.path.join(os.path.dirname(os.path.abspath(__file__)),'../bodies/ref')),'src_m','*.OBJ'))[0],errors='ignore'):
+    for l in open(ref[0],errors='ignore'):
         if l.startswith('v '): V.append([float(x) for x in l.split()[1:4]])
         elif l.startswith('f '):
             i=[int(t.split('/')[0]) for t in l.split()[1:]]

@@ -21,9 +21,9 @@ class Batch:
         return o
     def pieces(s,x,act,hess):
         m=s.m;act=act.view(-1,1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
-        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);ke=.03*m.KAP
-        ex=torch.exp((5*d).clamp(max=8));u=(l*m.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/m.S0,l-1/m.S0);te=s.ten;mt=1-te
-        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-d))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
+        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-m.SL).clamp(min=0);ke=.03*m.KAP
+        ex=torch.exp((5*dm).clamp(max=8));u=(l*m.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/m.S0,l-1/m.S0);te=s.ten;mt=1-te
+        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
         gap=torch.stack([s.lin(q[0],x[b],q[2]) for b,q in enumerate(s.sdf)]);gap=(gap-s.off).clamp(max=0)
         E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+(s.kc*gap**2/2).sum(1);E=torch.where(ok,E,torch.inf)
         if not hess: return E
@@ -34,7 +34,7 @@ class Batch:
         G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+(s.kc*gap)[...,None]*nn
         c9,f9=C.flatten(2),F.flatten(2);O=lambda q,r:q[...,:,None]*r[...,None,:]
         h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v(ke*(1-lj)/J**2)*O(c9,c9)
-        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(d>0)+act*m.SIG*torch.where(low,-2*u*f_*m.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
+        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*m.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
         h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);w,Q=torch.linalg.eigh(h);s.H=torch.einsum('Zeij,Zej,Zekj->Zeik',Q,w.clamp(min=1.),Q).reshape(s.B,s.M,3,3,3,3)*s.vol.view(1,-1,1,1,1,1)
         s.C=C*v(s.vol);s.cn=nn*(s.kc*(gap<0))[...,None];s.nn=nn
         # preconditioner: each point's own 3x3 block

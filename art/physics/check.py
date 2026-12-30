@@ -1,7 +1,7 @@
 """Does the graphics card give the same shapes as the processor, and how fast? Sizes to try: python check.py 2 16 64"""
 import os,sys,time,types,numpy as np,torch
 os.chdir(os.path.dirname(os.path.abspath(__file__)));from gpu import *
-sizes=[int(q) for q in sys.argv[1:]] or [2,16,64];d=np.load('check.npz');m=types.ModuleType('biceps');m.NAME='biceps';sys.argv=['x'];exec(open('muscle.py').read(),m.__dict__)
+sizes=[int(q) for q in sys.argv[1:]] or [2,16,64];d=np.load('data/check.npz');m=types.ModuleType('biceps');m.NAME='biceps';m.NEAR=('brachialis',);sys.argv=['x'];exec(open('muscle.py').read(),m.__dict__)
 assert m.X.shape==d['X'].shape and np.allclose(m.X,d['X'],atol=1e-6),'the mesh came out different on this computer, so shapes cannot be compared'
 sd=[]
 for a in (0,90): m.set_obs((d[f'n{a}'],d['nf']));sd.append((m.sdf,m.dg,m.lo))

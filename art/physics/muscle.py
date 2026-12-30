@@ -1,13 +1,16 @@
-"""One muscle on its bones: finite elements solved to balance with Newton's method."""
+"""One muscle on its bones: finite elements solved to balance with Newton's method.
+NAME picks it: biceps, brachialis or triceps (its three heads as one body)."""
 from scipy.special import erf
 import pypardiso,sys,time,json,numpy as np,trimesh,tetgen,scipy.sparse as sp,scipy.sparse.linalg as sl
 from scipy.ndimage import gaussian_filter,distance_transform_edt,map_coordinates
 from skimage.measure import marching_cubes
 from load import parts
-get=parts();hum=get(339);NAME=globals().get('NAME','biceps');v,f=get({'biceps':139,'brachialis':141}[NAME]);NB=get({'biceps':141,'brachialis':139}[NAME])
+get=parts();hum=get(339);NAME=globals().get('NAME','biceps');PART={'biceps':[139],'brachialis':[141],'triceps':[145,146,147]};HEADS=[get(q) for q in PART[NAME]];NEAR=globals().get('NEAR',tuple(PART));NB=[get(q) for n in NEAR if n!=NAME for q in PART[n]];ulna=get(238);scap=get(335)
 HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX);SHO=np.array([.165,.525,-.03])
 ELB=np.array([.255,.243,-.025]);AX=np.cross(HAX,[0,0,1.]);AX/=np.linalg.norm(AX)
-DN=2.5;SIG=3e5;KAP=2e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;VERB='-v' in sys.argv
+DN=2.5;SIG=3e5;KAP=2e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;PEN=.18;VERB='-v' in sys.argv
+SL=1.   # fibres go slack below this stretch
+if NAME=='triceps': S0,SL,MU_M=.8,1.25,5e3   # drawn with a straight elbow, where it is at its shortest: 2 cm leverage and 10 cm fibres put 120 degrees about 40% longer
 def grid(meshes,r,pad=8):
     P=np.concatenate([m[0] for m in meshes]);lo=P.min(0)-pad*r;n=np.ceil((P.max(0)+pad*r-lo)/r).astype(int);occ=np.zeros(n,bool)
     for vv,ff in meshes:   # winding along x, per solid, so overlapping surfaces count as filled
@@ -18,7 +21,7 @@ def grid(meshes,r,pad=8):
         np.add.at(w,(ix,yz[ri,0],yz[ri,1]),-np.sign(m.face_normals[ti,0]).astype(int));occ|=np.cumsum(w,0)[:-1]>0
     return occ,lo
 def mesh(h,r=.001):
-    occ,lo=grid([(v,f)],r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),.8),.4,spacing=(r,)*3)
+    occ,lo=grid(HEADS,r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),.8),.4,spacing=(r,)*3)
     m=trimesh.Trimesh(vv+lo,ff);m=max(m.split(only_watertight=False),key=lambda q:len(q.vertices));trimesh.smoothing.filter_taubin(m,iterations=10)
     m=m.simplify_quadric_decimation(face_count=int(m.area/(.433*h*h)))
     t=tetgen.TetGen(np.asarray(m.vertices),np.asarray(m.faces).astype(np.int32))
@@ -26,32 +29,42 @@ def mesh(h,r=.001):
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 H=globals().get('H',.009)
-import os;mf=f'mesh_{NAME}.npz'   # a saved mesh, so every computer works on the same points
+import os;mf=next((q for q in (f'mesh_{NAME}.npz',f'data/mesh_{NAME}.npz') if os.path.exists(q)),'')   # a saved mesh, so every computer works on the same points
 if os.path.exists(mf): X,T=[np.load(mf)[k] for k in 'XT']
 else: X,T=mesh(H)
 g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)
 def grid_sdf(ms,R=.001):
     occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
 if NAME=='biceps': top=X[:,1]>.533;bot=X[:,1]<.2
+elif NAME=='triceps':   # long head from the shoulder blade, the other two off the back of the upper arm bone; all end on the point of the elbow
+    dist=lambda q,ms:(lambda sd,l:map_coordinates(sd,((q-l)/.001).T,order=1,mode='nearest'))(*grid_sdf(ms))
+    hd,ud=dist(X,[hum]),dist(X,[ulna]);long_=X[:,1]>.49;top=long_|((hd<.003)&(X[:,1]>.37));bot=(ud<.006)&(X[:,1]<.262)
 else:   # grows off the front of the lower half of the upper arm bone, ends on the forearm just past the elbow
     hs,hl=grid_sdf([hum]);hd=map_coordinates(hs,((X-hl)/.001).T,order=1,mode='nearest');top=(hd<.003)&(X[:,1]>.31);bot=X[:,1]<.23
-fix=top|bot;assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
+fix=top|bot;print('attached',top.sum(),bot.sum());assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
+c=X[T].mean(1);back=np.zeros(M);ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1))
+if NAME=='triceps':   # its tendon spreads up the back of the muscle as a flat sheet, and the fibres run slantwise from the bone to it
+    own,ol=grid_sdf(HEADS);at=lambda q:map_coordinates(own,((q-ol)/.001).T,order=1,mode='nearest');nz=lambda q:(at(q+[0,0,.002])-at(q-[0,0,.002]))/.004
+    back=ss((.006+at(c))/.003)*ss((-nz(c)-.35)/.3)*ss((.40-c[:,1])/.08)*ss((__import__('scipy.spatial',fromlist=['x']).cKDTree(X[top]).query(c)[0]-.012)/.01);back[back<.1]=0   # clear of where the fibres start, or it ties the elbow to the bone
 I=np.repeat(T,4,1).ravel();J_=np.tile(T,(1,4)).ravel()
-L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,vol).ravel(),(I,J_)),(N,N));phi=np.where(bot,1.,0);phi[~fix]=sl.spsolve(L[~fix][:,~fix],-L[~fix][:,fix]@phi[fix])
-a=np.einsum('eia,ei->ea',g,phi[T]);nn_=np.linalg.norm(a,axis=1,keepdims=True);a=np.where(nn_>1e-3,a/np.maximum(nn_,1e-3),HAX)
-c=X[T].mean(1);ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));dens=nn_[:,0];ref=np.median(dens[(c[:,1]>.3)&(c[:,1]<.43)]);ends=np.maximum(ss((c[:,1]-.44)/.03) if NAME=='biceps' else 0,ss((.30-c[:,1])/.03));ten=np.where(dens<=1e-3,1,ends*ss((dens/ref-DN)/DN));mus=ten<.05  # tendon is where the muscle narrows and the pull is concentrated
+L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,vol).ravel(),(I,J_)),(N,N));phi=np.where(bot,1.,0);phi[~fix]=sl.spsolve(L[~fix][:,~fix],-L[~fix][:,fix]@phi[fix])   # phi: how far along from start to end, used to guess the next shape
+way=lambda q:(lambda d:(lambda n_:(np.where(n_>1e-3,d/np.maximum(n_,1e-3),HAX),n_))(np.linalg.norm(d,axis=1,keepdims=True)))(np.einsum('eia,ei->ea',g,q[T]));a,nn_=way(phi)
+if NAME=='triceps':   # straight for the elbow, leaning about 10 degrees back to the sheet as scans show. Following the flow instead leaves the bone at a right angle, which ties the sheet to it
+    to=X[bot].mean(0)-c;far=np.linalg.norm(to,axis=1,keepdims=True);a=to/far+PEN*np.array([0,0,-1.])*ss((far-.03)/.05);a=np.where(far>.03,a,HAX)
+a=a*(1-back[:,None])+HAX*back[:,None];a/=np.linalg.norm(a,axis=1,keepdims=True)
+dens=nn_[:,0];ref=np.median(dens[(c[:,1]>.3)&(c[:,1]<.43)]);ends=np.maximum(ss((c[:,1]-.44)/.03) if NAME=='biceps' else 0,ss((.30-c[:,1])/.03));ten=np.where(dens<=1e-3,1,ends*ss((dens/ref-DN)/DN));mus=ten<.05  # tendon is where the muscle narrows and the pull is concentrated
 
 # the lower tendon carries on up inside the belly as a thin upright sheet that the deep fibres pull on
 SW,ST,SF_=[float(q) for q in __import__('os').environ.get('SHEET','.012,.36,.6').split(',')]
 sd=np.cross(HAX,[0,0,1.]);tc=X[(X[:,1]>.215)&(X[:,1]<.245)];lat=(c-SHO)@sd;lat0=np.median((tc-SHO)@sd)
-sheet=SF_*np.exp(-((lat-lat0)/SW)**2)*ss((ST-c[:,1])/.06);ten=np.maximum(ten,sheet) if NAME=='biceps' else np.maximum(np.where(np.isin(np.arange(M),np.where(bot[T].any(1))[0]),1,ends*ss((dens/ref-DN)/DN)*(dens>1e-3)),.3*(top[T].sum(1)>=1));mus=ten<.05
-mu=(1-ten)*MU_M+ten*MU_T;Vn=np.bincount(T.ravel(),np.repeat(vol,4),N)
+sheet=SF_*np.exp(-((lat-lat0)/SW)**2)*ss((ST-c[:,1])/.06);ten=np.maximum(ten,sheet) if NAME=='biceps' else np.where(bot[T].any(1),1,.6*back*(~top[T].any(1))) if NAME=='triceps' else np.maximum(np.where(np.isin(np.arange(M),np.where(bot[T].any(1))[0]),1,ends*ss((dens/ref-DN)/DN)*(dens>1e-3)),.3*(top[T].sum(1)>=1));mus=ten<.05
+mu=(1-ten)*MU_M+ten*MU_T*(np.where(bot[T].any(1),1,.05) if NAME=='triceps' else 1);Vn=np.bincount(T.ravel(),np.repeat(vol,4),N)
 print(f'{N} points, {M} tets, volume {vol.sum()*1e6:.0f} cm3, ends {top.sum()}/{bot.sum()}',flush=True)
 R=.001
-def set_obs(nb):
+def set_obs(*nb):
     global sdf,dg,lo
-    sdf,lo=grid_sdf([hum,nb],R);dg=np.stack(np.gradient(sdf,R),0)
-set_obs(NB)
+    sdf,lo=grid_sdf([hum,*nb],R);dg=np.stack(np.gradient(sdf,R),0)
+set_obs(*NB)
 ob=lambda x:map_coordinates(sdf,((x-lo)/R).T,order=1,mode='nearest');obg=lambda x:np.stack([map_coordinates(d,((x-lo)/R).T,order=1,mode='nearest') for d in dg],1)
 off=np.minimum(ob(X),0);surf=np.zeros(N,bool);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]])
 _,i,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);SF=s4[i[n==1]];surf[SF]=True
@@ -63,8 +76,8 @@ free=np.repeat(~fix,3)
 def pieces(x,act,hess):
     F=np.einsum('eia,eib->eab',x[T],g);J=np.linalg.det(F)
     if J.min()<=.02: return (np.inf,)*3
-    vn=np.bincount(T.ravel(),np.repeat(J*vol,4),N)/Vn;p=KAP*(vn-1);Ic=(F*F).sum((1,2));fa=np.einsum('eab,eb->ea',F,a);l=np.linalg.norm(fa,axis=1);d=np.maximum(l-1,0);ke=.03*KAP
-    ex=np.exp(np.minimum(5*d,8));u=(l*S0-1)/.45;lo_=u<0;fa_=np.where(lo_,np.exp(-u*u),1.);Fa=np.where(lo_,.45*np.sqrt(np.pi)/2*erf(u)/S0,l-1/S0);psi=(1-ten)*(act*SIG*Fa+3e4*((ex-1)/5-d))+ten*ET*d*d/2;s=(1-ten)*(act*SIG*fa_+3e4*(ex-1))+ten*ET*d
+    vn=np.bincount(T.ravel(),np.repeat(J*vol,4),N)/Vn;p=KAP*(vn-1);Ic=(F*F).sum((1,2));fa=np.einsum('eab,eb->ea',F,a);l=np.linalg.norm(fa,axis=1);d=np.maximum(l-1,0);dm=np.maximum(l-SL,0);ke=.03*KAP
+    ex=np.exp(np.minimum(5*dm,8));u=(l*S0-1)/.45;lo_=u<0;fa_=np.where(lo_,np.exp(-u*u),1.);Fa=np.where(lo_,.45*np.sqrt(np.pi)/2*erf(u)/S0,l-1/S0);psi=(1-ten)*(act*SIG*Fa+3e4*((ex-1)/5-dm))+ten*ET*d*d/2;s=(1-ten)*(act*SIG*fa_+3e4*(ex-1))+ten*ET*d
     gap=np.minimum(ob(x)-off,0)
     En=(vol*(mu/2*(J**(-2/3)*Ic-3)+ke/2*np.log(J)**2+psi)).sum()+(KAP/8*Vn*(vn-1)**2).sum()*1+(kc*gap**2/2).sum()
     C=np.linalg.inv(F).transpose(0,2,1)*J[:,None,None];k=mu*J**(-2/3);lj=np.log(J);pe=p[T].sum(1)/4+ke*lj/J
@@ -73,7 +86,7 @@ def pieces(x,act,hess):
     if not hess: return En,G,None
     c9=C.reshape(M,9);f9=F.reshape(M,9);dC=np.einsum('ijklnm,emn->eijkl',DC,F).reshape(M,9,9);O=lambda p,q:p[:,:,None]*q[:,None,:]
     h=k[:,None,None]*(np.eye(9)-2/3*(O(f9,c9)+O(c9,f9))/J[:,None,None]+(5/9*Ic/J**2)[:,None,None]*O(c9,c9))+(pe-k*Ic/3/J)[:,None,None]*dC+(ke*(1-lj)/J**2)[:,None,None]*O(c9,c9)
-    nh=fa/l[:,None];ds=(1-ten)*(3e4*5*ex*(d>0)+act*SIG*np.where(lo_,-2*u*fa_*S0/.45,0))+ten*ET*(d>0);q=ds[:,None,None]*O(nh,nh)+(s/l)[:,None,None]*(np.eye(3)-O(nh,nh))
+    nh=fa/l[:,None];ds=(1-ten)*(3e4*5*ex*(dm>0)+act*SIG*np.where(lo_,-2*u*fa_*S0/.45,0))+ten*ET*(d>0);q=ds[:,None,None]*O(nh,nh)+(s/l)[:,None,None]*(np.eye(3)-O(nh,nh))
     h+=np.einsum('eac,eb,ed->eabcd',q,a,a).reshape(M,9,9);w,Q=np.linalg.eigh(h);h=np.einsum('eij,ej,ekj->eik',Q,np.maximum(w,1.),Q).reshape(M,3,3,3,3)
     Ke=np.einsum('eabcd,eib,ejd,e->eiajc',h,g,g,vol).reshape(M,12,12);K=sp.csr_matrix((Ke.ravel(),(RI,CI)),(3*N,3*N))
     B=np.einsum('eab,eib,e->eia',C,g,vol);B=sp.csr_matrix((np.tile(B.reshape(M,1,12),(1,4,1)).ravel(),(np.repeat(T,12,1).ravel(),np.tile(dof,(1,4)).ravel())),(N,3*N))
