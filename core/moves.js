@@ -40,7 +40,7 @@ const MOVES = {
   seated_fly: {about: 'pec deck or seated fly machine', base: POSE_SIT, el: [1, 0, -0.6], s: {h: [0.5, -0.05, 0.15]}, e: {h: [-0.13, -0.05, 0.54]}, bench: 'chair', view: [35, 14]},
   cable_crossover: {about: 'standing cable fly', base: POSE_STAND, a: 12, el: [1, 0.1, -0.5], s: {h: [0.48, 0.06, 0.2]}, e: {h: [-0.14, -0.3, 0.42]}, view: [28, 10]},
   push_up: {about: 'push up from the floor', el: [1, -0.6, -0.4], f: [0.08, 0.135, -0.89], k: [0, -1, 0.2], toe: [0, -0.135, -0.02], hw: [0.3, 0.05, 0.47], s: {a: 68, p: [0, 0.46, -0.062]}, e: {a: 86.7, p: [0, 0.23, 0]}, view: [62, 14]},
-  overhead_press: {about: 'press overhead, standing or seated', base: POSE_STAND, el: [1.2, -1, 0.1], s: {h: [0.08, 0.04, 0.15]}, e: {h: [0.14, 0.62, 0.09]}, view: [32, 8]},
+  overhead_press: {about: 'press overhead, standing or seated', base: POSE_STAND, el: [1.2, -1, 0.1], s: {h: [0.08, 0.04, 0.15]}, e: {h: [0.095, 0.62, 0.13]}, view: [32, 8]},
   dip: {about: 'dip between parallel bars', hw: [0.27, 1.02, 0], el: [0.35, -0.1, -1], k: [0.1, 0, 1], toe: [0, -0.135, -0.02], s: {a: 8, p: [0, 1.16, -0.05], f: [0.07, 0.43, -0.38]}, e: {a: 32, p: [0, 0.93, -0.18], f: [0.07, 0.27, -0.48]}, view: [52, 10]},
   bench_dip: {about: 'dip with hands on a bench behind', a: 0, hw: [0.23, 0.5, -0.12], el: [0.3, 0, -1], f: [0.12, 0.08, 0.78], k: [0, 1, 0.2], toe: [0, 0.056, 0.129], s: {p: [0, 0.56, 0.04]}, e: {p: [0, 0.466, 0.04]}, view: [62, 12]},
   press_out: {about: 'standing hold and press away from the chest, such as a Pallof press', base: POSE_STAND, el: [1, -0.6, 0], s: {h: [-0.15, -0.16, 0.19]}, e: {h: [-0.15, -0.12, 0.54]}, view: [45, 10]},
