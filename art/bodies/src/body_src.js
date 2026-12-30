@@ -251,13 +251,13 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap,firm;uniform vec3 cut;varying float vC;
+varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap;uniform vec3 cut;varying float vC;
 void main(){
 #ifdef SPLIT
   // looking through the cut at the inside of the far surface: painting it one flat colour closes the half exactly
   if(vC*side<-lap)discard;if(!gl_FrontFacing){gl_FragColor=vec4(cut,1.);return;}
 #endif
-  vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=(m.xy*2.-1.)*(1.+firm*smoothstep(0.,.12,lp.r));vec3 n0=normalize(vN);
+  vec4 m=texture2D(map,vU);vec2 lp=texture2D(lev,vU).rg;vec2 t=m.xy*2.-1.;vec3 n0=normalize(vN);
   vec3 n=normalize(normalize(vT)*t.x+normalize(vB)*t.y+n0*sqrt(max(.04,1.-dot(t,t)))),v=normalize(eye-vP);
   float shade=m.z,tone=m.w,meat=1.-smoothstep(.35,.8,tone),nv=max(dot(n,v),0.);
   // colour: crease to belly, then towards tendon; trained groups replace the muscle colour only
@@ -279,11 +279,13 @@ const PICK = 'precision highp float;varying vec2 vU;varying float vC;uniform flo
 const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;void main(){g=box.xy+p*box.zw;gl_Position=VP*vec4(g.x,0.,g.y,1.);}';
 const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
 
-const GEAR_V = 'attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;uniform mat3 R;uniform vec3 T;varying vec3 vN,vP;varying float vK;void main(){vP=(R*aP+T)*K;vN=R*aN.xyz;vK=aN.w;gl_Position=VP*vec4(vP,1.);}';
-const GEAR_F = `precision highp float;varying vec3 vN,vP;varying float vK;uniform vec3 eye,L,c0,c1,c2,cS,cG,cR;uniform vec4 fade;void main(){vec3 n=normalize(vN),v=normalize(eye-vP),h=normalize(L+v);vec3 c=vK<.5?c0:vK<1.5?c1:c2;float m=vK<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
-  float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;
-  // a machine part between the eye and the body turns see through, so the working muscle is never hidden
-  vec3 e=normalize(eye-fade.xyz),d=vP-fade.xyz;float ahead=dot(d,e);vec3 side=d-ahead*e;side.y*=.55;float a=1.-fade.w*.82*smoothstep(-.02,.14,ahead)*(1.-smoothstep(.22,.5,length(side)));gl_FragColor=vec4(sqrt(max(o,0.)),a);}`;
+// Steel is lit at its corners, not at every point: a machine covers most of the picture, several deep, and on a phone that was where a frame's time went
+const GEAR_V = `attribute vec3 aP;attribute vec4 aN;uniform mat4 VP;uniform float K;uniform mat3 R;uniform vec3 T,eye,L,c0,c1,c2,cS,cG,cR;varying vec3 vC,vP;varying float vK;
+void main(){vP=(R*aP+T)*K;gl_Position=VP*vec4(vP,1.);vK=aN.w;vec3 n=normalize(R*aN.xyz),v=normalize(eye-vP),h=normalize(L+v);float k=vK>2.5?vK-3.:vK;vec3 c=k<.5?c0:k<1.5?c1:c2;float m=k<.5?1.:.22,w=max((dot(n,L)+.25)/1.25,0.);
+  float f=pow(1.-max(dot(n,v),0.),4.);vec3 o=c*(cS*w*1.05+mix(cG,cS,n.y*.5+.5)*.38)+cS*pow(max(dot(n,h),0.),mix(18.,60.,m))*mix(.07,.55,m)+cR*f*.22;vC=sqrt(max(o,0.));}`;
+const GEAR_F = `precision mediump float;varying vec3 vC,vP;varying float vK;uniform vec3 see;uniform vec4 fade;
+  // a machine part, or a plate, between the eye and the body turns see through, so the working muscle is never hidden
+  void main(){float a=1.;if(vK>2.5||fade.w>1.5){vec3 e=normalize(see-fade.xyz),d=vP-fade.xyz;float ahead=dot(d,e);vec3 side=d-ahead*e;side.y*=.55;a=1.-.82*smoothstep(-.02,.14,ahead)*(1.-smoothstep(.22,.5,length(side)));}gl_FragColor=vec4(vC,a);}`;
 /** Turns gearShapes' list into one triangle list: rods as round-ended cylinders, discs with a softened edge, boxes with rounded edges. */
 const CIRCLE = n => Array.from({length: n + 1}, (_, i) => [Math.cos(i / n * 2 * Math.PI), Math.sin(i / n * 2 * Math.PI)]), C10 = CIRCLE(12), C28 = CIRCLE(36);
 const BOX = (() => { const o = [], T = [-1, -0.999, 0.999, 1]; for (let f = 0; f < 6; f++) { const a = f >> 1, s = f & 1 ? 1 : -1, b = (a + 1) % 3, c = (a + 2) % 3; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => { const p = [0, 0, 0], n = [0, 0, 0]; p[a] = s; p[b] = u < 2 ? -1 : 1; p[c] = v < 2 ? -1 : 1; n[a] = s; n[b] = u === 0 ? -1 : u === 3 ? 1 : 0; n[c] = v === 0 ? -1 : v === 3 ? 1 : 0; const l = Math.hypot(...n); return {p, n: n.map(x => x / l)}; }), t = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const k of t) o.push(q[k]); } } return o; })();
@@ -314,6 +316,99 @@ function coronal(g, U, r) {
   return two;
 }
 
+// ---------- muscles that thicken as they shorten and work
+/** Two small corrections to the skinning, and the swell itself. All of it moves points before skinning, so the shader does not change. The data
+ *  (DATA.swell, made by src/s11_swell.py) says which muscles lie under each point, how thick they are there and the line each pulls along.
+ *  rest() gives the standing pose every length is measured against; apply() returns the body's positions and normals for a pose, with levels
+ *  by group name. */
+function swelling(data, mesh) {
+  const raw = s => bytes(s).buffer, bones = mesh.bones, id = b => bones.indexOf(b), swap = bones.map(b => { const e = b.slice(-1), j = e === 'L' || e === 'R' ? id(b.slice(0, -1) + (e === 'L' ? 'R' : 'L')) : -1; return j < 0 ? id(b) : j; });
+  const M = data.meta, nm = M.names.length, index = mesh.index, bodies = {};
+  const AR = [['uarmL', 'foreL', 'handL'], ['uarmR', 'foreR', 'handR']].map(a => a.map(id)), chest = id('chest');
+  function prepare(k) {
+    const d = data[k], g = mesh.bodies[k], P = g.P, N = g.N, J = g.J, n = P.length / 3, h = n / 2, weld = new Uint16Array(h), key = new Map();
+    for (let v = 0; v < h; v++) { const s = Math.round(P[v * 3] * 1e5) + ',' + Math.round(P[v * 3 + 1] * 1e5) + ',' + Math.round(P[v * 3 + 2] * 1e5); let u = key.get(s); if (u === undefined) { u = key.size; key.set(s, u); } weld[v] = u; }
+    const nu = key.size, NU = new Float32Array(nu * 3), mid = new Uint8Array(nu);
+    for (let v = 0; v < h; v++) { const u = weld[v]; for (let c = 0; c < 3; c++) NU[u * 3 + c] += N[v * 3 + c]; if (P[v * 3] < 2e-4) mid[u] = 1; }
+    for (let u = 0; u < nu; u++) { if (mid[u]) NU[u * 3] = 0; const l = Math.hypot(NU[u * 3], NU[u * 3 + 1], NU[u * 3 + 2]) || 1; for (let c = 0; c < 3; c++) NU[u * 3 + c] /= l; }
+    // one normal slot per welded point and side, shared along the middle
+    const slot = new Uint16Array(n); for (let v = 0; v < n; v++) { const u = weld[v % h]; slot[v] = v < h || mid[u] ? u : u + nu; }
+    const f = new Float32Array(raw(d.paths)), plen = new Uint8Array(raw(d.plen)), paths = []; let o = 0;
+    for (let m = 0; m < nm; m++) { const pts = []; for (let i = 0; i < plen[m]; i++, o += 5) pts.push([f[o], f[o + 1], f[o + 2], f[o + 3], f[o + 4]]); paths.push(pts); }
+    // what every frame needs, worked out once: each corner's place in the position and normal lists, which way each point moves out and
+    // where its amount is found (left side first, then right), and the points on the middle line, which take both sides' average
+    // only triangles with a corner that can move are gone through again: the rest keep their normals
+    const moves = new Uint8Array(nu), near = []; for (const list of [d.idx, d.eidx, d.nidx]) for (const u of new Uint16Array(raw(list))) moves[u] = 1;
+    for (let i = 0; i < index.length; i += 3) if (moves[weld[index[i] % h]] || moves[weld[index[i + 1] % h]] || moves[weld[index[i + 2] % h]]) near.push(index[i], index[i + 1], index[i + 2]);
+    const iv = new Uint32Array(near.length), is = new Uint32Array(near.length), dir = new Float32Array(n * 3), from = new Uint16Array(n), mids = [], all = new Float32Array(nu * 2);
+    for (let i = 0; i < near.length; i++) { iv[i] = near[i] * 3; is[i] = slot[near[i]] * 3; }
+    for (let v = 0; v < n; v++) { const u = weld[v % h]; dir[v * 3] = v < h ? NU[u * 3] : -NU[u * 3]; dir[v * 3 + 1] = NU[u * 3 + 1]; dir[v * 3 + 2] = NU[u * 3 + 2]; from[v] = v < h ? u : u + nu; }
+    for (let u = 0; u < nu; u++) if (mid[u]) mids.push(u);
+    const b = {P, N, J, n, h, nu, weld, NU, mid, paths, iv, is, dir, from, mids, all, idx: new Uint16Array(raw(d.idx)), mus: new Uint8Array(raw(d.mus)), w: new Uint8Array(raw(d.w)), eidx: new Uint16Array(raw(d.eidx)), ew: new Uint8Array(raw(d.ew)), nidx: new Uint16Array(raw(d.nidx)), nd: new Int8Array(raw(d.nd)),
+      P1: new Float32Array(P), N1: new Float32Array(N), g0: new Float32Array(nu * 6), g1: new Float32Array(nu * 6), d: [all.subarray(0, nu), all.subarray(nu)], s: [new Float32Array(nm), new Float32Array(nm)], slot, L0: null, flex0: 0};
+    faces(b, P, b.g0); return b;
+  }
+  /** Each welded point's normal from the triangles around it, to unit length. Written out long: it runs every frame. */
+  function faces(b, P, out) {
+    const {iv, is} = b; out.fill(0);
+    for (let i = 0; i < iv.length; i += 3) {
+      const a = iv[i], c = iv[i + 1], e = iv[i + 2], ax = P[a], ay = P[a + 1], az = P[a + 2], ux = P[c] - ax, uy = P[c + 1] - ay, uz = P[c + 2] - az, vx = P[e] - ax, vy = P[e + 1] - ay, vz = P[e + 2] - az;
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, j = is[i], k = is[i + 1], l = is[i + 2];
+      out[j] += x; out[j + 1] += y; out[j + 2] += z; out[k] += x; out[k + 1] += y; out[k + 2] += z; out[l] += x; out[l + 1] += y; out[l + 2] += z;
+    }
+    for (let j = 0; j < out.length; j += 3) { const x = out[j], y = out[j + 1], z = out[j + 2], r = 1 / (Math.sqrt(x * x + y * y + z * z) || 1); out[j] = x * r; out[j + 1] = y * r; out[j + 2] = z * r; }
+  }
+  // where a rest point of a bone is in this pose
+  const pt = (b, p, i, x, y, z, out) => { const q = p.Q[i], H = p.H[i], J = b.J[i], vx = x - J[0], vy = y - J[1], vz = z - J[2], tx = 2 * (q[1] * vz - q[2] * vy), ty = 2 * (q[2] * vx - q[0] * vz), tz = 2 * (q[0] * vy - q[1] * vx);
+    out[0] += H[0] + vx + q[3] * tx + q[1] * tz - q[2] * ty; out[1] += H[1] + vy + q[3] * ty + q[2] * tx - q[0] * tz; out[2] += H[2] + vz + q[3] * tz + q[0] * ty - q[1] * tx; };
+  function length(b, p, m, side) {
+    let L = 0, a = null;
+    for (const [i, j, x, y, z] of b.paths[m]) { const o = [0, 0, 0], sx = side ? -x : x; pt(b, p, side ? swap[i] : i, sx, y, z, o); if (j !== i) { pt(b, p, side ? swap[j] : j, sx, y, z, o); o[0] /= 2; o[1] /= 2; o[2] /= 2; }
+      if (a) L += Math.hypot(o[0] - a[0], o[1] - a[1], o[2] - a[2]); a = o; }
+    return L;
+  }
+  const angle = (a, b) => Math.acos(clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1), -1, 1)), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const bent = (p, side) => { const [s, e, w] = AR[side]; return angle(sub(p.H[e], p.H[s]), sub(p.H[w], p.H[e])); };
+  /** how high the upper arm is, from hanging (0) to straight up (PI), seen from the chest */
+  const lifted = (p, side) => { const [s, e] = AR[side], q = p.Q[chest], d = sub(p.H[e], p.H[s]), x = -q[0], y = -q[1], z = -q[2], w = q[3], tx = 2 * (y * d[2] - z * d[1]), ty = 2 * (z * d[0] - x * d[2]), tz = 2 * (x * d[1] - y * d[0]);
+    return angle([d[0] + w * tx + y * tz - z * ty, d[1] + w * ty + z * tx - x * tz, d[2] + w * tz + x * ty - y * tx], [0, -1, 0]); };
+  const self = {
+    rest(k, p) { const b = bodies[k] || (bodies[k] = prepare(k)); b.L0 = [0, 1].map(side => M.names.map((_, m) => length(b, p, m, side))); b.flex0 = bent(p, 0); return self; },
+    apply(k, p, levels, amount = 1, turn = true) {
+      const b = bodies[k], {h, nu, mid, d, all, from, dir, P, P1, N, N1} = b;
+      for (let side = 0; side < 2; side++) {
+        const s = b.s[side], out = d[side]; out.fill(0);
+        for (let m = 0; m < nm; m++) { const a = clamp(levels[M.group[m]] || 0, 0, 1), f = (1 - Math.exp(-8 * a)) / (1 - Math.exp(-8)), // most of the change has come by a third of full effort (Hodges 2003)
+          e = clamp(1 + M.gain[m] * (0.5 + 0.5 * f) * (length(b, p, m, side) / b.L0[side][m] - 1), 0.72, 1.2); // a slack muscle gathers less than a working one
+          s[m] = (clamp((1 + M.act[m] * f) / Math.sqrt(e), 0.85, 1.45) - 1) * amount; }
+        for (let i = 0; i < b.idx.length; i++) { const j = i * 3; out[b.idx[i]] = (b.w[j] * s[b.mus[j]] + b.w[j + 1] * s[b.mus[j + 1]] + b.w[j + 2] * s[b.mus[j + 2]]) / 4000; }
+        for (let u = 0; u < nu; u++) if (out[u] > 0) { const t = out[u] / 0.016; out[u] = t < 3 ? 0.016 * t * (27 + t * t) / (27 + 9 * t * t) : 0.016; } // no point of skin moves out more than 16 mm (near enough tanh, far cheaper)
+        const bend = clamp((bent(p, side) - b.flex0) / (1.9 - b.flex0 * 0.5), 0, 1) * amount; if (bend) for (let i = 0; i < b.eidx.length; i++) out[b.eidx[i]] += b.ew[i] / 20000 * bend;
+      }
+      for (const u of b.mids) d[0][u] = d[1][u] = (d[0][u] + d[1][u]) / 2;
+      for (let v = 0, j = 0; v < h * 2; v++, j += 3) { const a = all[from[v]]; P1[j] = P[j] + dir[j] * a; P1[j + 1] = P[j + 1] + dir[j + 1] * a; P1[j + 2] = P[j + 2] + dir[j + 2] * a; }
+      const up = [0, 1].map(side => ease(1.65, 2.9, lifted(p, side)) * amount);
+      if (up[0] || up[1]) { if (!b.byWeld) { b.byWeld = Array.from({length: nu}, () => []); for (let v = 0; v < h; v++) b.byWeld[b.weld[v]].push(v); }
+        for (let i = 0; i < b.nidx.length; i++) { const u = b.nidx[i], x = b.nd[i * 3] / 2500, y = b.nd[i * 3 + 1] / 2500, z = b.nd[i * 3 + 2] / 2500;
+          for (const v of b.byWeld[u]) for (let side = 0; side < 2; side++) { const j = (v + side * h) * 3, a = mid[u] ? (up[0] + up[1]) / 2 : up[side]; P1[j] += (side ? -x : x) * a; P1[j + 1] += y * a; P1[j + 2] += z * a; } } }
+      if (!turn) return {P: P1, N: null};
+      faces(b, P1, b.g1);
+      // the drawn normal turns by as much as the surface did. The shader brings it back to unit length
+      const {slot, g0, g1} = b;
+      for (let v = 0, j = 0; v < h * 2; v++, j += 3) { const s = slot[v] * 3; N1[j] = N[j] + g1[s] - g0[s]; N1[j + 1] = N[j + 1] + g1[s + 1] - g0[s + 1]; N1[j + 2] = N[j + 2] + g1[s + 2] - g0[s + 2]; }
+      return {P: P1, N: N1};
+    },
+  };
+  return self;
+}
+/** One for both bodies and every canvas, set up the first time a figure works. */
+let swells = null;
+function swellFor(name, R) {
+  if (!swells) { const U = unpack(); swells = {s: swelling(DATA.swell, {bones: DATA.bones, index: U.index, bodies: U.bodies}), rested: {}}; }
+  if (!swells.rested[name]) { const q = poses.relaxed(0); swells.s.rest(name, solve(R, q.J, q.opts)); swells.rested[name] = true; }
+  return swells.s;
+}
+
 async function create(canvas, opt = {}) {
   const gl = canvas.getContext('webgl', {antialias: true, alpha: false, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
   const U = unpack(), prog = (v, f, attrs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const c = {}; return {p, u: n => (n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)))}; };
@@ -326,7 +421,7 @@ async function create(canvas, opt = {}) {
   const only = n => { for (let i = 0; i < 7; i++) i < n ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i); };
   const quad = (p, tg, list) => { gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, tg.f); gl.viewport(0, 0, tg.s, tg.s); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); bind(p, list); only(1); gl.bindBuffer(gl.ARRAY_BUFFER, B.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tg.t); gl.generateMipmap(gl.TEXTURE_2D); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
   const [shade, tone, ids] = await Promise.all([load('shade', DATA.shade), load('tone', DATA.tone), load('ids', DATA.ids)]), maps = {}, rigs = {}, lev = target(512), valT = tex(gl.NEAREST, gl.NEAREST), vals = new Uint8Array(32), aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-  const st = {body: opt.body || 'male', pal: null, cam: null, dq: new Float32Array(BONES * 8), dirty: true, pulse: 0, pose: null, shadow: opt.shadow !== false, k: 1, split: 0, gear: 0, gearBuf: null, machine: null, machineBufs: new Map()};
+  const st = {body: opt.body || 'male', pal: null, cam: null, dq: new Float32Array(BONES * 8), dirty: true, pulse: 0, pose: null, shadow: opt.shadow !== false, k: 1, split: 0, gear: 0, gearBuf: null, machine: null, machineBufs: new Map(), swell: 0, swelled: null};
   async function need(b) {
     if (maps[b]) return; const g = U.bodies[b], [x, y] = await Promise.all([load(b + 'x', DATA[b].nx), load(b + 'y', DATA[b].ny)]), m = target(1024); quad(join, m, [['a', x], ['b', y], ['c', shade], ['d', tone]]); gl.deleteTexture(x); gl.deleteTexture(y);
     if (aniso) { gl.bindTexture(gl.TEXTURE_2D, m.t); gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4); }
@@ -339,8 +434,8 @@ async function create(canvas, opt = {}) {
     setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
     setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
     setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
-    /** 0 to 1: how shortened the working muscles are. */
-    setFirm(v) { st.firm = 0.3 * clamp(+v || 0, 0, 1); return api; },
+    /** 0 to 1: how much of the working muscles' swell shows. 0, the default, is the body at rest. The muscles are those given to setLevels. */
+    setSwell(v) { st.swell = clamp(+v || 0, 0, 1); return api; },
     setSplit(v) { st.split = clamp(+v || 0, 0, 1); return api; },
     /** The machine an imported movement stands among, or null. {still, moving: [{data, key, r, t}], at: the middle of the body}. Each is triangles as
      *  gearMesh gives them, kept by its key; r (3 by 3, by columns) and t move one. One draw call each. */
@@ -357,6 +452,18 @@ async function create(canvas, opt = {}) {
     destroy() { const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); }};
   let pickT = null;
   function pickTarget() { const t = tex(gl.NEAREST, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(), d = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, 1, 1); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d); return f; }
+  /** The position and normal buffers for the pose with its swell, worked out again only when the pose or what's lit changes. */
+  function swollen() {
+    const w = st.swelled || (st.swelled = {P: null, N: null, pose: null, key: '', lit: '', frames: 0}), key = st.body + st.swell + vals.join();
+    if (w.pose !== st.pose || w.key !== key) {
+      // while a figure moves, the normals are redone every other frame: they change far more slowly than the pose. A picture that's kept gets them every time
+      const lit = st.body + vals.join(); w.frames = lit === w.lit ? w.frames + 1 : 0; w.lit = lit;
+      const m = swellFor(st.body, rigs[st.body]).apply(st.body, st.pose, Object.fromEntries(GROUPS.map((g, i) => [g, vals[(i + 1) * 2] / 255])), st.swell, !!opt.preserve || w.frames % 2 === 0);
+      for (const [k, d] of [['P', m.P], ['N', m.N]]) if (!d) continue; else if (w[k]) { gl.bindBuffer(gl.ARRAY_BUFFER, w[k]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d); } else { w[k] = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, w[k]); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }
+      w.pose = st.pose; w.key = key;
+    }
+    return {P: w.P, N: w.N};
+  }
   function view(w, h) {
     const c = st.cam, a = c.az * Math.PI / 180, e = c.el * Math.PI / 180, F = [-Math.sin(a) * Math.cos(e), -Math.sin(e), -Math.cos(a) * Math.cos(e)], X = [Math.cos(a), 0, -Math.sin(a)], Y = cross(X, F), E = add(c.target, F, -c.dist), f = 1 / Math.tan(c.fov * Math.PI / 360), n = Math.max(0.1, c.dist - 2.5), z = c.dist + 3, A = (z + n) / (n - z), D = 2 * z * n / (n - z), s = c.shift || [0, 0], r = f * h / w, k = v => [X[0] * v[0] + X[1] * v[1] + X[2] * v[2]];
     const M = new Float32Array(16), t = [-dot(X, E), -dot(Y, E), dot(F, E)]; for (let i = 0; i < 4; i++) { const x = i < 3 ? X[i] : t[0], y = i < 3 ? Y[i] : t[1], q = i < 3 ? -F[i] : t[2]; M[i * 4] = x * r - q * s[0]; M[i * 4 + 1] = y * f - q * s[1]; M[i * 4 + 2] = q * A + (i === 3 ? D : 0); M[i * 4 + 3] = -q; }
@@ -374,21 +481,22 @@ async function create(canvas, opt = {}) {
       gl.disable(gl.BLEND);
     }
     gl.enable(gl.DEPTH_TEST);
-    const lights = q => { const m3 = (n, c) => gl.uniform3fv(q.u(n), c.map(v => v * v)); gl.uniform3fv(q.u('eye'), V.E); gl.uniform3fv(q.u('L'), L); m3('cS', P.sky); m3('cG', P.ground); m3('cR', P.rim); return m3; };
+    const lights = q => { const m3 = (n, c) => gl.uniform3fv(q.u(n), c.map(v => v * v)); gl.uniform3fv(q.u('eye'), V.E); gl.uniform3fv(q.u('see'), V.E); gl.uniform3fv(q.u('L'), L); m3('cS', P.sky); m3('cG', P.ground); m3('cR', P.rim); return m3; };
     const still = () => { gl.uniformMatrix3fv(gearP.u('R'), false, [1, 0, 0, 0, 1, 0, 0, 0, 1]); gl.uniform3f(gearP.u('T'), 0, 0, 0); };
-    if (!pick && st.gear && !cut) {
-      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); still(); gl.uniform4f(gearP.u('fade'), 0, 0, 0, 0); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear);
-    }
-    gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = geo[st.body];
+    gl.useProgram(p.p); if (cut) gl.disable(gl.CULL_FACE); else gl.enable(gl.CULL_FACE); only(7); const g = st.swell > 0 ? {...geo[st.body], ...swollen()} : geo[st.body];
     [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 2, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
     if (pick) bind(p, [['ids', ids], ['map', maps[st.body].t]]);
-    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); gl.uniform1f(p.u('firm'), st.firm || 0); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
+    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
     for (const m of parts) { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); }
+    if (!pick && st.gear && !cut) { // after the body too: a plate between the eye and the body turns see through, like a machine
+      const k = st.k / st.pose.k, c = mix(at('hips'), at('head'), 0.5); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); only(2); gl.bindBuffer(gl.ARRAY_BUFFER, st.gearBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12); gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), st.k / st.pose.k); still(); gl.uniform4f(gearP.u('fade'), c[0], c[1], c[2], 1); const m3 = lights(gearP); m3('c0', P.steel); m3('c1', P.pad); m3('c2', P.rubber); gl.drawArrays(gl.TRIANGLES, 0, st.gear); gl.disable(gl.BLEND);
+    }
     if (!pick && st.machine && !cut) { // after the body, so what's in front of it can be seen through
-      const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
-      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 1); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
+      const M = st.machine, k = st.k / st.pose.k; gl.useProgram(gearP.p); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); only(2);
+      gl.uniformMatrix4fv(gearP.u('VP'), false, V.M); gl.uniform1f(gearP.u('K'), k); gl.uniform4f(gearP.u('fade'), M.at[0] * k, M.at[1] * k, M.at[2] * k, 2); const m3 = lights(gearP); m3('c0', hex('#656a77')); m3('c1', hex('#3d414c')); m3('c2', hex('#828894'));
       for (const part of [M.still, ...M.moving]) {
         if (!part || !part.data.length) continue; let buf = st.machineBufs.get(part.key);
         if (!buf) { buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, part.data, gl.STATIC_DRAW); st.machineBufs.set(part.key, buf); if (st.machineBufs.size > 24) { const [old, b] = st.machineBufs.entries().next().value; st.machineBufs.delete(old); gl.deleteBuffer(b); } } else gl.bindBuffer(gl.ARRAY_BUFFER, buf);
