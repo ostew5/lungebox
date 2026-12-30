@@ -110,7 +110,7 @@ function solve(R, J, opts = {}) {
   const put = (b, q, h) => { const i = R.id(b); Q[i] = q; H[i] = h || add(H[R.parent[i]], qrot(Q[R.parent[i]], sub(R.J[i], R.J[R.parent[i]]))); };
   const qh = basis(J.lowUp, J.low), qc = basis(J.up, J.front), mid = mul(add(R.side.L.hip, R.side.R.hip), 0.5), hipMid = sc(mul(add(S[0].hip, S[1].hip), 0.5));
   put('hips', qh, add(hipMid, qrot(qh, sub(R.at('hips'), mid)))); put('spine1', qslerp(qh, qc, 0.5)); put('chest', qc);
-  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0]), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), (opts.brace ? 0.1 : 0.6) * lv); }
+  let hq = qc; if (opts.look) { const want = qframe([0, 0, 1], [0, 1, 0], unit(opts.look), opts.lookUp || (Math.abs(unit(opts.look)[1]) > 0.95 ? J.up : [0, 1, 0])), rel = qmul(qinv(qc), want), a = 2 * Math.acos(clamp(Math.abs(rel[3]), 0, 1)); hq = qslerp(qc, want, Math.min(1, 1.25 / Math.max(a, 1e-3)) * (opts.lookAmount === undefined ? 1 : opts.lookAmount)); } else { const f = J.front, lv = Math.hypot(f[0], f[2]); if (lv > 0.2) hq = qslerp(qc, basis([0, 1, 0], [f[0], 0, f[2]]), (opts.brace ? 0.1 : 0.6) * lv); }
   if (opts.tilt) hq = qmul(hq, qaxis([0, 0, 1], opts.tilt));
   put('neck', qslerp(qc, hq, 0.45)); put('head', hq);
   for (const j of S) {

@@ -2,6 +2,7 @@
 if (typeof GROUPS === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {GROUPS: require('./strength.js').GROUPS});
 if (typeof todayLine === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {todayLine: require('./nutrition.js').todayLine});
 if (typeof LungeClips === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') require('./clips.js');
+if (typeof clipFor === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {clipFor: require('./clip-match.js').clipFor});
 /** The imported movement a spec names, once its file is here. Until then, or without one, the movements below are used. */
 const clipOf = spec => (spec && spec.clip && LungeClips.has(spec.clip) ? spec.clip : null);
 /* Exercise pictures from a small description. A description names one of the movements below plus the load, grip and bench.
@@ -305,7 +306,7 @@ function moveFor(spec) {
 }
 /** Every joint at t, 0 to 1. */
 function solvePose(spec, t) {
-  if (clipOf(spec)) return LungeClips.pose(spec.clip, t, {VEC, LIMB, bendTo});
+  if (clipOf(spec)) return LungeClips.pose(spec.clip, spec.span ? spec.span[0] + (spec.span[1] - spec.span[0]) * t : t, {VEC, LIMB, bendTo, NEAREST});
   const {m, s, e, via} = moveFor(spec);
   let base = m.base || {};
   const still = [m, s, e].every(o => (!o.f || o.f === POSE_STAND.f) && (!o.p || o.p[1] > 0.9) && !o.f2);
@@ -359,7 +360,7 @@ function solvePose(spec, t) {
 /** How the hands sit for this exercise, beyond what the load says. Laid over LungeBody.hands(spec). With nothing drawn in them, for a machine or a
  *  cable, they're left lightly closed as if gripping. */
 function handOpts(spec, t = 0) {
-  if (clipOf(spec)) { const J = solvePose(spec, t); return {left: J.grips[0], right: J.grips[1], look: J.look, hands: undefined, axis: undefined}; }
+  if (clipOf(spec)) { const J = solvePose(spec, t); return {left: J.grips[0], right: J.grips[1], look: J.look, lookUp: J.lookUp, hands: undefined, axis: undefined}; }
   const m = spec.movement, L = spec.load, o = {}, X = [1, 0, 0], Z = [0, 0, 1], curl = /curl$/.test(m) && !/leg|nordic|wrist/.test(m);
   if (L === 'cable_bar' || L === 'cable_rope' || L === 'handles') o.grip = 0.75;
   if (curl && m !== 'reverse_curl') Object.assign(o, spec.palms_in ? {hands: 'in', axis: Z} : {hands: 'under', axis: X});
@@ -508,7 +509,13 @@ const MOVE_RULES = [
   [/preacher/i, 'preacher_curl'], [/concentration/i, 'concentration_curl'], [/incline.*curl/i, 'incline_curl'], [/reverse.*curl/i, 'reverse_curl'], [/curl/i, 'curl'],
 ];
 /** name plus what the app already knows about the exercise. null: nothing here fits. */
-function matchSpec({name, equipment, muscle, others = []}) {
+function matchSpec(x) {
+  const spec = drawnSpec(x), id = clipFor(x.name, x.equipment);
+  if (!id) return spec;
+  return spec ? {clip: id, ...spec} : cleanSpec({clip: id, movement: 'curl', load: 'none', main: [x.muscle], helping: x.others || []});
+}
+/** The description in our own movements, from the name alone. */
+function drawnSpec({name, equipment, muscle, others = []}) {
   const hit = MOVE_RULES.find(([r]) => r.test(name)); if (!hit || !hit[1]) return null;
   let m = hit[1];
   // a row or a curl on a machine is its own movement: chest on a pad, or upper arms resting forward
@@ -541,4 +548,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};
+if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, drawnSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement};

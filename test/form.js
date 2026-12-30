@@ -1,4 +1,5 @@
-// Form: what a strict coach would check, as numbers, on both bodies at 17 moments of every movement.
+// Form: what a strict coach would check, as numbers, on both bodies at 17 moments of every movement. These are the movements of our own in
+// core/moves.js; the imported ones are checked in test/clips.js.
 const A = require('assert'), path = require('path'), dir = process.env.APP || path.join(__dirname, '..');
 const M = require(dir + '/core/moves.js'), L = require(dir + '/ui/person.js'), T = require('./limits.js'), {LIBRARY} = require(dir + '/core/exercises.js');
 const {VEC: V} = M, deg = 180 / Math.PI, clamp = x => Math.max(-1, Math.min(1, x)), ang = (a, b) => Math.acos(clamp(V.dot(V.norm(a), V.norm(b)))) * deg;
@@ -130,10 +131,11 @@ function stretch(f, group) {
 const MOVES_ENOUGH = 0.05;
 
 const bad = [], fail = (m, what) => bad.push(m + ': ' + what), numbers = {};
-for (const movement of Object.keys(M.MOVES)) {
-  // the exercise from the library that stands for this movement, so it's checked with the gear people use
-  const lib = LIBRARY.map(e => M.matchSpec({name: e.name, equipment: e.equip, muscle: e.muscle})).find(s => s && s.movement === movement);
-  const spec = M.cleanSpec(lib || {movement, load: 'none', main: ['Chest']}), n = numbers[movement] = {};
+// the most each one may do (metres and degrees). The bar and forearm figures are per movement, above
+const MOST = {wrist: 45, spine: 8, elbowDrift: 0.04, kneeDrift: 0.04, torso: 20, intoSupport: 0.09};
+/** Every rule for one movement. Faults go to fail(), the largest of each measurement to numbers. */
+function check(movement, spec) {
+  const n = numbers[movement] = {};
   for (const {sex, f} of frames(spec)) {
     const who = sex === 'female' ? ' (Jane)' : '', worst = (name, v) => n[name] = Math.max(n[name] || 0, v);
     const A0 = f[0].J, AN = f[N].J, held = M.moveFor(spec).m;
@@ -179,17 +181,22 @@ for (const movement of Object.keys(M.MOVES)) {
     if (movement === 'crunch' && (AN.b - AN.a) * deg < 30) fail(movement, 'the spine has to curl' + who);
     if (/calf/.test(movement)) { const a = f.map(q => at(q.J.side[0].knee, q.J.side[0].foot, q.J.side[0].toe)); if (range(a) < 25) fail(movement, 'only part of the ankle range' + who); }
   }
+  for (const [k, v] of Object.entries(numbers[movement])) {
+    const most = k === 'barFromMidfoot' ? MIDFOOT[movement] : k === 'forearm' ? UPRIGHT_FOREARM[movement] : MOST[k];
+    if (v > most + 1e-6) fail(movement, `${k} ${v.toFixed(3)}, at most ${most}`);
+  }
 }
-// the most each one may do (metres and degrees). The bar and forearm figures are per movement, above
-const MOST = {wrist: 45, spine: 8, elbowDrift: 0.04, kneeDrift: 0.04, torso: 20, intoSupport: 0.09};
-for (const [m, n] of Object.entries(numbers)) for (const [k, v] of Object.entries(n)) {
-  const most = k === 'barFromMidfoot' ? MIDFOOT[m] : k === 'forearm' ? UPRIGHT_FOREARM[m] : MOST[k];
-  if (v > most + 1e-6) fail(m, `${k} ${v.toFixed(3)}, at most ${most}`);
+module.exports = {stretch, frames, check, faults: bad};
+if (require.main !== module) return; // tools/motion/fit.js and test/clips.js borrow the rules
+for (const movement of Object.keys(M.MOVES)) {
+  // the exercise from the library that stands for this movement, so it's checked with the gear people use
+  const lib = LIBRARY.map(e => M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle})).find(s => s && s.movement === movement);
+  check(movement, M.cleanSpec(lib || {movement, load: 'none', main: ['Chest']}));
 }
 // every exercise in the library trains what it says: its main muscle changes length through the rep, unless the movement holds it still on purpose
 const seen = new Map();
 for (const e of LIBRARY) {
-  const spec = M.matchSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (!spec) continue;
+  const spec = M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (!spec) continue;
   const holds = M.MOVES[spec.movement].holds || [], key = [spec.movement, spec.load, spec.bench, spec.grip].join();
   if (!seen.has(key)) seen.set(key, frames(spec));
   for (const group of spec.main) {
@@ -197,6 +204,5 @@ for (const e of LIBRARY) {
     for (const {sex, f} of seen.get(key)) { const d = stretch(f, group); if (d !== null && d < MOVES_ENOUGH) fail(spec.movement, `${e.name}: ${group} only changes ${(d * 100).toFixed(1)}% (${sex})`); }
   }
 }
-module.exports = {stretch, frames};
 const list = [...new Set(bad.map(s => s.replace(/ at \d+\/\d+/, '')))];
-if (require.main === module) { if (list.length) console.log(list.join('\n')); A.equal(list.length, 0, list.length + ' form faults'); console.log('form ok'); }
+{ if (list.length) console.log(list.join('\n')); A.equal(list.length, 0, list.length + ' form faults'); console.log('form ok'); }

@@ -2,7 +2,7 @@
    python3 -I tools/motion/convert.py <its folder> [id ...]        writes motion/c-<set>.js and motion/catalog.js
 Only the male body's correct form is read. Joint positions come out of its joint matrices with the body's own rest joints (motions/rig.py and
 motions/body.py there), are scaled to our leg length, and are kept at as few key poses as give every joint back within 5 mm and 1 degree."""
-import base64, json, pathlib, shutil, struct, sys
+import base64, json, re, pathlib, shutil, struct, sys
 import numpy as np
 
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'motion'
@@ -165,7 +165,8 @@ def convert(source, e, joints):
         cols.append(np.clip(np.round(data), -32768, 32767).astype(int))
     Q = np.array(cols); sides = (Q.shape[1] - HEAD) // 2
     # a two-sided movement keeps one side only: the other is its mirror image
-    mirror = bool((np.abs(Q[:, HEAD + sides:] - Q[:, HEAD:HEAD + sides] * MIRROR) <= SLACK[HEAD:HEAD + sides]).all())
+    # the two sides of one of theirs differ by a few centimetres where the movement means them to match, so that much is allowed
+    mirror = bool((np.abs(Q[:, HEAD + sides:] - Q[:, HEAD:HEAD + sides] * MIRROR) <= np.where(SLACK[HEAD:HEAD + sides] > 20, 3000, 600)).all())
     if mirror: Q = Q[:, :HEAD + sides]
     # what never changes (planted feet, a still back) is written once
     still = (Q.max(0) - Q.min(0)) <= SLACK[:Q.shape[1]]
@@ -246,6 +247,9 @@ def main():
     for s, d in sets.items(): (OUT / f'c-{s}.js').write_text(head + f"LungeClips.add({json.dumps(d, separators=(',', ':'))});\n")
     # id: set, name, muscles with their shares, mistake ids (kept for showing wrong form later)
     (OUT / 'catalog.js').write_text(head + 'LungeClips.setCatalog(' + json.dumps({e['id']: [e['set'], e['name'], [[m['name'], m['share']] for m in e['muscles']], [m['id'] for m in e['mistakes']]] for e in cat}, separators=(',', ':')) + ');\n')
+    # the ids by themselves, for matching names (core/clip-match.js)
+    f = OUT.parent / 'core/clip-match.js'
+    if not only and f.exists(): f.write_text(re.sub(r'const CLIP_IDS = `[^`]*`', 'const CLIP_IDS = `' + ' '.join(e['id'] for e in cat) + '`', f.read_text()))
     shutil.copy(source / 'LICENSE', OUT / 'LICENSE.txt'); shutil.copy(source / 'data/equipment/gym3d-LICENSE.txt', OUT / 'gym3d-LICENSE.txt')
     size = [mesh(source, n) for n in sorted(used)]
     print(len(used), 'meshes', sum(a for a, _ in size), 'triangles', sum(b for _, b in size) // 1024, 'KB; most in one', max(a for a, _ in size))

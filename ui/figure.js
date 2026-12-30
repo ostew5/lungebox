@@ -17,7 +17,7 @@ function motionFile(name) {
 /** Everything a spec's imported movement needs. Resolves either way: without it the exercise is drawn from core/moves.js. */
 async function loadClip(spec) {
   if (!spec || !spec.clip) return;
-  await motionFile('catalog'); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
+  await Promise.all([motionFile('catalog'), motionFile('fix')]); const set = LungeClips.setOf(spec.clip); if (set) await motionFile('c-' + set);
   if (LungeClips.has(spec.clip)) await Promise.all(LungeClips.needs(spec.clip).map(n => motionFile('m-' + n)));
 }
 const viewOf = spec => (clipOf(spec) ? LungeClips.info(spec.clip).view : MOVES[spec.movement].view);

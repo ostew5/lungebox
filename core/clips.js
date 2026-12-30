@@ -3,11 +3,11 @@
    own proportions. tools/motion/convert.py writes motion/*.js. Each file is only loaded when a figure asks for one of its movements.
    A movement is: [key poses, timing points, frames a second, [camera turn, camera height], how closed the hands are, hands lie flat, weight, data]. */
 const LungeClips = (() => {
-  const raw = {}, meshes = {}, read = new Map(); let list = null;
+  const raw = {}, meshes = {}, fixes = {}, read = new Map(); let list = null;
   const node = typeof require === 'function' && typeof module !== 'undefined';
   /** In tests the files are read straight from disk. The apps load them with a script tag first (see loadClip in ui/figure.js). */
   const file = name => { if (node) try { require(`../motion/${name}.js`); } catch (e) { /* not there */ } };
-  const catalog = () => { if (!list) file('catalog'); return list || {}; };
+  const catalog = () => { if (!list) { file('catalog'); file('fix'); } return list || {}; };
   const has = id => { if (!id) return false; if (!raw[id] && node) { const c = catalog()[id]; if (c) file('c-' + c[0]); } return !!raw[id]; };
   // the columns of a key pose: hips, neck anchor, three turns, then for each side shoulder, hand, elbow, hand's turn, ankle, knee, foot's turn
   const HEAD = 15, SIDE = 21, MIRROR = [-1, 1, 1, -1, 1, 1, -1, 1, 1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1, -1, -1];
@@ -31,7 +31,9 @@ const LungeClips = (() => {
       return v;
     });
     const [stays = [], moving = [], cables = []] = gear || [];
-    m = {at, times, fps, view, grip, flat, prop, keys, still: stays, moving: moving.map(([name, t]) => [name, track(t, 7, [10000, 10000, 10000, 32767, 32767, 32767, 32767])]), cables: cables.map(([r, t]) => [r, track(t, 6, [10000, 10000, 10000, 10000, 10000, 10000])])}; read.set(id, m); if (read.size > 60) read.delete(read.keys().next().value); return m;
+    m = {at, times, fps, view, grip, flat, prop, keys, still: stays, moving: moving.map(([name, t]) => [name, track(t, 7, [10000, 10000, 10000, 32767, 32767, 32767, 32767])]), cables: cables.map(([r, t]) => [r, track(t, 6, [10000, 10000, 10000, 10000, 10000, 10000])])};
+    // which way each upper arm points on average, in the chest's axes
+    m.rest = [0, 1].map(i => { const sum = [0, 0, 0]; for (const v of keys) { const [cx, cy, cz] = axes(v[3]), d = [0, 1, 2].map(c => v[7 + i * 7][c] - v[5 + i * 7][c]), l = Math.hypot(...d) || 1; [cx, cy, cz].forEach((a, n) => { sum[n] += (d[0] * a[0] + d[1] * a[1] + d[2] * a[2]) / l; }); } const l = Math.hypot(...sum) || 1; return sum.map(q => q / l); }); read.set(id, m); if (read.size > 60) read.delete(read.keys().next().value); return m;
   }
   const bytes = text => { const s = atob(text), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
   /** The key frames of one moving thing: where they are on the path, and its numbers at each. */
@@ -88,21 +90,52 @@ const LungeClips = (() => {
   /** The three axes of a turn: where x, y and z end up. */
   const axes = ([x, y, z, w]) => [[1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)], [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]];
 
+  /** v turned about the unit axis k by a radians. */
+  const spin = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = (v[0] * k[0] + v[1] * k[1] + v[2] * k[2]) * (1 - c); return [v[0] * c + (k[1] * v[2] - k[2] * v[1]) * s + k[0] * d, v[1] * c + (k[2] * v[0] - k[0] * v[2]) * s + k[1] * d, v[2] * c + (k[0] * v[1] - k[1] * v[0]) * s + k[2] * d]; };
   /** Every joint at t, in the shape solvePose gives. Their directions, our lengths: hands stay where theirs hold, feet where theirs stand. */
-  function pose(id, t, {VEC, LIMB, bendTo}) {
+  function pose(id, t, {VEC, LIMB, bendTo, NEAREST}) {
     const m = decode(id), v = blend(m, t), [p0, n, P, C, Hd] = v, {add, sub, mul, dot, len, norm} = VEC;
-    const [lx, lowUp, low] = axes(P), [cx, up, front] = axes(C), [, hy, hz] = axes(Hd), p = add(p0, lowUp, 0.02), neck = add(n, up, 0.045);
-    const J = {p, mid: add(neck, up, -LIMB.high), neck, up, front, blade: [0, 0], low, lowUp, a: Math.atan2(lowUp[2], lowUp[1]), b: Math.atan2(up[2], up[1]), head: add(add(neck, hy, 0.2), hz, 0.025), side: [], tilt: 0, seated: false, look: hz, grips: []};
+    const [lx, lowUp, low] = axes(P), [cx, up, front] = axes(C), head = axes(Hd), p = add(p0, lowUp, 0.02), neck = add(n, up, 0.045);
+    // the neck only bends so far from the chest
+    let [, hy, hz] = head; const nod = Math.acos(Math.max(-1, Math.min(1, dot(hy, up)))), NECK = 43 * Math.PI / 180;
+    if (nod > NECK) { const about = norm([hy[1] * up[2] - hy[2] * up[1], hy[2] * up[0] - hy[0] * up[2], hy[0] * up[1] - hy[1] * up[0]]); hy = spin(hy, about, nod - NECK); hz = spin(hz, about, nod - NECK); }
+    const J = {p, mid: add(neck, up, -LIMB.high), neck, up, front, blade: [0, 0], low, lowUp, a: Math.atan2(lowUp[2], lowUp[1]), b: Math.atan2(up[2], up[1]), head: add(add(neck, hy, 0.2), hz, 0.025), side: [], tilt: 0, seated: false, look: hz, lookUp: hy, grips: []};
     [1, -1].forEach((x, i) => {
       const [sh0, hand0, elbow0, G, ankle, knee0, F] = v.slice(5 + i * 7, 12 + i * 7), r = sub(sh0, n);
-      const sh = add(add(add(n, cx, LIMB.sh * x), up, dot(r, up)), front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12;
-      const pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4), arm = bendTo(sh, hand0, LIMB.arm, m.flat ? len(sub(hand0, elbow0)) : LIMB.fore, pole);
-      const hip = add(add(p, lx, LIMB.hip * x), lowUp, -0.02), k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
-      const [fx, fy, fz] = axes(F), toe = add(add(add(leg.end, fx, 0.02 * x), fy, -0.045), fz, 0.135);
+      let sh = add(add(add(n, cx, LIMB.sh * x), up, dot(r, up)), front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12;
+      let hand = hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
+      const d = sub(hand, sh), high = dot(d, up), ahead = dot(d, front), wide = dot(d, cx) * x;
+      // a bar across the back: our arms reach it with a wider grip and the elbows under it, without wringing the shoulder
+      if (ahead < 0.02 && Math.abs(high) < 0.16 && wide > 0 && !m.flat) { hand = add(hand, cx, x * Math.max(0, 0.3 - wide)); pole = add(add(mul(up, -1), front, -0.25), cx, x * 0.35); }
+      // a hand can't come closer to its shoulder than the elbow folds: it goes out wider
+      else { const near = len(sub(hand, sh)); if (near < NEAREST) hand = add(hand, cx, x * (Math.sqrt(Math.max(0, NEAREST * NEAREST - near * near + wide * wide)) - wide)); }
+      // small corrections that keep the joints inside their limits, found by tools/motion/fit.js: elbow swung round, hand rolled, hands wider, shoulder raised
+      const [swing = 0, roll = 0, out = 0, lift = 0, pin = 0, , bend = 0] = fixes[id] || [];
+      sh = add(sh, up, lift); hand = add(hand, cx, out * x);
+      // an upper arm that should stay still is held towards where it is on average, and the forearm moves from there as theirs does
+      if (pin) { const [a, b, c] = m.rest[i], ua = norm(add(mul(norm(sub(elbow0, sh0)), 1 - pin), add(add(mul(cx, a), up, b), front, c), pin)), elbow = add(sh, ua, LIMB.arm); hand = add(elbow, norm(sub(hand0, elbow0)), LIMB.fore); pole = sub(elbow, mul(add(sh, hand), 0.5)); }
+      if (swing) pole = spin(pole, norm(sub(hand, sh)), swing * x);
+      const arm = bendTo(sh, hand, LIMB.arm, m.flat ? len(sub(hand0, elbow0)) : LIMB.fore, pole);
+      const hip = add(add(p, lx, LIMB.hip * x), lowUp, -0.02); let k = add(sub(knee0, mul(add(hip, ankle), 0.5)), low, 1e-3), leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k);
+      if (bend) { k = spin(k, norm(sub(ankle, hip)), bend * x); leg = bendTo(hip, ankle, LIMB.thigh, LIMB.shin, k); }
+      // the ankle only bends so far: past that the foot comes along with the shin
+      const [fx, fy, fz] = axes(F), shin = norm(sub(leg.mid, leg.end)); let way = add(add(mul(fx, 0.02 * x), fy, -0.045), fz, 0.135);
+      const knees = Math.acos(Math.max(-1, Math.min(1, dot(norm(sub(leg.mid, hip)), norm(sub(leg.end, leg.mid)))))) * 180 / Math.PI, loaded = Math.max(0, Math.min(1, (knees - 10) / 50)), least = (108 - 12 - 26 * loaded * loaded * (3 - 2 * loaded)) * Math.PI / 180;
+      const size = len(way), lean = Math.acos(Math.max(-1, Math.min(1, dot(shin, way) / size))), held = Math.max(least, Math.min(158 * Math.PI / 180, lean));
+      if (held !== lean) { const across = norm(sub(way, mul(shin, dot(way, shin)))); way = mul(add(mul(shin, Math.cos(held)), across, Math.sin(held)), size); }
+      const toe = add(leg.end, way);
+      // our own shoulder blade: it reaches forward with the elbow in front and draws back as the elbow goes behind
+      J.blade[i] = Math.max(-12, Math.min(14, -dot(sub(arm.mid, sh), front) / LIMB.arm * 18));
       J.side.push({x, sh, elbow: arm.mid, hand: arm.end, el: norm(pole), hip, knee: leg.mid, foot: leg.end, toe, k: norm(k)});
-      const [axis, reach, side] = axes(G), palm = m.flat ? mul(side, -1) : side; // an open hand is measured from its back
+      let [axis, reach, side] = axes(G); if (roll) { axis = spin(axis, reach, roll * x); side = spin(side, reach, roll * x); }
+      let palm = m.flat ? mul(side, -1) : side; // an open hand is measured from its back
+      // a wrist only bends so far: past that the hand comes round towards the forearm
+      const fore = norm(sub(arm.end, arm.mid)), bent = Math.acos(Math.max(-1, Math.min(1, dot(fore, reach)))), MOST = 32 * Math.PI / 180;
+      if (!flat && bent > MOST) { const about = norm([reach[1] * fore[2] - reach[2] * fore[1], reach[2] * fore[0] - reach[0] * fore[2], reach[0] * fore[1] - reach[1] * fore[0]]); axis = spin(axis, about, bent - MOST); palm = spin(palm, about, bent - MOST); reach = spin(reach, about, bent - MOST); }
       J.grips.push(m.grip >= 0.3 ? {hands: 'over', flat: false, grip: m.grip === 1 ? 1 : 0.3, axis, reach, palm} : flat ? {hands: 'rest', flat: true, grip: 0.05, palm, reach} : {hands: 'rest', flat: false, grip: 0.2, palm, reach});
     });
+    // a body that lies on the floor is set on it, not in it
+    const rise = (fixes[id] || [])[5] || 0; if (rise) { for (const q of [J.p, J.mid, J.neck, J.head, ...J.side.flatMap(s => [s.sh, s.elbow, s.hand, s.hip, s.knee, s.foot, s.toe])]) q[1] += rise; }
     return J;
   }
   /** Where on the path a movement is after so many seconds, in its own tempo. lifted: how firm the working muscles stay. */
@@ -112,6 +145,6 @@ const LungeClips = (() => {
     const [a, x] = m.times[i], [b, y] = m.times[i + 1] || m.times[i], k = b > a ? Math.min(1, (f - a) / (b - a)) : 0;
     return {t: x + (y - x) * k, lifted: 0.7};
   }
-  return {has, at, pose, catalog, info: decode, needs, gearAt, machine, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
+  return {has, at, pose, catalog, info: decode, needs, gearAt, machine, fix: d => { Object.assign(fixes, d); }, setFix: (id, v) => { if (v) fixes[id] = v; else delete fixes[id]; }, mesh: (name, list) => { meshes[name] = {list}; }, add: d => { Object.assign(raw, d); }, setCatalog: c => { list = c; }, setOf: id => (catalog()[id] || [])[0]};
 })();
 if (typeof module !== 'undefined') { globalThis.LungeClips = LungeClips; module.exports = {LungeClips}; }
