@@ -1,7 +1,6 @@
 """Turns every muscle of a fitted set (lineup.py) into a solid mesh with no overlaps: python solids.py fitted.npz folder [part of a name, or several with |]
 Elements are as fine as each muscle is thin. Where two muscles share a spot, it goes to the one it is nearer the middle of; bones win over both."""
 import sys,os,time,json,numpy as np,trimesh,tetgen,pymeshlab as pm
-from multiprocessing import Pool
 from scipy.ndimage import gaussian_filter,distance_transform_edt,label,maximum_filter,binary_opening
 from skimage.measure import marching_cubes
 def fill(v,f,lo,n,r):
@@ -40,15 +39,18 @@ def one(k):
         w=np.where(s);m=int(.012/r)+2;C=tuple(slice(max(i.min()-m,0),i.max()+m+1) for i in w);e=deep(o[C]);mi=mine[C];lose=s[C]&((e>mi)|((e==mi)&(q<k)));shared=max(shared,s.sum()/was);occ[C]&=~lose
     lb,c=label(occ)
     if not c: return dict(name=name,why='all of it lies inside bone or other muscles')
-    z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];g=gaussian_filter(np.pad(occ,1).astype(np.float32),1.2);vv,ff,_,_=marching_cubes(g,.45,spacing=(r,)*3);s=trimesh.Trimesh(vv+lo-r,ff);trimesh.smoothing.filter_taubin(s,iterations=10);best=(0,);why=''
-    for q in (1,.9,1.1,.8,.7,1.2,.6):
-        try:
-            w=pm.MeshSet();w.add_mesh(pm.Mesh(np.asarray(s.vertices)*1e3,np.asarray(s.faces)));w.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*q*1e3*.7),featuredeg=60);w.meshing_repair_non_manifold_edges();w.meshing_remove_connected_component_by_face_number(mincomponentsize=20);c=w.current_mesh();c=(c.vertex_matrix()/1e3,c.face_matrix().astype(np.int32))
-            if why: c=mend(*c)
-            X,T=tetgen.TetGen(*c).tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=(h*q)**3/8)[:2];X,T=np.asarray(X),np.asarray(T);g,V=quality(X,T)
-        except Exception as e: why=str(e)[:60] or type(e).__name__;continue
-        if g.min()>best[0]: best=(g.min(),X,T,V.sum()*1e6)
-        if g.min()>.05 or (len(T)>40000 and g.min()>.01) or (q==.8 and best[0]>.02): break
+    z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];best=(0,)
+    for soft in [q for q in (1.2,2.2,3.5) if q>=float(os.environ.get('SOFT',1.2))]:   # rounder each time, until no element is a sliver
+        if best[0]>.02: break
+        why='';g=gaussian_filter(np.pad(occ,1).astype(np.float32),soft);vv,ff,_,_=marching_cubes(g,.45,spacing=(r,)*3);s=trimesh.Trimesh(vv+lo-r,ff);trimesh.smoothing.filter_taubin(s,iterations=10)
+        for q in (1,.9,1.1,.8,.7,1.2,.6):
+            try:
+                w=pm.MeshSet();w.add_mesh(pm.Mesh(np.asarray(s.vertices)*1e3,np.asarray(s.faces)));w.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*q*1e3*.7),featuredeg=60);w.meshing_repair_non_manifold_edges();w.meshing_remove_connected_component_by_face_number(mincomponentsize=20);c=w.current_mesh();c=(c.vertex_matrix()/1e3,c.face_matrix().astype(np.int32))
+                if why: c=mend(*c)
+                X,T=tetgen.TetGen(*c).tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=(h*q)**3/8)[:2];X,T=np.asarray(X),np.asarray(T);g,V=quality(X,T)
+            except Exception as e: why=str(e)[:60] or type(e).__name__;continue
+            if g.min()>best[0]: best=(g.min(),X,T,V.sum()*1e6)
+            if g.min()>.05 or (len(T)>40000 and g.min()>.01) or (q==.8 and best[0]>.02): break
     if len(best)==1: return dict(name=name,why='no mesh: '+why)
     _,X,T,V=best;np.savez_compressed(os.path.join(OUT,f'{k:03d}.npz'),X=X.astype(np.float32),T=T.astype(np.int32),name=name)
     return dict(name=name,was=round(vol,2),now=round(V,2),bone=round(float(bone),3),shared=round(float(shared),3),points=len(X),tets=len(T),worst=round(float(best[0]),3),h=round(h*1e3,1),s=round(time.time()-t0))
@@ -56,9 +58,21 @@ def safe(k):
     try: return one(k)
     except Exception as e: return dict(name=str(D['names'][k]),why=type(e).__name__+': '+str(e)[:80])
 def start(a,b): global D,OUT;z=np.load(a);D={k:z[k] for k in z.files};OUT=b
+def child(a):   # every muscle in a process of its own: the meshing libraries can crash outright on a bad surface, and one crash must not stop the rest
+    import subprocess
+    k,fit,out,name=a;why=''
+    for soft in ('1.2','2.2','3.5'):
+        try: r=subprocess.run([sys.executable,__file__,fit,out,'--one',str(k)],capture_output=True,text=True,timeout=900,env={**os.environ,'SOFT':soft})
+        except subprocess.TimeoutExpired: why='took over 15 minutes';continue
+        l=[q for q in r.stdout.splitlines() if q.startswith('{')]
+        if l and 'why' not in json.loads(l[-1]): return json.loads(l[-1])
+        why=json.loads(l[-1])['why'] if l else f'crashed ({r.returncode})'
+    return dict(name=name,why=why)
 if __name__=='__main__':
-    a,b=sys.argv[1:3];os.makedirs(b,exist_ok=True);N=[str(q) for q in np.load(a)['names']];ks=[i for i,n in enumerate(N) if len(sys.argv)<4 or any(q in n for q in sys.argv[3].split('|'))];R=[]
-    with Pool(int(os.environ.get('JOBS',4)),start,(a,b)) as p:
-        for r in p.imap_unordered(safe,ks): R.append(r);print(json.dumps(r),flush=True)
-    p=os.path.join(b,'report.json');old={r['name']:r for r in json.load(open(p))} if os.path.exists(p) else {};old.update({r['name']:r for r in R});R=list(old.values())
-    json.dump(sorted(R,key=lambda r:r['name']),open(os.path.join(b,'report.json'),'w'),indent=0)
+    from multiprocessing.pool import ThreadPool
+    a,b=sys.argv[1:3];os.makedirs(b,exist_ok=True)
+    if sys.argv[3:4]==['--one']: start(a,b);print(json.dumps(safe(int(sys.argv[4]))),flush=True);sys.exit()
+    N=[str(q) for q in np.load(a)['names']];ks=[i for i,n in enumerate(N) if not os.path.exists(os.path.join(b,f'{i:03d}.npz')) and (len(sys.argv)<4 or any(q in n for q in sys.argv[3].split('|')))];R=[]
+    with ThreadPool(int(os.environ.get('JOBS',4))) as p:
+        for r in p.imap_unordered(child,[(k,a,b,N[k]) for k in ks]): R.append(r);print(json.dumps(r),flush=True)
+    p=os.path.join(b,'report.json');old={r['name']:r for r in json.load(open(p))} if os.path.exists(p) else {};old.update({r['name']:r for r in R});json.dump(sorted(old.values(),key=lambda r:r['name']),open(p,'w'),indent=0)

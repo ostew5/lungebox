@@ -9,7 +9,9 @@ from lineup import surface
 NEAR=.0035
 SPINE=' vertebra';BY_HAND={   # where the marks cover only a small part of the muscle: which bones each end takes (parts of names)
  'Latissimus dorsi':((SPINE,'sacrum','hip bone','twelfth rib','eleventh rib','tenth rib','middle line'),('humerus',)),
+ 'part of trapezius':((SPINE,'occipital','middle line'),('scapula','clavicle')),'Sternocostal head of pectoralis':(('body of organ','manubrium'),('humerus',)),'Clavicular head of pectoralis':(('clavicle',),('humerus',)),
  'Rectus abdominis':(('hip bone',),('costal cartilage','xiphoid','body of organ'))}
+RIDES={'Short head of biceps':'right radius','Rhomboid minor':'seventh cervical vertebra'}   # where an end runs into another muscle's tendon or stops just short: what it moves with
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 def start(a,marks):
@@ -25,11 +27,11 @@ def one(p):
     z=np.load(p);X=z['X'].astype(float);T=z['T'].astype(int);name=str(z['name']);g,V=grads(X,T);b=V<0;T[b]=T[b][:,[0,2,1,3]];g,V=grads(X,T);N=len(X);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,i,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);SF=s4[i[n==1]];sf=np.zeros(N,bool);sf[SF]=True
     e=np.unique(np.sort(np.concatenate([T[:,[a,b]] for a in range(4) for b in range(a)]),1),axis=0);W=sp.csr_matrix((np.linalg.norm(X[e[:,0]]-X[e[:,1]],axis=1),e.T),(N,N));k,lab=connected_components(W,directed=False);h=np.median(W.data)
     bd,bi=BP.query(X);bi=BI[bi];touch=sf&(bd<NEAR);end=np.zeros(N,int);on=np.full(N,-2);how=[]
-    hand=next((v for q,v in BY_HAND.items() if name.startswith(q)),None)
+    hand=next((v for q,v in BY_HAND.items() if q in name),None)
     for s,B in enumerate(hand or (),1):
         for b in B: m=(end==0)&((sf&(np.abs(X[:,0])<.004)&(np.abs(X[:,1]-X[:,1].mean())>-1)) if b=='middle line' else touch&np.array([b in q for q in BN])[bi]);end[m]=s;on[m]=-1 if b=='middle line' else bi[m]
     for patch,bone,side in [] if hand else MK.get(name,[]):
-        q=cKDTree(PT[patch]).query(X)[0];m=sf&(q<max(.002,.45*h))&(end==0)
+        q=cKDTree(PT[patch]).query(X)[0];m=sf&((q<max(.002,.45*h))|(touch&(bi==bone)&(q<.012)))&(end==0)
         if m.sum()<4: m=sf&(end==0)&(q<=np.partition(np.where(sf,q,9),4)[4])&(q<.012)
         end[m]=side;on[m]=bone
     for c in range(k):
@@ -54,12 +56,17 @@ def one(p):
             end[m]=s
         else: w='marks'
         how.append(w)
+    for q,b in RIDES.items():
+        if q in name: on[on==-2]=BN.index(b)
     fix=end>0;a1=[((end==1)&(lab==c)).any() and ((end==2)&(lab==c)).any() for c in range(k)];I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);phi=np.where(end==2,1.,0.)
     if (~fix).any(): phi[~fix]=sl.spsolve(L[~fix][:,~fix].tocsc(),-L[~fix][:,fix]@phi[fix])
-    G=np.einsum('eia,ei->ea',g,phi[T]);n=np.linalg.norm(G,axis=1);ok=n>1e-2*np.average(n,weights=V);c=X[T].mean(1);A=G/np.maximum(n,1e-9)[:,None]
+    G=np.einsum('eia,ei->ea',g,phi[T]);flow=np.linalg.norm(G,axis=1);psi=phi   # flow: how much pull squeezes through each spot, which shows where it narrows to tendon
+    for q in range(12):   # fibres: even spacing from end to end, so they run straight for a small attachment instead of all changing right beside it
+        w=np.linalg.norm(np.einsum('eia,ei->ea',g,psi[T]),axis=1);w=np.clip(w/np.average(w,weights=V),.03,30)**2;K=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V*w).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N);u=psi.copy();u[~fix]=sl.spsolve(K[~fix][:,~fix].tocsc(),-K[~fix][:,fix]@psi[fix]);psi=(psi+u)/2 if q else (2*psi+u)/3
+    phi=psi;G=np.einsum('eia,ei->ea',g,phi[T]);n=np.linalg.norm(G,axis=1);ok=n>.08*np.average(n,weights=V);c=X[T].mean(1);A=G/np.maximum(n,1e-9)[:,None]
     if not ok.all() and ok.any(): A[~ok]=A[ok][cKDTree(c[ok]).query(c[~ok])[1]]
-    L_=1/np.average(n[ok],weights=V[ok]) if ok.any() else 0;area=V.sum()/max(L_,1e-6)
-    np.savez_compressed(p,X=X.astype(np.float32),T=T.astype(np.int32),name=name,end=end.astype(np.int8),on=on.astype(np.int16),fib=A.astype(np.float32),flow=(n*max(L_,1e-6)).astype(np.float32),phi=phi.astype(np.float32))
+    o=np.argsort(n);w=np.cumsum(V[o]);L_=1/max(n[o[np.searchsorted(w,w[-1]/2)]],1e-3);area=V.sum()/max(L_,1e-6)
+    np.savez_compressed(p,X=X.astype(np.float32),T=T.astype(np.int32),name=name,end=end.astype(np.int8),on=on.astype(np.int16),fib=A.astype(np.float32),flow=(flow*max(L_,1e-6)).astype(np.float32),phi=phi.astype(np.float32))
     return dict(name=name,how=sorted(set(how)),pieces=k,loose=int(k-sum(a1)),held=[int((end==1).sum()),int((end==2).sum())],bones=[sorted({BN[b] if b>=0 else ('middle line' if b==-1 else 'soft') for b in np.unique(on[end==s])}) for s in (1,2)],fibre_mm=round(L_*1e3),cm3=round(V.sum()*1e6,1))
 if __name__=='__main__':
     a,b,m=sys.argv[1:4]

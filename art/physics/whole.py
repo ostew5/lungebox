@@ -107,7 +107,7 @@ class Whole(Batch):
         from scipy.cluster.vq import kmeans2
         ks,ph=[],[]
         for i in range(s.nm):
-            j=s.who==i;Y=X[j];np.random.seed(0);c,k=kmeans2(Y,Y[np.random.choice(len(Y),n,replace=False)],minit='matrix');h=np.array([np.abs(Y[k==i_]-c[i_]).max() if (k==i_).any() else 1 for i_ in range(n)]);ks.append(k);ph.append(np.c_[np.ones(len(Y)),(Y-c[k])/h[k][:,None]]*free[j][:,None])
+            j=s.who==i;Y=X[j];c_=min(n,max(2,len(Y)//16));np.random.seed(0);c,k=kmeans2(Y,Y[np.random.choice(len(Y),c_,replace=False)],minit='matrix');h=np.array([max(np.abs(Y[k==i_]-c[i_]).max(),1e-4) if (k==i_).any() else 1 for i_ in range(c_)]);ks.append(k);ph.append(np.c_[np.ones(len(Y)),(Y-c[k])/h[k][:,None]]*free[j][:,None])
         L=lambda a:torch.as_tensor(np.asarray(a),device=s.dev).long();s.n=n;s.kl=L(np.concatenate(ks));mu=L(s.who);s.k=s.kl+n*mu;s.ph=torch.as_tensor(np.concatenate(ph),dtype=S,device=s.dev);s.nx=int(max(np.bincount(s.who)));s.slot=mu*s.nx+L(s.loc)
         i=s.T[:,:,None].expand(-1,4,4).reshape(-1);j=s.T[:,None,:].expand(-1,4,4).reshape(-1);u,s.pair=torch.unique(i*s.N+j,return_inverse=True);s.pi,s.pjj=u//s.N,u%s.N;s.block=(mu[s.pi]*n+s.kl[s.pi])*n+s.kl[s.pjj]
     def factor(s):
@@ -116,7 +116,7 @@ class Whole(Batch):
         q=torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[s.pi],Bc,s.ph[s.pjj]).reshape(s.B,-1,12,12);A=torch.zeros(s.B,s.nm*n*n,12,12,dtype=S,device=s.dev).index_add_(1,s.block,q).view(-1,n,n,12,12).permute(0,1,3,2,4).reshape(-1,K,K)
         v=torch.einsum('Zeia,eip->Zeiap',torch.einsum('Zeab,eib->Zeia',s.C,g),s.ph[s.T]).reshape(s.B,s.M,4,12);R=torch.zeros(s.B,s.nm*s.nx*n,12,dtype=S,device=s.dev);ix=(s.slot[s.T][:,:,None]*n+s.kl[s.T][:,None,:]).reshape(-1)
         R.index_add_(1,ix,v[:,:,None].expand(-1,-1,4,-1,-1).reshape(s.B,-1,12));Ws=torch.zeros(s.nm*s.nx,dtype=S,device=s.dev);Ws[s.slot]=s.W.sqrt();R=(R.view(s.B,s.nm*s.nx,K)*Ws[:,None]).view(-1,s.nx,K)
-        A=(A+R.mT@R).double();A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-5*d,1.));s.Li=torch.cholesky_inverse(torch.linalg.cholesky(A)).to(S)
+        A=(A+R.mT@R).double();A=(A+A.mT)/2;d=A.diagonal(dim1=1,dim2=2);A=A+torch.diag_embed(torch.where(d>0,1e-4*d,1.));s.Li=torch.cholesky_inverse(torch.linalg.cholesky(A)).to(S)
     def pre(s,r):
         z=torch.einsum('Znij,Znj->Zni',s.Mi,r);q=torch.zeros(s.B,s.n*s.nm,12,dtype=S,device=s.dev).index_add_(1,s.k,torch.einsum('Zna,np->Znap',r,s.ph).flatten(2));q=(s.Li@q.view(s.B*s.nm,-1,1)).view(s.B,s.n*s.nm,3,4);return (z+torch.einsum('Znap,np->Zna',q[:,s.k],s.ph))*s.fs
     # ---- moving

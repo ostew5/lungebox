@@ -1,0 +1,95 @@
+"""Any muscles of the fitted whole-body set, all in one system: python body.py set.npz 10 0,1 19,60,120 (elbow, effort, arm raise; as whole.py)
+ONLY names the muscles by parts of their names (| between), WORK the ones that tense, OUT the file to save. set.npz comes from pack() below:
+    python body.py pack fitted.npz folder set.npz"""
+import os,sys,time,types,json,glob,numpy as np,torch
+if __name__=='__main__' and sys.argv[1]!='pack': sys.argv[1]=os.path.abspath(sys.argv[1]);os.environ['OUT']=os.path.abspath(os.environ.get('OUT','body.npz'));os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from gpu import Batch,D,S
+import whole
+from whole import Whole,HOLD
+from shoulder import pose,REST
+SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
+MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
+ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
+def group(b):
+    """Which moving piece a bone belongs to: 0 upper arm, 1 forearm and hand, 2 shoulder blade, 3 collarbone, 4 everything else."""
+    return 0 if b=='right humerus' else 2 if b=='right scapula' else 3 if b=='right clavicle' else 1 if any(k in b for k in ('ulna','radius','carpal','finger','thumb','capitate','hamate','lunate','pisiform','scaphoid','trapezi','trapezoid','triquetrum')) else 4
+def pack(fit,folder,out):
+    d=np.load(fit);o=dict(names=[]);n=0
+    for p in sorted(glob.glob(os.path.join(folder,'[0-9]*.npz'))):
+        z=np.load(p)
+        if 'fib' not in z.files: continue
+        o['names'].append(str(z['name']))
+        for k in ('X','T','end','on','fib','flow'): o[f'{k}{n}']=z[k]
+        n+=1
+    b=[str(q) for q in d['bones']];o['group']=np.array([group(q) for q in b]);o['bones']=np.array(b)
+    for i in range(len(b)): o[f'bv{i}'],o[f'bf{i}']=d[f'bv{i}'],d[f'bf{i}']
+    np.savez_compressed(out,**o);print(n,'muscles')
+def grads(X,T):
+    q=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(q)/6;G=np.linalg.inv(q);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
+def muscle(z,i,grp):
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    X=z[f'X{i}'].astype(float);T=z[f'T{i}'].astype(int);g,V=grads(X,T);N=len(X);end,on=z[f'end{i}'],z[f'on{i}'];fix=end>0;m=types.SimpleNamespace(N=N,M=len(T),X=X,T=T,g=g,vol=V,fix=fix,a=z[f'fib{i}'].astype(float),S0=1.,SL=1.)
+    m.bone=np.where(on>=0,grp[np.maximum(on,0)],4)
+    soft=fix&(on==-2)   # ends in a sheet or skin: rides with whatever its nearest held neighbour rides on
+    if soft.any() and (fix&~soft).any(): from scipy.spatial import cKDTree;m.bone[soft]=m.bone[fix&~soft][cKDTree(X[fix&~soft]).query(X[soft])[1]]
+    I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
+    f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
+    s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~fix;return m
+def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
+    from scipy.ndimage import distance_transform_edt as e,gaussian_filter
+    from solids import fill
+    o=np.zeros(n,bool)
+    for a,b in zip(v,f): o|=fill(a.astype(float),b,lo,n,r)!=0
+    return gaussian_filter((e(~o)-e(o)).astype(np.float32)*r,1.)
+class Body(Whole):
+    reach=.05   # muscles further apart than this at rest never touch
+    def __init__(s,z,want,B,dev=None):
+        names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=z['group'];s.ms=ms=[muscle(z,i,grp) for i in ks];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
+        for m in ms: m.sl=__import__('scipy.sparse.linalg',fromlist=['x'])
+        m=types.SimpleNamespace(N=at[-1],M=sum(q.M for q in ms),T=np.concatenate([q.T+o for q,o in zip(ms,at)]),S0=np.concatenate([np.full(q.M,q.S0) for q in ms]),SL=np.concatenate([np.full(q.M,q.SL) for q in ms]),**{k:cat(k) for k in ('X','g','vol','a','ten','mu','Vn','kc','fix','bone')},off=np.zeros(at[-1]),KAP=KAP,SIG=SIG,ET=ET,HAX=HAX,R=.001)
+        s.at0=at;s.nm=len(ms);s.who=np.concatenate([np.full(q.N,i) for i,q in enumerate(ms)]);s.loc=np.arange(m.N)-at[s.who];Batch.__init__(s,m,B,None,dev);t=s.t=lambda a,d=D:torch.as_tensor(np.array(a),dtype=d,device=s.dev);L=torch.long
+        s.X=t(m.X);s.fixed=t(m.fix,torch.bool);s.bone=t(m.bone,L);s.mus=t(s.who,L);s.el=s.mus[s.T[:,0]];w=np.concatenate([q.vol*q.mus/max((q.vol*q.mus).sum(),1e-12) for q in ms]);s.w=t(w);s.S0m=t([q.S0 for q in ms]);s.kh=None
+        k=np.cross(HAX,[0,0,1.]);k/=np.linalg.norm(k);turn=lambda k:np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]]);r=np.eye(3)+np.sin(.5)*turn(k)+(1-np.cos(.5))*turn(k)@turn(k);k=-k if (r@np.array([0,-.2,0]))[2]<0 else k;s.Ax=t(turn(k));s.ELB=t(ELB)
+        s.solid=[]
+        for b in range(5):
+            j=[i for i in range(len(grp)) if grp[i]==b];v=[z[f'bv{i}'] for i in j];f=[z[f'bf{i}'] for i in j]
+            if not j: continue
+            P=np.concatenate(v);lo,hi=np.maximum(P.min(0),m.X.min(0)-.02)-.012,np.minimum(P.max(0),m.X.max(0)+.02)+.012
+            if (hi<=lo).any(): continue
+            n=np.ceil((hi-lo)/.001).astype(int);use=[q for q in range(len(v)) if (v[q].max(0)>lo).all() and (v[q].min(0)<hi).all()];sd=distance([v[q] for q in use],[f[q] for q in use],lo,n,.001)
+            near=np.isin(s.who,[i for i,q in enumerate(ms) if (np.maximum(np.maximum(lo-q.X.max(0),q.X.min(0)-hi),0)<.05).all()]);skin=np.zeros(m.N,bool);skin[np.concatenate([q.SF+o for q,o in zip(ms,at)])]=True;i=t(np.where(near&skin&~m.fix)[0],L)
+            if len(i): s.solid.append([b,t(sd,S)[None],t(lo)[None],i,None])
+        for q in s.solid: q[4]=s.look(q[1],q[2],s.X[None,q[3]]).clamp(max=0)
+        s.SF=t(np.concatenate([q.SF+o for q,o in zip(ms,at)]),L);s.fw=s.mus[s.SF[:,0]];s.sp=torch.unique(s.SF);s.ks=t(cat('ka')*whole.PUSH/2);from scipy.spatial import cKDTree
+        a,b=[],[];sp=s.sp.cpu().numpy()
+        for j,q in enumerate(ms): d,_=cKDTree(q.X).query(m.X[sp],distance_upper_bound=s.reach);k=np.isfinite(d)&(s.who[sp]!=j);a.append(sp[k]);b.append(np.full(k.sum(),j))
+        s.pt,s.pj=t(np.concatenate(a),L),t(np.concatenate(b),L);x=s.X[None];s.find(x);s.roff=s.gaps(x)[0][0].clamp(max=0)
+        s.x=s.X.expand(B,-1,-1).clone();s.th=torch.zeros(B,dtype=D,device=s.dev);s.E=torch.full_like(s.th,REST);s.f=s.frames(s.E,s.th);s.follow=s.pull();s.wrap()
+    def frames(s,E,th):
+        f=super().frames(E,th);C=[pose(float(e))[0][0] for e in E];C0=pose(REST)[0][0];R=[np.asarray(c[0]).T for c in C];f[4]=(s.t(R),s.t([-r@np.asarray(c[1]) for r,c in zip(R,C)]));return f
+    def pull(s):
+        W={b:[] for b in (1,2,3,4)}
+        for m in s.ms:
+            f=~m.fix;lu=None
+            for b in W:
+                w=np.where(m.fix&(m.bone==b),1.,0)
+                if w.any(): lu=lu or m.sl.splu(m.L[f][:,f].tocsc());w[f]=lu.solve(-m.L[f][:,m.fix]@w[m.fix])
+                W[b].append(np.clip(w,0,1))
+        W={b:s.t(np.concatenate(w)) for b,w in W.items()};arm=s.t([any(k in n for k in ('biceps','triceps','rachialis')) for n in s.names],torch.bool);s.arm=arm;s.stay={b:w**8 for b,w in W.items()};ex=torch.where(arm[s.mus],4.,1.);return {b:w**ex for b,w in W.items()}
+    def wrap(s):
+        to=s.X.expand(s.B,-1,-1);tot=torch.zeros(s.nm,dtype=D,device=s.dev).index_add_(0,s.mus,s.Vn)
+        for q,w in s.stay.items(): R,t=s.f[q];to=to+w[None,:,None]*(s.X@R.mT+t[:,None]-s.X)
+        h=s.t(HAX);s.at,s.Ph=to,s.I-h[:,None]*h;s.kh=(HOLD*s.arm[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
+if __name__=='__main__':
+    if sys.argv[1]=='pack': pack(*sys.argv[2:5]);sys.exit()
+    z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)
+    to,want,up=(a.t([p[i] for p in P]) for i in range(3));work=os.environ.get('WORK','deltoid').split('|');out=os.environ['OUT'];on=a.t([any(q in n for q in work) for n in a.names])
+    def save(): np.savez_compressed(out,poses=np.array(P),names=np.array(a.names),now=np.stack([a.E.cpu().numpy(),a.th.cpu().numpy()],1),**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
+    def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);r=(q(~a.fixed)/q(a.fixed).clamp(min=5));w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
+    G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
+    while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching);save()
+    for q in (0,.1,.3,.6,1):
+        if q and not want.any(): break
+        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G));save()
+    say('done, seconds each',round((time.time()-t0)/len(P),1))
