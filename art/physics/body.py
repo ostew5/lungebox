@@ -40,10 +40,12 @@ def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
     from scipy.ndimage import distance_transform_edt as e,gaussian_filter
     from fill import fill
     o=np.zeros(n,bool)
-    for a,b in zip(v,f): o|=fill(a.astype(float),b,lo,n,r)!=0
+    for a,b in zip(v,f):   # each bone in its own small box: filling the whole grid for every one takes minutes
+        a=a.astype(float);i=np.clip(np.floor((a.min(0)-lo)/r).astype(int)-2,0,n);j=np.clip(np.ceil((a.max(0)-lo)/r).astype(int)+3,0,n)
+        if (j-i>1).all(): o[tuple(slice(p,q) for p,q in zip(i,j))]|=fill(a,b,lo+i*r,j-i,r)!=0
     return gaussian_filter((e(~o)-e(o)).astype(np.float32)*r,1.)
 class Body(Whole):
-    reach=.05   # muscles further apart than this at rest never touch
+    reach,near=.05,.015   # muscles further apart than this at rest never touch; near is for two that both stay with the chest, spine, head or legs
     def __init__(s,z,want,B,dev=None):
         names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=z['group'];s.ms=ms=[muscle(z,i,grp) for i in ks];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
         for m in ms: m.sl=__import__('scipy.sparse.linalg',fromlist=['x'])
@@ -62,8 +64,8 @@ class Body(Whole):
             if len(i): s.solid.append([b,t(sd,S)[None],t(lo)[None],i,None])
         for q in s.solid: q[4]=s.look(q[1],q[2],s.X[None,q[3]]).clamp(max=0)
         s.SF=t(np.concatenate([q.SF+o for q,o in zip(ms,at)]),L);s.fw=s.mus[s.SF[:,0]];s.sp=torch.unique(s.SF);s.ks=t(cat('ka')*whole.PUSH/2);from scipy.spatial import cKDTree
-        a,b=[],[];sp=s.sp.cpu().numpy()
-        for j,q in enumerate(ms): d,_=cKDTree(q.X).query(m.X[sp],distance_upper_bound=s.reach);k=np.isfinite(d)&(s.who[sp]!=j);a.append(sp[k]);b.append(np.full(k.sum(),j))
+        a,b=[],[];sp=s.sp.cpu().numpy();goes=np.array([(q.bone[q.fix]<4).any() for q in ms])
+        for j,q in enumerate(ms): d,_=cKDTree(q.X).query(m.X[sp],distance_upper_bound=s.reach);k=np.isfinite(d)&(s.who[sp]!=j)&((d<s.near)|goes[j]|goes[s.who[sp]]);a.append(sp[k]);b.append(np.full(k.sum(),j))
         s.pt,s.pj=t(np.concatenate(a),L),t(np.concatenate(b),L);x=s.X[None];s.find(x);s.roff=s.gaps(x)[0][0].clamp(max=0)
         s.x=s.X.expand(B,-1,-1).clone();s.th=torch.zeros(B,dtype=D,device=s.dev);s.E=torch.full_like(s.th,REST);s.f=s.frames(s.E,s.th);s.follow=s.pull();s.wrap()
     def frames(s,E,th):
