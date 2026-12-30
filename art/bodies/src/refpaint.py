@@ -173,10 +173,11 @@ def overlay(base, p, lab, s, w, skull, corners, bary):
     around it (corners) with their weights (bary)."""
     keep = [i for i, x in enumerate(muscles.M[:base]) if x['name'] in ('wrist band', 'ankle band')]
     put = (lab != -2) & (lab != -3) & ~skull & ~np.isin(lab, keep); near = corners[np.arange(len(corners)), bary.argmax(1)]
-    # where the painted layout reads better than the reference, it stays: the abdominal wall, the shoulder blade and the front of the knee
+    # where the painted layout reads better than the reference, it stays: the abdominal wall and flank, the shoulder blade and the front of the knee
     nm = list(p['names']); old = np.array([x['name'] for x in muscles.M[:base]] + ['', '', '']); was = old[np.where(lab >= 0, np.minimum(lab, base - 1), -1)]; is_ = lambda *k: np.isin(p['lab'][near], [nm.index(i) for i in k])
     put &= ~(np.char.startswith(was, 'rectus') | is_('rectus', 'ab line', 'sheath') & (lab >= 0))
     put &= ~(np.isin(was, ['infraspinatus', 'teres major', 'teres minor']) & is_('trapezius', 'lat', 'infraspinatus', 'teres major', 'spine line'))
+    put &= ~(np.char.startswith(was, 'oblique') & is_('oblique', 'sheath', 'deep', 'rectus', 'lat'))
     put &= ~np.isin(was, ['patella', 'quad tendon', 'tibia#lig'])
     fid = p['fid'][corners].reshape(len(corners), -1); fw = (p['fw'][corners] * bary[:, :, None]).reshape(len(corners), -1)
     score = np.stack([(fw * (fid == fid[:, [c]])).sum(1) for c in range(fid.shape[1])], 1); k = fid[np.arange(len(fid)), score.argmax(1)]
