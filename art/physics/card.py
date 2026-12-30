@@ -20,7 +20,7 @@ class Arm:
         b=s.b[i];l=torch.einsum('Zeia,eib,eb->Zea',x[:,b.T],b.g,b.a).norm(dim=2)@b.w;return torch.exp(-((l*b.m.S0-1).clamp(min=0)/.45)**2)
     def solve(s,i,x,act,**k):
         b=s.b[i];x=torch.where(b.bot[None,:,None],s.turn(b.X.expand(s.B,-1,-1),s.th),x);x,G,r,it=b.newton(x,act*s.soft(i,x),cgtol=1e-2,**k);return x,G,r,it
-    def bend(s,to,**k):
+    def bend(s,to,tol=2e-3,**k):   # rough on the way: rounds() settles it
         full=s.th.clone();new=torch.minimum(full+7.5,to)
         for i in reversed(range(len(s.b))):
             s.near(i);b=s.b[i];s.th=full.clone()
@@ -30,7 +30,7 @@ class Arm:
                     y=s.turn(s.x[i],st);tr=torch.where(b.bot[None,:,None],y,s.x[i]+b.phi[None,:,None]**8*(y-s.x[i]));bad=torch.isinf(b.pieces(tr,torch.full_like(st,.01),False))&(st>.05)
                     if not bool(bad.any()): break
                     st=torch.where(bad,st/2,st)
-                s.th=s.th+st;s.x[i]=s.solve(i,tr,torch.full_like(st,.03),**k)[0]
+                s.th=s.th+st;s.x[i]=s.solve(i,tr,torch.full_like(st,.03),tol=tol,**k)[0]
         s.th=new
     def rounds(s,eff,n,tol=.3,**k):
         """eff: effort per position; muscles not in WORK stay relaxed."""

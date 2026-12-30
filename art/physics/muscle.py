@@ -1,11 +1,12 @@
 """One muscle on its bones: finite elements solved to balance with Newton's method.
-NAME picks it: biceps, brachialis or triceps (its three heads as one body)."""
+NAME picks it: biceps, brachialis, triceps (its three heads as one body) or deltoid."""
 from scipy.special import erf
 import pypardiso,sys,time,json,numpy as np,trimesh,tetgen,scipy.sparse as sp,scipy.sparse.linalg as sl
 from scipy.ndimage import gaussian_filter,distance_transform_edt,map_coordinates
 from skimage.measure import marching_cubes
 from load import parts
-get=parts();hum=get(339);NAME=globals().get('NAME','biceps');PART={'biceps':[139],'brachialis':[141],'triceps':[145,146,147]};HEADS=[get(q) for q in PART[NAME]];NEAR=globals().get('NEAR',tuple(PART));NB=[get(q) for n in NEAR if n!=NAME for q in PART[n]];ulna=get(238);scap=get(335)
+get=parts();hum=get(339);NAME=globals().get('NAME','biceps');PART={'biceps':[139],'brachialis':[141],'triceps':[145,146,147],'deltoid':[131]};HEADS=[get(q) for q in PART[NAME]];NEAR=globals().get('NEAR',() if NAME=='deltoid' else ('biceps','brachialis','triceps'));NB=[get(q) for n in NEAR if n!=NAME for q in PART[n]];ulna=get(238);scap=get(335);BONES=[hum]
+if NAME=='deltoid': clav=get(337);BONES=[hum,scap,clav]
 HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX);SHO=np.array([.165,.525,-.03])
 ELB=np.array([.255,.243,-.025]);AX=np.cross(HAX,[0,0,1.]);AX/=np.linalg.norm(AX)
 DN=2.5;SIG=3e5;KAP=2e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;PEN=.18;VERB='-v' in sys.argv
@@ -20,14 +21,19 @@ def grid(meshes,r,pad=8):
         w=np.zeros(np.r_[n[0]+1,n[1],n[2]],int);ix=np.clip(np.ceil((loc[:,0]-lo[0])/r).astype(int),0,n[0])
         np.add.at(w,(ix,yz[ri,0],yz[ri,1]),-np.sign(m.face_normals[ti,0]).astype(int));occ|=np.cumsum(w,0)[:-1]>0
     return occ,lo
+def grid_sdf(ms,R=.001):
+    occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
 def mesh(h,r=.001):
-    occ,lo=grid(HEADS,r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),1.8 if NAME=='triceps' else .8),.4,spacing=(r,)*3)
+    occ,lo=grid(HEADS,r)
+    if NAME=='deltoid':   # the model's shape runs straight through the ball of the joint: hollow it, leaving 6 mm for the small muscles that wrap the ball
+        i=np.argwhere(occ);q=lo+i*r;hs,hl=grid_sdf([hum]);bs,bl=grid_sdf([scap,clav]);at=lambda d,l:map_coordinates(d,((q-l)/.001).T,order=1,mode='nearest');cut=(at(hs,hl)<np.where(q[:,1]>.495,.006,.0015))|(at(bs,bl)<0);occ[tuple(i[cut].T)]=False
+    vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),1.8 if NAME in ('triceps','deltoid') else .8),.4,spacing=(r,)*3)
     m=trimesh.Trimesh(vv+lo,ff);m=max(m.split(only_watertight=False),key=lambda q:len(q.vertices));trimesh.smoothing.filter_taubin(m,iterations=10)
     m=m.simplify_quadric_decimation(face_count=int(m.area/(.433*h*h)))
-    if NAME=='triceps':   # even triangles: the grooves between its heads otherwise leave slivers that stop the solver
+    if NAME in ('triceps','deltoid'):   # even triangles: grooves otherwise leave slivers that stop the solver
         import pymeshlab as pm;q=pm.MeshSet();q.add_mesh(pm.Mesh(m.vertices*1e3,m.faces));q.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*500),featuredeg=60);q.meshing_repair_non_manifold_edges();w=q.current_mesh();m=trimesh.Trimesh(w.vertex_matrix()/1e3,w.face_matrix())
     t=tetgen.TetGen(np.asarray(m.vertices),np.asarray(m.faces).astype(np.int32))
-    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6*(.5 if NAME=="triceps" else 1));return np.asarray(r[0]),np.asarray(r[1])
+    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6*(.5 if NAME in ("triceps","deltoid") else 1));return np.asarray(r[0]),np.asarray(r[1])
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 H=globals().get('H',.009)
@@ -35,15 +41,18 @@ import os;mf=next((q for q in (f'mesh_{NAME}.npz',f'data/mesh_{NAME}.npz') if os
 if os.path.exists(mf): X,T=[np.load(mf)[k] for k in 'XT']
 else: X,T=mesh(H)
 g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)
-def grid_sdf(ms,R=.001):
-    occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
 if NAME=='biceps': top=X[:,1]>.533;bot=X[:,1]<.2
 elif NAME=='triceps':   # long head from the shoulder blade, the other two off the back of the upper arm bone; all end on the point of the elbow
     dist=lambda q,ms:(lambda sd,l:map_coordinates(sd,((q-l)/.001).T,order=1,mode='nearest'))(*grid_sdf(ms))
     hd,ud=dist(X,[hum]),dist(X,[ulna]);long_=X[:,1]>.49;top=long_|((hd<.003)&(X[:,1]>.37));bot=(ud<.006)&(X[:,1]<.262)
+elif NAME=='deltoid':   # from the collarbone and the shelf of the shoulder blade, over the joint, to the outside of the upper arm
+    dist=lambda q,ms:(lambda sd,l:map_coordinates(sd,((q-l)/.001).T,order=1,mode='nearest'))(*grid_sdf(ms));ds_,dc_=dist(X,[scap]),dist(X,[clav]);top=np.minimum(ds_,dc_)<.005;bot=X[:,1]<.425
 else:   # grows off the front of the lower half of the upper arm bone, ends on the forearm just past the elbow
     hs,hl=grid_sdf([hum]);hd=map_coordinates(hs,((X-hl)/.001).T,order=1,mode='nearest');top=(hd<.003)&(X[:,1]>.31);bot=X[:,1]<.23
-fix=top|bot;print('attached',top.sum(),bot.sum());assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
+fix=top|bot;bone=np.where(bot,0 if NAME=='deltoid' else 1,np.where(top,2 if NAME=='biceps' else 0,0))   # which bone each fixed point rides on: 0 upper arm, 1 forearm, 2 shoulder blade, 3 collarbone
+if NAME=='triceps': bone[top&long_]=2
+if NAME=='deltoid': bone[top]=np.where(ds_<dc_,2,3)[top]
+print('attached',top.sum(),bot.sum());assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
 c=X[T].mean(1);back=np.zeros(M);ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1))
 if NAME=='triceps':   # its tendon spreads up the back of the muscle as a flat sheet, and the fibres run slantwise from the bone to it
     own,ol=grid_sdf(HEADS);at=lambda q:map_coordinates(own,((q-ol)/.001).T,order=1,mode='nearest');nz=lambda q:(at(q+[0,0,.002])-at(q-[0,0,.002]))/.004
@@ -60,12 +69,13 @@ dens=nn_[:,0];ref=np.median(dens[(c[:,1]>.3)&(c[:,1]<.43)]);ends=np.maximum(ss((
 SW,ST,SF_=[float(q) for q in __import__('os').environ.get('SHEET','.012,.36,.6').split(',')]
 sd=np.cross(HAX,[0,0,1.]);tc=X[(X[:,1]>.215)&(X[:,1]<.245)];lat=(c-SHO)@sd;lat0=np.median((tc-SHO)@sd)
 sheet=SF_*np.exp(-((lat-lat0)/SW)**2)*ss((ST-c[:,1])/.06);ten=np.maximum(ten,sheet) if NAME=='biceps' else np.where(bot[T].any(1),1,.6*back*(~top[T].any(1))) if NAME=='triceps' else np.maximum(np.where(np.isin(np.arange(M),np.where(bot[T].any(1))[0]),1,ends*ss((dens/ref-DN)/DN)*(dens>1e-3)),.3*(top[T].sum(1)>=1));mus=ten<.05
+if NAME=='deltoid': ten=ss((.022-__import__('scipy.spatial',fromlist=['x']).cKDTree(X[bot]).query(c)[0])/.012);mus=ten<.05
 mu=(1-ten)*MU_M+ten*MU_T*(np.where(bot[T].any(1),1,.05) if NAME=='triceps' else 1);Vn=np.bincount(T.ravel(),np.repeat(vol,4),N)
 print(f'{N} points, {M} tets, volume {vol.sum()*1e6:.0f} cm3, ends {top.sum()}/{bot.sum()}',flush=True)
 R=.001
 def set_obs(*nb):
     global sdf,dg,lo
-    sdf,lo=grid_sdf([hum,*nb],R);dg=np.stack(np.gradient(sdf,R),0)
+    sdf,lo=grid_sdf([*BONES,*nb],R);dg=np.stack(np.gradient(sdf,R),0)
 set_obs(*NB)
 ob=lambda x:map_coordinates(sdf,((x-lo)/R).T,order=1,mode='nearest');obg=lambda x:np.stack([map_coordinates(d,((x-lo)/R).T,order=1,mode='nearest') for d in dg],1)
 off=np.minimum(ob(X),0);surf=np.zeros(N,bool);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]])
