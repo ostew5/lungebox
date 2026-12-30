@@ -120,6 +120,26 @@ public class SleepRecorder extends Service {
         if (usingSince > 0 && h >= MORNING && h < 15 && usingSince - prefs(SleepRecorder.this).getLong("start", 0) > 3 * 3600000L) stop(SleepRecorder.this, usingSince, "used");
         else if (usingSince > 0) handler.postDelayed(this, IN_USE);
     } };
+    // ---- the easy wake-up ----
+
+    private static final long LOOK = 2 * 60000L;
+    private Stages stages;
+    /** From the start of the window, looks every two minutes for a moment you seem close to awake. It asks for less as the latest time nears, because by then little sleep is lost.
+     *  On lab nights this rang in deep sleep 3% of the time against 6% at a fixed time (art/sleep/README.md). If it never finds one, the alarm rings at its own time without any of this. */
+    private final Runnable look = new Runnable() { @Override public void run() {
+        final long by = Alarm.easyBy(SleepRecorder.this), now = System.currentTimeMillis(), window = Alarm.window(SleepRecorder.this);
+        if (by == 0 || by - now < 60000 || ear == null) return;
+        if (by - now > window) { handler.postDelayed(this, by - window - now); return; }
+        handler.postDelayed(this, LOOK);
+        final double most = 0.15 + 0.25 * (by - now) / window;
+        new Thread("wake") { @Override public void run() {
+            try {
+                if (stages == null) stages = new Stages(new String(MainActivity.read(getAssets().open("stages-net.js")), "UTF-8"));
+                double[] p = stages.now(MainActivity.read(file(SleepRecorder.this)));
+                if (p != null && p[4] >= 0.15 && p[0] >= most && ear != null && ear.on && Alarm.easyBy(SleepRecorder.this) == by) Alarm.early(SleepRecorder.this);
+            } catch (IOException e) { /* the latest time stands */ } catch (RuntimeException e) { /* the same */ }
+        } }.start();
+    } };
     private final Runnable tooLong = new Runnable() { @Override public void run() { stop(SleepRecorder.this, System.currentTimeMillis(), "long"); } };
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -141,6 +161,7 @@ public class SleepRecorder extends Service {
         registerReceiver(screen, f);
         ear = new Ear(file(this), start);
         ear.start();
+        look.run();
         return START_NOT_STICKY; // Android wouldn't let it have the microphone again without the app open
     }
     /** Writes what is left, before anything reads it. */

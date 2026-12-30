@@ -17,4 +17,15 @@
 
 The same stage as the lab 67% of the time, kappa 0.43 (0 is chance, 1 is perfect). 133 of 189 nights had breathing clear enough to show stages. Hours asleep were 41 minutes out, usually too long. REM and deep minutes for one night are no better than guessing an average, so the app rounds them, says they are often wrong, and uses hours alone for anything else. These people were at a sleep clinic, many with sleep apnoea, so their nights are harder than most.
 
+## The easy wake-up
+
+`wake.js` asks the network about the end of each night hearing only what came before, for 127 alarms set when the person was really asleep (64 of the held-out people). From 30 minutes before the alarm, `SleepRecorder.java` rings once the chance of being awake passes 0.40, easing to 0.15 by the alarm time. The lab's stage when it rang:
+
+| | Already awake | Light | Deep | REM |
+|---|---|---|---|---|
+| At the exact time | 0% (by choice) | 66% | 6% | 28% |
+| Easy wake-up | 18% | 56% | 3% | 23% |
+
+64% of them rang early, by 18 minutes on average. So it helps a little: deep sleep is already rare near morning. The rule was picked on these same alarms, so expect slightly less. `Stages.java` is the same sums as `core/stages.js` for when the app is closed, and `test/alarm.js` holds them together.
+
 **To run it again:** `get.py 994` (paths are at its top), `sound.py`, `measure.js`, `train.py`, `pack.py`, then `score.js` on `sound.py` output for the held-out people. Python needs numpy, scipy, wfdb and torch.

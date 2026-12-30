@@ -106,3 +106,13 @@ function bedtime(now = new Date()) {
   const m = h * 60 + now.getMinutes(), from = usual ? Math.min(usual.bed + 1440, 1440) - 120 : 20 * 60;
   return h < 4 || m >= from;
 }
+
+/* ---------- the alarm ----------
+   settings.alarmMode: 'easy' rings in the last alarmWindow minutes when sleep seems lightest, 'exact' at the time, 'none'. The phone rings it by itself: see Alarm in core/connector.js. */
+const alarmState = () => (EXTRA.alarm ? JSON.parse(EXTRA.alarm.state()) : {});
+/** When it has to ring by, or 0. */
+const alarmSet = () => { const s = alarmState(); return s.at ? Math.max(s.at, s.next) : 0; };
+/** The next time a clock says this, today or tomorrow. */
+function nextAt(time, now = Date.now()) { const [h, m] = time.split(':').map(Number), d = new Date(now); d.setHours(h, m, 0, 0); if (d.getTime() <= now) { d.setDate(d.getDate() + 1); d.setHours(h, m, 0, 0); } return d.getTime(); }
+const setAlarm = (at, window = settings.alarmMode === 'easy' ? settings.alarmWindow : 0) => EXTRA.alarm.set(JSON.stringify({at, window, quiet: settings.alarmQuiet, vibrate: settings.alarmVibrate, snooze: settings.alarmSnooze}));
+const stopAlarm = () => { if (EXTRA.alarm) EXTRA.alarm.set(''); };

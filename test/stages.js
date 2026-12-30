@@ -36,4 +36,7 @@ const c=app({});c.g.x={[k]:{...part(at(27,23),at(28,3),''),h:4}};c.g.x[k].sound.
 // what other parts of the app see is hours, never stages
 A(!JSON.stringify(J(b.run(`checkInBrief('${k}')`))).includes('l'+n.line.match(/l(\d+)/)[1]));A.equal(b.run('typeof bedtime()'),'boolean');
 A.equal(b.run(`bedtime(new Date(2026,11,28,21))`),true);A.equal(b.run(`bedtime(new Date(2026,11,28,3))`),true);A.equal(b.run(`bedtime(new Date(2026,11,28,14))`),false);
+// the alarm: the next time the clock says it, and what the phone is told
+A.equal(b.run(`nextAt('06:30',${at(27,23)})`),at(28,6,30));A.equal(b.run(`nextAt('23:30',${at(27,23)})`),at(27,23,30));A.equal(b.run(`nextAt('06:30',${at(28,6,30)})`),at(29,6,30));
+b.g.told=[];b.run("EXTRA.alarm={set:j=>{told.push(j);return true},state:()=>'{\"at\":5,\"next\":9}'};setAlarm(5);settings={...settings,alarmMode:'exact'};setAlarm(6);stopAlarm()");A.deepEqual(J(b.g.told).map(x=>x&&JSON.parse(x).window),[30,0,'']);A.equal(b.run('alarmSet()'),9);
 console.log('stages ok');

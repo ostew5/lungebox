@@ -22,6 +22,11 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
   <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <!-- The wake-up alarm: at an exact time, through a restart, and with sound while the phone is locked. -->
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"/>
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <!-- Keeps a workout running: the next set in a notification, the rest timer, and reminders to log. The sensor permission is
        only here because Android asks for one alongside this type of service. No sensor is read. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -61,6 +66,16 @@
     <activity android:name=".HealthNoteActivity" android:exported="false"/>
     <!-- priority="256" becomes foregroundServiceType="health" in build.py, because the SDK used to build is older than that attribute -->
     <service android:name=".WorkoutService" android:exported="false" android:priority="256"/>
+    <!-- multiprocess stands in for directBootAware, and priority for foregroundServiceType: see build.py. -->
+    <service android:name=".Alarm$Ringer" android:exported="false" android:multiprocess="true" android:priority="2"/>
+    <receiver android:name=".Alarm$Receiver" android:exported="false" android:multiprocess="true">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
+      </intent-filter>
+    </receiver>
+    <activity android:name=".AlarmActivity" android:exported="false" android:theme="@style/Glow" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity=""
+        android:screenOrientation="portrait" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|fontScale"/>
     <service android:name=".SleepRecorder" android:exported="false" android:priority="128"/>
     <activity-alias android:name=".HealthPermissionNote" android:exported="true" android:targetActivity=".HealthNoteActivity"
         android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
