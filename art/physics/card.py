@@ -6,6 +6,7 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from gpu import Batch,D,S
 from field import field
 from shoulder import pose,REST
+HOLD=float(os.environ.get('HOLD',1000))   # N per metre across the arm: a guess, just enough that a slack muscle has one place to rest
 NAMES=os.environ.get('ONLY','biceps,brachialis,triceps').split(',');WORK=os.environ.get('WORK','biceps,brachialis').split(',')
 class Arm:
     def __init__(s,B):
@@ -35,7 +36,13 @@ class Arm:
         b.obs(*field(s.x[i],bones+[(s.x[j],c.SF) for j,c in enumerate(s.b) if j!=i]))
     def soft(s,i,x):   # over-stretched fibres pull less
         b=s.b[i];l=torch.einsum('Zeia,eib,eb->Zea',x[:,b.T],b.g,b.a).norm(dim=2)@b.w;return torch.exp(-((l*b.m.S0-1).clamp(min=0)/.45)**2)
-    def solve(s,i,x,act,**k): x,G,r,it=s.b[i].newton(s.hold(i,x,s.f),act*s.soft(i,x),cgtol=1e-2,**k);return x,G,r,it
+    def solve(s,i,x,act,**k):
+        b=s.b[i]
+        if HOLD and NAMES[i]!='deltoid':
+            to=b.X.expand(s.B,-1,-1)
+            for q,w in b.follow.items(): R,t=s.f[q];to=to+w[None,:,None]*(b.X@R.mT+t[:,None]-b.X)
+            b.hold(to,HOLD)
+        x,G,r,it=b.newton(s.hold(i,x,s.f),act*s.soft(i,x),cgtol=1e-2,**k);return x,G,r,it
     def move(s,E,th,tol=2e-3,step=7.5,**k):
         """One step towards arm raise E and elbow bend th. Rough on the way: rounds() settles it."""
         go=lambda a,b:a+(b-a).clamp(-step,step);E0,T0,F0=s.E,s.th,s.f;E1,T1=go(E0,E),go(T0,th);F1=s.frames(E1,T1);old=[x.clone() for x in s.x]

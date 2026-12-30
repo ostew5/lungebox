@@ -23,21 +23,40 @@ def grid(meshes,r,pad=8):
     return occ,lo
 def grid_sdf(ms,R=.001):
     occ,lo=grid(ms,R,14);return gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.),lo
+def hollow(occ,lo,r):   # the model's shoulder muscle runs straight through the ball of the joint: empty that, leaving 6 mm for the small muscles that wrap the ball
+    i=np.argwhere(occ);q=lo+i*r;hs,hl=grid_sdf([hum]);bs,bl=grid_sdf([scap,get(337)]);at=lambda d,l:map_coordinates(d,((q-l)/.001).T,order=1,mode='nearest');cut=(at(hs,hl)<np.where(q[:,1]>.495,.006,.0015))|(at(bs,bl)<0);occ[tuple(i[cut].T)]=False
 def mesh(h,r=.001):
     occ,lo=grid(HEADS,r)
-    if NAME=='deltoid':   # the model's shape runs straight through the ball of the joint: hollow it, leaving 6 mm for the small muscles that wrap the ball
-        i=np.argwhere(occ);q=lo+i*r;hs,hl=grid_sdf([hum]);bs,bl=grid_sdf([scap,clav]);at=lambda d,l:map_coordinates(d,((q-l)/.001).T,order=1,mode='nearest');cut=(at(hs,hl)<np.where(q[:,1]>.495,.006,.0015))|(at(bs,bl)<0);occ[tuple(i[cut].T)]=False
-    vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),1.8 if NAME in ('triceps','deltoid') else .8),.4,spacing=(r,)*3)
+    if NAME=='deltoid': hollow(occ,lo,r)
+    if SPLIT:   # neighbours overlap by up to 17 mm in the model: each shared spot goes to the muscle it is nearer the middle of, measured against how thick that muscle is there, so thin tendons survive
+        from scipy.ndimage import binary_opening,label,maximum_filter
+        deep=lambda o:(lambda d:d/(maximum_filter(d,21)+1))(distance_transform_edt(o));mine=deep(occ);was=occ.copy()
+        for n in PART:
+            if n==NAME: continue
+            o,ol=grid([get(q) for q in PART[n]],r)
+            if n=='deltoid': hollow(o,ol,r)
+            d=deep(o);i=np.argwhere(occ);q=map_coordinates(d,((lo+i*r-ol)/r).T,order=1);mine_=mine[tuple(i.T)];occ[tuple(i[q>mine_].T)]=False
+        occ=binary_opening(occ,iterations=2)|(occ&(distance_transform_edt(occ|~was)>4));lb,k=label(occ);occ=lb==1+np.argmax(np.bincount(lb.ravel())[1:])
+    vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),1.8 if SPLIT or NAME in ('triceps','deltoid') else .8),.4,spacing=(r,)*3)
     m=trimesh.Trimesh(vv+lo,ff);m=max(m.split(only_watertight=False),key=lambda q:len(q.vertices));trimesh.smoothing.filter_taubin(m,iterations=10)
-    m=m.simplify_quadric_decimation(face_count=int(m.area/(.433*h*h)))
-    if NAME in ('triceps','deltoid'):   # even triangles: grooves otherwise leave slivers that stop the solver
-        import pymeshlab as pm;q=pm.MeshSet();q.add_mesh(pm.Mesh(m.vertices*1e3,m.faces));q.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*500),featuredeg=60);q.meshing_repair_non_manifold_edges();w=q.current_mesh();m=trimesh.Trimesh(w.vertex_matrix()/1e3,w.face_matrix())
-    t=tetgen.TetGen(np.asarray(m.vertices),np.asarray(m.faces).astype(np.int32))
-    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6*(.5 if NAME in ("triceps","deltoid") else 1));return np.asarray(r[0]),np.asarray(r[1])
+    raw=m;best=(0,)   # even triangles: grooves otherwise leave slivers that stop the solver. Now and then a size gives a surface that crosses itself, so try the next
+    even=SPLIT or NAME in ('triceps','deltoid')
+    for more,k in [(j,k) for j in (1,8) for k in (500,460,540,420,600)] if even else [(1,0)]:
+        m=raw.simplify_quadric_decimation(face_count=int(raw.area/(.433*h*h))*more)
+        v,f=np.asarray(m.vertices),np.asarray(m.faces)
+        if even:
+            import pymeshlab as pm;q=pm.MeshSet();q.add_mesh(pm.Mesh(v*1e3,f));q.meshing_isotropic_explicit_remeshing(iterations=12,targetlen=pm.PureValue(h*k),featuredeg=60);q.meshing_repair_non_manifold_edges();w=q.current_mesh();v,f=w.vertex_matrix()/1e3,w.face_matrix();c=max(trimesh.Trimesh(v,f).split(only_watertight=False),key=lambda q:len(q.vertices));v,f=np.asarray(c.vertices),np.asarray(c.faces)
+        t=tetgen.TetGen(v,f.astype(np.int32))
+        try: r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6*(.5 if even else 1));
+        except RuntimeError as e: continue
+        X,T=np.asarray(r[0]),np.asarray(r[1]);p=X[T];e=((p[:,[0,0,0,1,1,2]]-p[:,[1,2,3,2,3,3]])**2).sum(2).mean(1);w=(6*np.sqrt(2)*np.abs(grads(X,T)[1])/e**1.5).min()
+        if w>best[0]: best=(w,X,T)
+        if w>.03 or not even: break
+    return best[1:]
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
-H=globals().get('H',.009)
-import os;mf=next((q for q in (f'mesh_{NAME}.npz',f'data/mesh_{NAME}.npz') if os.path.exists(q)),'')   # a saved mesh, so every computer works on the same points
+H=globals().get('H',.009);SPLIT=globals().get('SPLIT')
+import os;mf=f'data/split_{NAME}.npz' if SPLIT else next((q for q in (f'mesh_{NAME}.npz',f'data/mesh_{NAME}.npz') if os.path.exists(q)),'')   # a saved mesh, so every computer works on the same points
 if os.path.exists(mf): X,T=[np.load(mf)[k] for k in 'XT']
 else: X,T=mesh(H)
 g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)

@@ -7,9 +7,10 @@ D=torch.float64;S=torch.float32   # equations in double; the inner solve in sing
 class Batch:
     def __init__(s,m,B,sdfs=None,dev=None):
         s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
-        s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.free=t(~m.fix).view(1,-1,1)
+        s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.S0,s.SL=t(m.S0),t(m.SL);s.free=t(~m.fix).view(1,-1,1)
         if sdfs is not None:   # one obstacle grid per position, padded to one size
             n=np.max([q[0].shape for q in sdfs],0);s.obs(torch.stack([torch.as_tensor(np.pad(q[0],[(0,int(a-b)) for a,b in zip(n,q[0].shape)],'edge'),dtype=S) for q in sdfs]).to(s.dev),t([q[-1] for q in sdfs]))
+        s.kh=None   # hold(): off unless asked for
         s.sc=s.T.reshape(-1);I=torch.eye(3,dtype=D,device=s.dev);s.I=I;s.I9=torch.eye(9,dtype=D,device=s.dev)
         e=torch.zeros(3,3,3,dtype=D,device=s.dev);e[0,1,2]=e[1,2,0]=e[2,0,1]=1;e[0,2,1]=e[2,1,0]=e[1,0,2]=-1;s.DC=torch.einsum('ikm,jln->ijklmn',e,e);s.coarse(np.asarray(m.X),~m.fix)
     def coarse(s,X,free,n=48):
@@ -20,7 +21,8 @@ class Batch:
         i=s.T[:,:,None].expand(-1,4,4).reshape(-1);j=s.T[:,None,:].expand(-1,4,4).reshape(-1);u,s.pair=torch.unique(i*s.N+j,return_inverse=True);s.pi,s.pj=u//s.N,u%s.N
     def factor(s):
         g=s.g.to(S);n=s.n;K=12*n;Bc=torch.zeros(s.B,len(s.pi),3,3,dtype=S,device=s.dev)
-        Bc.index_add_(1,s.pair,torch.einsum('Zeabcd,eib,ejd->Zeijac',s.H,g,g).reshape(s.B,-1,3,3));dg=s.pi==s.pj;Bc[:,dg]+=s.cn[...,None]*s.nn[...,None,:]
+        Bc.index_add_(1,s.pair,torch.einsum('Zeabcd,eib,ejd->Zeijac',s.H,g,g).reshape(s.B,-1,3,3));dg=s.pi==s.pj;Bc[:,dg]+=s.tD
+        if s.hs: Bc[:,dg]+=s.hs[0][...,None]*s.hs[1]
         q=torch.einsum('xp,Zxac,xq->Zxapcq',s.ph[s.pi],Bc,s.ph[s.pj]).reshape(s.B,-1,12,12);A=torch.zeros(s.B,n*n,12,12,dtype=S,device=s.dev).index_add_(1,s.k[s.pi]*n+s.k[s.pj],q)
         A=A.view(s.B,n,n,12,12).permute(0,1,3,2,4).reshape(s.B,K,K)
         c=torch.einsum('Zeab,eib->Zeia',s.C,g);v=torch.einsum('Zeia,eip->Zeiap',c,s.ph[s.T]).reshape(s.B,s.M,4,12)   # squeeze: every point's volume change, seen by the clumps
@@ -30,6 +32,9 @@ class Batch:
         z=torch.einsum('Znij,Znj->Zni',s.Mi,r);q=torch.zeros(s.B,s.n,12,dtype=S,device=s.dev).index_add_(1,s.k,torch.einsum('Zna,np->Znap',r,s.ph).flatten(2))
         q=(s.L@q.view(s.B,-1,1)).view(s.B,s.n,3,4);return (z+torch.einsum('Znap,np->Zna',q[:,s.k],s.ph))*s.fs
     def gather(s,q): return torch.zeros(s.B,s.N,*q.shape[3:],dtype=q.dtype,device=s.dev).index_add_(1,s.sc,q.reshape(s.B,-1,*q.shape[3:]))
+    def hold(s,where,k):
+        """The wrapping that keeps a slack muscle from flopping sideways: k newtons per metre for the whole muscle, across the upper arm only."""
+        h=torch.as_tensor(s.m.HAX,dtype=D,device=s.dev);s.kh=(k*s.Vn/s.Vn.sum()*s.free[0,:,0])[None,:,None];s.at=where;s.Ph=s.I-h[:,None]*h
     def obs(s,grid,lo): s.grid,s.lo=grid,lo[:,None]   # grid: position,x,y,z distances to whatever the muscle must not enter
     def lin(s,x):
         q=s.grid.shape;n=torch.tensor(q[1:],device=s.dev);p=torch.minimum(((x-s.lo)/s.m.R).clamp(min=0),(n-1).to(D)-1e-6);i=p.long();f=p-i;o=0;g=s.grid.view(q[0],-1)
@@ -40,35 +45,45 @@ class Batch:
         return o
     def slope(s,x):
         h=torch.eye(3,dtype=D,device=s.dev)*s.m.R;return torch.stack([(s.lin(x+q)-s.lin(x-q))/(2*s.m.R) for q in h],2)
+    def touch(s,x,hess):
+        """Pushing back off whatever is in the way: energy, force, and each point's own 3x3 stiffness."""
+        gap=(s.lin(x)-s.off).clamp(max=0);E=(s.kc*gap**2/2).sum(1)
+        if not hess: return E,None,None
+        n=s.slope(x);k=s.kc*(gap<0);s.tn,s.tk=n.to(S),k.to(S)[...,None];return E,(s.kc*gap)[...,None]*n,k[...,None,None]*n[...,:,None]*n[...,None,:]
+    def touch_mul(s,x): return s.tn*s.tk*(s.tn*x).sum(2,keepdim=True)
+    def left(s,n,fx):
+        """Leftover force as a share of what the attachments carry."""
+        return n[:,~fx].sum(1)/n[:,fx].sum(1).clamp(min=1)
     def pieces(s,x,act,hess):
-        m=s.m;act=act.view(-1,1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
-        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-m.SL).clamp(min=0);ke=.03*m.KAP
-        ex=torch.exp((5*dm).clamp(max=8));u=(l*m.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/m.S0,l-1/m.S0);te=s.ten;mt=1-te
+        m=s.m;act=act.view(s.B,-1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
+        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-s.SL).clamp(min=0);ke=.03*m.KAP
+        ex=torch.exp((5*dm).clamp(max=8));u=(l*s.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/s.S0,l-1/s.S0);te=s.ten;mt=1-te
         psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
-        gap=(s.lin(x)-s.off).clamp(max=0)
-        E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+(s.kc*gap**2/2).sum(1);E=torch.where(ok,E,torch.inf)
+        tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
+        if s.kh is not None: sway=(x-s.at)@s.Ph;E=E+(s.kh*sway**2).sum((1,2))/2
         if not hess: return E
-        nn=s.slope(x)
         c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
         k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+ke*lj/J;v=lambda q:q[...,None,None];sl=st/l
         P=v(k)*(F-v(Ic/3/J)*C)+v(pe)*C+v(sl)*torch.einsum('Zea,eb->Zeab',fa,s.a)
-        G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+(s.kc*gap)[...,None]*nn
+        G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+tG
+        if s.kh is not None: G=G+s.kh*sway
         c9,f9=C.flatten(2),F.flatten(2);O=lambda q,r:q[...,:,None]*r[...,None,:]
         h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v(ke*(1-lj)/J**2)*O(c9,c9)
-        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*m.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
+        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(dm>0)+act*m.SIG*torch.where(low,-2*u*f_*s.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
         h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);h=h.view(-1,9,9);H=torch.empty(h.shape,dtype=S,device=s.dev)
         for i in range(0,len(h),62000): w,Q=torch.linalg.eigh(h[i:i+62000]);H[i:i+62000]=(Q*w.clamp(min=1.)[:,None])@Q.mT   # in slices: this is what fills the card's memory
         del h;s.H=H.reshape(s.B,s.M,3,3,3,3)*s.vol.to(S).view(1,-1,1,1,1,1)
-        s.C=C*v(s.vol);s.cn=nn*(s.kc*(gap<0))[...,None];s.nn=nn
+        s.C=C*v(s.vol)
         # preconditioner: each point's own 3x3 block
         cg=torch.einsum('Zeab,eib->Zeia',s.C,s.g);D3=torch.einsum('Zeabcd,eib,eid->Zeiac',s.H,s.g.to(S),s.g.to(S)).double()
-        W=s.m.KAP/4/s.Vn;D3=D3+O(cg,cg)*W[s.T].sum(1).view(1,-1,1,1,1);D3=s.gather(D3)+O(s.cn,nn)
+        W=s.m.KAP/4/s.Vn;D3=D3+O(cg,cg)*W[s.T].sum(1).view(1,-1,1,1,1);D3=s.gather(D3)+tD;s.tD=tD.to(S)
+        if s.kh is not None: D3=D3+s.kh[...,None]*s.Ph
         s.Mi=torch.linalg.inv(D3+1e-9*s.I*D3.diagonal(dim1=2,dim2=3).mean(2)[...,None,None]).to(S)
-        s.C,s.cn,s.nn,s.W,s.gs,s.fs=(q.to(S) for q in (s.C,s.cn,s.nn,W,s.g,s.free));return E,G
+        s.C,s.W,s.gs,s.fs=(q.to(S) for q in (s.C,W,s.g,s.free));s.hs=None if s.kh is None else (s.kh.to(S),s.Ph.to(S));return E,G
     def mul(s,x):
         F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.gs);dv=(s.C*F).sum((2,3));pn=s.gather(dv[:,:,None].expand(-1,-1,4))*s.W
-        P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
-        return (s.gather(torch.einsum('Zeab,eib->Zeia',P,s.gs))+s.cn*(s.nn*x).sum(2,keepdim=True))*s.fs
+        h=s.hs[0]*(x@s.hs[1]) if s.hs else 0;P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
+        return (s.gather(torch.einsum('Zeab,eib->Zeia',P,s.gs))+s.touch_mul(x)+h)*s.fs
     def cg(s,b,tol,maxit):
         dot=lambda p,q:(p.double()*q).sum((1,2),keepdim=True).to(S);s.factor();big=b.abs().amax((1,2),keepdim=True).clamp(min=1e-30);b=(b/big).to(S);x=torch.zeros_like(b);r=b.clone();z=s.pre(r);p=z.clone();rz=dot(r,z);b0=rz.clone()
         for i in range(maxit):
@@ -79,7 +94,7 @@ class Batch:
     def newton(s,x,act,tol=3e-4,maxit=60,cgtol=1e-3,cgmax=4000,verb=False):
         x=x.clone();done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist=[]
         for it in range(maxit):
-            E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=n[:,~fx].sum(1)/n[:,fx].sum(1).clamp(min=1);hist.append(E0);done=r<tol
+            E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=s.left(n,fx);hist.append(E0);done=r<tol
             if len(hist)>6: done|=(hist[-6]-E0)<1e-7*E0.abs()
             if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
             if bool(done.all()): break
