@@ -145,7 +145,7 @@ if __name__=='__main__':
     a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest')
     while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching);save()
     on=a.t([n in work for n in names])
-    for q in (0,.1,.3,.6,1): G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)));say('effort',q,'steps',it,'inner',a.its,'left',[round(q,4) for q in r.tolist()]);save()
+    for q in (0,.1,.3,.6,1): G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),maxit=150);say('effort',q,'steps',it,'inner',a.its,'left',[round(q,4) for q in r.tolist()]);save()
     say('done, seconds each',round((time.time()-t0)/len(P),1));cut=lambda q,i:q[a.at0[i]:a.at0[i+1]].cpu().numpy();nrm=G.norm(dim=2)
     for j,(d,e,u) in enumerate(P):
         for i,m in enumerate(a.ms): f=cut(nrm[j],i);m.report(f'raised {u:.0f} elbow {d:g} effort {e:g} {names[i]}',cut(a.x[j],i),cut(G[j],i),f[~m.fix].sum()/max(f[m.fix].sum(),5))

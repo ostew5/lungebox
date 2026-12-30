@@ -92,3 +92,7 @@ Raised poses used to freeze. Which triangle a point touches is now looked up onc
 slipping over an edge stopped the whole arm. A step moves nothing more than 3 mm, and a raise is cut into smaller pieces when its first
 guess would push one muscle more than 2.5 mm deeper into another. On the processor the relaxed arm now settles at 26, 49 and 56 degrees
 (0.2% of the force left), and tensing deltoid and triceps at 56 degrees settles all the way to full effort (0.04% left).
+
+On the RTX 4070 (1,035 s for six poses, 172 s each) five of six poses settled at 60, 120 and 150 degrees, relaxed and at full effort,
+to 0.5% or better (before: 18% to 1,463% left when flexed). At 120 degrees flexed the slack biceps kept 2.8%, about 0.4 N, because it ran
+into the limit of 60 steps, which is now 150 while tensing (not rerun yet).
