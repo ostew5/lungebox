@@ -61,7 +61,7 @@ function girdle(x, hum, rise, set) {
   const E = Math.acos(clamp(-hum[1], -1, 1)) / RAD, d = share(E) - HANG_AT, f = hum[2], pro = f > 0 ? 16 * f * Math.sin(E * RAD) : 20 * f; // reaching forward slides it round, elbows behind draw it back
   const back = 20 * d - pro + set[0], lift = 11 * d + 8 * ease(1.9, 3, E * RAD) /* the shrug that finishes a press or starts a hang */ + Math.asin(clamp(rise / 0.15, -0.5, 0.6)) / RAD + set[1], q = (ax, deg) => qaxis(ax, deg * RAD);
   return {clav: qmul(q([0, 1, 0], back * x), qmul(q([0, 0, 1], lift * x), q([1, 0, 0], -31 * d))),
-    scap: qmul(q([0, 1, 0], (0.6 * (set[0] - pro) + 6 * d) * x), qmul(q(unit([-0.5 * x, 0, 0.87]), 45 * d * x), q(unit([0.87, 0, 0.5 * x]), -21 * d)))};
+    scap: qmul(q([0, 1, 0], (0.6 * (set[0] - pro) + 6 * d) * x), qmul(q(unit([-0.5 * x, 0, 0.87]), 48 * d * x), q(unit([0.87, 0, 0.5 * x]), -21 * d)))};
 }
 // ---------- data
 const bytes = s => { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); return a; };
@@ -141,7 +141,9 @@ function solve(R, J, opts = {}) {
     let el, wr, u1 = null, u2, used = null, pole = off(sub(j.elbow, j.sh), unit(sub(j.hand, j.sh))); if (len(pole) < 0.03) pole = j.el || pole;
     if (J.free || o.free) { u1 = unit(sub(j.elbow, j.sh)); u2 = unit(sub(j.hand, j.elbow)); el = add(sh, u1, D.A1); wr = add(el, u2, D.A2); }
     else {
-      const ks = clamp((Math.max(J1 + J2, len(sub(sc(j.hand), sh)) + 0.004) - gr) / (D.A1 + D.A2), 0.86, 1.1), l2 = D.A2 * ks, most = rom.elbowFlex; let to = sc(j.hand); u2 = unit(sub(j.hand, j.elbow));
+      // an arm the movement holds straight locks out on both bodies: its length is taken from the gap the shoulder really leaves
+      const straight = 1 - ease(0.15, 0.45, Math.acos(clamp(dot(unit(sub(j.elbow, j.sh)), unit(sub(j.hand, j.elbow))), -1, 1))), far = len(sub(sc(j.hand), sh));
+      const ks = clamp((Math.max(J1 + J2, far + 0.004) * (1 - straight) + (far - 0.002) * straight - gr) / (D.A1 + D.A2), 0.86, 1.1), l2 = D.A2 * ks, most = rom.elbowFlex; let to = sc(j.hand); u2 = unit(sub(j.hand, j.elbow));
       // which way the palm faces is settled from the arm reaching straight for the hand; then the arm is eased over to seat the bar just off that palm
       const arm = (t, r) => { const a = o.reach ? bend(sh, add(t, r, -gr), D.A1 * ks, l2, pole, most) : bend(sh, t, D.A1 * ks, l2 + gr, pole, most); el = a.mid; u1 = unit(sub(el, sh)); u2 = unit(sub(a.end, el)); wr = add(el, u2, l2); };
       arm(to, o.reach ? unit(o.reach) : u2);
@@ -175,13 +177,13 @@ function hands(spec) { return {...grips(spec), brace: true}; }
 function grips(spec) {
   const m = spec.movement, L = spec.load || 'none', X = [1, 0, 0], Y = [0, 1, 0.01], Z = [0, 0, 1], curl = /^(curl|preacher_curl)$/.test(m), under = curl || spec.grip === 'narrow' && /^(pull_up|pulldown)$/.test(m), way = under ? 'under' : 'over', bar = {hands: way, axis: X, grip: 1}, inn = {hands: 'in', grip: 1}, open = {hands: 'rest', grip: 0.3}, floor = {flat: true, palm: [0, -1, 0], reach: [0, 0, 1], grip: 0.05};
   if (m === 'push_up') return floor; if (m === 'bench_dip') return {...floor, reach: [0, -0.25, 1], grip: 0.3};
-  if (L === 'dumbbells') { const o = {grip: 1, hands: 'over', axis: X}; if (spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral|swing/.test(m)) { o.hands = 'in'; o.axis = Z; } else o.hands = way; return m === 'one_arm_row' ? {left: {...o, hands: 'in', axis: spec.palms_in ? Z : X}, right: floor} : o; }
+  if (L === 'dumbbells') { const o = {grip: 1, hands: 'over', axis: X}; if (spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral/.test(m)) { o.hands = 'in'; o.axis = Z; } else o.hands = way; return m === 'one_arm_row' ? {left: {...o, hands: 'in', axis: spec.palms_in ? Z : X}, right: floor} : o; }
   if (m === 'one_arm_row') return {left: inn, right: floor};
   if ((L === 'barbell' || L === 'smith') && /^(calf_raise|lunge|rear_foot_split_squat)$/.test(m)) return open;
   if (L === 'barbell' || L === 'smith' || L === 'cable_bar' || L === 'kettlebell') return bar;
   if (m === 'swing') return {hands: 'over', axis: X, grip: 1}; // two hands on one handle, knuckles forward
   if (L === 'cable_rope') return {hands: 'in', grip: 1}; if (L === 'dumbbell') return {hands: 'in', grip: 0.8};
-  if (L === 'handles') return {hands: 'in', grip: 1, axis: f => (Math.abs(f[1]) > 0.8 ? X : Y), ...(/pulldown|press|shrug|dip/.test(m) && m !== 'front_squat' ? {hands: 'over'} : {})};
+  if (L === 'handles' && m !== 'front_squat') return {hands: 'in', grip: 1, axis: f => (Math.abs(f[1]) > 0.8 ? X : Y), ...(/pulldown|press|shrug|dip/.test(m) ? {hands: 'over'} : {})};
   if (/^(pull_up|dead_hang|hanging_|inverted_row|ab_wheel|glute_kickback)/.test(m)) return bar; if (m === 'dip') return {...inn, axis: Z};
   if (/^(leg_|lying_leg|seated_leg|hip_a|hack|squat|good_morning|machine_crunch|plank|front_squat)/.test(m)) return {hands: /^(squat|good_morning)$/.test(m) ? 'over' : 'in', grip: 0.75};
   return open;
