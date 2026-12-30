@@ -64,9 +64,9 @@ const LungeClips = (() => {
     const m = decode(id), t = when(id, m, at), drop = (fixes[id] || [])[7], sunk = drop ? drop * pulled(m, t) : 0, went = sunk ? blend(m, 0.5)[6][1] - blend(m, 0)[6][1] : 0;
     // whatever of the machine travels with the hands (the bar, the cable's end) comes down with them, and back with them in a row
     const low = (k, i) => { const y = along(k, t)[i]; return sunk && went < -0.1 && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - went) < 0.2 ? y - sunk : y; };
-    const draw = (LIFTS[id] || {}).draw, far = draw ? blend(m, 0.5)[6][2] - blend(m, 0)[6][2] : 0, pull = draw ? draw * drawn(m, t) : 0;
-    const near = (k, i) => { const z = along(k, t)[i]; return pull && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - far) < 0.2 ? z - pull : z; };
-    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = low(k, 1); v[2] = near(k, 2); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], low(k, 1), near(k, 2)], b: [v[3], low(k, 4), near(k, 5)], r}; })};
+    const {draw, lower = 0} = LIFTS[id] || {}, far = draw ? blend(m, 0.5)[6][2] - blend(m, 0)[6][2] : 0, pull = draw ? draw * drawn(m, t) : 0, dip = draw ? lower * drawn(m, t) : 0;
+    const held = (k, i) => pull && Math.abs(along(k, 0.5)[i] - along(k, 0)[i] - far) < 0.2, near = (k, i) => along(k, t)[i] - (held(k, i) ? pull : 0), under = (k, i) => low(k, i - 1) - (held(k, i) ? dip : 0);
+    return {still: m.still, moving: m.moving.map(([name, k]) => { const v = along(k, t); v[1] = under(k, 2); v[2] = near(k, 2); return [name, ...v]; }), cables: m.cables.map(([r, k]) => { const v = along(k, t); return {a: [v[0], under(k, 2), near(k, 2)], b: [v[3], under(k, 5), near(k, 5)], r}; })};
   }
   /** One mesh as triangles: metres, three corners each, with a shade. */
   function shape(name) {
@@ -114,8 +114,8 @@ const LungeClips = (() => {
   // What our body needs that theirs doesn't, for the big lifts (metres). sink: a squat goes this much deeper, to put our longer thigh at parallel.
   // hips and ahead: a deadlift starts with the hips this much higher and further forward, so ours doesn't fold past our hip limit. mid: the hands
   // stay this close to mid-foot, so the bar goes straight up. draw: a row finishes with the hands this much nearer, our body being thinner than
-  // theirs, so the elbows get behind the ribs.
-  const LIFTS = {'machine-seated-cable-row': {draw: 0.16}, 'dumbbell-goblet-squat': {sink: 0.035}, 'barbell-deadlift': {hips: 0.08, ahead: 0.14, mid: 0.11}};
+  // theirs, so the elbows get behind the ribs; lower: and this much lower, to the stomach.
+  const LIFTS = {'machine-seated-cable-row': {draw: 0.14, lower: 0.06}, 'dumbbell-goblet-squat': {sink: 0.035}, 'barbell-deadlift': {hips: 0.08, ahead: 0.14, mid: 0.11}};
   /** How far through its pull a row is at t: 0 with the arms out, 1 with the hands in. */
   function drawn(m, t) {
     if (!m.reach) { const z = m.keys.map(v => v[6][2]); m.reach = [Math.min(...z), Math.max(...z)]; }
@@ -154,7 +154,7 @@ const LungeClips = (() => {
       let sh = add(add(add(add(n, back), cx, LIMB.sh * x), J.up, dot(r, up)), J.front, dot(r, front)), flat = !!m.flat && hand0[1] < 0.12; let ankle = ankle0;
       let hand = sunk ? add(hand0, [0, -sunk, 0]) : hand0, pole = add(sub(elbow0, mul(add(sh0, hand0), 0.5)), front, -1e-4);
       if (big.mid) { const mid = ankle0[2] + 0.06; hand = [hand[0], hand[1], Math.max(mid - big.mid, Math.min(mid + big.mid, hand[2]))]; }
-      if (big.draw) hand = add(hand, [0, 0, -big.draw * drawn(m, t)]);
+      if (big.draw) hand = add(hand, [0, -(big.lower || 0) * drawn(m, t), -big.draw * drawn(m, t)]);
       const d = sub(hand, sh), high = dot(d, up), ahead = dot(d, front), wide = dot(d, cx) * x;
       // a bar across the back: our arms reach it with a wider grip and the elbows under it, without wringing the shoulder
       if (ahead < 0.02 && Math.abs(high) < 0.16 && wide > 0 && !m.flat) { hand = add(hand, cx, x * Math.max(0, 0.3 - wide)); pole = add(add(mul(up, -1), front, -0.25), cx, x * 0.35); }
