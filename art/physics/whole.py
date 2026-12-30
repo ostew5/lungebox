@@ -54,11 +54,11 @@ class Whole(Batch):
             for b in W:
                 w=np.where(m.fix&(m.bone==b),1.,0)
                 if w.any(): w[f]=m.sl.spsolve(m.L[f][:,f],-m.L[f][:,m.fix]@w[m.fix])
-                W[b].append(np.clip(w,0,1)**(8 if b==1 else 4))
-        return {b:s.t(np.concatenate(w)) for b,w in W.items()}
+                W[b].append(np.clip(w,0,1))
+        W={b:s.t(np.concatenate(w)) for b,w in W.items()};s.stay={b:w**8 for b,w in W.items()};ex=torch.where(s.mus==(s.names.index('deltoid') if 'deltoid' in s.names else -1),1.,4.);return {b:w**ex for b,w in W.items()}   # follow: a guess at the next shape; long arm muscles stay with the arm, the deltoid spreads between its bones. stay: where the wrapping holds it, which only gives way near the attachments
     def wrap(s):
         to=s.X.expand(s.B,-1,-1);tot=torch.zeros(s.nm,dtype=D,device=s.dev).index_add_(0,s.mus,s.Vn);on=s.t([n!='deltoid' for n in s.names])
-        for q,w in s.follow.items(): R,t=s.f[q];to=to+w[None,:,None]*(s.X@R.mT+t[:,None]-s.X)
+        for q,w in s.stay.items(): R,t=s.f[q];to=to+w[None,:,None]*(s.X@R.mT+t[:,None]-s.X)
         h=s.t(s.m.HAX);s.at,s.Ph=to,s.I-h[:,None]*h;s.kh=(HOLD*on[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None] if HOLD else None
     # ---- touching
     def find(s,x):
@@ -130,6 +130,7 @@ if __name__=='__main__':
     names=os.environ.get('ONLY','biceps,brachialis,triceps').split(',');work=os.environ.get('WORK','biceps,brachialis').split(',');out=os.environ.get('OUT','whole.npz')
     degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[1:3],sys.argv[3] if len(sys.argv)>3 else str(REST)));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();a=Whole(names,len(P));say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);say('set up on',a.dev)
     to,want,up=(a.t([p[i] for p in P]) for i in range(3))
+    a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest')
     while bool(((a.th-to).abs()+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say('elbow',a.th.max().item(),'raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching)
     on=a.t([n in work for n in names])
     for q in (0,.1,.3,.6,1): G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)));say('effort',q,'steps',it,'inner',a.its,'left',round(float(r.max()),5))

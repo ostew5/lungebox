@@ -30,6 +30,7 @@ def mesh(h,r=.001):
     if NAME=='deltoid': hollow(occ,lo,r)
     if SPLIT:   # neighbours overlap by up to 17 mm in the model: each shared spot goes to the muscle it is nearer the middle of, measured against how thick that muscle is there, so thin tendons survive
         from scipy.ndimage import binary_opening,label,maximum_filter
+        bs,bl=grid_sdf([hum,scap,get(337)]);i=np.argwhere(occ);q=lo+i*r;occ[tuple(i[(map_coordinates(bs,((q-bl)/.001).T,order=1,mode='nearest')<0)&(q[:,1]>.265)&(q[:,1]<.5)].T)]=False   # and nothing runs through the shaft of the bone. Near the joints the model's thin tendons do, and cutting there would sever them
         deep=lambda o:(lambda d:d/(maximum_filter(d,21)+1))(distance_transform_edt(o));mine=deep(occ);was=occ.copy()
         for n in PART:
             if n==NAME: continue
