@@ -50,13 +50,14 @@ final class Extras {
         @JavascriptInterface public String status() { return Sleep.status(app); }
         /** Straight to this app's switch where the phone allows it, or else to the list of apps. */
         @JavascriptInterface public void ask() {
-            app.sleepAsked = true;
             app.runOnUiThread(new Runnable() { @Override public void run() {
                 try { app.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + app.getPackageName()))); }
                 catch (RuntimeException e) { app.open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 0); }
             } });
         }
         @JavascriptInterface public void details() { app.open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())), 0); }
+        /** Android 15 added usage access to its restricted settings. */
+        @JavascriptInterface public boolean strict() { return Build.VERSION.SDK_INT >= 35; }
         @JavascriptInterface public void read(final double from) {
             app.io.execute(new Runnable() { @Override public void run() {
                 String out = null;

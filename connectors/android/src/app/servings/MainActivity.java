@@ -78,7 +78,6 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private final Extras extras = new Extras(this);
     long healthAsked;
     int healthHad;
-    boolean sleepAsked;
     private SharedPreferences prefs;
     private File data, photos;
     private byte[] exportData;
@@ -329,7 +328,6 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         else updateCamera();
         leftAt = 0;
         js("window.onResumeApp&&onResumeApp()");
-        if (sleepAsked) { sleepAsked = false; tellSleep(null); }
     }
 
     @Override protected void onPause() {

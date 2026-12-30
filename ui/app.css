@@ -247,3 +247,5 @@ input.wrong{border:2px solid #ff6961 !important}.typo{margin:2px 4px 8px}
 textarea.note{display:block;width:100%;margin-top:12px;background:var(--raise);resize:none;overflow:hidden;min-height:44px}.post .cap,.note-said{white-space:pre-line}
 body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .notice{bottom:calc(var(--nav,0px) + 172px)}
 .didyou,.carbs{margin-bottom:14px}.didyou .pills{margin-top:10px}.carbs p,.low p{margin-top:4px}.low{margin:0 0 10px;padding:0 0 0 10px}
+.sleepcard .morning{height:auto;min-height:60px;padding-top:9px;padding-bottom:9px}.sleepcard .morning span{white-space:normal}.sleepcard .morning small{display:block;margin-left:0}.sleepcard .shuts{padding-right:54px}.sleepcard .dismiss{top:8px}
+.steps ol{margin:0;padding-left:22px}.steps li{margin:6px 0}.tstep .near{gap:4px}.tstep .near input[type=time]{width:112px;padding:0 4px}

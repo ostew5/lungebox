@@ -106,7 +106,7 @@ async def main():
     await g.evaluate("openSheet('setup')"); await tick(g,100); assert await g.evaluate('barShown')==False; await g.evaluate("go({sheets:[]})"); await tick(g,100); assert await g.evaluate('barShown')==True
     # ---- the rest of the screens, for contrast and targets
     g=await page(F,'me')
-    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('sleep',"'sleep'"),('night',"'night',{k:today()}"),('settings',"'settings'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
+    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('sleep',"'sleep'"),('night',"'night',{k:today()}"),('sleepsetup',"'sleepsetup'"),('settings',"'settings'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
       await g.evaluate(f"go({{sheets:[]}});openSheet({s})"); await tick(g,100); await look(g,n)
   for n,m in BAD.items(): print(n,json.dumps(m,indent=1))
   assert not BAD,'contrast or targets'

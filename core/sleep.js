@@ -2,10 +2,10 @@
 /* Sleep, worked out after the fact so nothing runs overnight. The phone already keeps a log of when its screen was on, and the app reads that log when
    it's opened: the long quiet stretch over the night is when you slept. A watch or ring that shares sleep with the phone's health app wins over that, and what you type wins over both.
    Telling sleep from screen use alone was 24 minutes a night out for students and 53 for working mothers (2019, PMC6547769, 14 people).
-   sleep.json = {nights: {'2026-12-28': {h, from, to, woke, by: 'phone' | 'health' | 'you'}}, skip: {}, at}. A night belongs to the day you wake up. h is hours asleep; from and to are missing on nights typed as hours only. */
+   sleep.json = {nights: {'2026-12-28': {h, from, to, woke, by: 'phone' | 'health' | 'you'}}, auto: {what was found, for nights you changed or removed}, skip: {removed}, at}. A night belongs to the day you wake up. h is hours asleep; from and to are missing on nights typed as hours only. */
 const MINUTE = 60000;
 // CHOICE: judgement, not measurement.
-const NIGHT = {opens: 18, closes: 15, shortest: 3 * HOUR, longest: 13 * HOUR, solid: 2.5 * HOUR, piece: 45 * MINUTE, awake: 30 * MINUTE, glance: 5 * MINUTE, bed: 22 * 60, wake: 7 * 60, early: 5.5 * 60};
+const NIGHT = {opens: 18, closes: 15, shortest: 3 * HOUR, longest: 13 * HOUR, solid: 2.5 * HOUR, piece: 45 * MINUTE, awake: 30 * MINUTE, glance: 5 * MINUTE, bed: 22 * 60, wake: 7 * 60, early: 5.5 * 60, ready: 5};
 
 /** Stretches the phone was really in use. A locked screen lighting up for a message isn't, unless it stays on. events: [[time, 'on' | 'off' | 'lock' | 'unlock' | 'up' | 'down']], oldest first. */
 function screenUses(events, now) {
@@ -73,21 +73,32 @@ function tidyNight(n) {
   return {h: n.h, ...(timed ? {from: n.from, to: n.to} : {}), ...(timed && storedNum(n.woke) > 0 ? {woke: n.woke} : {}), by: ['phone', 'health'].includes(n.by) ? n.by : 'you'};
 }
 const tidyNights = o => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, n]) => isDay(k) && okNight(n)).map(([k, n]) => [k, tidyNight(n)]));
-let sleepLog = (s => ({nights: tidyNights(s.nights), skip: isObj(s.skip) ? s.skip : {}, at: storedNum(s.at) || 0}))(readJson('sleep', {}));
+let sleepLog = (s => ({nights: tidyNights(s.nights), auto: tidyNights(s.auto), skip: isObj(s.skip) ? s.skip : {}, at: storedNum(s.at) || 0}))(readJson('sleep', {}));
 const sleptOn = k => (sleepLog.nights[k] || {}).h;
 const saveSleep = o => { sleepLog = {...sleepLog, ...o}; return Native.write('sleep', JSON.stringify(sleepLog)); };
-/** Adds nights. What you typed or removed is never replaced, and the phone's guess never replaces a watch's. */
+const without = (o, k) => { const {[k]: gone, ...rest} = o; return rest; };
+/** Adds nights found by the phone or a watch. One you corrected or removed stays that way, and what was found is kept beside it in case you want it back. A phone's estimate never replaces a watch's. */
 function addNights(more) {
-  const now = sleepLog.nights, next = {...now}, rank = {phone: 0, health: 1, you: 2};
-  for (const [k, n] of Object.entries(more)) if (!sleepLog.skip[k] && (!now[k] || (now[k].by !== 'you' && rank[n.by] >= rank[now[k].by]))) next[k] = n;
-  if (JSON.stringify(next) === JSON.stringify(now)) return false;
-  saveSleep({nights: next});
+  const nights = {...sleepLog.nights}, auto = {...sleepLog.auto}, beats = (n, o) => !o || o.by !== 'health' || n.by === 'health';
+  for (const [k, n] of Object.entries(more)) {
+    const mine = sleepLog.skip[k] || (nights[k] || {}).by === 'you', into = mine ? auto : nights;
+    if (beats(n, into[k])) into[k] = n;
+  }
+  if (JSON.stringify([nights, auto]) === JSON.stringify([sleepLog.nights, sleepLog.auto])) return false;
+  // The strength model starts over when the nights change, so they stay the same object if they haven't.
+  saveSleep({auto, ...(JSON.stringify(nights) === JSON.stringify(sleepLog.nights) ? {} : {nights})});
   return true;
 }
-/** Your own times for a night, or null to remove it for good. */
+/** Your own times for a night, or null to remove it. Either way what was there can come back. */
 function editNight(k, n) {
-  const {[k]: gone, ...nights} = sleepLog.nights, {[k]: was, ...skip} = sleepLog.skip;
-  saveSleep(n ? {nights: {...nights, [k]: {...n, by: 'you'}}, skip} : {nights, skip: {...skip, [k]: 1}});
+  const old = sleepLog.nights[k], auto = old && (old.by !== 'you' || (!n && !sleepLog.auto[k])) ? {...sleepLog.auto, [k]: old} : sleepLog.auto;
+  saveSleep(n ? {auto, nights: {...sleepLog.nights, [k]: {...n, by: 'you'}}, skip: without(sleepLog.skip, k)} : {auto, nights: without(sleepLog.nights, k), skip: {...sleepLog.skip, [k]: 1}});
+  redraw();
+}
+/** Back to what was there before it was corrected or removed. */
+function bringBack(k) {
+  if (!sleepLog.auto[k]) return;
+  saveSleep({nights: {...sleepLog.nights, [k]: sleepLog.auto[k]}, auto: without(sleepLog.auto, k), skip: without(sleepLog.skip, k)});
   redraw();
 }
 /** Before 2.30 sleep was typed into the check-in. Those hours move here, and are saved here before they leave there. */
@@ -101,32 +112,65 @@ function moveTypedSleep() {
 }
 moveTypedSleep();
 
-/* ---------- reading the phone ---------- */
+/* ---------- turning it on, and reading the phone ----------
+   settings.sleepFrom: '' until chosen, then 'phone', 'watch' or 'type'. settings.sleepStep is how far setup has got, kept because Android may close the app while its settings are open:
+   'asking' and 'info' while one of Android's pages is open, 'denied' and 'unlocked' once back from them without access, 'watch' while Health Connect asks, 'done' until the result has been seen. */
 const DAYS_KEPT = 6; // Android keeps its log for "a few days"
-let screenAt = 0;
-const sleepAuto = () => settings.sleepAuto && !!EXTRA.sleep && EXTRA.sleep.status() === 'on';
-/** Called when the app opens or comes back. The one bit of work sleep tracking does, at most every ten minutes. */
+let screenAt = 0, readingScreen = false;
+const usageOn = () => !!EXTRA.sleep && EXTRA.sleep.status() === 'on';
+const canUsePhone = () => !!EXTRA.sleep && EXTRA.sleep.status() !== 'none';
+const canUseWatch = () => !!EXTRA.health && EXTRA.health.status() !== 'none';
+const startPhoneSleep = () => { saveSettings({sleepFrom: 'phone', sleepStep: 'done', sleepSince: today()}); screenAt = 0; };
+/** Opens one of Android's two pages for this. */
+function askUsage(page = 'asking') { saveSettings({sleepStep: page}); if (page === 'info') EXTRA.sleep.details(); else EXTRA.sleep.ask(); }
+/** Called when the app opens or comes back: finishes setup if access came, then reads the log. The one bit of work sleep tracking does, at most every ten minutes. */
 function syncSleep(now = Date.now()) {
-  if (!sleepAuto() || now - screenAt < 10 * MINUTE) return;
-  screenAt = now;
+  const step = settings.sleepStep;
+  if (['asking', 'info', 'denied', 'unlocked'].includes(step)) { if (usageOn()) startPhoneSleep(); else if (step === 'asking') saveSettings({sleepStep: 'denied'}); else if (step === 'info') saveSettings({sleepStep: 'unlocked'}); }
+  if (settings.sleepFrom !== 'phone' || !usageOn() || now - screenAt < 10 * MINUTE) return;
+  screenAt = now; readingScreen = true;
   EXTRA.sleep.read(keyDate(shift(today(), sleepLog.at > now - 20 * HOUR ? -1 : -DAYS_KEPT)).getTime());
 }
 window.onSleep = json => {
-  if (json) {
-    const events = JSON.parse(json);
-    if (Array.isArray(events)) {
-      const now = Date.now(), uses = screenUses(events, now), found = {}, T = today();
-      for (let n = DAYS_KEPT - 1; n >= 0; n--) {
-        const k = shift(T, -n), old = sleepLog.nights[k];
-        // Awake at 3 am isn't the end of the night. Older nights were read when the log was whole.
-        if ((!n && new Date(now).getHours() < 5) || (old && n > 1)) continue;
-        const night = nightFrom(k, uses, usualNight({...sleepLog.nights, ...found}, k));
-        if (night) found[k] = night;
-      }
-      addNights(found);
-      saveSleep({at: now});
+  readingScreen = false;
+  const events = json ? JSON.parse(json) : null;
+  if (Array.isArray(events)) {
+    const now = Date.now(), uses = screenUses(events, now), nights = {}, T = today();
+    for (let n = DAYS_KEPT - 1; n >= 0; n--) {
+      const k = shift(T, -n), old = sleepLog.nights[k];
+      // Awake at 3 am isn't the end of the night. Older nights were read when the log was whole.
+      if ((!n && new Date(now).getHours() < NIGHT.ready) || (old && old.by !== 'you' && n > 1)) continue;
+      const night = nightFrom(k, uses, usualNight({...sleepLog.nights, ...nights}, k));
+      if (night) nights[k] = night;
     }
+    addNights(nights);
+    saveSleep({at: now});
   }
   redraw();
 };
+/** What came from the phone's health app. shared: may the app see sleep there? */
+let sleepShared = null;
+function healthSleep(shared, sessions) {
+  sleepShared = shared;
+  const nights = shared ? nightsFromHealth(sessions || []) : {}, asked = settings.sleepStep === 'watch';
+  if (settings.sleepFrom !== 'type' || asked) addNights(nights);
+  if (asked) saveSettings(shared ? {sleepFrom: 'watch', sleepStep: 'done', sleepSince: today()} : {sleepStep: ''});
+  else if (!settings.sleepFrom && Object.keys(nights).length) saveSettings({sleepFrom: 'watch'});
+}
+/** Everything the sleep card can be saying. null shows nothing. */
+function sleepState(now = new Date()) {
+  const T = today(), n = sleepLog.nights[T], from = settings.sleepFrom, step = settings.sleepStep;
+  if (n) return n.by === 'phone' ? 'phone' : n.by === 'health' ? 'watch' : 'typed';
+  if (sleepLog.skip[T]) return 'removed';
+  if (!from || (from === 'phone' && !usageOn())) {
+    if (step && step !== 'done' && step !== 'watch') return 'unfinished';
+    if (from) return 'lost';
+    return canUsePhone() || canUseWatch() ? 'off' : 'type';
+  }
+  if (from === 'type') return 'type';
+  if (from === 'watch' && sleepShared === false) return 'lost';
+  if (now.getHours() < NIGHT.ready) return null;
+  return settings.sleepSince === T || !Object.values(sleepLog.nights).some(x => x.by !== 'you') ? 'waiting' : 'missing';
+}
+if (settings.sleepStep === 'watch' && (!EXTRA.health || EXTRA.health.status() !== 'on')) saveSettings({sleepStep: ''}); // closed while it was being asked
 syncSleep();

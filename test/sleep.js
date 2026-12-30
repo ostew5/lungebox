@@ -36,7 +36,11 @@ A.equal(app(b.F).F.sleep,b.F.sleep);A.equal(b.run(`checkInBrief('${key(-1)}').sl
 // what you typed or removed stays that way; a watch beats the phone
 b.g.x={[key(-1)]:{h:9,from:1,to:2,by:'health'},[key(-3)]:{h:8,from:1,to:2,by:'phone'}};b.run('addNights(x)');A.equal(b.run(`sleptOn('${key(-1)}')`),7.5);A.equal(b.run(`sleptOn('${key(-3)}')`),8);
 b.g.x={[key(-3)]:{h:7,from:1,to:2,by:'health'}};A.equal(b.run('addNights(x)'),true);b.g.x={[key(-3)]:{h:6,from:1,to:2,by:'phone'}};A.equal(b.run('addNights(x)'),false);
-b.run(`editNight('${key(-3)}',null)`);A.equal(b.run('addNights(x)'),false);
+b.run(`editNight('${key(-3)}',null)`);b.run('addNights(x)');A.equal(b.run(`sleptOn('${key(-3)}')`),undefined,'removed stays removed');b.run(`bringBack('${key(-3)}')`);A.equal(b.run(`sleptOn('${key(-3)}')`),7,"the watch's night comes back, not the phone's");
+// a correction survives later reads, and what was found is there to go back to
+b.run(`editNight('${key(-3)}',{h:5,from:1,to:18000001})`);b.g.x={[key(-3)]:{h:7.2,from:1,to:2,by:'health'}};b.run('addNights(x)');A.equal(b.run(`sleptOn('${key(-3)}')`),5);b.run(`bringBack('${key(-3)}')`);A.equal(b.run(`sleptOn('${key(-3)}')`),7.2);
+// even typed hours can be brought back once removed
+b.run(`editNight('${key(-2)}',null)`);b.run(`bringBack('${key(-2)}')`);A.equal(b.run(`sleptOn('${key(-2)}')`),6);
 // deleting a check-in leaves the night
 b.run(`editBody('${key(-1)}',{kg:null,energy:null,at:null})`);A.equal(b.run(`sleptOn('${key(-1)}')`),7.5);
 // backups: a new one round trips, and one from before still has its hours
@@ -45,7 +49,15 @@ const d=app({});d.g.f=JSON.stringify({version:2,days:[],body:{days:{[key(-1)]:{k
 // the export has the nights, with times
 const s=J(b.run('tables()')).find(x=>x.name==='Sleep');A(s.rows.some(r=>r[0]===key(-2)&&r[1]===6&&r[5]==='typed'));
 // reading: only when allowed, only every ten minutes, a week first and then two days
-const e=app({}),reads=[];let st='ask';e.g.NativeSleep={status:()=>st,ask(){},details(){},read:t=>reads.push(t)};e.run('EXTRA.sleep=NativeSleep;syncSleep()');A.equal(reads.length,0);st='on';e.run('syncSleep();syncSleep()');A.equal(reads.length,1);A.equal(reads[0],new Date(new Date().setHours(0,0,0,0)).setDate(new Date().getDate()-6));
-e.run("onSleep('[]')");e.run('syncSleep(Date.now()+11*6e4)');A.equal(reads.length,2);A(reads[1]>reads[0]);e.run('onSleep(null)');
-e.run('saveSettings({sleepAuto:false});syncSleep(Date.now()+9e9)');A.equal(reads.length,2,'off means off');
+const e=app({}),reads=[];let st='ask';e.g.NativeSleep={status:()=>st,ask(){},details(){},read:t=>reads.push(t)};e.g.NativeSleep.strict=()=>true;e.run('EXTRA.sleep=NativeSleep;syncSleep()');A.equal(reads.length,0);const state=(h=9)=>e.run(`sleepState(new Date(new Date().setHours(${h},0,0,0)))`),step=()=>e.run('settings.sleepStep');
+A.equal(state(),'off');e.run('askUsage()');A.equal(step(),'asking');e.run('syncSleep()');A.equal(step(),'denied');A.equal(state(),'unfinished');e.run("askUsage('info')");
+// Android can close the app while its settings are open
+const e2=app(e.F);A.equal(e2.run('settings.sleepStep'),'unlocked');e.run('syncSleep()');A.equal(step(),'unlocked');e.run('askUsage()');
+st='on';e.run('syncSleep();syncSleep()');A.equal(step(),'done');A.equal(reads.length,1);A.equal(reads[0],new Date(new Date().setHours(0,0,0,0)).setDate(new Date().getDate()-6));A.equal(state(),'waiting');A.equal(state(3),null,'nothing new in the middle of the night');
+e.run("onSleep('[]')");e.run('syncSleep(Date.now()+11*6e4)');A.equal(reads.length,2);A(reads[1]>reads[0]);e.run('onSleep(null)');A.equal(e.run('readingScreen'),false);
+e.run(`saveSettings({sleepSince:'${key(-3)}'});addNights({'${key(-1)}':{h:8,from:1,to:2,by:'phone'}})`);A.equal(state(),'missing');e.run(`addNights({'${key(0)}':{h:8,from:1,to:2,by:'phone'}})`);A.equal(state(),'phone');e.run(`editNight('${key(0)}',null)`);A.equal(state(),'removed');e.run(`editNight('${key(0)}',{h:8,from:1,to:28800001})`);A.equal(state(),'typed');
+const e3=app(e.F);e3.run(`sleepLog={...sleepLog,nights:{},skip:{}};EXTRA.sleep={status:()=>'ask'}`);A.equal(e3.run('sleepState()'),'lost');
+e.run("saveSettings({sleepFrom:'type'});syncSleep(Date.now()+9e9)");A.equal(reads.length,2,'off means off');
+// a watch: allowed with nothing there, refused, and found without being asked
+const w=app({});w.run("saveSettings({sleepStep:'watch'});healthSleep(true,[])");A.equal(w.run('settings.sleepFrom+settings.sleepStep'),'watchdone');const w2=app({});w2.run("saveSettings({sleepStep:'watch'});healthSleep(false)");A.equal(w2.run('settings.sleepFrom+settings.sleepStep'),'');
 console.log('sleep ok');

@@ -13,8 +13,7 @@ function Tiles() {
   return html`<div class="tiles">
     <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
     <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
-    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/>
-    <${SleepTile}/></div>`;
+    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
 }
 
 /** The figure at the top of Me, coloured by the week's training. */
@@ -103,7 +102,7 @@ function Me() {
   const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
   return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
       <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${Pending}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>${settings.weight && !did && html`<${Morning}/>`}
+    <${Pending}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>${settings.weight && !did && html`<${Morning}/>`}<${SleepCard}/>
     <${Hero}/><${Summary} t=${dayTotals(day)}/><${NeedsAi} dismiss/>
     ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
     <${Tiles}/><${Timeline}/></main>`;
