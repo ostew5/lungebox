@@ -40,7 +40,7 @@ def one(k):
         w=np.where(s);m=int(.012/r)+2;C=tuple(slice(max(i.min()-m,0),i.max()+m+1) for i in w);e,et=deep(o[C]);mi,mt=mine[0][C],mine[1][C];lose=s[C]&np.where(mt>=2*et,True,np.where(et>=2*mt,False,(e>mi)|((e==mi)&(q<k))));shared=max(shared,s.sum()/was);occ[C]&=~lose
     lb,c=label(occ)
     if not c: return dict(name=name,why='all of it lies inside bone or other muscles')
-    z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];a0=float(np.clip(thin*1.4,.0016,.009));occ=np.pad(occ,2);others=np.pad(others,2);base=occ;full=np.argwhere(base)*r+lo-2*r;best=None;cap=float(os.environ.get('CAP',30000))
+    z=np.bincount(lb.ravel());z[0]=0;occ=(z>=max(.02*z.sum(),30))[lb];a0=float(np.clip(thin*1.4,.0016,.009));cap=float(os.environ.get('CAP',30000));a0=max(a0,(12*occ.sum()*r**3/cap)**(1/3));occ=np.pad(occ,2);others=np.pad(others,2);base=occ;full=np.argwhere(base)*r+lo-2*r;best=None
     if len(full)>40000: full=full[np.random.default_rng(0).choice(len(full),40000,replace=False)]
     tight=distance_transform_edt(others)*r>.0018   # squeezed tendons that would snap may press this far into their neighbours
     lb,c=label(base);whole=int((np.bincount(lb.ravel())[1:]>.02*base.sum()).sum())
