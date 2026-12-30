@@ -68,10 +68,17 @@ function sweep(seen, only) {
     }
   }
 }
-module.exports = {ROM, measure, over, sweep};
-if (require.main === module) {
-  const worst = {}; let t = Date.now();
-  sweep((m, spec, i, sex, res) => { for (const r of res) { const d = over(sex, r); if (d > (r[0] === 'hand' || r[0] === 'foot' ? 0 : 0.5)) { const k = m + ' ' + r[0]; if (!worst[k] || d > worst[k].d) worst[k] = {d, v: r[1], sex, t: i, spec: [spec.load, spec.bench, spec.grip].join('/')}; } } });
-  for (const [k, w] of Object.entries(worst)) console.log(k.padEnd(40), 'over', w.d.toFixed(3), 'at', w.v.toFixed(3), w.sex, 't', w.t, w.spec);
-  console.log(Object.keys(worst).length, 'breaches', (Date.now() - t) / 1000, 's');
-}
+// ---- every movement, load, bench and grip, 17 moments, both bodies
+const LOCKED = {overhead_press: [1, 'elbowFlex'], bench_press: [1, 'elbowFlex'], pull_up: [0, 'elbowFlex'], dead_hang: [0, 'elbowFlex'], dip: [0, 'elbowFlex'], push_up: [0, 'elbowFlex'], deadlift: [1, 'elbowFlex', 'kneeFlex'], squat: [0, 'kneeFlex'], shrug: [0, 'elbowFlex']}; // moment, joints that are straight there
+const broke = {}; let last = null, was = '';
+sweep((m, spec, i, sex, res, p) => {
+  const at = [m, spec.load, spec.bench, spec.grip, sex, i].join('/');
+  for (const r of res) if (over(sex, r) > (r[0] === 'hand' || r[0] === 'foot' ? 0 : 0.5)) broke[m + ' ' + r[0]] = at + ' ' + r[1].toFixed(3);
+  const lock = LOCKED[m]; if (lock && i === lock[0] * 16 && spec.grip === 'normal' && spec.bench !== 'seated') for (const name of lock.slice(1)) for (const r of res) if (r[0] === name && r[1] > 12) broke[m + ' not locked out, ' + name] = at + ' ' + r[1].toFixed(1);
+  // nothing jumps from one moment to the next: no bone turns more than a quarter turn or moves more than 20 cm
+  const k = at.slice(0, at.lastIndexOf('/'));
+  if (k === was) p.Q.forEach((q, b) => { const o = last.Q[b], turn = 2 * Math.acos(Math.min(1, Math.abs(q[0] * o[0] + q[1] * o[1] + q[2] * o[2] + q[3] * o[3]))) / rad, move = V.len(V.sub(V.mul(p.H[b], p.k), V.mul(last.H[b], last.k))); if (turn > 90 || move > 0.2) broke[m + ' jumps'] = at + ' bone ' + b + ' ' + turn.toFixed(0) + ' deg ' + move.toFixed(2) + ' m'; });
+  last = p; was = k;
+});
+A.deepStrictEqual(broke, {});
+console.log('limits ok');
