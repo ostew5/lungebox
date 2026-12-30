@@ -283,7 +283,7 @@ function bendTo(a, b, l1, l2, pole) {
 
 /** Checks a description from anywhere, the AI included, and fills in what's missing. Unknown values fall back, never through. */
 function cleanSpec(x) {
-  const made = x && x.made ? NewMove.clean(x.made) : null, bare = x && x.bare === true && typeof x.clip === 'string';
+  const made = x && x.made ? NewMove.clean(x.made) : null, bare = x && x.bare === true;
   const pick = (v, list, or) => (Object.prototype.hasOwnProperty.call(list, v) ? v : or);
   if (!x || !Object.prototype.hasOwnProperty.call(MOVES, x.movement)) return null;
   const parts = l => [...new Set((Array.isArray(l) ? l : []).filter(m => GROUPS.includes(m)))];

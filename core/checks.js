@@ -111,8 +111,45 @@ const MoveChecks = (() => {
   /* What each limit is called when it's said in words. */
   const SAID = {spineFlex: 'the back curls', spineExt: 'the back arches', neck: 'the neck bends', elbowFlex: 'an elbow bends', shoulderElev: 'an arm lifts', shoulderExt: 'an arm goes back', glenohumeral: 'a shoulder joint lifts', shoulderOut: 'an upper arm turns out', shoulderIn: 'an upper arm turns in',
     pronation: 'a forearm turns palm down', supination: 'a forearm turns palm up', wristExt: 'a wrist bends back', wristFlex: 'a wrist bends forward', kneeFlex: 'a knee bends', hipFlex: 'a hip bends', hipExt: 'a leg goes back', hipAbd: 'a leg goes out', hipAdd: 'a leg crosses in', ankleDorsi: 'an ankle bends up', anklePlantar: 'a foot points down'};
+  /* What the body weighs where, from the drawn shapes: near enough to say whether it would fall over. */
+  function weight(J, held) {
+    let m = 0, x = 0, z = 0;
+    const add = (p, w) => { m += w; x += p[0] * w; z += p[2] * w; };
+    for (const q of bodyShapes(J)) add(VEC.mix(q.a, q.b, 0.5), (dist(q.a, q.b) + q.ra) * ((q.ra + q.rb) / 2) ** 2);
+    if (held) add(VEC.mix(J.side[0].hand, J.side[1].hand, 0.5), m * 0.2);
+    return [x / m, z / m];
+  }
+  /** Faults that show only on someone standing, lying on the floor, or against what the name says. frames: the solved moments. */
+  function stance(spec, frames, name, how, fail) {
+    const free = ['barbell', 'smith', 'dumbbells', 'dumbbell', 'kettlebell'].includes(spec.load), rest = spec.made ? spec.made.support : spec.support || 'none';
+    const toes = /calf|soleus|tip ?toe|on (your |the )?toes|heel raise|sissy|pogo|jump|hop/i.test(name), split = /split squat|lunge/i.test(name) && !/bulgarian|elevated|box|step|jump/i.test(name);
+    const hinge = free && /deadlift|rdl\b|good morning|squat/i.test(name), braced = /suspension|trx|ring|strap|landmine|assisted|wall|lean|sled|cable|band|nordic|ghd/i.test(name);
+    const floor = /push.?ups?\b|press.?ups?\b|plank/i.test(name) && !/incline|elevated|wall|ring|suspension|trx|stability|ball|box|bench|bar\b|handle|decline|side/i.test(name);
+    const lying = J => Math.abs(Math.atan2(J.up[2], J.up[1])) * deg;
+    for (const [i, {J}] of frames.entries()) {
+      const when = WHEN[Math.round(i / (frames.length - 1) * 4)], [a, b] = J.side, low = a.foot[1] < b.foot[1] ? a : b, lean = lying(J);
+      if (floor && Math.min(a.hand[1], a.elbow[1], b.hand[1], b.elbow[1]) > 0.14) fail('onfloor', `the hands and forearms are off the floor ${when}`);
+      if (/\bstanding\b/i.test(name) && lean > 115) fail('posture', `it is done standing but the figure is lying ${when}`);
+      if (/\byou(r)? stand|\bstanding\b/i.test(how) && !/\blie|lying/i.test(how) && lean > 105) fail('posture', `it is described as standing but the figure is lying ${when}`);
+      if (/\bseated\b|\bsitting\b/i.test(name) && !/stand/i.test(name) && Math.max(a.hip[1] - a.knee[1], b.hip[1] - b.knee[1]) > 0.3) fail('posture', `it is done seated but the figure is not sitting ${when}`);
+      if (/\blying\b|supine|\bprone\b/i.test(name) && lean < 45) fail('posture', `it is done lying but the figure is upright ${when}`);
+      // standing: on the floor, nothing else holding the weight
+      if (rest !== 'none' || floor || braced || /lying|seated|sitting|supine|prone|kneel|hang|pull.?up|chin.?up|\bdips?\b|floor|bench|bridge|thrust|leg curl|back extension|slide|slider|roman|crunch|sit.?up|push.?up|press.?up|plank|parallel|tibialis|doorframe|renegade|run\b/i.test(name)) continue;
+      if (Math.min(...frames.map(f => lying(f.J))) > 70) continue; // a lying movement, whatever it's called
+      if (J.p[1] < 0.35 || Math.min(a.knee[1], b.knee[1]) < 0.18 || (spec.made && spec.made.hands === 'fixed')) continue;
+      if (low.foot[1] > 0.16 && !toes) fail('planted', `the feet are off the floor ${when}`);
+      if (!toes) for (const s of split ? [low] : J.side) if (s.foot[1] < 0.14 && Math.abs(s.foot[1] - s.toe[1] - 0.045) > 0.06) fail('tiptoe', `a standing foot isn't flat on the floor ${when}`);
+      if (split && J.side.some(s => Math.min(s.toe[1] - 0.035, s.foot[1] - 0.08) > 0.09)) fail('planted', `a foot that should be down is in the air ${when}`);
+      const down = J.side.filter(s => Math.min(s.toe[1], s.foot[1]) < 0.16); if (!down.length) continue;
+      const zs = down.flatMap(s => [s.foot[2] - 0.07, s.toe[2] + 0.04]), xs = down.flatMap(s => [s.foot[0] - 0.08, s.foot[0] + 0.08]), [x, z] = weight(J, free);
+      if (z < Math.min(...zs) - 0.05 || z > Math.max(...zs) + 0.05 || x < Math.min(...xs) - 0.08 || x > Math.max(...xs) + 0.08) fail('balance', `the weight isn't over the feet, so the body would fall over ${when}`);
+      if (lean > 105) fail('trunk_angle', `the trunk tips past level ${when}`);
+      const hands = (a.hand[2] + b.hand[2]) / 2, mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+      if (hinge && (hands - mid < -0.3 || hands - mid > 0.4)) fail('bar', `the weight in the hands isn't over the feet ${when}`);
+    }
+  }
   /** The faults of a movement as short facts, [] when it passes. main: the muscles the app says it's for. still: a hold, where nothing changes length. */
-  function run(spec, {main = [], still = false} = {}, LB) {
+  function run(spec, {main = [], still = false, name = '', how = ''} = {}, LB) {
     const faults = new Map(), fail = (key, text) => { if (!faults.has(key)) faults.set(key, text); };
     for (const sex of ['male', 'female']) {
       const R = rigOf(LB, sex), frames = []; let last = null;
@@ -133,6 +170,7 @@ const MoveChecks = (() => {
         if (last) p.Q.forEach((q, b) => { const o = last.Q[b]; if (2 * Math.acos(Math.min(1, Math.abs(q[0] * o[0] + q[1] * o[1] + q[2] * o[2] + q[3] * o[3]))) * deg > 90 || dist(VEC.mul(p.H[b], p.k), VEC.mul(last.H[b], last.k)) > 0.2) fail('jump', `the figure jumps ${when}`); });
         last = p;
       }
+      stance(spec, frames, name, how, fail);
       // the support holds the body, and the body doesn't sink into it
       if (pads(spec, frames[0].J).length) {
         let nearest = 9, deepest = 0;

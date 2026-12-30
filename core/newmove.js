@@ -28,13 +28,15 @@ const NewMove = (() => {
   const one = (v, list, or) => (list.includes(v) ? v : or);
   const triple = v => (Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n)) ? v.map(n => Math.max(-0.65, Math.min(0.65, n))) : null);
 
+  /* What the name says: done on the toes (so the feet aren't laid flat), or with the hands or forearms on the floor. */
+  const TOES = /calf|soleus|tip ?toe|on (your |the )?toes|heel raise|sissy|pogo|jump|hop/i, FLOOR = /push.?ups?\b|press.?ups?\b|plank/i, RAISED = /incline|elevated|wall|ring|suspension|trx|stability|ball|box|bench|bar\b|handle|decline/i;
   /** A made description from anywhere (AI, a backup), with every number bounded. null if it isn't one. */
   function clean(m) {
     if (!m || !Array.isArray(m.keys) || m.keys.length < 2) return null;
     const key = k => { const o = {}; for (const n in TORSO) o[n] = num(k && k[n], TORSO[n]); o.s = [0, 1].map(i => { const from = (k && Array.isArray(k.s) && k.s[i]) || {}, q = {}; for (const n in LIMBS) q[n] = num(from[n], LIMBS[n]); return q; }); return o; };
     const view = Array.isArray(m.view) ? [num(m.view[0], [-180, 180], 65), num(m.view[1], [-5, 50], 12)] : [65, 12];
     return {keys: (m.keys.length > 2 ? m.keys.slice(0, 3) : m.keys).map(key), support: one(m.support, SUPPORTS, 'none'), feet: one(m.feet, FEET, 'floor'), hands: one(m.hands, HANDS, 'free'), grip: one(m.grip, GRIP, 'over'),
-      hold: m.hold === true, tempo: [0, 1].map(i => { const n = Array.isArray(m.tempo) ? m.tempo[i] : null; return typeof n === 'number' && n > 0 ? Math.max(0.4, Math.min(6, n)) : [1.45, 2][i]; }), at: triple(m.at && m.at.map(n => n / 4)) ? m.at.map(n => Math.max(-2.5, Math.min(2.5, n))) : null, view};
+      hold: m.hold === true, toes: m.toes === true, floor: m.floor === true, tempo: [0, 1].map(i => { const n = Array.isArray(m.tempo) ? m.tempo[i] : null; return typeof n === 'number' && n > 0 ? Math.max(0.4, Math.min(6, n)) : [1.45, 2][i]; }), at: triple(m.at && m.at.map(n => n / 4)) ? m.at.map(n => Math.max(-2.5, Math.min(2.5, n))) : null, view};
   }
 
   /* ---------- angles to joints ---------- */
@@ -105,6 +107,7 @@ const NewMove = (() => {
   const SITS = ['seat', 'seat_back', 'chest_pad', 'arm_pad', 'bench_flat', 'bench_incline', 'bench_decline', 'lying_face_down'];
   /** What stays where it is while the rest moves. */
   function anchorOf(m) {
+    if (m.floor) return 'low';
     const k = m.keys[0], upright = q => Math.abs(q.trunk) < 55 && q.s.every(s => s.hip < 45 && s.knee < 45), standing = m.keys.some(upright);
     if (m.support === 'hanging') return 'hands';
     if (m.support === 'kneeling') return 'knees';
@@ -124,11 +127,16 @@ const NewMove = (() => {
     if (how === 'hands') { const h = meanOf(J, 'hand'), want = m.at || [0, m.support === 'hanging' ? 2.14 : 1.05, 0]; return shift(J, VEC.sub(want, h)); }
     if (how === 'knees') { const k = meanOf(J, 'knee'); return shift(J, VEC.sub([0, 0.09, 0], k)); }
     if (how === 'low') return shift(J, [0, 0.005 - lowest(J), 0]);
+    if (flat(m)) { // by the ankles: the feet are about to be laid flat, whatever the angles did with the toes
+      const low = Math.min(J.side[0].foot[1], J.side[1].foot[1]), on = J.side.filter(s => s.foot[1] < low + 0.08);
+      return shift(J, [0, 0.08 - low, -on.reduce((n, s) => n + s.foot[2], 0) / on.length]);
+    }
     // feet: the lower foot, or both when level, stands on the floor or the plate
     const feet = J.side.map(s => (s.toe[1] - 0.035 < s.foot[1] - 0.08 ? {y: s.toe[1] - 0.035, z: s.toe[2] - 0.135} : {y: s.foot[1] - 0.08, z: s.foot[2]}));
     const low = Math.min(feet[0].y, feet[1].y), on = feet.filter(f => f.y < low + 0.05);
     return shift(J, [0, -low, -on.reduce((n, f) => n + f.z, 0) / on.length]);
   }
+  const flat = m => !m.toes && m.feet === 'floor' && anchorOf(m) === 'feet';
   const bends = new WeakMap();
   /** Every joint at t: placed in the room, with the feet and hands that shouldn't move put back where they started. */
   function pose(made, t) {
@@ -141,6 +149,11 @@ const NewMove = (() => {
     const first = kept.first; if (kept.lift) shift(J, [0, kept.lift, 0]);
     J.side.forEach((s, i) => {
       const was = first.side[i];
+      // standing: a foot that's down is flat on the floor, not on its toes
+      if (flat(made) && s.foot[1] < 0.19) {
+        const leg = bendTo(s.hip, [s.foot[0], 0.08, s.foot[2]], LIMB.thigh, LIMB.shin, s.k);
+        s.knee = leg.mid; s.foot = leg.end; s.toe = VEC.add(leg.end, [0.02 * s.x, -0.045, 0.135]);
+      }
       // seated feet that are on the floor stay on their spot: the knee takes up what's left
       if (made.feet === 'floor' && how === 'pelvis' && was.foot[1] < 0.3) {
         const spot = [was.foot[0], 0.08, was.foot[2]], leg = bendTo(s.hip, spot, LIMB.thigh, LIMB.shin, s.k);
@@ -149,6 +162,8 @@ const NewMove = (() => {
       if (made.hands === 'fixed' && how !== 'hands') {
         const arm = bendTo(s.sh, was.hand, LIMB.arm, LIMB.fore, s.el); s.elbow = arm.mid; s.hand = arm.end;
       }
+      // push ups and planks: the hands are on the floor
+      if (made.floor && made.hands === 'fixed' && s.elbow[1] > 0.14) { const arm = bendTo(s.sh, [was.hand[0], 0.045, was.hand[2]], LIMB.arm, LIMB.fore, s.el); s.elbow = arm.mid; s.hand = arm.end; }
       if (made.hands === 'fixed') { // the bar doesn't turn: the hand keeps to it as the forearm moves
         const reach = VEC.norm(VEC.sub(s.hand, s.elbow)), axis = VEC.norm(VEC.off(first.grips[i].axis, reach));
         J.grips[i] = {...first.grips[i], reach, axis, palm: VEC.norm([axis[1] * reach[2] - axis[2] * reach[1], axis[2] * reach[0] - axis[0] * reach[2], axis[0] * reach[1] - axis[1] * reach[0]])};
@@ -204,12 +219,13 @@ const NewMove = (() => {
   }
 
   /* ---------- the plain support, and the weights ---------- */
-  /** What the body rests on: pads on single posts, a bar to hang from, a plate for the feet. Never a machine. J0: the start, J: now. */
-  function support(kind, feet, J0, J) {
+  /** What the body rests on: a seat, bench or still pad on single posts, or a bar to hang from. Never a machine, so nothing that is
+   *  pushed (no foot plates) and nothing that moves: a body that travels, as on a sled, gets nothing under it. J0: the start, J: now. */
+  function support(kind, J0, J) {
     const g = [], box = (a, half, r = 0, c = 1) => g.push({t: 'box', a, b: half, r, c}), rod = (a, b, r) => g.push({t: 'rod', a, b, r, c: 0});
     const post = (x, z, top) => { if (top > 0.05) box([x, top / 2, z], [0.04, top / 2, 0.04]); };
-    // a sled carries its pads with it: they follow the body where it moves as a whole
-    const U = VEC.len(VEC.sub(J.p, J0.p)) > 0.08 ? J : J0, along = (k, off) => VEC.add(VEC.mix(U.p, U.neck, k), U.front, off), tipped = Math.atan2(U.up[2], U.up[1]);
+    if (VEC.len(VEC.sub(J.p, J0.p)) > 0.12 && kind !== 'hanging' && kind !== 'kneeling') return g;
+    const U = J0, along = (k, off) => VEC.add(VEC.mix(U.p, U.neck, k), U.front, off), tipped = Math.atan2(U.up[2], U.up[1]);
     const seat = () => { const c = [0, U.p[1] - 0.145, U.p[2] + 0.05]; box(c, [0.18, 0.033, 0.17]); post(0, c[2], c[1] - 0.033); };
     const pad = (k, off, len, w = 0.14) => { const c = along(k, off); box(c, [w, 0.03, len], tipped + Math.PI / 2); post(0, c[2], c[1] - len * Math.abs(Math.cos(tipped)) - 0.02); };
     if (kind === 'seat') seat();
@@ -225,10 +241,6 @@ const NewMove = (() => {
     } else if (kind === 'lying_face_down') { const c = along(0.42, 0.155); box(c, [0.14, 0.032, 0.45], tipped + Math.PI / 2); post(0, c[2], c[1] - 0.05); }
     else if (kind === 'kneeling') box([0, 0.02, J0.side[0].knee[2] - 0.04], [0.3, 0.02, 0.16]);
     else if (kind === 'hanging') rod([-0.6, J0.side[0].hand[1], J0.side[0].hand[2]], [0.6, J0.side[0].hand[1], J0.side[0].hand[2]], 0.016);
-    if (feet === 'plate') {
-      const [a, b] = J.side, d = VEC.norm(VEC.sub(a.toe, a.foot)), n = [0, -d[2], d[1]], down = n[1] <= 0 || n[2] > 0 ? n : VEC.mul(n, -1), c = VEC.add(VEC.mix(VEC.mix(a.foot, b.foot, 0.5), VEC.mix(a.toe, b.toe, 0.5), 0.55), down, 0.05);
-      box([0, c[1], c[2]], [0.25, 0.012, 0.14], Math.atan2(down[2], down[1]), 2);
-    }
     return g;
   }
   /** What's drawn with a made or bare movement: the weight in the hands for free weights, and the support. */
@@ -237,7 +249,7 @@ const NewMove = (() => {
     let J0 = solvePose(spec, 0); if (box) { const other = solvePose(spec, 1); if (other.p[1] < J0.p[1]) J0 = other; J = {...J, p: J0.p}; }
     const free = ['barbell', 'smith', 'dumbbells', 'dumbbell', 'kettlebell'].includes(spec.load);
     const held = free ? gearShapes({movement: 'curl', load: spec.load, bench: 'default', grip: 'normal', palms_in: spec.palms_in}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
-    const g = [...held, ...support(made ? made.support : spec.support, made ? made.feet : 'floor', J0, box ? J0 : J)];
+    const g = [...held, ...support(made ? made.support : spec.support, J0, box ? J0 : J)];
     if (made && made.hands === 'fixed' && made.support !== 'hanging' && J0.side[0].hand[1] > 0.3) for (const s of J0.side) g.push({t: 'rod', a: VEC.add(s.hand, [0, 0, 1], -0.14), b: VEC.add(s.hand, [0, 0, 1], 0.14), r: 0.018, c: 0});
     return g;
   }
@@ -302,7 +314,7 @@ const NewMove = (() => {
   const nul = schema => ({...schema, type: [schema.type, 'null']});
   const pickSchema = ids => obj({
     how_used: str('One or two plain sentences: how a person sits or stands on it and what moves. From the photos, sticker and any search.'),
-    base: {type: 'string', enum: [...ids, 'none', 'cannot_show'], description: 'The candidate whose joints do the same job. none if no candidate does: a new one is then described, which is better than a weak base. cannot_show: it travels across the floor (a walk, carry or shuffle), or no choice here can describe how it moves, and no candidate does the same.'},
+    base: {type: 'string', enum: [...ids, 'none', 'cannot_show'], description: 'The candidate whose joints do the same job. none if no candidate does: a new one is then described, which is better than a weak base. cannot_show: it travels across the floor (a walk, carry or shuffle), is done lying on one side, or no choice here can describe how it moves, and no candidate does the same.'},
     support: {type: 'string', enum: SUPPORTS, description: 'What this exercise rests on.'},
     trunk_start: maybe('Trunk lean at the start, only if it differs from the base by 10 or more. Else null.'),
     trunk_end: maybe('The same at the end of the rep.'),
@@ -378,17 +390,30 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
   function fromBuild(out, x) {
     if (!out || out.possible === false || !out.start || !out.end) return null;
     const key = k => { const side = q => Object.fromEntries(Object.keys(LIMBS).map(n => [n, num(q && q[n], LIMBS[n])])); return {...Object.fromEntries(Object.keys(TORSO).map(n => [n, num(k[n], TORSO[n])])), s: [side(k), side(k.other_side || k)]}; };
-    const made = viewed({keys: [out.start, out.middle, out.end].filter(k => k && typeof k === 'object').map(key), support: out.support, feet: out.feet, hands: out.hands, grip: out.grip, hold: out.hold, tempo: [out.lift_secs, out.lower_secs]});
+    const keys = [out.start, out.middle, out.end].filter(k => k && typeof k === 'object').map(key), said = byName(keys, x, out.support);
+    const made = viewed({keys, support: out.support, feet: out.feet, hands: said.floor ? 'fixed' : out.hands, grip: out.grip, hold: out.hold, ...said, tempo: [out.lift_secs, out.lower_secs]});
     return cleanSpec({movement: 'curl', load: loadFor(x, x.name.toLowerCase()), made, main: [x.muscle], helping: x.others || []});
   }
   const SEATED = ['seat', 'seat_back', 'chest_pad', 'arm_pad'];
   /** [hip, hip_out, knee] from the pick answer, bounded, or null. */
   const legsOf = v => (Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && Number.isFinite(n)) ? {hip: num(v[0], LIMBS.hip), hip_out: num(v[1], LIMBS.hip_out), knee: num(v[2], LIMBS.knee)} : null);
+  const ONE_ARM = /(single|one).?(arm|hand)/i, ONE_LEG = /(single|one).?leg/i;
+  /** What the name of the exercise settles about the pose, whatever was answered. */
+  function byName(keys, x, sup) {
+    const sits = SITS.includes(sup);
+    for (const k of keys) {
+      if (sits && !TOES.test(x.name)) for (const s of k.s) s.ankle = 0;
+      if (ONE_ARM.test(x.name)) Object.assign(k.s[1], k.s[0].hip > 55 ? {arm_raise: 20, arm_plane: 90, arm_rotation: 0, elbow: 70} : {arm_raise: 8, arm_plane: 0, arm_rotation: 0, elbow: 10}, {wrist: 0, shrug: 0});
+      if (ONE_LEG.test(x.name) && sits && k.s[0].hip > 40) Object.assign(k.s[1], {hip: 85, hip_out: 8, knee: 90, ankle: 0});
+    }
+    return {toes: TOES.test(x.name), floor: FLOOR.test(x.name) && !RAISED.test(x.name)};
+  }
   /** The base as it is, or with the changes the pick answer asked for. */
   function fromPick(out, x, base) {
     const spec = specFor(out.base, x), sup = one(out.support, SUPPORTS, 'none');
-    const changed = typeof out.trunk_start === 'number' || typeof out.trunk_end === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
-    if (!changed) return out.base.startsWith('m:') ? spec : cleanSpec({...spec, bare: true, support: sup});
+    const one_sided = (ONE_ARM.test(x.name) && !ONE_ARM.test(out.base.replace(/[-_]/g, ' '))) || (ONE_LEG.test(x.name) && !ONE_LEG.test(out.base.replace(/[-_]/g, ' ')));
+    const changed = one_sided || typeof out.trunk_start === 'number' || typeof out.trunk_end === 'number' || [out.feet, out.hands, out.grip, out.width, out.sides, out.elbow].some(v => v && v !== 'keep') || legsOf(out.legs_start) || legsOf(out.legs_end) || out.shrug_cm > 0 || triple(out.hand_start) || triple(out.hand_end) || (typeof out.range === 'number' && Math.abs(out.range - 1) > 0.08) || out.lift_secs > 0 || out.lower_secs > 0;
+    if (!changed) return cleanSpec({...spec, bare: true, support: sup});
     const keys = base.keys.map(k => ({...k, s: k.s.map(s => ({...s}))})), [k0, , k1] = keys;
     if (typeof out.trunk_start === 'number') { const d = num(out.trunk_start, TORSO.trunk) - k0.trunk; for (const k of keys) k.trunk += d; }
     if (typeof out.trunk_end === 'number') { const last = keys[keys.length - 1]; last.trunk = num(out.trunk_end, TORSO.trunk); if (keys.length > 2) keys[1].trunk = (k0.trunk + last.trunk) / 2; }
@@ -417,7 +442,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     const ARM = ['arm_raise', 'arm_plane', 'arm_rotation', 'elbow', 'forearm_turn', 'wrist', 'shrug'];
     if (out.sides === 'both') for (const k of keys) for (const n of ARM) k.s[1][n] = k.s[0][n];
     const J = base.J[0], feet = out.feet && out.feet !== 'keep' ? out.feet : base.feet, grips = one(out.grip, GRIP, k0.s[0].forearm_turn > 45 ? 'under' : k0.s[0].forearm_turn < -45 ? 'over' : 'in');
-    const made = {keys, support: sup, feet, hands: out.hands && out.hands !== 'keep' ? out.hands : base.hands, grip: grips, hold, tempo: [out.lift_secs, out.lower_secs]};
+    const said = byName(keys, x, sup), made = {keys, support: sup, feet, hands: said.floor ? 'fixed' : out.hands && out.hands !== 'keep' ? out.hands : base.hands, grip: grips, hold, ...said, tempo: [out.lift_secs, out.lower_secs]};
     // the seat or the hands stay at the height the base had them, unless the support changed
     const how = anchorOf(clean(made));
     if (how === 'pelvis' && base.support === sup) made.at = J.p.slice();
@@ -445,6 +470,9 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     return {...r, spec, feet, hands, support: guess};
   }
 
+  /* Exercises these angles can't draw. Only a known movement that is that very thing will do: a front plank is not a side plank. */
+  const CANT = [/side.?(plank|bridge|lying|lie\b)|lateral plank|copenhagen|clam.?shell/i];
+  const sameKind = (name, id) => CANT.every(r => !r.test(name) || r.test(String(id).replace(/[-_]/g, ' ')));
   const cosmetic = o => !!o.base && typeof o.trunk_start !== 'number' && typeof o.trunk_end !== 'number' && !o.hand_start && !o.hand_end && !o.legs_start && !o.legs_end && !(o.shrug_cm > 0) && typeof o.range !== 'number' && [o.feet, o.hands, o.sides, o.elbow].every(v => !v || v === 'keep');
   /** The whole job. x = {name, equipment, muscle, others, brand, model, setup, photos: [{id, what}]}.
    *  env = {rapid: {model, send, search}, review: {model, send}, LB, load(spec), hide(id), words, current (a saved spec)}.
@@ -460,7 +488,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     const isMuscle = f => f.startsWith("the main muscle"), unseen = new Map();
     /* A base that doesn't show the muscle changing either (a wrist curl, a hold) can't fault what's made from it. */
     const blind = id => { if (!unseen.has(id)) { const i = list.findIndex(e => e.id === id); unseen.set(id, i >= 0 && MoveChecks.run(reads[i].spec, {main: [x.muscle]}, LB).some(isMuscle)); } return unseen.get(id); };
-    const check = (spec, base) => { if (!spec) return ['it could not be read as a movement']; const f = MoveChecks.run(spec, {main: [x.muscle], still: still(spec)}, LB); return base && f.some(isMuscle) && blind(base) ? f.filter(t => !isMuscle(t)) : f; };
+    const check = (spec, base) => { if (!spec) return ['it could not be read as a movement']; const f = MoveChecks.run(spec, {main: [x.muscle], still: still(spec), name: x.name, how}, LB); return base && f.some(isMuscle) && blind(base) ? f.filter(t => !isMuscle(t)) : f; };
     let question = '';
     const ask = async (who, req) => { calls++; const r = await converse(req, who.send); question = typeof r.out.question === 'string' ? r.out.question.replace(/\s+/g, ' ').trim().slice(0, 160) : ''; links = links.concat(r.links || []); searched += r.searches || 0; if (typeof r.out.how_used === 'string') how = r.out.how_used.replace(/\s+/g, ' ').trim().slice(0, 300); return r.out; };
     /** One answer, checked, and sent back once with what failed. */
@@ -484,6 +512,7 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
     if (!words) {
       const r = await tried(rapid, pickRequest(x, list, reads.map(q => q.keys), rapid.model, rapid.search), out => (list.some(e => e.id === out.base) ? fromPick(out, x, reads[list.findIndex(e => e.id === out.base)]) : null));
       picked = list.some(e => e.id === r.out.base) ? r.out.base : null;
+      if (!sameKind(x.name, picked || '')) return done('none', null);
       if (r.spec) return done('made', r.spec, picked);
       if (r.out.base === 'cannot_show') return done('none', null); // better no animation than a wrong still one
     }
@@ -493,10 +522,10 @@ ${TERMS}`, messages: [{role: 'user', content}], output_config: {format: {type: '
       if (r.spec) return done('made', r.spec);
       if (words) return done('none', null); // what they had stays
     }
-    // nothing made passed: the nearest movement as it stands, said to be only close
-    for (const id of [picked, ...list.map(e => e.id)].filter(Boolean).slice(0, 4)) {
-      const spec = id.startsWith('m:') ? specFor(id, x) : cleanSpec({...specFor(id, x), bare: true, support: reads[list.findIndex(e => e.id === id)].support});
-      if (!check(spec, id).length) return done('close', spec, id);
+    // nothing made passed: the movement AI picked, as it stands, said to be only close. Never one it didn't pick.
+    if (picked) {
+      const spec = cleanSpec({...specFor(picked, x), bare: true, support: reads[list.findIndex(e => e.id === picked)].support});
+      if (!check(spec, picked).length) return done('close', spec, picked);
     }
     return done('none', null);
   }
