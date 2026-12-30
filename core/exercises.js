@@ -111,7 +111,7 @@ Glute Bridge|Glutes|Bodyweight|b|Hamstrings
 Glute Kickback (Machine)|Glutes|Machine|w|
 Cable Pull Through|Glutes|Cable|w|Hamstrings
 Hip Abduction (Machine)|Glutes|Machine|w|
-Hip Adduction (Machine)|Adductors|Machine|w|
+Hip Adduction (Machine)|Adductors|Machine|w|Glutes
 Kettlebell Swing|Glutes|Kettlebell|w|Hamstrings,Lower back
 Standing Calf Raise (Machine)|Calves|Machine|w|
 Standing Calf Raise (Dumbbell)|Calves|Dumbbell|w|

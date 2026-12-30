@@ -1,0 +1,68 @@
+"""Many arm positions of one muscle at once, on the graphics card (PyTorch). Same equations as muscle.py.
+
+Instead of factorising one big matrix per position, each Newton step is solved by conjugate gradients, which
+needs only element-by-element products, so hundreds of positions can share the card."""
+import torch,numpy as np
+D=torch.float64
+class Batch:
+    def __init__(s,m,B,sdfs,dev=None):
+        s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
+        s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.free=t(~m.fix).view(1,-1,1)
+        s.sdf=[(t(a),torch.stack([t(q) for q in d]),t(lo)) for a,d,lo in sdfs]   # one obstacle grid per position
+        s.sc=s.T.reshape(-1);I=torch.eye(3,dtype=D,device=s.dev);s.I=I;s.I9=torch.eye(9,dtype=D,device=s.dev)
+        e=torch.zeros(3,3,3,dtype=D,device=s.dev);e[0,1,2]=e[1,2,0]=e[2,0,1]=1;e[0,2,1]=e[2,1,0]=e[1,0,2]=-1;s.DC=torch.einsum('ikm,jln->ijklmn',e,e)
+    def gather(s,q): return torch.zeros(s.B,s.N,*q.shape[3:],dtype=D,device=s.dev).index_add_(1,s.sc,q.reshape(s.B,-1,*q.shape[3:]))
+    def lin(s,grid,x,lo):
+        p=(x-lo)/s.m.R;n=torch.tensor(grid.shape[-3:],device=s.dev);p=torch.minimum(torch.clamp(p,min=0),(n-1).to(D)-1e-9);i=p.long();f=p-i;o=0
+        for c in range(8):
+            b=[(c>>k)&1 for k in range(3)];w=1
+            for k in range(3): w=w*(f[:,k] if b[k] else 1-f[:,k])
+            o=o+grid[...,i[:,0]+b[0],i[:,1]+b[1],i[:,2]+b[2]]*w
+        return o
+    def pieces(s,x,act,hess):
+        m=s.m;act=act.view(-1,1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
+        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);ke=.03*m.KAP
+        ex=torch.exp((5*d).clamp(max=8));u=(l*m.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/m.S0,l-1/m.S0);te=s.ten;mt=1-te
+        psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-d))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log()
+        gap=torch.stack([s.lin(q[0],x[b],q[2]) for b,q in enumerate(s.sdf)]);gap=(gap-s.off).clamp(max=0)
+        E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+(s.kc*gap**2/2).sum(1);E=torch.where(ok,E,torch.inf)
+        if not hess: return E
+        nn=torch.stack([s.lin(q[1],x[b],q[2]).T for b,q in enumerate(s.sdf)])
+        c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
+        k=s.mu*J**(-2/3);pe=p[:,s.T].sum(2)/4+ke*lj/J;v=lambda q:q[...,None,None];sl=st/l
+        P=v(k)*(F-v(Ic/3/J)*C)+v(pe)*C+v(sl)*torch.einsum('Zea,eb->Zeab',fa,s.a)
+        G=s.gather(torch.einsum('Zeab,eib,e->Zeia',P,s.g,s.vol))+(s.kc*gap)[...,None]*nn
+        c9,f9=C.flatten(2),F.flatten(2);O=lambda q,r:q[...,:,None]*r[...,None,:]
+        h=v(k)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J)+v(5/9*Ic/J**2)*O(c9,c9))+v(pe-k*Ic/3/J)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC.permute(0,1,2,3,4,5),F).reshape(s.B,s.M,9,9)+v(ke*(1-lj)/J**2)*O(c9,c9)
+        nh=fa/l[...,None];ds=mt*(3e4*5*ex*(d>0)+act*m.SIG*torch.where(low,-2*u*f_*m.S0/.45,0.))+te*m.ET*(d>0);q=v(ds)*O(nh,nh)+v(sl)*(s.I-O(nh,nh))
+        h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,s.a,s.a).reshape(s.B,s.M,9,9);w,Q=torch.linalg.eigh(h);s.H=torch.einsum('Zeij,Zej,Zekj->Zeik',Q,w.clamp(min=1.),Q).reshape(s.B,s.M,3,3,3,3)*s.vol.view(1,-1,1,1,1,1)
+        s.C=C*v(s.vol);s.cn=nn*(s.kc*(gap<0))[...,None];s.nn=nn
+        # preconditioner: each point's own 3x3 block
+        cg=torch.einsum('Zeab,eib->Zeia',s.C,s.g);D3=torch.einsum('Zeabcd,eib,eid->Zeiac',s.H,s.g,s.g)+0
+        W=s.m.KAP/4/s.Vn;D3=D3+O(cg,cg)*W[s.T].sum(1).view(1,-1,1,1,1);D3=s.gather(D3)+O(s.cn,nn)
+        s.Mi=torch.linalg.inv(D3+1e-9*s.I*D3.diagonal(dim1=2,dim2=3).mean(2)[...,None,None]);return E,G
+    def mul(s,x):
+        F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);dv=(s.C*F).sum((2,3));pn=s.gather(dv[:,:,None].expand(-1,-1,4))*(s.m.KAP/4/s.Vn)
+        P=torch.einsum('Zeabcd,Zecd->Zeab',s.H,F)+pn[:,s.T].sum(2)[...,None,None]*s.C
+        return (s.gather(torch.einsum('Zeab,eib->Zeia',P,s.g))+s.cn*(s.nn*x).sum(2,keepdim=True))*s.free
+    def cg(s,b,tol,maxit):
+        dot=lambda p,q:(p*q).sum((1,2),keepdim=True);x=torch.zeros_like(b);r=b.clone();z=torch.einsum('Znij,Znj->Zni',s.Mi,r)*s.free;p=z.clone();rz=dot(r,z);b0=rz.clone()
+        for i in range(maxit):
+            Ap=s.mul(p);al=rz/dot(p,Ap).clamp(min=1e-300);x=x+al*p;r=r-al*Ap;z=torch.einsum('Znij,Znj->Zni',s.Mi,r)*s.free;n=dot(r,z)
+            if i%25==0 and bool((n<=tol*tol*b0).all()): break
+            p=z+n/rz.clamp(min=1e-300)*p;rz=n
+        s.its=i+1;return x
+    def newton(s,x,act,tol=3e-4,maxit=60,cgtol=1e-3,cgmax=4000,verb=False):
+        x=x.clone();done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist=[]
+        for it in range(maxit):
+            E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=n[:,~fx].sum(1)/n[:,fx].sum(1).clamp(min=1);hist.append(E0);done=r<tol
+            if len(hist)>6: done|=(hist[-6]-E0)<1e-7*E0.abs()
+            if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
+            if bool(done.all()): break
+            b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);t=(.01/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
+            for _ in range(20):
+                E=s.pieces(x+t.view(-1,1,1)*dx,act,False);bad=(E>E0+1e-4*t*sl+1e-12*E0.abs())&(t>0)
+                if not bool(bad.any()): break
+                t=torch.where(bad,t/2,t)
+            x=x+t.view(-1,1,1)*dx
+        return x,G,r,it

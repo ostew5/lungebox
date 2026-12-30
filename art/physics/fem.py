@@ -1,0 +1,112 @@
+"""One muscle on its bones: finite elements solved to balance with Newton's method."""
+import sys,time,json,numpy as np,trimesh,tetgen,scipy.sparse as sp,scipy.sparse.linalg as sl
+from scipy.ndimage import gaussian_filter,distance_transform_edt,map_coordinates
+from skimage.measure import marching_cubes
+from load import parts
+get=parts();hum=get(339);brach=get(141);v,f=get(139)
+HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX);SHO=np.array([.165,.525,-.03])
+ELB=np.array([.255,.243,-.025]);AX=np.cross(HAX,[0,0,1.]);AX/=np.linalg.norm(AX)
+SIG=3e5;KAP=1e6;MU_M=1.5e4;MU_T=1e6;ET=2e8;S0=1.15;VERB='-v' in sys.argv
+def grid(meshes,r,pad=8):
+    P=np.concatenate([m[0] for m in meshes]);lo=P.min(0)-pad*r;n=np.ceil((P.max(0)+pad*r-lo)/r).astype(int);occ=np.zeros(n,bool)
+    for vv,ff in meshes:   # winding along x, per solid, so overlapping surfaces count as filled
+        m=trimesh.Trimesh(vv,ff);yz=np.stack(np.meshgrid(np.arange(n[1]),np.arange(n[2]),indexing='ij'),-1).reshape(-1,2)
+        o=np.c_[np.full(len(yz),lo[0]-r),lo[1]+yz[:,0]*r+1e-7,lo[2]+yz[:,1]*r+1.3e-7]
+        loc,ri,ti=m.ray.intersects_location(o,np.tile([1.,0,0],(len(o),1)),multiple_hits=True)
+        w=np.zeros(np.r_[n[0]+1,n[1],n[2]],int);ix=np.clip(np.ceil((loc[:,0]-lo[0])/r).astype(int),0,n[0])
+        np.add.at(w,(ix,yz[ri,0],yz[ri,1]),-np.sign(m.face_normals[ti,0]).astype(int));occ|=np.cumsum(w,0)[:-1]>0
+    return occ,lo
+def mesh(h,r=.001):
+    occ,lo=grid([(v,f)],r);vv,ff,_,_=marching_cubes(gaussian_filter(occ.astype(float),.8),.4,spacing=(r,)*3)
+    m=trimesh.Trimesh(vv+lo,ff);m=max(m.split(only_watertight=False),key=lambda q:len(q.vertices));trimesh.smoothing.filter_taubin(m,iterations=10)
+    m=m.simplify_quadric_decimation(face_count=int(m.area/(.433*h*h)))
+    t=tetgen.TetGen(np.asarray(m.vertices),np.asarray(m.faces).astype(np.int32))
+    r=t.tetrahedralize(order=1,mindihedral=12,minratio=1.4,maxvolume=h**3/6);return np.asarray(r[0]),np.asarray(r[1])
+def grads(X,T):
+    D=np.stack([X[T[:,i]]-X[T[:,0]] for i in(1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
+H=float(sys.argv[1]) if len(sys.argv)>1 else .008
+X,T=mesh(H);g,vol=grads(X,T);b=vol<0;T[b]=T[b][:,[0,2,1,3]];g,vol=grads(X,T);N,M=len(X),len(T)
+top=X[:,1]>.533;bot=X[:,1]<.2;fix=top|bot;assert bot.sum()>3 and top.sum()>5,(X[:,1].min(),X[:,1].max())
+I=np.repeat(T,4,1).ravel();J_=np.tile(T,(1,4)).ravel()
+L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,vol).ravel(),(I,J_)),(N,N));phi=np.where(bot,1.,0);phi[~fix]=sl.spsolve(L[~fix][:,~fix],-L[~fix][:,fix]@phi[fix])
+a=np.einsum('eia,ei->ea',g,phi[T]);nn_=np.linalg.norm(a,axis=1,keepdims=True);a=np.where(nn_>1e-3,a/np.maximum(nn_,1e-3),HAX)
+c=X[T].mean(1);ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));ten=np.maximum(ss((c[:,1]-.465)/.02),ss((.265-c[:,1])/.02));mus=ten<.05
+mu=(1-ten)*MU_M+ten*MU_T;Vn=np.bincount(T.ravel(),np.repeat(vol,4),N)
+print(f'{N} points, {M} tets, volume {vol.sum()*1e6:.0f} cm3, ends {top.sum()}/{bot.sum()}',flush=True)
+R=.001;occ,lo=grid([hum,brach],R,14);sdf=gaussian_filter((distance_transform_edt(~occ)-distance_transform_edt(occ))*R,1.);dg=np.stack(np.gradient(sdf,R),0)
+ob=lambda x:map_coordinates(sdf,((x-lo)/R).T,order=1,mode='nearest');obg=lambda x:np.stack([map_coordinates(d,((x-lo)/R).T,order=1,mode='nearest') for d in dg],1)
+off=np.minimum(ob(X),0);surf=np.zeros(N,bool);s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]])
+_,i,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);SF=s4[i[n==1]];surf[SF]=True
+ka=np.zeros(N);np.add.at(ka,SF,trimesh.Trimesh(X,SF,process=False).area_faces[:,None]/3);kc=ka*2e8*(~fix)  # 2e8 Pa per metre
+E3=np.zeros((3,3,3));E3[0,1,2]=E3[1,2,0]=E3[2,0,1]=1;E3[0,2,1]=E3[2,1,0]=E3[1,0,2]=-1
+DC=np.einsum('ikm,jln->ijkln m'.replace(' ',''),E3,E3)   # d cof_ij / dF_kl = eps_ikm eps_jln F_mn
+dof=(T[:,:,None]*3+np.arange(3)).reshape(M,12);RI=np.repeat(dof,12,1).ravel();CI=np.tile(dof,(1,12)).ravel()
+free=np.repeat(~fix,3)
+def pieces(x,act,hess):
+    F=np.einsum('eia,eib->eab',x[T],g);J=np.linalg.det(F)
+    if J.min()<=.02: return (np.inf,)*3
+    vn=np.bincount(T.ravel(),np.repeat(J*vol,4),N)/Vn;p=KAP*(vn-1);Ic=(F*F).sum((1,2));fa=np.einsum('eab,eb->ea',F,a);l=np.linalg.norm(fa,axis=1);d=np.maximum(l-1,0);ke=.03*KAP
+    ex=np.exp(np.minimum(5*d,8));psi=(1-ten)*(act*SIG*l+3e4*((ex-1)/5-d))+ten*ET*d*d/2;s=(1-ten)*(act*SIG+3e4*(ex-1))+ten*ET*d
+    gap=np.minimum(ob(x)-off,0)
+    En=(vol*(mu/2*(J**(-2/3)*Ic-3)+ke/2*(J-1)**2+psi)).sum()+(KAP/8*Vn*(vn-1)**2).sum()*1+(kc*gap**2/2).sum()
+    C=np.linalg.inv(F).transpose(0,2,1)*J[:,None,None];k=mu*J**(-2/3);pe=p[T].sum(1)/4+ke*(J-1);pe=pe
+    P=k[:,None,None]*(F-(Ic/3/J)[:,None,None]*C)+pe[:,None,None]*C+(s/l)[:,None,None]*np.einsum('ea,eb->eab',fa,a)
+    G=np.zeros((N,3));np.add.at(G,T,np.einsum('eab,eib,e->eia',P,g,vol));nn=obg(x);G+=(kc*gap)[:,None]*nn
+    if not hess: return En,G,None
+    c9=C.reshape(M,9);f9=F.reshape(M,9);dC=np.einsum('ijklnm,emn->eijkl',DC,F).reshape(M,9,9);O=lambda p,q:p[:,:,None]*q[:,None,:]
+    h=k[:,None,None]*(np.eye(9)-2/3*(O(f9,c9)+O(c9,f9))/J[:,None,None]+(5/9*Ic/J**2)[:,None,None]*O(c9,c9))+(pe-k*Ic/3/J)[:,None,None]*dC+ke*O(c9,c9)
+    nh=fa/l[:,None];ds=(1-ten)*3e4*5*ex*(d>0)+ten*ET*(d>0);q=ds[:,None,None]*O(nh,nh)+(s/l)[:,None,None]*(np.eye(3)-O(nh,nh))
+    h+=np.einsum('eac,eb,ed->eabcd',q,a,a).reshape(M,9,9);w,Q=np.linalg.eigh(h);h=np.einsum('eij,ej,ekj->eik',Q,np.maximum(w,1.),Q).reshape(M,3,3,3,3)
+    Ke=np.einsum('eabcd,eib,ejd,e->eiajc',h,g,g,vol).reshape(M,12,12);K=sp.csr_matrix((Ke.ravel(),(RI,CI)),(3*N,3*N))
+    B=np.einsum('eab,eib,e->eia',C,g,vol);B=sp.csr_matrix((np.tile(B.reshape(M,1,12),(1,4,1)).ravel(),(np.repeat(T,12,1).ravel(),np.tile(dof,(1,4)).ravel())),(N,3*N))
+    K=K+B.T@sp.diags(KAP/4/Vn)@B
+    ci=np.where(gap<0)[0];K=K+sp.csr_matrix(((kc[ci,None,None]*nn[ci][:,:,None]*nn[ci][:,None,:]).ravel(),((ci[:,None,None]*3+np.arange(3)[None,:,None]+0*np.arange(3)).ravel(),(ci[:,None,None]*3+np.arange(3)[None,None,:]+0*np.arange(3)[:,None]).ravel())),(3*N,3*N))
+    return En,G,K
+def rot(th):
+    k=AX;C=np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]]);return np.eye(3)+np.sin(th)*C+(1-np.cos(th))*C@C
+if (rot(.5)@np.array([0,-.2,0]))[2]<0: AX=-AX
+flen=lambda x:np.average(np.linalg.norm(np.einsum('eia,eib,eb->ea',x[T],g,a),axis=1)[mus],weights=vol[mus])
+def newton(x,act,tol=2e-3,maxit=60):
+    best=[]
+    for it in range(maxit):
+        E0,G,K=pieces(x,act,True);r=np.linalg.norm(G[~fix],axis=1).sum()/max(np.linalg.norm(G[fix],axis=1).sum(),1)
+        if VERB: print('   ',it,f'{r:.5f}',flush=True)
+        best.append(E0)
+        if r<tol or (len(best)>6 and best[-6]-E0<1e-7*abs(E0)): break
+        dx=np.zeros(3*N);dx[free]=sl.spsolve(K[free][:,free].tocsc(),-G.ravel()[free],permc_spec='MMD_AT_PLUS_A');dx=dx.reshape(N,3);t=min(1,.01/np.abs(dx).max());sl_=(G*dx).sum()
+        while pieces(x+t*dx,act,False)[0]>E0+1e-4*t*sl_+1e-12*abs(E0) and t>1e-6: t/=2
+        if t<=1e-6: break
+        x=x+t*dx
+    return x,G,r,it
+def section(x,q):
+    cut=trimesh.Trimesh(x,SF,process=False).section(HAX,SHO+HAX*.3*q);side=np.cross(HAX,[0,0,1.]);A=0;P=np.concatenate(cut.discrete)
+    for d in cut.discrete: u,w=(d-SHO)@side,d[:,2];A+=abs(np.sum(u*np.roll(w,-1)-w*np.roll(u,-1)))/2
+    return A*1e4,np.ptp(P[:,2])*1e3,np.ptp((P-SHO)@side)*1e3,P[:,2].max()*1e3
+QS=np.arange(.2,.85,.05)
+def report(tag,x,G=None,r=0,th=0):
+    S=[section(x,q) for q in QS];_,V=grads(x,T);i=int(np.argmax([s[0] for s in S]));d=dict(area=S[i][0],peak=QS[i],thick=max(s[1] for s in S),width=max(s[2] for s in S),front=max(s[3] for s in S),vol=V.sum()*1e6,fibre=flen(x),resid=r)
+    if G is not None:
+        F=G[bot].sum(0);n=np.linalg.norm(F);d.update(force=n,arm=100*np.cross(x[bot]-ELB,G[bot]).sum(0)@AX/max(n,1e-9))
+    print(tag,json.dumps({k:round(float(q),3) for k,q in d.items()}),flush=True);return d
+if __name__=='__main__':
+    report('rest',X);x=X.copy();res={};th=0;t0=time.time();degs=[int(d) for d in sys.argv[2].split(',')] if len(sys.argv)>2 and sys.argv[2][0]!='-' else [0,45,90,120]
+    def go(x,th,act):
+        x=x.copy();x[bot]=(X[bot]-ELB)@rot(np.radians(th)).T+ELB
+        return newton(x,act)
+    fl=lambda x:np.exp(-((flen(x)*S0-1)/.45)**2)
+    if '-r' in sys.argv:
+        o=np.load('out.npz');res=dict(o);[res.pop(k) for k in ('X','T','SF','ten','a')];assert np.allclose(o['X'],X);th=max(int(k.split('_')[0]) for k in res);x=res[f'{th}_relaxed']
+    for deg in degs:
+        while th<deg or (deg==0 and th==0):
+            stp=min(5,deg-th)
+            while True:
+                new=th+stp;y=(x-ELB)@rot(np.radians(new-th)).T+ELB;tr=np.where(bot[:,None],y,x+phi[:,None]**8*(y-x))
+                if deg==0 or stp<.05 or pieces(tr,.01,False)[0]<np.inf: break
+                stp/=2
+            # carry the free points part of the way with the forearm so the tendon isn't torn off its end
+            x=tr;x,G,r,it=go(x,new,.03*fl(x));th=new;VERB and print('  at',th,flush=True)
+            if deg==0: break
+        res[f'{deg}_relaxed']=x;report(f'{deg} relaxed',x,G,r);y=x
+        for act in (.1,.3,.6,1.,1.): y,G,r,it=go(y,deg,act*fl(y))
+        res[f'{deg}_flexed']=y;report(f'{deg} flexed ',y,G,r);print('  ',round(time.time()-t0),'s',flush=True)
+        np.savez('out.npz',X=X,T=T,SF=SF,ten=ten,a=a,**res)

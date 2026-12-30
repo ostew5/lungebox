@@ -47,6 +47,7 @@ const SHARES = {
   'Chin Up': {Lats: 0.5, Biceps: 0.3, 'Upper back': 0.2}, // as above
   'Chest Dip': {Chest: 0.45, Triceps: 0.4, Shoulders: 0.15}, // McKenzie et al 2022, IJERPH
   'Triceps Dip': {Triceps: 0.55, Chest: 0.25, Shoulders: 0.2}, // as above
+  'Hip Adduction (Machine)': {Adductors: 0.77, Glutes: 0.23}, // CHOICE: the lower glutes help pull the thighs together. Same split as any helping muscle
   'Hip Thrust (Barbell)': {Glutes: 0.65, Hamstrings: 0.2, Quads: 0.15}, // Neto et al 2019, J Sports Sci Med review
 };
 /** The starting map, as shares that add up to 1. type = the library name, for lifts with their own shares. */
