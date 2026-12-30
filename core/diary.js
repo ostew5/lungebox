@@ -469,7 +469,7 @@ const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind ==
 function upcoming(max = 12) {
   const out = [], a = {...active, blocks: active.blocks.map(b => ({...b, sets: b.sets.map(s => ({...s}))}))};
   while (out.length < max) {
-    const at = nextSet(a.blocks);
+    const at = nextSet(a.blocks, a.at);
     if (!at) break;
     const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
     Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
@@ -495,7 +495,7 @@ const setSet = (bi, si, change) => saveActive({...active, blocks: active.blocks.
 window.onLogged = () => {
   for (const {at, said, rest} of EXTRA.reminders ? JSON.parse(EXTRA.reminders.takeLogged()) : []) {
     if (rest !== undefined) { if (active && !active.editing) saveActive({...active, restUntil: rest}); continue; }
-    const n = active && !active.editing && nextSet(active.blocks), r = said ? readReply(said) : {};
+    const n = active && !active.editing && nextSet(active.blocks, active.at), r = said ? readReply(said) : {};
     if (!n || !r) continue;
     if (said) setSet(n[0], n[1], r);
     logSet(n[0], n[1], at);

@@ -1,27 +1,27 @@
 'use strict';
 /* The detail behind each tile on Me (food, training, body), and questions about your data. */
 const RANGES = [['today', 'Today', 1], ['7', '7 days', 7], ['30', '30 days', 30]];
-const RINGS = [0.1, 0.25, 0.5, 1, 2, 4, 8];
-/** Percent of each goal on a log scale, so one big number doesn't flatten the rest. The whole picture is squeezed towards the middle by the
- *  same rule, so a line that would be straight on an even scale bends here, and its curve shows how strong the squeeze is. */
-function Radar({rows, prev, names, frac}) {
-  const N = rows.length, W = 340, H = 316, cx = W / 2, cy = H / 2, R = 106, KNEE = 0.1, live = frac !== null, was = prev.length === N, cap = 10, keep = v => Math.max(0, Math.min(cap, v));
-  const max = Math.max(1.5, ...rows.map(r => keep(r.pct)), ...(was ? prev.map(r => keep(r.pct)) : [])), len = v => Math.log1p(v / KNEE) / Math.log1p(max / KNEE) * R;
-  const dir = i => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; return [Math.cos(a), Math.sin(a)]; }, at = (i, d) => dir(i).map((c, k) => (k ? cy : cx) + c * d);
-  const bent = f => { const pts = []; for (let i = 0; i < N; i++) { const [a, b] = [i, (i + 1) % N].map(q => dir(q).map(c => c * keep(f(q)))); for (let t = 0; t < 24; t++) { const x = a[0] + (b[0] - a[0]) * t / 24, y = a[1] + (b[1] - a[1]) * t / 24, d = Math.hypot(x, y), k = d ? len(d) / d : 0; pts.push(`${(cx + x * k).toFixed(1)},${(cy + y * k).toFixed(1)}`); } } return pts.join(' '); };
-  const over = r => r.pct > 1.05 && r.n.kind !== 'reach', pc = v => `${Math.round(v * 100)}%`, rings = RINGS.filter(v => v !== 1 && v < max * 0.93), mid = Math.PI / N, tag = v => { const d = len(v * Math.cos(mid)), a = -Math.PI / 2 + mid; return [cx + Math.cos(a) * d, cy + Math.sin(a) * d]; };
-  return html`<svg class="plot" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal. ${rows.map(r => `${r.n.name} ${pc(r.pct)}`).join(', ')}`}>
-      ${[...rings, max].map(v => html`<polygon points=${bent(() => v)} style="stroke:#3a3a3c;stroke-width:1"/>`)}
-      ${rows.map((r, i) => { const [x, y] = at(i, R); return html`<line x1=${cx} y1=${cy} x2=${x} y2=${y} style="stroke:#3a3a3c;stroke-width:1"/>`; })}
-      ${was && html`<polygon points=${bent(i => prev[i].pct)} style="stroke:#98989f;stroke-width:1.5"/>`}
-      <polygon points=${bent(i => rows[i].pct)} style="fill:#0a8cff;fill-opacity:.22;stroke:#0a8cff;stroke-width:2"/>
-      <polygon points=${bent(() => 1)} style="stroke:#fff;stroke-width:2"/>
-      ${[...rings, 1].map(v => { const [x, y] = tag(v); return html`<text class=${`rg ${v === 1 ? 'one' : ''}`} x=${x} y=${y + 3.2} text-anchor="middle">${v * 100}</text>`; })}
-      ${rows.map((r, i) => { const [x, y] = at(i, len(keep(r.pct))); return html`<circle cx=${x} cy=${y} r="4.5" style=${`fill:${over(r) ? '#ff9f0a' : '#0a8cff'};stroke:#1c1c1e;stroke-width:2`}/>`; })}
-      ${rows.map((r, i) => { const [x, y] = at(i, R * 1.13), c = (x - cx) / R, anchor = c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle', dy = y < cy - 60 ? -10 : y > cy + 60 ? 8 : 0;
-        return html`<text x=${x} y=${y + dy} text-anchor=${anchor}>${SHORT[r.n.k] || r.n.name}<tspan x=${x} dy="16" class=${over(r) ? 'o' : 'v'}>${pc(r.pct)}</tspan></text>`; })}
-    </svg><div class="legend"><span><i style="background:#0a8cff"/>${names[0]}</span><span><i style="background:#fff"/>${live ? '100% for the day' : '100% of goal'}</span>
-      ${was && html`<span><i style="background:#98989f"/>${names[1]}</span>`}</div>`;
+/** The goals on the radar, clockwise from the top. The rest are limits, which nobody aims to fill. */
+const SPOKES = ['protein_g', 'carbs_g', 'fibre_g', 'fat_g', 'energy_kcal'];
+/** How much of each goal is eaten, as one smooth shape that passes through every value. The solid ring is the goal, and while the day is running a
+ *  dashed ring shows where an even day would have you by now. Past the goal a point sits outside the ring, no further than TOP. */
+function Radar({rows, prev, names, frac, now = new Date()}) {
+  const N = rows.length, W = 350, H = 288, R = 94, TOP = 1.12, cx = W / 2, cy = 66 + R, was = prev.length === N, paced = frac > 0 && frac < 1, keep = v => Math.max(0, Math.min(TOP, v || 0)), pc = v => `${Math.round(v * 100)}%`;
+  const on = (a, d) => [cx + Math.cos(a) * d, cy + Math.sin(a) * d], turn = i => -Math.PI / 2 + i * 2 * Math.PI / N, at = (i, v) => on(turn(i), v * R);
+  const smooth = vs => { const pts = []; for (let i = 0; i < N; i++) { const [a, b, c, d] = [-1, 0, 1, 2].map(k => keep(vs[(i + k + N) % N])), m1 = (c - a) * 0.3, m2 = (d - b) * 0.3; for (let s = 0; s < 18; s++) { const t = s / 18, u = t * t, w = u * t; pts.push(at(i + t, keep((2 * w - 3 * u + 1) * b + (w - 2 * u + t) * m1 + (3 * u - 2 * w) * c + (w - u) * m2)).map(x => x.toFixed(1)).join(',')); } } return pts.join(' '); };
+  const over = r => r.pct > 1.05 && r.n.kind !== 'reach', clock = now.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+  return html`<svg class="plot radar" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal. ${rows.map(r => `${r.n.name} ${pc(r.pct)}, ${ofText(r.n, r.avg, r.goal)}`).join('. ')}.${paced ? ` An even day would be at ${pc(frac)} by ${clock}.` : ''}`}>
+      <defs><radialGradient id="eaten"><stop offset="0" stop-color="#0a8cff" stop-opacity=".16"/><stop offset="1" stop-color="#0a8cff" stop-opacity=".62"/></radialGradient></defs>
+      <circle class="disc" cx=${cx} cy=${cy} r=${R}/>${[1 / 3, 2 / 3].map(v => html`<circle class="web" cx=${cx} cy=${cy} r=${R * v}/>`)}
+      ${rows.map((r, i) => { const [x, y] = at(i, 1); return html`<line class="web" x1=${cx} y1=${cy} x2=${x} y2=${y}/>`; })}
+      <circle class="goalring" cx=${cx} cy=${cy} r=${R}/>
+      ${was && html`<polygon class="before" points=${smooth(prev.map(r => r.pct))}/>`}
+      <polygon class="eaten" points=${smooth(rows.map(r => r.pct))}/>
+      ${paced && html`<circle class="paced" cx=${cx} cy=${cy} r=${R * frac}/>`}
+      ${rows.map((r, i) => { const [x, y] = at(i, keep(r.pct)); return html`<circle class=${'dot' + (over(r) ? ' o' : '')} cx=${x} cy=${y} r="4.5"/>`; })}
+      ${rows.map((r, i) => { const c = Math.cos(turn(i)), s = Math.sin(turn(i)), mid = Math.abs(c) < 0.1, x = mid ? cx : c > 0 ? W : 0, y = mid ? (s < 0 ? 20 : cy + R + 18) : s < 0.1 ? cy - 90 : cy + 74;
+        return html`<text x=${x} y=${y} text-anchor=${mid ? 'middle' : c > 0 ? 'end' : 'start'}><tspan class="name">${r.n.name} <tspan class=${over(r) ? 'o' : ''}>${pc(r.pct)}</tspan></tspan><tspan x=${x} dy="18">${ofText(r.n, r.avg, r.goal).replace(/ k(cal|J)$/, '')}</tspan></text>`; })}
+    </svg><div class="legend"><span><i style="background:#4aa8ff"/>${names[0]}</span>${paced && html`<span><i class="pace"/>On pace, ${clock}</span>`}${was && html`<span><i class="dash"/>${names[1]}</span>`}<span><i style="background:#fff"/>Goal</span></div>`;
 }
 function Trend({keys, n, goal}) {
   const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k], goal: goal ? (k === today() ? dayGoals(k) : shownGoals(k))[n.k] || 0 : 0}; });
@@ -48,7 +48,8 @@ function foodSentence(rows, live, days) {
   if (!parts.length) return '';
   return live ? `So far today: ${parts.join(' and ')}.` : `${days > 1 ? `On average over ${plural(days, 'full day')}` : 'On the 1 full day logged'}: ${parts.join(' and ')}.`;
 }
-/** Simple bars first. One list of goals doubles as the picker for the detail under it, so each number shows once. */
+const spokes = rows => SPOKES.map(k => rows.find(r => r.n.k === k)).filter(Boolean);
+/** The radar, then simple bars. One list of goals doubles as the picker for the detail under it, so each number shows once. */
 function FoodPart() {
   const [id, , len] = RANGES.find(r => r[0] === ui.range), now = new Date(), T = today(), y = shift(T, -1), live = id === 'today', get = ks => ks.map(loadDay).filter(d => fullDay(d, goalsOn(d.date).energy_kcal));
   const days = live ? [loadDay(T)] : get(span(y, len)), before = live ? [] : get(span(shift(y, -len), len)), prev = live ? [] : track(before, {...settings, goals: meanGoals(before.map(d => d.date))}), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : meanGoals(days.map(d => d.date));
@@ -65,12 +66,12 @@ function FoodPart() {
     ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>` : html`
     ${line && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
     ${!rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}
+    ${spokes(rows).length >= 3 && html`<${Radar} rows=${spokes(rows)} prev=${spokes(prev)} frac=${live && !days[0].complete ? frac : null} names=${[live ? 'Eaten' : `Last ${len} days`, `${len} days before`]}/>`}
     <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight bars">${NUTRIENTS.map(row)}</div>
     ${rows.some(r => !r.once) && html`<p class="hint">Close to a goal counts as on target. <button class="blue inline" onClick=${() => openSheet('week')}>See the ranges</button></p>`}
     ${out.length > 0 && html`<h2>What stands out</h2><div class="card">${out.map((x, i) => html`<p style=${i ? 'margin-top:10px' : ''}>${x}</p>`)}</div>`}
     <h2>${n.name}${live ? ' this week' : ''}</h2><div class="card"><${Trend} keys=${ks} n=${n} goal=${settings.goals[n.k] || 0}/>
       ${top.length > 0 && html`<h3 style="margin:18px 0 12px">${live ? "Today's biggest sources" : 'Biggest sources'}</h3><${HBars} rows=${top.map(x => ({name: x.name, v: x.v, text: `${Math.round(x.share * 100)}%`}))}/>`}</div>
-    ${rows.length >= 3 && html`<h2>All goals at once</h2><section class="card"><p class="hint" style="margin-top:0">Each spoke is one goal, and outside the solid ring is over it. The rings aren't evenly spaced, so one big number doesn't squash the rest. Orange marks where that matters.</p><${Radar} rows=${rows} prev=${prev} frac=${frac} names=${[live ? 'Eaten so far' : `Last ${len} days`, `The ${len} days before`]}/></section>`}
     ${settings.creatine > 0 && html`<h2>Creatine</h2><div class="card"><p class="read"><b>${took.filter(Boolean).length} of ${ks.length} days</b> <span class="grey">${run > 1 ? `${run} in a row` : ''}</span></p>
       <div class="cal">${ks.map((k, i) => html`<span class=${took[i] ? 'on' : ''} role="img" aria-label=${`${dayName(k)}, ${took[i] ? 'taken' : 'not taken'}`}>${keyDate(k).getDate()}</span>`)}</div></div>`}`}`;
 }

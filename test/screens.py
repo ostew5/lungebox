@@ -71,8 +71,8 @@ async def main():
     await g.evaluate("go({tab:'train'})"); await g.wait_for_timeout(50); await shot(g,'s07'); await g.click('text=Start a workout'); await g.click('text="Add exercise"'); await g.wait_for_timeout(50); await g.click('.ex >> text=Bench Press (Barbell)'); await shot(g,'s08',None,False); await g.click('.ex >> text=Bicep Curl (Dumbbell)'); await g.click('text=Add 2 exercises'); await g.wait_for_timeout(50)
     assert await g.locator('.block').count()==2; assert await g.input_value('.set input >> nth=0')==''; assert await g.get_attribute('.set input >> nth=2','placeholder')in('80','82.5','85')
     await g.click('[aria-label="Log warm-up"] >> nth=0'); await g.fill('[aria-label="Weight, set 1"] >> nth=0','85'); await g.fill('[aria-label="Reps, set 1"] >> nth=0','8'); await g.click('[aria-label="Log set 1"] >> nth=0'); await g.wait_for_timeout(80); a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['kg']==40 and a['blocks'][0]['sets'][1]['kg']==85 and a['blocks'][0]['sets'][1]['reps']==8,a['blocks'][0]
-    assert await g.is_visible('.restbar'); assert await g.is_visible('text=/First time here/')
-    await g.click('[aria-label="Workout menu"]'); await g.click('text=Workout settings'); await g.click('#rpe'); await g.wait_for_timeout(50); await g.evaluate('onBack()'); await g.wait_for_timeout(50); assert await g.locator('.set select').count()==7; await g.select_option('[aria-label="RPE, set 1"] >> nth=0','8.5'); await g.wait_for_timeout(50); await shot(g,'s09',1000,False)
+    assert await g.is_visible('.restbar'); assert await g.locator('.live .figure').count()==1 and await g.locator('.small').count()==1
+    await g.click('[aria-label="Workout menu"]'); await g.click('text=Workout settings'); await g.click('#rpe'); await g.wait_for_timeout(50); await g.evaluate('onBack()'); await g.wait_for_timeout(50); assert await g.locator('.set select').count()==4; await g.select_option('[aria-label="RPE, set 1"] >> nth=0','8.5'); await g.wait_for_timeout(50); await shot(g,'s09',1000,False)
     await g.click('.ty >> nth=2'); await g.wait_for_timeout(50); await shot(g,'s10',None,False); await g.click('text=Drop set'); await g.wait_for_timeout(50); assert (await J(g,'active'))['blocks'][0]['sets'][2]['type']=='drop'
     await g.click('[aria-label^="Options for Bench"]'); await g.click('text=Superset with'); await g.wait_for_timeout(50); a=await J(g,'active'); assert [b['ss'] for b in a['blocks']]==['A','A']
     await g.click('[aria-label^="Options for Bench"]'); await g.click('text=Plate calculator'); await g.wait_for_timeout(50); await shot(g,'s11',None,False); await g.evaluate('onBack()')
@@ -124,12 +124,14 @@ async def main():
       r=await x.evaluate("()=>{const s=[...document.querySelectorAll('.sheet')].pop()||document.documentElement;return [s.scrollWidth,s.clientWidth]}"); assert r[0]<=r[1],(n,r)
     for q in("'muscles'","'live'","'exercises'","'newgear'","'import'","'exercise',{name:'Leg ext'}","'editgear',{id:gear.list[0].id}"): await x.evaluate(f"go({{sheets:[]}});openSheet({q})"); await x.wait_for_timeout(60); await fit2(x,q)
 
-    # ---- the radar stays readable with one huge value, and the muscle viewer
+    # ---- the radar: smooth, readable with one huge value, amounts and a line for this time of day, and the muscle viewer
     r=await page(F,'me'); await r.wait_for_timeout(100)
-    await r.evaluate("()=>{const v={kcal:.28,protein:.5,carbs:.01,fat:.61,fibre:0,sugar:.02,satfat:.12,sodium:.39,creatine:3},ks=Object.keys(v),el=document.createElement('div');el.id='rt';el.className='card';document.querySelector('main').prepend(el);const rows=ks.map((k,i)=>({n:{k,name:['Calories','Protein','Carbs','Fat','Fibre','Sugar','Sat fat','Sodium','Creatine'][i],kind:k==='creatine'?'reach':'x'},pct:v[k]}));render(html`<${Radar} rows=${rows} prev=${[]} names=${['Eaten so far']} frac=${.39}/>`,el)}")
-    q=await r.evaluate("()=>[...document.querySelectorAll('#rt circle')].map(c=>Math.hypot(c.getAttribute('cx')-170,c.getAttribute('cy')-158))"); assert q[0]>35 and q[3]>q[1]>q[0]>q[6]>q[5]>q[4]==0 and abs(q[8]-106)<.5,q
+    radar=lambda pct,prev,frac,names: r.evaluate("([pct,prev,frac,names])=>{let el=document.getElementById('rt');if(!el){el=document.createElement('div');el.id='rt';document.querySelector('main').prepend(el)}const row=(p,i)=>{const n=NUTRIENTS.find(x=>x.k===SPOKES[i]);return {n,pct:p,goal:100,avg:p*100}};render(html`<${Radar} rows=${pct.map(row)} prev=${prev.map(row)} names=${names} frac=${frac}/>`,el)}",[pct,prev,frac,names])
+    await radar([.5,.61,0,3,.28],[],.39,['Eaten','']); q=await r.evaluate("()=>[...document.querySelectorAll('#rt .dot')].map(c=>Math.hypot(c.getAttribute('cx')-175,c.getAttribute('cy')-160)/94)"); assert [round(x,2) for x in q]==[.5,.61,0,1.12,.28],q
+    assert abs(await r.evaluate("()=>document.querySelector('#rt .paced').getAttribute('r')/94")-.39)<.01 and await r.locator('#rt >> text=/On pace, 3:30/').count(); t=await r.locator('#rt svg').text_content(); assert 'Protein 50%50 of 100 g' in t and 'Calories 28%28 of 100' in t and 'Fat 300%' in t,t
+    q=await r.evaluate("()=>{const P=document.querySelector('#rt .eaten').getAttribute('points').split(' ').map(p=>p.split(',').map(Number));return [P.length,Math.max(...P.map((p,i)=>Math.hypot(p[0]-P[(i+1)%P.length][0],p[1]-P[(i+1)%P.length][1])))]}"); assert q[0]==90 and q[1]<14,('a smooth line, not straight edges',q)
     await r.locator('#rt').screenshot(path=R+'/test/r1.png')
-    await r.evaluate("()=>{const el=document.getElementById('rt'),mk=a=>a.map((p,i)=>({n:{k:'x'+i,name:'N'+i,kind:i%2?'cap':'reach'},pct:p}));render(html`<${Radar} rows=${mk([.9,1.1,.8,1.3,.6,.95])} prev=${mk([.7,.9,1,1.1,.5,.8])} names=${['Last 7 days','Before']} frac=${null}/>`,el)}"); await r.locator('#rt').screenshot(path=R+'/test/r2.png'); await r.evaluate("()=>document.getElementById('rt').remove()")
+    await radar([1.29,.92,.84,.93,1.01],[.9,.8,.7,.8,.9],None,['Last 7 days','7 days before']); assert not await r.locator('#rt .paced').count() and await r.locator('#rt .before').count(); await r.locator('#rt').screenshot(path=R+'/test/r2.png'); await r.evaluate("()=>document.getElementById('rt').remove()")
     await r.click('.hero-me .more'); await r.wait_for_timeout(100); await r.wait_for_selector('.sheet .guy canvas'); await shot(r,'mu1',1500)
     await r.click('.sheet .lk >> text=Chest'); await r.wait_for_timeout(50); assert await r.is_visible('text=Exercises that use it'); await shot(r,'mu2',1200)
     await r.click('text=All muscles'); await r.click('.seg >> text=Last trained'); await r.wait_for_timeout(50); await shot(r,'mu3',1200); await r.click('.seg >> text=Strength'); await r.wait_for_timeout(50); await shot(r,'mu4',1200)
@@ -351,10 +353,10 @@ async def main():
     await d.click('text=Start an empty workout'); await d.click('[aria-label="Workout menu"]'); await d.click('text=What should I do next?'); await top(d).locator('text=Add exercise').wait_for(); await top(d).locator('text=First time? Start here').click()
     for n in('chest','pulldown','legpress','dumbbells'): await d.check(f'#st-{n}')
     await shot(d,'fd2',None,False); await d.click('text=Add to workout'); await d.wait_for_timeout(100); assert await d.locator('.block').count()==6 and await d.locator('.sheet').count()==1; await shot(d,'fd3',None,False)
-    await d.evaluate("discardWorkout();go({sheets:[]});saveGear({list:[]})"); await d.wait_for_timeout(100); await d.click('.card.first >> text=Start here'); await d.check('#st-legpress'); await d.click('text=Start session'); await d.wait_for_timeout(150); assert await d.locator('.block').count()==5 and await d.is_visible('text=/not the sled/')
+    await d.evaluate("discardWorkout();go({sheets:[]});saveGear({list:[]})"); await d.wait_for_timeout(100); await d.click('.card.first >> text=Start here'); await d.check('#st-legpress'); await d.click('text=Start session'); await d.wait_for_timeout(150); assert await d.locator('.block').count()==5; await d.evaluate("goTo(active.blocks.find(b=>/Leg Press/.test(b.ex)).id)"); await d.wait_for_timeout(100); assert await d.is_visible('text=/not the sled/'); await d.evaluate("goTo(active.blocks[0].id)"); await d.wait_for_timeout(100)
     await d.click('[aria-label="Log set 1"] >> nth=0'); await d.wait_for_timeout(60); assert await d.is_visible('text=Type how many you did, then tick')
     await d.fill('[aria-label="Reps, set 1"] >> nth=0','10'); await d.click('[aria-label="Log set 1"] >> nth=0'); await d.wait_for_timeout(60); assert await d.is_visible('text=How many more could you have done?')
-    await d.click('.block header .l >> text=Leg Press'); await d.wait_for_timeout(100); assert await top(d).locator('.cues >> text=Set up').count()==1 and await top(d).locator('.cues >> text=Avoid').count()==1; await top(d).locator("text=Where's that?").click(); assert await top(d).locator('text=The front of your thigh.').count(); await shot(d,'fd4',1400)
+    await d.click('.small .l >> text=Leg Press'); await d.wait_for_timeout(100); await d.click('.block header .l >> text=Leg Press'); await d.wait_for_timeout(100); assert await top(d).locator('.cues >> text=Set up').count()==1 and await top(d).locator('.cues >> text=Avoid').count()==1; await top(d).locator("text=Where's that?").click(); assert await top(d).locator('text=The front of your thigh.').count(); await shot(d,'fd4',1400)
     # ---- the same machine again: offered the one already there, and the shares add up
     await d.evaluate("go({sheets:[]});addGear(fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')));openSheet('newgear',{})"); n0=len((await J(d,'gear'))['list']); await d.fill('[aria-label=Exercise]','chest press machine'); await d.click('.sheet .ex >> nth=0'); await d.wait_for_timeout(60)
     assert await top(d).locator('text=/You already have Chest Press/').count(); pc=[int(t[:-1]) for t in await top(d).locator('.hb .grey').all_inner_texts()]; assert sum(pc)==100,pc; await shot(d,'fd5',1100)
@@ -414,14 +416,17 @@ async def main():
     # ---- hard to break: quick double taps, taps as things move, and typed nonsense
     t=await page({'settings':F['settings'],'gear':F['gear'],'workouts':F['workouts']},'train')
     await t.evaluate("startWorkout(null);saveActive({...active,blocks:[newBlock('Plank'),newBlock('Bench Press (Barbell)')]});openSheet('live')"); await t.wait_for_timeout(100)
+    await t.evaluate("goTo(active.blocks[1].id)"); await t.wait_for_timeout(100)
     tick=t.locator('[data-block="1"] [aria-label="Log set 1"]'); await t.fill('[data-block="1"] [aria-label="Weight, set 1"]','80'); await t.fill('[data-block="1"] [aria-label="Reps, set 1"]','0')
     await tick.dblclick(); await t.wait_for_timeout(60); x=(await J(t,'active'))['blocks'][1]['sets'][1]; assert x['done'] and x['reps']==0 and x['kg']==80,x # a double tap is one tick, and 0 stays 0
+    await t.evaluate("goTo(active.blocks[0].id)"); await t.wait_for_timeout(100)
     box='[data-block="0"] [aria-label$="set 1"] >> nth=0'; secs=t.locator('[data-block="0"] input').first
     await secs.fill('abc'); await secs.press('Tab'); await t.wait_for_timeout(60); assert await t.is_visible('text=Type a time like 45s') and await secs.input_value()=='abc'
     await t.click('[data-block="0"] [aria-label="Log set 1"]'); await t.wait_for_timeout(600); assert not (await J(t,'active'))['blocks'][0]['sets'][0].get('done')
     for typed,n in(('1h',3600),('1h30',5400),('90m',5400),('45s',45),('1:30',90),('1:02:03',3723)):
       await secs.fill(typed); await secs.press('Tab'); await t.wait_for_timeout(60); v=(await J(t,'active'))['blocks'][0]['sets'][0]['secs']; assert v==n,(typed,v)
     # a button that removes something ignores a tap just as it turns up, or just as it arms
+    await t.evaluate("goTo(active.blocks[1].id)"); await t.wait_for_timeout(100)
     await t.click('[data-block="1"] .ty >> nth=3'); await t.click('text=Delete set'); assert len((await J(t,'active'))['blocks'][1]['sets'])==4
     await t.wait_for_timeout(700); await t.click('text=Delete set'); await t.wait_for_timeout(60); assert len((await J(t,'active'))['blocks'][1]['sets'])==3
     await t.evaluate("go({sheets:[]});openSheet('live')"); await t.click('.live >> text=Finish'); note=t.locator('[aria-label="Workout note"]'); a=(await note.bounding_box())['height']; await note.fill('one\ntwo\nthree\nfour'); assert (await note.bounding_box())['height']>a+40
@@ -469,26 +474,23 @@ async def main():
     await n.evaluate("go({sheets:[]});openSheet('you')"); await n.wait_for_timeout(80); assert await n.is_visible('text=/Protein is about/'); await n.locator('.why').last.scroll_into_view_if_needed(); await n.screenshot(path='test/n09.png')
     await n.context.close()
 
-    # ---- the pinned button says what it will log, keystroke by keystroke, without leaving the box
+    # ---- the tick logs what the boxes say, without leaving the box
     B='Overhead Press (Barbell)'; DB='Lateral Raise (Dumbbell)'
     m=await page({'settings':json.dumps(dict(notice=1,rpe=True,autoRest=False)),'profile':F['profile']},'train')
     assert await m.is_visible('text=Import from Hevy or another app')
     await m.evaluate("([B,D])=>{for(const n of [B,D])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));startWorkout(null);saveActive({...active,blocks:[newBlock(B),newBlock(D)]});openSheet('live')}",[B,DB]); await m.wait_for_timeout(150)
     assert await m.is_visible('text=/Start with 5 minutes easy/')
-    btn=m.locator('.logbar .btn.main'); kg=m.locator('[data-block="0"] [aria-label="Weight, set 1"]'); reps=m.locator('[data-block="0"] [aria-label="Reps, set 1"]')
-    await kg.click(); await m.keyboard.type('5'); assert (await btn.inner_text()).startswith('Log 5 kg')
-    await m.keyboard.type('2.5'); assert (await btn.inner_text()).startswith('Log 52.5 kg') and await kg.input_value()=='52.5' and await kg.evaluate('e=>e===document.activeElement')
-    said=await btn.inner_text(); await btn.evaluate('e=>e.click()'); await m.wait_for_timeout(100); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['done'] and said.replace('\n',' ')==f"Log 52.5 kg × {x['reps']}" and x['kg']==52.5,(said,x)
+    tk=m.locator('[data-block="0"] [aria-label="Log set 1"]'); kg=m.locator('[data-block="0"] [aria-label="Weight, set 1"]'); reps=m.locator('[data-block="0"] [aria-label="Reps, set 1"]')
+    await kg.click(); await m.keyboard.type('52.5'); assert await kg.input_value()=='52.5' and await kg.evaluate('e=>e===document.activeElement') and not await m.locator('.logbar').count()
+    said=await reps.get_attribute('placeholder'); await tk.click(); await m.wait_for_timeout(100); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['done'] and x['reps']==int(said) and x['kg']==52.5,(said,x)
     # reps changed on a logged set are already saved, box still focused
     await reps.click(); await m.keyboard.press('Control+A'); await m.keyboard.type('11'); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['reps']==11 and x['done'],x
-    # one tap rates the set just done
-    await m.click('.rpeq >> text="8.5"'); await m.wait_for_timeout(60); assert (await J(m,'active'))['blocks'][0]['sets'][0]['rpe']==8.5 and not await m.locator('.rpeq').count()
+    await m.select_option('[data-block="0"] [aria-label="RPE, set 1"]','8.5'); await m.wait_for_timeout(60); assert (await J(m,'active'))['blocks'][0]['sets'][0]['rpe']==8.5
     await m.set_viewport_size(dict(width=390,height=844)); await m.screenshot(path='test/coach-log.png')
-    assert await m.is_visible('text=kg each hand') and await m.is_visible('text=/Try .* kg each hand/')
+    await m.click('.small .l'); await m.wait_for_timeout(100); assert await m.is_visible('text=kg each hand') and await m.is_visible('text=/Try .* kg each hand/')
     # a warm-up ramp in one tap, and skipped in one
-    await m.evaluate("saveActive({...active,blocks:[newBlock('Overhead Press (Barbell)'),active.blocks[1]]})"); await m.wait_for_timeout(100); await kg.click(); await m.keyboard.type('152.5')
+    await m.evaluate("saveActive({...active,blocks:[newBlock('Overhead Press (Barbell)'),active.blocks[1]]});goTo(active.blocks[0].id)"); await m.wait_for_timeout(100); await kg.click(); await m.keyboard.type('152.5')
     await m.click('text=/^Add warm-up: 60 × 8, 100 × 5, 130 × 2 kg/'); await m.wait_for_timeout(100); s=(await J(m,'active'))['blocks'][0]['sets']; assert [(x['type'],x['kg']) for x in s[:3]]==[('warmup',60),('warmup',100),('warmup',130)],s
-    assert (await btn.inner_text()).replace('\n',' ')=='Log 60 kg × 8'
     await m.screenshot(path='test/coach-ramp.png'); await m.click('text=Skip warm-ups'); await m.wait_for_timeout(100); assert all(x['type']!='warmup' for x in (await J(m,'active'))['blocks'][0]['sets'])
     # replacing searches the library, similar movements first
     await m.evaluate("saveActive({...active,blocks:[newBlock('Lateral Raise (Dumbbell)')]});openSheet('exercises',{one:true,like:'Incline Bench Press (Barbell)',pick:([n])=>saveActive({...active,blocks:[newBlock(n)]})})"); await m.wait_for_timeout(150)

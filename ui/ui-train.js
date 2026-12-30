@@ -64,7 +64,7 @@ function SetBox({value, show, read, wrong, hold, label, w, typed}) {
   });
   return html`<input ref=${box} class=${w + (wrong !== undefined ? ' wrong' : '')} aria-invalid=${wrong !== undefined} aria-label=${label} inputmode="decimal" placeholder=${hold} onFocus=${e => e.target.select()} onInput=${e => typed(e.target.value, false)} onChange=${e => typed(e.target.value, true)}/>`;
 }
-function SetRow({b, bi, s, si, kind, best}) {
+function SetRow({b, bi, s, si, kind, best, up}) {
   const h = hintFor(b, si), set = c => setSet(bi, si, c), n = b.sets.slice(0, si + 1).filter(x => x.type === 'normal' || x.type === 'failure').length;
   const usual = slip(b, s), help = assisted(b.ex), tag = setName(b.sets, si).name, Tag = tag[0].toUpperCase() + tag.slice(1), min = inMinutes(findExercise(b.ex)), readSecs = v => readTime(v, min);
   // Something that can't be read stays in its box with a message, and the set isn't logged until it's fixed.
@@ -80,10 +80,15 @@ function SetRow({b, bi, s, si, kind, best}) {
     // A tick that didn't take can be tried again straight away.
     const took = () => { lastTick = {at, key, x: e.clientX, y: e.clientY}; };
     if (s.done || complete(h, kind)) took();
-    if (s.done) set({done: null, left: undefined, sug: undefined}); else if (!logSet(bi, si, active.editing ? active.last : active.past ? active.start : Date.now())) notice(s.bad ? TYPO[Object.keys(s.bad)[0]] : h.advice && h.advice.open ? 'Type how many you did, then tick' : 'Fill in this set first'); else if (b.ss && s.type !== 'warmup') showPartner(bi); };
+    if (s.done) return set({done: null, left: undefined, sug: undefined});
+    if (!logSet(bi, si, active.editing ? active.last : active.past ? active.start : Date.now())) {
+      const box = e.currentTarget.closest('.set').querySelectorAll('input'), empty = [...box].find(x => x.classList.contains('wrong')) || [...box].find(x => !x.value);
+      notice(s.bad ? TYPO[Object.keys(s.bad)[0]] : h.advice && h.advice.open ? 'Type how many you did, then tick' : 'Fill in this set first'); if (empty) empty.focus();
+    } else if (b.ss && s.type !== 'warmup') showPartner(bi);
+    else setTimeout(() => { const row = document.querySelector(`.live [data-block="${bi}"] .set.up`); if (row) row.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }, 60); };
   // Clears the weight and puts the cursor back in its box.
   const fix = e => { const block = e.target.closest('.block'); set({kg: null, done: null, left: undefined, sug: undefined}); setTimeout(() => block.querySelector(`[aria-label="Weight, ${tag}"]`).focus(), 30); };
-  return html`<div data-set=${si} class=${`set k${kind} ${settings.rpe ? 'rpe' : ''} ${s.done ? 'done' : ''}`}>
+  return html`<div data-set=${si} class=${`set k${kind} ${settings.rpe ? 'rpe' : ''} ${s.done ? 'done' : up ? 'up' : ''}`}>
     <button class=${'ty ' + s.type} aria-label=${`${Tag}${s.type === 'warmup' || s.type === 'drop' ? '' : `, ${SET_TYPES.find(t => t[0] === s.type)[1]}`}. Change type`} onClick=${() => openSheet('settype', {bi, si})}>${TYPE_MARK[s.type] || n}</button>
     <button class="pv" aria-label="Copy last time" disabled=${!h.prev || !!s.done} onClick=${() => set({kg: h.prev.kg, reps: h.prev.reps, secs: h.prev.secs, km: h.prev.km, bad: undefined})}>${h.prev ? setText(h.prev, kind, assisted(b.ex)).replace(/ (kg|lb)( help)? × /, '$2 × ') : '–'}</button>
     ${kind === 'w' && html`${field('kg', lift, kgTyped, lift(h.kg), 'Weight')}${field('reps', plain, whole, plain(h.reps), 'Reps')}`}
@@ -98,55 +103,28 @@ function showPartner(bi) {
   const all = active.blocks, group = all.map((b, i) => i).filter(i => all[i].ss === all[bi].ss), turn = [...group.slice(group.indexOf(bi) + 1), ...group.slice(0, group.indexOf(bi))].find(i => all[i].sets.some(s => !s.done));
   if (turn !== undefined) setTimeout(() => { const el = document.querySelector(`.live [data-block="${turn}"]`); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 30);
 }
-/** The row for one set, or its exercise's line if that has closed up. */
-const setRow = (bi, si) => document.querySelector(`.live [data-block="${bi}"] [data-set="${si}"]`) || document.querySelector(`.live [data-block="${bi}"]`);
-/** The bar above the tabs: one button that logs the next set, and the rest timer while you rest. */
-function LogBar() {
-  const [, tick] = useState(0), tapped = useRef(0);
+/** Goes to an exercise and stays there until you pick another. */
+const goTo = id => saveActive({...active, at: {id, t: Date.now()}});
+/** This exercise, with those it's supersetted with. */
+const groupOf = (blocks, i) => (blocks[i] && blocks[i].ss ? blocks.filter(b => b.ss === blocks[i].ss) : blocks[i] ? [blocks[i]] : []);
+/** The bar at the bottom: the rest timer while you rest, and the way on once every set here is ticked. Nothing moves on by itself, as you may
+ *  want another set. */
+function LiveFoot() {
+  const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(i); }, []);
   if (!active || !active.blocks.length || active.editing) return null;
   const left = restLeft(), resting = active.restUntil && left >= -30, move = s => saveActive({...active, restUntil: Math.max(Date.now(), active.restUntil + s * 1000)});
-  const next = nextSet(active.blocks), b = next && active.blocks[next[0]], ex = b && findExercise(b.ex), h = b && hintFor(b, next[1]), ok = h && complete(h, ex.kind), name = b && setName(b.sets, next[1]);
-  const rated = settings.rpe ? lastUnrated(active.blocks) : null;
-  const skip = () => saveActive({...active, blocks: active.blocks.map((x, i) => (i !== next[0] ? x : {...x, sets: x.sets.filter(s => s.done || s.type !== 'warmup')}))});
-  // Every keystroke redraws the button, and the tap works from the same numbers, so it logs what it says.
-  const log = () => {
-    if (Date.now() - tapped.current < 500) return; // a double tap is one set, not two
-    tapped.current = Date.now();
-    const at = nextSet(active.blocks);
-    if (!at) return openSheet('finish');
-    const [i, j] = at, blk = active.blocks[i];
-    if (!logSet(i, j, active.past ? active.start : Date.now())) {
-      const row = setRow(i, j), box = row && ([...row.querySelectorAll('input.wrong')][0] || [...row.querySelectorAll('input')].find(x => !x.value));
-      if (row) row.scrollIntoView({block: 'center'});
-      if (box) box.focus();
-    } else if (blk.ss && blk.sets[j].type !== 'warmup') showPartner(i);
-    else setTimeout(() => { const n = nextSet(active.blocks), row = n && n[0] === i && setRow(n[0], n[1]); if (row) row.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }, 60);
-  };
+  const next = nextSet(active.blocks, active.at), over = active.past ? !next : groupOf(active.blocks, currentBlock(active.blocks, active.at)).every(b => b.sets.every(s => s.done)), to = next && active.blocks[next[0]];
+  if (!resting && !over) return null;
   return html`<div class="logbar">
     ${resting ? html`<div class=${'restbar ' + (left <= 0 ? 'over' : '')} role="timer">${left > 0 ? html`<span class="rl">Rest</span><b>${mmss(left)}</b><button aria-label="15 seconds less" onClick=${() => move(-15)}>−15</button><button aria-label="15 seconds more" onClick=${() => move(15)}>+15</button>` : html`<b>Rest over</b>`}<button onClick=${() => saveActive({...active, restUntil: 0})}>${left > 0 ? 'Skip' : 'OK'}</button></div>` : null}
-    ${rated && html`<div class="rpeq" role="group" aria-label=${`RPE for your last set of ${rated.ex}`}><small>How hard was that? RPE, where 10 is nothing left</small><div>${[6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => html`<button onClick=${() => setSet(rated.i, rated.j, {rpe: v})}>${v}</button>`)}</div></div>`}
-    ${b && html`<div class="who"><small>${b.ex}, ${name.warm ? 'warm-up' : 'set'} ${name.n} of ${name.of}</small>${name.warm && html`<button class="blue" onClick=${skip}>Skip warm-ups</button>`}</div>`}
-    <button class="btn main" onClick=${log}>${!b ? 'Finish workout' : ok ? `Log ${setText(h, ex.kind, assisted(b.ex), b.side, eachHand(b.ex))}` : `Fill in ${name.name}`}</button></div>`;
+    ${over && html`<button class="btn main" onClick=${() => (to ? goTo(to.id) : openSheet('finish'))}>${to ? `Next: ${to.ex}` : 'Finish workout'}</button>`}</div>`;
 }
-/** The set just logged, if it still has no RPE. Warm-ups and timed work aren't rated. */
-function lastUnrated(blocks) {
-  let best = null;
-  blocks.forEach((b, i) => b.sets.forEach((s, j) => { if (s.done && (!best || s.done >= best.s.done)) best = {s, i, j, ex: b.ex}; }));
-  const kind = best && findExercise(best.ex).kind;
-  return best && !best.s.rpe && best.s.type !== 'warmup' && (kind === 'w' || kind === 'b') ? best : null;
-}
-/** A finished exercise is one line until it's tapped. */
-function Shut({b, bi, open, add}) {
-  const e = findExercise(b.ex), warm = b.sets.length - working(b.sets), before = tracked().filter(w => w.id !== active.editing && w.start < active.start), best = bestSets(active.blocks.filter(x => x.ex === b.ex), before), mine = b.sets.some(s => best.has(s));
-  return html`<section class="block shut" data-block=${bi}><button class="l" aria-expanded="false" onClick=${open}><${Mini} e=${e}/><span><b>${b.ex}</b><small>${plural(working(b.sets), 'set')} done${warm ? `, plus ${plural(warm, 'warm-up')}` : ''}${mine ? html` · <em class="good">New best</em>` : ''}</small></span></button><button class="blue" aria-label=${`Add set to ${b.ex}`} onClick=${add}>Add set</button></section>`;
-}
-/** Every set ticked, and nothing under it still waiting to be answered. */
-function finishedWith(b) {
-  if (active.editing || !b.sets.length || !b.sets.every(s => s.done) || b.sets.some((s, i) => asksLeft(b, i) || slip(b, s))) return false;
-  if (!settings.rpe) return true;
-  const newest = Math.max(...active.blocks.flatMap(x => x.sets.map(s => s.done || 0)));
-  return !b.sets.some(s => s.done === newest && !s.rpe && s.type !== 'warmup');
+/** An exercise you aren't on: a small picture, and every set you did. Tap it to go to it. */
+function Small({b, bi}) {
+  const e = findExercise(b.ex), did = b.sets.filter(s => s.done), before = tracked().filter(w => w.id !== active.editing && w.start < active.start), best = did.length ? bestSets(active.blocks.filter(x => x.ex === b.ex), before) : new Set(), n = working(b.sets), d = working(did);
+  return html`<section class="block small" data-block=${bi}><button class="l" onClick=${() => goTo(b.id)}><${Mini} e=${e}/><span><b>${b.ex}</b><small>${did.length ? `${d} of ${plural(n, 'set')} done` : plural(n, 'set')}${b.ss ? `, superset ${b.ss}` : ''}</small></span></button>
+    ${did.map(s => { const i = b.sets.indexOf(s); return html`<p class="did"><span>${TYPE_MARK[s.type] || b.sets.slice(0, i + 1).filter(x => x.type === 'normal' || x.type === 'failure').length}</span><b>${setText(s, e.kind, assisted(b.ex), b.side, eachHand(b.ex))}</b>${settings.rpe && s.rpe ? html`<em>RPE ${s.rpe}</em>` : ''}${best.has(s) && html`<em class="good">New best</em>`}<${Icon} n="check" s=${18}/></p>`; })}</section>`;
 }
 const withSet = b => ({...b, sets: [...b.sets, newSet(b.sets.length && b.sets[b.sets.length - 1].type === 'drop' ? 'drop' : 'normal')]});
 const HEADS = {w: (b) => [eachHand(b.ex) ? `${liftUnit()} each hand` : liftUnit(), b.side ? 'Each side' : 'Reps'], b: b => [`+${liftUnit()}`, b.side ? 'Each side' : 'Reps'], t: (b, ex) => [inMinutes(ex) ? 'Time (min)' : b.side ? 'Secs each side' : 'Time (s)'], d: () => ['km', 'Time (min)']};
@@ -154,14 +132,15 @@ const HEADS = {w: (b) => [eachHand(b.ex) ? `${liftUnit()} each hand` : liftUnit(
 const repText = (b, kind) => { const timed = kind === 't' || kind === 'd', long = timed && b.hi >= 120, n = v => (long ? (v % 60 ? mmss(v) : v / 60) : v); return `${b.lo === b.hi ? n(b.hi) : `${n(b.lo)} to ${n(b.hi)}`} ${long ? 'min' : timed ? 's' : 'reps'}${b.side ? ' each side' : ''}`; };
 const restText = r => (r ? `${mmss(r)} rest` : 'no rest');
 const lightText = b => (b.load > 0 && b.load < 1 ? `about ${Math.round(b.load * 100)}% of your usual weight` : b.load === 0 ? 'bodyweight only' : '');
-function Block({b, bi}) {
+function Block({b, bi, big}) {
   const ex = findExercise(b.ex), last = lastTime(tracked().filter(w => w.id !== active.editing), b.ex), adv = adviceFor(b), left = b.sets.some(x => !x.done && (x.type === 'normal' || x.type === 'failure')), help = assisted(b.ex), tip = adv ? null : suggest1(last, b, {...ex, ...(ex.gear && (settings.lb || stepOf(ex.gear) !== ex.gear.step) ? {step: stepOf(ex.gear)} : {})}), change = c => saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? {...x, ...c} : x))}), here = b.sets.some(s => s.done) ? undefined : sameHere(b.ex);
   // Bests are against earlier workouts, the same ones the summary compares with.
   const before = tracked().filter(w => w.id !== active.editing && w.start < active.start), bests = bestSets(active.blocks.filter(x => x.ex === b.ex), before);
   // A ramp up to heavy barbell work, offered until the first real set.
   const first = b.sets.findIndex(s => s.type !== 'warmup'), f = settings.lb ? 2.20462 : 1, heavy = !active.editing && ex.equip === 'Barbell' && first >= 0 && !b.sets.some(s => s.done && s.type !== 'warmup') && b.sets.filter(s => s.type === 'warmup').length < 2 ? (hintFor(b, first).kg || 0) * f : 0;
   const ramp = warmupRamp(Math.round(heavy * 10) / 10, settings.lb), warm = () => change({sets: [...ramp.map(w => ({...newSet('warmup'), kg: unlift(String(w.kg)), reps: w.reps, ramp: true})), ...b.sets.filter(s => s.done || s.type !== 'warmup')]});
-  return html`<section class="block" data-block=${bi}><header><button class="l blue" onClick=${() => openSheet('exercise', {name: b.ex})}><${Mini} e=${ex}/><span>${b.ex}</span></button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
+  const spec = big && pictureOf(b.ex).spec, on = nextSet(active.blocks, active.at), waiting = b.sets.some(s => s.type === 'warmup' && !s.done);
+  return html`<section class=${'block open' + (big ? ' cur' : '')} data-block=${bi}>${spec && html`<${Figure} key=${JSON.stringify(spec)} spec=${spec} name=${b.ex} bg=${PAGE}/>`}<header><button class="l" onClick=${() => openSheet('exercise', {name: b.ex})}>${!spec && html`<${Mini} e=${ex}/>`}<span>${b.ex}</span></button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
     ${(b.ss || b.pin || b.note || b.side || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) ? repText(b, ex.kind) : b.side && 'One side at a time', b.pin, b.note].filter(Boolean).join('. ')}</p>`}
     ${here !== undefined && html`<p class="bn warn">This one is at ${gymName(ex.gear.gym)}.${here ? '' : ' Add the one here to track it separately.'}</p>${here && html`<button class="add" style="margin:0 0 10px" onClick=${() => change({ex: here.name})}>Use ${here.name} instead</button>`}`}
     ${adv && left && html`<p class="bn adv"><b>${adv.open ? 'As many as feel good, stop with 2 left' : ex.kind === 'b' ? `Aim for ${adv.reps} reps${b.side ? ' each side' : ''}${adv.kg ? ` with ${kgText(adv.kg)} added` : ''}` : `Try ${kgText(adv.kg)}${eachHand(b.ex) ? ' each hand' : ''} × ${adv.reps}${b.side ? ' each side' : ''}${adv.fast ? ', fast' : adv.lighter ? ', lighter' : ''}`}</b> ${adviceWhy(b, adv)}${ex.kind === 'w' && adv.before < 3 && adv.high > adv.low ? ` Your real level is likely between ${kgText(adv.low)} and ${kgText(adv.high)}${eachHand(b.ex) ? ' each hand' : ''}.` : ''}</p>`}
@@ -170,29 +149,26 @@ function Block({b, bi}) {
     ${!(adv && adv.open) && html`<${RangeRow} b=${b} bi=${bi} adv=${left ? adv : null}/>`}
     ${tip && tip.up && !active.editing && loadOf(b) === 1 && html`<p class="bn good">You hit every rep last time. Try ${kgText(tip.kg)}${help ? ' of help' : ''}${eachHand(b.ex) ? ' each hand' : ''} × ${tip.reps}.</p>`}
     ${ramp.length > 0 && html`<button class="add ramp" onClick=${warm}>Add warm-up: ${ramp.map(w => `${w.kg} × ${w.reps}`).join(', ')} ${liftUnit()}</button>`}
+    ${waiting && !active.editing && html`<button class="add ramp" onClick=${() => change({sets: b.sets.filter(s => s.done || s.type !== 'warmup')})}>Skip warm-ups</button>`}
     <div class=${`set head k${ex.kind} ${settings.rpe ? 'rpe' : ''}`}><span>Set</span><span>Last time</span>${HEADS[ex.kind](b, ex).map((h, i) => html`<span class=${ex.kind === 't' ? 'wide2' : ''}>${help && !i && (ex.kind === 'w' || ex.kind === 'b') ? `Help ${liftUnit()}` : h}</span>`)}${settings.rpe && html`<span>RPE</span>`}<span/></div>
-    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)}/>${asksLeft(b, si) && html`<div class="left" key=${b.id + 'l'}><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => setSet(bi, si, {left: n})}>${n === 12 ? '12+' : n}</button>`)}</div></div>`}`)}
+    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si}/>${asksLeft(b, si) && html`<div class="left" key=${b.id + 'l'}><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => setSet(bi, si, {left: n})}>${n === 12 ? '12+' : n}</button>`)}</div></div>`}`)}
     <button class="add" onClick=${() => change(withSet(b))}>Add set</button></section>`;
 }
 function Live() {
-  const a = active, [opened, setOpened] = useState([]), had = useRef(null);
-  const shut = a ? a.blocks.map(b => !opened.includes(b.id) && finishedWith(b)) : [], closed = shut.filter(Boolean).length;
-  // When an exercise closes up, move on to the next one.
-  useEffect(() => {
-    const next = a && had.current !== null && closed > had.current && nextSet(a.blocks);
-    had.current = closed;
-    if (next) setTimeout(() => { const el = document.querySelector(`.live [data-block="${next[0]}"]`); if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 40);
-  }, [closed]);
+  const a = active, cur = a ? currentBlock(a.blocks, a.at) : 0, here = a && a.blocks[cur], turn = here && here.ss ? nextSet(a.blocks, a.at) : null, main = turn && a.blocks[turn[0]].ss === here.ss ? turn[0] : cur, was = useRef(null);
+  // While you train, only the exercise you're on is open, with those it's supersetted with. Edits and past workouts are filled in like a form.
+  const form = a && (a.editing || a.past), open = b => form || b === here || (here.ss && b.ss === here.ss), key = here && !form ? here.ss || here.id : '';
+  // Bring the exercise you're on into view when the workout opens and whenever it changes.
+  useEffect(() => { const first = was.current === null, from = was.current; was.current = key; if (!key || from === key || (first && !cur)) return; const t = setTimeout(() => { const el = document.querySelector('.live .block.open'); if (el) el.scrollIntoView({behavior: first ? 'auto' : 'smooth', block: 'start'}); }, 40); return () => clearTimeout(t); }, [key]);
   if (!a) return html`<${Sheet} title="Workout"><p class="grey">This workout is finished.</p><//>`;
   const sets = a.blocks.flatMap(b => b.sets), done = working(sets.filter(s => s.done));
   return html`<div class="sheet live"><main><div class="top"><button class="round" aria-label="Minimise" onClick=${() => closeSheet()}><${Icon} n="down"/></button>
-      <h1 class="st1">${a.editing ? 'Edit workout' : a.past ? 'Past workout' : html`<${Clock} get=${() => elapsed(a)}/>`}<small>${a.past ? `${when(a.start)}, ${a.past} min. ` : ''}${done} of ${plural(working(sets), 'set')}</small></h1><button class="round" aria-label="Workout menu" onClick=${() => openSheet('wmenu')}><${Icon} n="more"/></button><button class="pill on" onClick=${() => openSheet('finish')}>${a.editing ? 'Save' : 'Finish'}</button></div>
-    <input class="wt" aria-label="Workout name" key=${a.id} defaultValue=${a.title} onChange=${e => saveActive({...active, title: e.target.value})}/>
+      <h1 class="st1"><input class="wt" aria-label="Workout name" key=${a.id} defaultValue=${a.title} onChange=${e => saveActive({...active, title: e.target.value})}/><small>${a.editing ? 'Editing. ' : a.past ? `${when(a.start)}, ${a.past} min. ` : html`<${Clock} get=${() => elapsed(a)}/>, `}${done} of ${plural(working(sets), 'set')}</small></h1><button class="round" aria-label="Workout menu" onClick=${() => openSheet('wmenu')}><${Icon} n="more"/></button><button class="pill on" onClick=${() => openSheet('finish')}>${a.editing ? 'Save' : 'Finish'}</button></div>
     <button class="gymb blue" onClick=${() => openSheet('gyms')}>${placing ? 'Finding your gym' : a.gym && gymName(a.gym) ? `At ${gymName(a.gym)}` : 'Set your gym'}<${Icon} n="next" s=${16}/></button>
     ${a.blocks.length > 0 && !a.editing && !a.past && !sets.some(s => s.done) && (newToLifting() || a.blocks.some(b => b.starter)) && html`<p class="card start">Start with 5 minutes easy, such as walking or a bike, then a light set of ${a.blocks[0].ex.replace(/ \(.*\)$/, '')}.</p>`}
-    ${a.blocks.map((b, bi) => (shut[bi] ? html`<${Shut} key=${b.id} b=${b} bi=${bi} open=${() => setOpened([...opened, b.id])} add=${() => saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? withSet(x) : x))})}/>` : html`<${Block} key=${b.id} b=${b} bi=${bi}/>`))}
+    ${a.blocks.map((b, bi) => (open(b) ? html`<${Block} key=${b.id} b=${b} bi=${bi} big=${!form && bi === main}/>` : html`<${Small} key=${b.id} b=${b} bi=${bi}/>`))}
     ${!a.blocks.length && html`<p class="grey" style="margin:8px 0 16px">Add your first exercise. The app suggests a weight, and learns from every set.</p>`}
-    <button class=${a.blocks.length ? 'btn' : 'btn main'} onClick=${() => openSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button></main><${LogBar}/></div>`;
+    <button class=${a.blocks.length ? 'btn' : 'btn main'} onClick=${() => openSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button></main><${LiveFoot}/></div>`;
 }
 /** Everything about the workout that isn't logging it. */
 function WorkoutMenu() {

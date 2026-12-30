@@ -187,7 +187,9 @@ const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>ne
   A.equal(W.setName([{type:'warmup'},{type:'normal'}],0).name,'warm-up');A.equal(W.loadable(43.75),42.5);A.equal(W.loadable(12),20);A.equal(W.loadable(97,true),95);
   A.equal(W.maxes([]),null);A.deepEqual(W.maxes([{e1rm:116.7},{e1rm:110.8}]),{best:116.7,latest:110.8});A.equal(W.countText([{type:'warmup'},{type:'normal'}]),'1 set, plus 1 warm-up');
   const blocks=[{sets:[{done:1},{done:null}]},{sets:[{done:2},{done:null}]},{sets:[{done:null}]}];A.deepEqual(W.nextSet(blocks),[1,1],'stays with what you last logged');
-  blocks[1].sets[1].done=3;A.deepEqual(W.nextSet(blocks),[2,0],'then down');blocks[2].sets[0].done=4;A.deepEqual(W.nextSet(blocks),[0,1],'and back to what was skipped');}
+  blocks[1].sets[1].done=3;A.deepEqual(W.nextSet(blocks),[2,0],'then down');blocks[2].sets[0].done=4;A.deepEqual(W.nextSet(blocks),[0,1],'and back to what was skipped');
+  const two=[{id:'a',sets:[{done:10},{done:null}]},{id:'b',sets:[{done:null}]}];A.equal(W.currentBlock(two),0);A.equal(W.currentBlock(two,{id:'b',t:11}),1,'opening another exercise makes it the current one');
+  A.deepEqual(W.nextSet(two,{id:'b',t:11}),[1,0]);A.equal(W.currentBlock(two,{id:'b',t:5}),0,'until a later set is logged elsewhere');A.equal(W.currentBlock(two,{id:'gone',t:11}),0);}
  // ---- the finish line, what to repeat, and a warm-up's shorter rest
  {const t=Date.now(),day=864e5,w=(id,ago,title,kg,more={})=>({id,start:t-ago*day,end:t-ago*day+36e5,title,type:'strength',from:'forkcast',blocks:[{id:'b',ex:title==='Pull'?'Deadlift (Barbell)':'Bench Press (Barbell)',note:'',rest:120,ss:'',sets:[{type:'normal',kg,reps:5,done:1}]}],...more});
   const list=[w('1',9,'Push',100),w('2',8,'Pull',150),w('3',5,'Push',110),w('4',4,'Pull',150),w('5',0,'Push',75)],r=app({workouts:JSON.stringify({list})}),line=(x,l=list)=>r.run(`finishLine(${JSON.stringify(x)},${JSON.stringify(l)})`);

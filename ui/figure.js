@@ -152,8 +152,8 @@ function useFigure(props, opts) {
 }
 
 /** An exercise, moving. Drag to turn it. */
-function Figure({spec, name}) {
-  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec}, {bg: CARD});
+function Figure({spec, name, bg = CARD}) {
+  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec}, {bg});
   if (broken) return null;
   return html`<div class="figure"><canvas ref=${at} tabindex="0" role="img" aria-label=${`A figure doing ${name}. Drag to turn it.`}/><button class="round" aria-label=${play ? 'Pause' : 'Play'} onClick=${() => { if (run.current) run.current.s.play = !play; setPlay(!play); }}><${Icon} n=${play ? 'pause' : 'play'} s=${20}/></button></div>`;
 }

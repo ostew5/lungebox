@@ -77,11 +77,17 @@ function hint(block, n, last) {
 /** Enough to log this set without opening the app? */
 const complete = (h, kind) => { const n = Number.isFinite; return !h.bad && (kind === 'w' ? n(h.kg) && n(h.reps) : kind === 'b' ? n(h.reps) : kind === 't' ? n(h.secs) : n(h.secs) || n(h.km)); };
 
-/** The set to do next: stays with the exercise you last logged, then carries on down the list and back to anything skipped.
- *  Supersets take turns. Returns [block index, set index] or null. */
-function nextSet(blocks) {
+/** The exercise you're on: the one you picked, until you log a set somewhere else. at is {id, t}, the block picked and when. */
+function currentBlock(blocks, at) {
   let from = 0, latest = 0;
   blocks.forEach((b, i) => b.sets.forEach(s => { if (s.done && s.done >= latest) { latest = s.done; from = i; } }));
+  const picked = at && at.t >= latest ? blocks.findIndex(b => b.id === at.id) : -1;
+  return picked < 0 ? from : picked;
+}
+/** The set to do next: stays with the exercise you're on, then carries on down the list and back to anything skipped.
+ *  Supersets take turns. Returns [block index, set index] or null. */
+function nextSet(blocks, at) {
+  const from = currentBlock(blocks, at);
   for (let k = 0; k < blocks.length; k++) {
     const i = (from + k) % blocks.length, b = blocks[i], group = b.ss ? blocks.map((x, j) => [x, j]).filter(([x]) => x.ss === b.ss) : [[b, i]];
     const open = group.map(([x, j]) => [j, x.sets.findIndex(s => !s.done)]).filter(([, n]) => n >= 0);
@@ -247,4 +253,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

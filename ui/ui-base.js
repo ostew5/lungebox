@@ -24,7 +24,6 @@ const standingText = (n, p) => (p.state === 'low' ? 'Goal is very low' : p.state
 const ofText = (n, have, goal) => (n.k === 'energy_kcal' ? `${energy(have)} of ${energy(goal)} ${energyUnit()}` : `${grams(have)} of ${grams(goal)} ${n.unit}`);
 const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0).replace('.0', '')} h`);
 const perfText = v => (Math.abs(v) < 0.005 ? 'same as usual' : `${Math.round(Math.abs(v) * 1000) / 10}% ${v > 0 ? 'stronger' : 'weaker'}`);
-const SHORT = {energy_kcal: 'Calories', saturated_fat_g: 'Sat fat'};
 const span = (from, n) => [...Array(n)].map((_, i) => shift(from, i - n + 1));
 const kilos = v => `${v.toFixed(1)} kg`;
 const when = t => `${dayName(dayKey(new Date(t)))}, ${clock(hhmm(new Date(t)))}`;

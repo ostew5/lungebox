@@ -59,30 +59,37 @@ async def main():
     # ---- live workout: one button logs the next set, and becomes the rest timer
     for w,h in((390,844),(360,640)):
       g=await page(F,'train',w,h); await g.click('[aria-label="Start Push"]'); await tick(g)
-      main=g.locator('.logbar .btn'); box=await main.bounding_box(); assert box['height']>=56,box
-      assert await main.inner_text()=='Log 42.5 kg × 10',('a warm-up is rounded to what the bar can hold',await main.inner_text())
+      row=lambda n:g.locator('.live .cur .set:not(.head)').nth(n); tk=lambda n:row(n).locator('.tk')
+      assert not await g.locator('.logbar').count() and await g.locator('.live .figure').count()==1 and await g.locator('.live .block.small').count()==1,'no log button, one animation, a small picture for the rest'
+      box=await tk(0).bounding_box(); assert box['height']>=44 and box['width']>=40,box
+      assert await row(0).locator('input').evaluate_all('l=>l.map(x=>x.placeholder)')==['42.5','10'],'a warm-up is rounded to what the bar can hold'
       assert await g.locator('.live .block >> nth=0').locator('.adv').count()+await g.locator('text=/estimate from your logs|starting guess/i').count()<=2
       await look(g,f'live{w}')
-      await main.click(); await tick(g)
-      assert await g.is_visible('.restbar >> text=Rest') and await g.is_visible('.restbar >> text=Skip') and await main.is_visible(),'resting, and still able to log'
-      a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['done'] and 55e3<a['restUntil']-a['last']<=60e3,'a warm-up gets a minute'
-      assert (await main.inner_text()).startswith('Log ') and 'set 1 of 2' in await g.inner_text('.logbar small')
+      await tk(0).click(); await tick(g)
+      assert await g.is_visible('.restbar >> text=Rest') and await g.is_visible('.restbar >> text=Skip') and not await g.locator('.logbar .btn').count(),'the tick logs it and starts the rest'
+      a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['done'] and a['blocks'][0]['sets'][0]['kg']==42.5 and 55e3<a['restUntil']-a['last']<=60e3,'a warm-up gets a minute'
+      assert await row(1).evaluate("e=>e.classList.contains('up')")
       await look(g,f'rest{w}')
-      await main.click(); await tick(g); await main.click(); await tick(g)
-      assert not await g.locator('.live .block.shut').count() and await g.is_visible('.left'),'stays open while it has a question for you'
-      await g.click('.left >> text="2"'); await tick(g)
-      left=g.locator('.live .block.shut'); assert await left.count()==1 and '2 sets done, plus 1 warm-up' in await left.inner_text(),'finished exercises close to a line'
+      await tk(1).click(); await tick(g); await tk(2).click(); await tick(g)
+      assert await g.is_visible('.left'); await g.click('.left >> text="2"'); await tick(g)
+      go=g.locator('.logbar .btn.main'); assert await go.inner_text()=='Next: Bicep Curl (Dumbbell)' and await g.locator('.live .cur .set.done').count()==3,'every planned set ticked, and still here'
+      await g.click('.live .cur >> text="Add set"'); await tick(g); assert not await go.count(),'one more set to do'
+      await tk(3).click(); await tick(g); await look(g,f'more{w}'); await go.click(); await tick(g)
+      small=g.locator('.live .block.small'); assert await small.count()==1 and '3 of 3 sets done' in await small.inner_text() and await small.locator('.did').count()==4,await small.inner_text()
+      assert await g.inner_text('.live .cur header')=='Bicep Curl (Dumbbell)' and await g.locator('.live .figure').count()==1
       await look(g,f'shut{w}')
-      await left.locator('.l').click(); await tick(g); assert not await g.locator('.live .block.shut').count() and await g.locator('.live .set.done').count()==3,'and open again'
+      await small.locator('.l').click(); await tick(g); assert await g.locator('.live .set.done').count()==4,'and open again'
+      await g.click('.logbar .btn.main'); await tick(g)
       if w==390:
-        assert await g.locator('.live >> text="Add exercise"').count()==1 and await g.locator('.live .add >> text=Add set').count()==2
+        assert await g.locator('.live >> text="Add exercise"').count()==1 and await g.locator('.live .add >> text=Add set').count()==1
         for t in('What should I do next?','Workout settings','Discard workout'): assert not await g.locator(f'.live main >> text={t}').count(),t
         await g.click('[aria-label="Workout menu"]'); await tick(g)
         for t in('What should I do next?','Workout settings','Turn RPE on','Discard workout'): assert await g.is_visible(f'.menu >> text={t}'),t
         await look(g,'menu'); await g.evaluate('onBack()'); await tick(g)
-        await g.click('[aria-label="Options for Bench Press (Barbell)"]'); await g.click('text=Plate calculator'); await tick(g); v=await g.input_value('#pk'); assert float(v)==(await J(g,'active'))['blocks'][0]['sets'][2]['kg'],v; await g.evaluate('onBack()'); await tick(g)
-        for _ in range(3): await main.click(); await tick(g)
-        assert await main.inner_text()=='Finish workout'; await main.click(); await tick(g); await look(g,'finishask'); await g.click('.menu .btn.main'); await tick(g)
+        await small.locator('.l').click(); await tick(g); await g.click('[aria-label="Options for Bench Press (Barbell)"]'); await g.click('text=Plate calculator'); await tick(g); v=await g.input_value('#pk'); assert float(v)==(await J(g,'active'))['blocks'][0]['sets'][2]['kg'],v; await g.evaluate('onBack()'); await tick(g)
+        await go.click(); await tick(g)
+        for n in range(3): await tk(n).click(); await tick(g)
+        assert await go.inner_text()=='Finish workout'; await go.click(); await tick(g); await look(g,'finishask'); await g.click('.menu .btn.main'); await tick(g)
         assert await g.is_visible('.foot >> text=Done') and await g.is_visible('.total.big') and await g.locator('.lead').inner_text(),'totals, a line and Done'
         assert (await g.locator('.total.big').bounding_box())['y']<200; await look(g,'finish'); await g.click('.foot >> text=Done'); await tick(g); assert not await g.locator('.sheet').count()
     # ---- Train: a new person gets one thing to do
