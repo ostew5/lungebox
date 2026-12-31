@@ -63,6 +63,7 @@ def icons(src, res, stage):
     Android can only switch between icons that are ways in to the app listed in the manifest, so each gets one. The one called MainActivity is the default, as home screens know the app by that
     name. NEVER rename or drop one of these: someone using it would have no icon left to open the app with."""
     art = src / 'icons' / ('pill' if stage else 'full'); out = []
+    (res / 'mipmap-anydpi-v26').mkdir()
     for f in art.glob('*.webp'): shutil.copy(f, res / 'drawable-nodpi')
     shutil.copy(src / 'icons/full/mono_3.webp', res / 'drawable-nodpi/logo.webp')   # for the glow (GlowActivity.java)
     item = lambda name: f'<item android:drawable="@drawable/{name}"/>'
