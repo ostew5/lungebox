@@ -70,7 +70,7 @@ function Restored({s: {msg, other}}) {
     <p class="grey" style="margin:0 0 16px">The backup has different ${what} from the ones here. Which do you want?</p>
     <button class="btn main" onClick=${use}>Use the ones from the backup</button><button class="btn" onClick=${closeSheet}>Keep the ones here</button><//>`;
 }
-const AboutSettings = () => { const crash = Native.crash(); return html`<div class="card tight" style="margin-top:4px"><${Row} name="Safety and accuracy" go=${() => openSheet('facts')}/><div class="f"><span class="l">Version</span><span class="grey">${window.APP_VERSION || ''}</span></div></div>
+const AboutSettings = () => { const crash = Native.crash(); return html`<div class="card tight" style="margin-top:4px"><${Row} name="Safety and accuracy" go=${() => openSheet('facts')}/><div class="f"><span class="l">Version</span><span class="grey">${window.APP_VERSION || ''}${window.APP_COMMIT ? ` (${window.APP_COMMIT})` : ''}</span></div></div>
     <h2>Credits</h2><p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
     <p class="hint">Some movements and all gym machines are adapted from work by Mustafa Cihat Aykaş and devteamdrew (MIT licence).</p>
     <p class="hint">How John and Jane's shoulders move is worked out from muscle studies by Ruslan Gadzhiev (CC Attribution).</p>
