@@ -185,3 +185,10 @@ with the biceps at 0.8, then two other tensions, all settled (largest leftover 1
 
 Reading a second person in the same process used to keep the first one's shoulder joints, which folded muscles that were fine; `marks()` now
 puts ours back.
+
+### Settling and timing, 31 December
+
+Leg to 90 degrees with the re-held gluteus maximus: 3,026 s, all muscles settled except the plantaris (leftover 3.4 times its pull). Its thin
+tendon is now held ten times harder by the wrapping (`TIE`, a guess): with six calf muscles and the knee at 22.5 degrees it takes about 30% fewer
+steps per stage and ends 7% off balance. The whole leg hasn't been rerun with it. Relaxed arm from rest to 150 degrees, 28 muscles: 1,789 s,
+leftover under 1%, nearly half of it in the last 20 degrees. Worst single pieces there: subscapularis 4% of its volume, subclavius 6%, serratus 13%.

@@ -11,6 +11,7 @@ from shoulder import pose,REST
 SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
+TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
 def group(b):
     """Which moving piece a bone belongs to: 0 upper arm, 1 forearm, 2 shoulder blade, 3 collarbone, 4 trunk and head, 5 thigh, 6 shin and kneecap, 7 foot, 8 hand, 9 top of the heel's tendon."""
@@ -186,7 +187,7 @@ class Body(Whole):
         for q,(w,a) in s.lie.items():
             R,t=s.f[q] if q else (s.I.expand(s.B,3,3),torch.zeros(s.B,3,dtype=D,device=s.dev));to=to+w[None,:,None]*(s.X@R.mT+t[:,None]);al=al+w[None,:,None]*(R@a)[:,None]
         upper=s.arm[s.mus][None,:,None];al=torch.where(upper,h.expand_as(al),al/al.norm(dim=2,keepdim=True).clamp(min=1e-9))
-        s.at=torch.where(upper,old,to);s.Ph=s.I-al[...,None]*al[...,None,:];k=HOLD*s.keep
+        s.at=torch.where(upper,old,to);s.Ph=s.I-al[...,None]*al[...,None,:];k=HOLD*s.keep*s.t([TIE if 'Plantaris' in n else 1. for n in s.names])   # its half metre of thin tendon runs packed between the calf muscles; free, it goes slack when the knee bends and never comes to rest
         if s.back: k=torch.where(s.t(s.wall,torch.bool),GUTS,k.to(D))   # nothing is modelled inside the belly, and without its contents the wall folds in to the spine when the back bends
         s.kh=(k[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
         if not hasattr(s,'mid'): s.mid=s.t(np.concatenate([(m.X[:,0]<.003)&~m.fix&(m.X[:,0].min()>-.01) for m in s.ms]),torch.bool)   # only the right half is modelled: where a sheet meets its mirror image it may slide along the middle but not leave it
