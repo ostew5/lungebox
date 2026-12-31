@@ -74,7 +74,7 @@ function headOf(cv, ratio) {
     // The top of the head is the first row with something solid in it, wherever the body stands and however it's drawn.
     const d = a.getImageData(0, 0, w, h).data, seen = y => { for (let i = y * w * 4, end = i + w * 4; i < end; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) return true; return false; };
     let top = 0; while (top < h && !seen(top)) top++;
-    if (top >= h) return '';
+    if (top > cv.height / 4) return ''; // nothing there, or a slow phone has only drawn the legs so far
     // Breathing sways the body, so its sides are measured too, down to the chin.
     let left = w, right = 0; for (let y = top, end = Math.min(h, top + Math.round(0.2 * px)); y < end; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) { left = Math.min(left, x); right = Math.max(right, x + 1); } }
     const size = 0.36 * px, middle = (cv.width - w) / 2 + (left + right) / 2, c = document.createElement('canvas'); c.width = c.height = 96;
@@ -171,7 +171,7 @@ async function runFigure(cv, want, opts = {}) {
     b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
     if (key && key === shown) return; shown = key; paint(w, ratio); s.drawn = cv.clientWidth + cv.clientHeight / 1e4;
     // A picture of the head, for the button that opens You.
-    if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > 0.3 && s.faced !== look + kind) { const face = headOf(cv, ratio); if (face) { s.faced = look + kind; w.onFace(face); } }
+    if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > (s.faceAt || 0.3) && s.faced !== look + kind) { const face = headOf(cv, ratio); s.faceAt = now + 0.5; if (face) { s.faced = look + kind; s.faceAt = 0; w.onFace(face); } }
   };
   /* touch: a tap picks a muscle, holding or dragging sideways turns the body, and a vertical drag still scrolls the page */
   let from = null, timer = 0;
