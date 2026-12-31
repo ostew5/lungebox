@@ -80,35 +80,6 @@ function RanksHow() {
 const workLevel = n => (n ? 0.3 + 0.7 * Math.min(1, n / 6) : 0);
 const setsIn = w => (w ? muscleSets([w], 0, Infinity, findExercise) : {});
 const workLevels = sets => Object.fromEntries(GROUPS.map(m => [m, workLevel(sets[m] || 0)]));
-const flashMemo = {id: '', sets: null, flash: null};
-/** Sets by muscle so far in this workout, and the flash for those a tick has just added to. */
-function liveWork() {
-  const sets = setsIn(activeAsDone()), m = flashMemo;
-  if (m.id !== active.id) Object.assign(m, {id: active.id, sets, flash: null});
-  else { const up = GROUPS.filter(g => (sets[g] || 0) > (m.sets[g] || 0)); if (up.length) m.flash = {of: up, at: Date.now()}; m.sets = sets; }
-  const did = GROUPS.filter(g => sets[g]);
-  return {sets, flash: m.flash, label: did.length ? `Muscles worked so far: ${andList(did)}` : 'No muscles worked yet'};
-}
-const bodyMap = (sets, label) => html`<${BodyMap} small level=${g => workLevel(sets[g] || 0)} label=${label}/>`;
-/** The figure at the top of the exercise you're on.
- *  place 'lift': it wears the workout itself. This lift's muscles are as bright as ever, and those worked earlier are a faint trace.
- *  place 'rest': while you rest it stands up, front and back, to show what you've worked, then goes back to the lift. */
-function Stage({spec, name, place, effect}) {
-  const [, tick] = useState(0), {sets, flash, label} = liveWork(), levels = workLevels(sets), resting = place === 'rest' && restLeft() > 0;
-  useEffect(() => { if (place !== 'rest') return; const i = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(i); }, [place]);
-  if (place === 'lift' && spec) return html`<${Figure} spec=${spec} name=${name} bg=${PAGE} worked levels=${effect === 'today' ? levelsOf(spec) : liftLevels(spec, sets)} effect=${effect} flash=${effect === 'today' ? null : flash}/><button class="wsee blue" onClick=${() => openSheet('worked')}>Worked so far</button>`;
-  return html`<div class="swap">${spec && html`<div class=${resting ? 'off' : ''}><${Figure} spec=${spec} name=${name} bg=${PAGE}/></div>`}${place === 'rest' && html`<button class=${'restmap' + (resting ? '' : ' off')} aria-label=${`${label}. Open`} onClick=${() => openSheet('worked')}><${Guy} still split bg=${PAGE} levels=${levels} flash=${flash} label=${label} fallback=${bodyMap(sets, label)}/></button>`}</div>`;
-}
-/** place 'bar': a small body in the bar at the top. */
-function BarMap() {
-  const {sets, flash, label} = liveWork();
-  return html`<button class="barmap" aria-label=${`${label}. Open`} onClick=${() => openSheet('worked')}><${Guy} still split bg=${PAGE} levels=${workLevels(sets)} flash=${flash} label=${label} fallback=${bodyMap(sets, label)}/></button>`;
-}
-const SetsList = ({sets, top}) => html`<div class="card tight" style="margin-top:10px">${GROUPS.filter(m => sets[m]).sort((a, b) => sets[b] - sets[a]).slice(0, top).map(m => html`<div class="f" key=${m}><span class="l">${m}</span><span class="grey">${setsText(sets[m])}</span></div>`)}</div>`;
-function Worked() {
-  const sets = setsIn(activeAsDone()), any = GROUPS.some(m => sets[m]);
-  return html`<${Sheet} title="Worked so far"><div class="card" style="margin-top:4px"><${Guy} still split bg=${CARD} levels=${workLevels(sets)} label="Muscles worked in this workout" fallback=${html`<${BodyMap} level=${m => workLevel(sets[m] || 0)} label="Muscles worked in this workout"/>`}/></div>${any ? html`<${SetsList} sets=${sets}/><p class="hint">Working sets you've ticked. Helping muscles count as half.</p>` : html`<p class="hint">Tick a set and its muscles light up.</p>`}<//>`;
-}
 /** On a finished workout: what it worked, and any rank that went up. */
 function WorkedMap({w, fresh}) {
   const sets = setsIn(w), before = tracked().filter(x => x.id !== w.id && x.start < w.start), ups = fresh ? rankUps(muscleRanks(before, w.end), muscleRanks([...before, w], w.end)) : [];

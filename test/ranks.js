@@ -19,7 +19,9 @@ for(const l of [[wk(200,all(1.3)),wk(3,all(.7))],[wk(200,all(1.3))],[wk(3,all(.7
 const half=n=>all(1.3).filter((x,i)=>i%2===n),few=[wk(10,[[B,100,8],[O,60,8]]),wk(8,[[Q,140,6]])];A.notEqual(top([wk(10,half(0)),wk(8,half(1))]),null);
 A.equal(load([wk(200,[[B,100,8]]),wk(3,[[C,14,10]])]).run('overallRank()'),null);
 // fixing a mistyped set puts it right, and warm-ups never count
-{const a=load([wk(5,all(.7)),wk(3,all(4))]);A(a.run('overallRank()')>weak);a.run('training={...training,list:training.list.slice(0,1)}');A.equal(a.run('overallRank()'),weak);}
+// a mistyped set is ignored until a second workout backs it up or you say it's right. Fixing one puts it right too
+{const k=all(.7),big=k.map(([e,w,r])=>[e,w&&w*4,w?r:r*4]),a=load([wk(5,k),wk(3,big)]);A.equal(a.run('overallRank()'),weak);
+ A(top([wk(5,k),wk(3,big),wk(1,big)])>weak);const sure=[wk(5,k),wk(3,big.map(([e,w,r])=>[e,w,r,{sure:true}]))],b=load(sure);A(b.run('overallRank()')>weak);b.run('training={...training,list:training.list.slice(0,1)}');A.equal(b.run('overallRank()'),weak);}
 A.equal(top([wk(3,all(1.3).map(([e,k,r])=>[e,k,r,{type:'warmup'}]))]),null);
 // quick enough with years of training
 {const l=[];for(let n=0;n<800;n++)l.push(wk(2+n*2,all(.7+.5*(800-n)/800)));const a=load(l),t=Date.now();A.notEqual(a.run('overallRank()'),null);const ms=Date.now()-t;A(ms<3000,ms+' ms');const u=Date.now();for(let n=0;n<1000;n++)a.run('overallRank()');A(Date.now()-u<1000);console.log('ranks ok',ms+' ms for 800 workouts, overall '+weak+' to '+strong);}

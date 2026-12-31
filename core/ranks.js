@@ -30,9 +30,9 @@ function levelsFor(g, sex) {
 }
 /** Where a lift's own table puts a beginner, as a share of bodyweight for a man, for lifts whose first-weight guess (RATIO in gear.js) is well below it, which
  *  made them rank too easily. Each is the lift's intermediate weight at 80 kg on strengthlevel.com (read 2026-12), over 80 kg and the 1.83 above. The ones
- *  marked ~ have no table read for them and follow their nearest relation. Dumbbells are per hand. */
-const RANK_FROM = {'Overhead Press (Dumbbell)': 0.21, 'Shoulder Press (Dumbbell)': 0.21, 'Arnold Press (Dumbbell)': 0.19 /* ~ */, 'Lateral Raise (Dumbbell)': 0.11, 'Bench Press (Dumbbell)': 0.27, 'Incline Bench Press (Dumbbell)': 0.25 /* ~ */,
-  'Bicep Curl (Dumbbell)': 0.15, 'Hammer Curl (Dumbbell)': 0.16 /* ~ */, 'Triceps Pushdown': 0.38, 'Triceps Rope Pushdown': 0.34 /* ~ */, 'Bulgarian Split Squat': 0.225, 'Lunge (Dumbbell)': 0.225 /* ~ */, 'Walking Lunge (Dumbbell)': 0.225 /* ~ */, 'Reverse Lunge (Dumbbell)': 0.225 /* ~ */};
+ *  marked ~ have no table of their own and follow the plain lunge. The Arnold press is four fifths of the dumbbell shoulder press there. Dumbbells are per hand. */
+const RANK_FROM = {'Overhead Press (Dumbbell)': 0.21, 'Shoulder Press (Dumbbell)': 0.21, 'Arnold Press (Dumbbell)': 0.17, 'Lateral Raise (Dumbbell)': 0.11, 'Bench Press (Dumbbell)': 0.27, 'Incline Bench Press (Dumbbell)': 0.266,
+  'Bicep Curl (Dumbbell)': 0.15, 'Hammer Curl (Dumbbell)': 0.164, 'Triceps Pushdown': 0.38, 'Triceps Rope Pushdown': 0.314, 'Bulgarian Split Squat': 0.225, 'Lunge (Dumbbell)': 0.205, 'Walking Lunge (Dumbbell)': 0.205 /* ~ */, 'Reverse Lunge (Dumbbell)': 0.205 /* ~ */};
 const rankBase = (g, kg, sex) => Math.exp(baseOf(g, kg, sex)) * (RANK_FROM[g.type] ? RANK_FROM[g.type] / (RATIO[g.type] || RATIO_BY[byShare(g.start)[0][0]][g.equip === 'Dumbbell' ? 2 : 0]) : 1);
 const RANK_FLOOR = 0.6, RANK_TOP = 1.3, MOST_REPS = 30;
 /** How far up the ranks a multiple is, 0 to 6. Whole numbers are where a rank begins. */
@@ -64,8 +64,14 @@ function liftsIn(w, kit, sex) {
   }
   return out;
 }
-/** The best of several workouts' lifts. */
-const bestLifts = all => { const out = {}; for (const l of all) for (const ex in l) if (!out[ex] || l[ex].x > out[ex].x) out[ex] = l[ex]; return out; };
+/** The best of several workouts' lifts. One that beats every other workout's by more than half is more likely a slip of the thumb (600 for 60) than a new
+ *  best, so it waits for a second workout to back it up, unless you said it was right. */
+const SLIP = 1.5; // CHOICE, the same as the check while you log
+function bestLifts(all) {
+  const by = {}, out = {}; for (const l of all) for (const ex in l) (by[ex] = by[ex] || []).push(l[ex]);
+  for (const ex in by) { const l = by[ex].sort((a, b) => b.x - a.x); let i = 0; while (i + 1 < l.length && !l[i].s.sure && l[i].x > l[i + 1].x * SLIP) i++; out[ex] = l[i]; }
+  return out;
+}
 /* ---------- what each machine really feels like ----------
    The strength model run once more, starting from the published levels ranks use, so "heavy" and "light" mean next to those. It uses each exercise's starting
    muscles, not the learned ones: those are refitted from the whole history, and ranks you already had would move.
