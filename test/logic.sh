@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 test/shipping.py
-for t in connectors logic logic2 core more move carry cheat train gym reps effort readout report moves newmove limits form clips oneside sides logged ranks tips icon swell pick sleep stages alarm ai fuzz; do node test/$t.js; done
+for t in connectors logic logic2 core more move carry cheat train gym reps effort readout report moves newmove limits form clips oneside sides logged ranks history tips icon swell pick sleep stages alarm ai fuzz; do node test/$t.js; done

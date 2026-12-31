@@ -218,16 +218,40 @@ function repsAtWeight(history, then = 0) {
 const warmupRamp = (w, lb) => (w >= (lb ? 135 : 60) ? [[0.4, 8], [0.65, 5], [0.85, 2]].map(([share, reps]) => ({kg: Math.round(w * share / (lb ? 10 : 5)) * (lb ? 10 : 5), reps})) : []);
 /** A drop set's weight: about a quarter less, at the step the weights come in, and always less. */
 const dropWeight = (kg, step) => Math.max(step, Math.round(Math.min(Math.round(kg * 0.75 / step), Math.ceil(kg / step) - 1) * step * 100) / 100);
+/** The most of each thing a record can be for, in some sets of one exercise. */
+function mostOf(sets) {
+  const r = {weight: 0, e1rm: 0, volume: 0, reps: 0, time: 0};
+  for (const s of sets) if (!s.warm) { r.weight = Math.max(r.weight, s.reps > 0 ? s.kg || 0 : 0); if (s.type !== 'drop') r.e1rm = Math.max(r.e1rm, e1rm(s.kg, s.reps)); r.volume = Math.max(r.volume, (s.kg || 0) * (s.reps || 0)); if (!s.kg) { r.reps = Math.max(r.reps, s.reps || 0); r.time = Math.max(r.time, s.km ? 0 : s.secs || 0); } }
+  return r;
+}
+/** Records in one workout's sets. old(ex) is what came before: {most: mostOf() its sets, sets}, or nothing if it's the first go. */
+function recordsOver(sets, old) {
+  const out = [];
+  for (const ex of new Set(sets.map(s => s.ex))) {
+    const was = old(ex), mine = sets.filter(s => s.ex === ex);
+    if (!was) continue;
+    if (assisted(ex)) { out.push(...helpRecords(ex, mine, was.sets)); continue; }
+    const a = mostOf(mine), b = was.most;
+    for (const k of Object.keys(a)) if (b[k] > 0 && a[k] > b[k] + 0.001) out.push({ex, kind: k, value: a[k], old: b[k]});
+  }
+  return out;
+}
 /** Records in w against everything before it. The first go at an exercise sets a baseline and isn't a record. */
 function records(w, before) {
-  const best = sets => { const r = {weight: 0, e1rm: 0, volume: 0, reps: 0, time: 0}; for (const s of sets) if (!s.warm) { r.weight = Math.max(r.weight, s.reps > 0 ? s.kg || 0 : 0); if (s.type !== 'drop') r.e1rm = Math.max(r.e1rm, e1rm(s.kg, s.reps)); r.volume = Math.max(r.volume, (s.kg || 0) * (s.reps || 0)); if (!s.kg) { r.reps = Math.max(r.reps, s.reps || 0); r.time = Math.max(r.time, s.km ? 0 : s.secs || 0); } } return r; };
-  const old = {}, out = [];
+  const old = {};
   for (const x of before) for (const s of flatSets(x)) (old[s.ex] = old[s.ex] || []).push(s);
-  for (const ex of new Set(flatSets(w).map(s => s.ex))) {
-    if (!old[ex]) continue;
-    if (assisted(ex)) { out.push(...helpRecords(ex, flatSets(w).filter(s => s.ex === ex), old[ex])); continue; }
-    const a = best(flatSets(w).filter(s => s.ex === ex)), b = best(old[ex]);
-    for (const k of Object.keys(a)) if (b[k] > 0 && a[k] > b[k] + 0.001) out.push({ex, kind: k, value: a[k], old: b[k]});
+  return recordsOver(flatSets(w), ex => old[ex] && {sets: old[ex], most: mostOf(old[ex])});
+}
+/** Only the most reps at each amount of help, which is all helpRecords() looks at. */
+const mostHelp = sets => { const by = new Map(); for (const s of sets) if (!s.warm && s.reps > 0) { const k = s.kg || 0, o = by.get(k); if (!o || s.reps > o.reps) by.set(k, s); } return [...by.values()]; };
+/** The same for every workout at once, oldest first, in one pass: {workout id: records}. */
+function allRecords(list) {
+  const old = {}, out = {};
+  for (const w of [...list].sort((a, b) => a.start - b.start)) {
+    const sets = flatSets(w), by = {};
+    out[w.id] = recordsOver(sets, ex => old[ex]);
+    for (const s of sets) (by[s.ex] = by[s.ex] || []).push(s);
+    for (const ex in by) { const most = mostOf(by[ex]), o = old[ex]; if (!o) old[ex] = {most, sets: by[ex]}; else { for (const k in most) o.most[k] = Math.max(o.most[k], most[k]); if (assisted(ex)) o.sets = mostHelp([...o.sets, ...by[ex]]); } }
   }
   return out;
 }
@@ -329,4 +353,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {planKept, SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {planKept, SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, allRecords, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

@@ -16,5 +16,6 @@ python3 test/wipe.py | tail -1
 python3 test/wide.py | tail -1
 python3 test/report.py | tail -1
 python3 test/logged.py | tail -1
+python3 test/history.py | tail -1
 python3 test/looks.py | tail -1
 python3 test/service/fake.py

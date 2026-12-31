@@ -19,7 +19,7 @@ async def main():
         training={...training,list:ws.map(([ago,from,l],i)=>({id:'q'+i,start:N-ago*864e5,end:N-ago*864e5+3e6,from,learn:true,title:'Shoulders',type:'strength',blocks:l.map(([ex,kg,reps],k)=>({id:'b'+k,ex,ss:'',sets:[{type:'normal',kg,reps,done:1}]}))}))};openSheet('muscles',{on:'Shoulders',view:'rank'})}''',ws)
       await g.wait_for_timeout(1500); await g.evaluate("document.querySelector('.rkcard').scrollIntoView({block:'center'})"); await g.wait_for_timeout(300); await g.screenshot(path=f'test/{name}.png'); return g
     L,O='Lateral Raise (Dumbbell)','Overhead Press (Barbell)'
-    g=await card('r1',[[0.01,'forkcast',[[L,30,3],[O,45,8]]]]); await g.click('.rkcard >> text=Open that workout'); await g.wait_for_timeout(500); assert await g.evaluate("ui.sheets[ui.sheets.length-1].id")=='q0'; await g.context.close()
+    g=await card('r1',[[0.01,'forkcast',[[L,30,3],[O,45,8]]]]); await g.click('.rkcard >> text=Open that set'); await g.wait_for_timeout(500); assert '30 kg' in await g.inner_text('.ds.here'); assert await g.evaluate("ui.sheets[ui.sheets.length-1].id")=='q0'; await g.context.close()
     g=await card('r2',[[5,'hevy',[[L,30,3]]]]); await g.click('.rkcard >> text=Say how it was logged'); await g.wait_for_timeout(500); await g.click('text=Both hands together'); await g.click('.btn.main >> text=/Rewrite/'); await g.wait_for_timeout(800); await g.screenshot(path='test/r3.png')
     t=await g.inner_text('.rkcard'); assert '15 kg each hand' in t and 'Say how' not in t,t; await g.context.close()
     g=await card('r4',[[0.01,'forkcast',[[L,30,3]]]])
