@@ -47,6 +47,7 @@ const CONNECTOR = {
   matches: 1,     // (json) [{id, name, sub}] to offer under the capture note as it's typed, [] for none. Tapping one calls onFind
   used: 0,        // what was on the capture screen has been saved from the food list, so clear its note and photos
   crash: 0,       // -> last crash text or null
+  wipe: 0,        // delete everything this app has saved, keys, photos, recordings and alarms included, then open it again as if new. Files the person saved elsewhere stay
 };
 /* Extras: things only some platforms can do. A platform provides the ones it has as objects called NativeGlow, NativeWidgets and so on, and leaves the
    others out. The screens ask EXTRA.glow and so on, and show a feature only where it exists, so a connector never needs a pretend version. Part of an extra

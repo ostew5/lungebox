@@ -680,7 +680,14 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         js("onApi(" + JSONObject.quote(id) + "," + status + "," + JSONObject.quote(out) + ")");
     }
 
+    private volatile boolean wiped;
+
     private final class Bridge {
+        @JavascriptInterface public void wipe() {
+            wiped = true;
+            runOnUiThread(new Runnable() { @Override public void run() { WipeActivity.begin(MainActivity.this); } });
+        }
+
         @JavascriptInterface public String read(String name) {
             try {
                 File f = dataFile(name);
@@ -689,6 +696,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         }
 
         @JavascriptInterface public synchronized boolean write(String name, String json) {
+            if (wiped) return false;
             try {
                 File f = dataFile(name), t = new File(data, name + ".tmp");
                 MainActivity.write(t, json.getBytes("UTF-8"));
