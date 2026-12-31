@@ -25,7 +25,7 @@ MEASURE='''()=>{
  const scope=[...document.querySelectorAll('.sheet')].pop()||document.querySelector('main'),dim=[],small=[];
  for(const e of scope.querySelectorAll('*')){
   const r=e.getBoundingClientRect(),st=getComputedStyle(e);
-  if(!r.width||!r.height||st.visibility==='hidden'||e.closest('svg,.trend'))continue; // a chart's columns are as wide as the days allow
+  if(!r.width||!r.height||st.visibility==='hidden'||e.closest('svg,.trend,[inert]'))continue; // a chart's columns are as wide as the days allow
   if([...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())){
    const a=lum(rgb(st.color)),b=lum(behind(e)),k=(Math.max(a,b)+.05)/(Math.min(a,b)+.05),need=e.closest(':disabled')?3:4.5;
    if(k<need)dim.push(`${e.tagName}.${e.className} "${e.textContent.trim().slice(0,30)}" ${k.toFixed(2)}`)}
@@ -59,54 +59,112 @@ async def main():
     # ---- live workout: one button logs the next set, and becomes the rest timer
     for w,h in((390,844),(360,640)):
       g=await page(F,'train',w,h); await g.click('[aria-label="Start Push"]'); await tick(g)
-      main=g.locator('.logbar .btn'); box=await main.bounding_box(); assert box['height']>=56,box
-      assert await main.inner_text()=='Log 42.5 kg × 10',('a warm-up is rounded to what the bar can hold',await main.inner_text())
+      row=lambda n:g.locator('.live .cur .set:not(.head)').nth(n); tk=lambda n:row(n).locator('.tk')
+      assert not await g.locator('.logbar').count() and await g.locator('.live .figure').count()==1 and await g.locator('.live .block.small').count()==1,'no log button, one animation, a small picture for the rest'
+      box=await tk(0).bounding_box(); assert box['height']>=44 and box['width']>=40,box
+      assert await row(0).locator('input').evaluate_all('l=>l.map(x=>x.placeholder)')==['42.5','10'],'a warm-up is rounded to what the bar can hold'
       assert await g.locator('.live .block >> nth=0').locator('.adv').count()+await g.locator('text=/estimate from your logs|starting guess/i').count()<=2
       await look(g,f'live{w}')
-      await main.click(); await tick(g)
-      assert await g.is_visible('.restbar >> text=Rest') and await g.is_visible('.restbar >> text=Skip') and await main.is_visible(),'resting, and still able to log'
-      a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['done'] and 55e3<a['restUntil']-a['last']<=60e3,'a warm-up gets a minute'
-      assert (await main.inner_text()).startswith('Log ') and 'set 1 of 2' in await g.inner_text('.logbar small')
+      await tk(0).click(); await tick(g)
+      assert await g.is_visible('.restbar >> text=Rest') and await g.is_visible('.restbar >> text=Skip') and not await g.locator('.logbar .btn').count(),'the tick logs it and starts the rest'
+      a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['done'] and a['blocks'][0]['sets'][0]['kg']==42.5 and 55e3<a['restUntil']-a['last']<=60e3,'a warm-up gets a minute'
+      assert await row(1).evaluate("e=>e.classList.contains('up')")
       await look(g,f'rest{w}')
-      await main.click(); await tick(g); await main.click(); await tick(g)
-      assert not await g.locator('.live .block.shut').count() and await g.is_visible('.left'),'stays open while it has a question for you'
-      await g.click('.left >> text="2"'); await tick(g)
-      left=g.locator('.live .block.shut'); assert await left.count()==1 and '2 sets done, plus 1 warm-up' in await left.inner_text(),'finished exercises close to a line'
+      await tk(1).click(); await tick(g); await tk(2).click(); await tick(g)
+      assert await g.is_visible('.left'); await g.click('.left >> text="2"'); await tick(g)
+      go=g.locator('.logbar .btn.main'); assert await go.inner_text()=='Next: Bicep Curl (Dumbbell)' and await g.locator('.live .cur .set.done').count()==3,'every planned set ticked, and still here'
+      await g.click('.live .cur >> text="Add set"'); await tick(g); assert not await go.count(),'one more set to do'
+      await tk(3).click(); await tick(g); await look(g,f'more{w}'); await go.click(); await tick(g)
+      small=g.locator('.live .block.small'); assert await small.count()==1 and '3 of 3 sets done' in await small.inner_text() and await small.locator('.did').count()==4,await small.inner_text()
+      assert await g.inner_text('.live .cur header')=='Bicep Curl (Dumbbell)' and await g.locator('.live .figure').count()==1
       await look(g,f'shut{w}')
-      await left.locator('.l').click(); await tick(g); assert not await g.locator('.live .block.shut').count() and await g.locator('.live .set.done').count()==3,'and open again'
+      await small.locator('.l').click(); await tick(g); assert await g.locator('.live .set.done').count()==4,'and open again'
+      await g.click('.logbar .btn.main'); await tick(g)
       if w==390:
-        assert await g.locator('.live >> text="Add exercise"').count()==1 and await g.locator('.live .add >> text=Add set').count()==2
+        assert await g.locator('.live >> text="Add exercise"').count()==1 and await g.locator('.live .add >> text=Add set').count()==1
         for t in('What should I do next?','Workout settings','Discard workout'): assert not await g.locator(f'.live main >> text={t}').count(),t
         await g.click('[aria-label="Workout menu"]'); await tick(g)
         for t in('What should I do next?','Workout settings','Turn RPE on','Discard workout'): assert await g.is_visible(f'.menu >> text={t}'),t
         await look(g,'menu'); await g.evaluate('onBack()'); await tick(g)
-        await g.click('[aria-label="Options for Bench Press (Barbell)"]'); await g.click('text=Plate calculator'); await tick(g); v=await g.input_value('#pk'); assert float(v)==(await J(g,'active'))['blocks'][0]['sets'][2]['kg'],v; await g.evaluate('onBack()'); await tick(g)
-        for _ in range(3): await main.click(); await tick(g)
-        assert await main.inner_text()=='Finish workout'; await main.click(); await tick(g); await look(g,'finishask'); await g.click('.menu .btn.main'); await tick(g)
+        await small.locator('.l').click(); await tick(g); await g.click('[aria-label="Options for Bench Press (Barbell)"]'); await g.click('text=Plate calculator'); await tick(g); v=await g.input_value('#pk'); assert float(v)==(await J(g,'active'))['blocks'][0]['sets'][2]['kg'],v; await g.evaluate('onBack()'); await tick(g)
+        await go.click(); await tick(g)
+        for n in range(3): await tk(n).click(); await tick(g)
+        assert await go.inner_text()=='Finish workout'; await go.click(); await tick(g); await look(g,'finishask'); await g.click('.menu .btn.main'); await tick(g)
         assert await g.is_visible('.foot >> text=Done') and await g.is_visible('.total.big') and await g.locator('.lead').inner_text(),'totals, a line and Done'
         assert (await g.locator('.total.big').bounding_box())['y']<200; await look(g,'finish'); await g.click('.foot >> text=Done'); await tick(g); assert not await g.locator('.sheet').count()
-    # ---- Train: a new person gets one thing to do
-    g=await page({},'train'); await g.evaluate('go({sheets:[]})'); await tick(g,100); assert await g.is_visible('.card.first >> text=Your first workout') and await g.is_visible('.card.first .btn.main >> text=Start here') and await g.is_visible('text=Start an empty workout') and not await g.locator('button:has-text("Repeat")').count(); await look(g,'train_new')
-    g=await page(F,'train'); assert await g.is_visible('.btn.main >> text=Start a workout') and await g.is_visible('text=Repeat Push') and await g.locator('.two >> text=Log sport').count() and await g.locator('.two >> text=Add past workout').count(); await look(g,'train')
-    # ---- Me: the figure near the top, the calorie card on the first screen (less the tab bar), and offers that go away
-    for w,h,fig in((390,844,220),(360,640,180)):
-      g=await page(F,'me',w,h-66,key='false'); await tick(g,1500)
-      assert abs((await g.locator('.hero-me canvas, .hero-me .bodies').first.bounding_box())['height']-fig)<2 or not await g.locator('.hero-me canvas').count()
-      card=await g.locator('.card.today').bounding_box(); number=await g.locator('.card.today .big b').bounding_box()
-      assert (card['y']+card['height']<=h-66) if w==390 else (number['y']+number['height']<=h-66),(w,card,number)
-      said=await g.inner_text('.card.today'); assert re.search(r'of 2,520\s*kcal',said) and '280 kcal less today' in said,(said,'the goal for today, and why it moved')
-      assert (await g.locator('.card.morning').bounding_box())['height']==56
-      await look(g,f'me{w}')
+    # ---- Train: one button, and a new person is offered a first workout behind it
+    g=await page({},'train'); await g.evaluate('go({sheets:[]})'); await tick(g,100); await look(g,'train_new'); await g.click('.go >> text=Start exercise'); await tick(g,100); await look(g,'start_new')
+    for t in('A first workout','Start an empty workout','Log a sport, run or class','Add a past workout','Create a plan'): assert await g.is_visible(f'.sheet >> text="{t}"'),t
+    # a plan can be built by hand
+    await g.click('.sheet >> text="Create a plan"'); await tick(g,100); await look(g,'plan_new')
+    await g.evaluate("onBack()"); await tick(g)
+    # with no AI service a photo waits on its entry, with its note and both ways on
+    e=await page({'settings':json.dumps(dict(goals=dict(energy_kcal=2000)))},'me',key='false'); await e.evaluate("go({sheets:[]});queue=[{photos:['a'],note:'Coles pasta',at:Date.now()}];onQueue()"); await tick(e,150); await look(e,'waiting'); assert await e.is_visible('text="Add an AI service"') and await e.is_visible('text="Pick from the food list"') and await e.input_value('[aria-label=Note]')=='Coles pasta'
+    await e.evaluate("go({sheets:[]})"); await tick(e,900); await e.wait_for_timeout(500); assert await e.is_visible('text="Saved, not read yet"'); await look(e,'waiting_eat'); await e.context.close()
+    await g.click('text="A first workout"'); assert await g.is_visible('text=Start session')
+    g=await page(F,'train'); await look(g,'train'); await g.click('.go >> text=Start exercise'); await tick(g,100); assert await g.is_visible('[aria-label^="Start Push"]') and await g.is_visible('.sheet >> text="Log a sport, run or class"') and await g.is_visible('.sheet >> text="Add a past workout"') and not await g.is_visible('text="A first workout"'); await look(g,'start')
+    await g.click('.sheet >> text="Create a plan"'); await tick(g,100); had=[r['name'] for r in (await J(g,'routines'))['list']]
+    await g.click('text=Add another workout'); await g.fill('[aria-label="Routine name"]','Arms'); await g.click('text="Add exercises"'); await tick(g); await g.click('.sheet >> nth=-1 >> .ex >> nth=0'); await g.click('text=Add 1 exercise'); await tick(g); await g.click('.sheet >> nth=-1 >> text="Save"'); await tick(g); await look(g,'plan_made')
+    assert await g.is_visible('text=Make it with AI') and await g.is_visible(f'text="{len(had)+1}. Arms"'); await g.click('[aria-label="Move Arms up"]'); await tick(g); assert [r['name'] for r in (await J(g,'routines'))['list']]==had[:-1]+['Arms',had[-1]]
+    await g.evaluate("saveRoutines(routines.list.filter(r=>r.name!=='Arms'));onBack();onBack()")
+    # ---- the three pages: everything above the bar on the first screen, nothing on top of anything else, and the same bar on each
+    for w,h in((390,844),(360,640),(320,568)):
+      g=await page(F,'train',w,h,key='false'); await tick(g,1500)
+      for k,name in enumerate(('Train','Eat','Sleep')):
+        await g.click(f'.pill3 >> text={name}'); await tick(g,900); await g.wait_for_timeout(500)
+        assert await g.get_attribute('main.home','data-page')==name.lower() and await g.locator('.logf').is_visible() and await g.locator('[aria-label="You and settings"]').is_visible() and await g.locator('[aria-label="Ask about your data"]').is_visible()
+        dock=await g.locator('.dock').bounding_box(); act=await g.locator(f'.p{k} .act').bounding_box(); hero=await g.locator(f'.p{k} .hero').bounding_box()
+        assert abs(dock['y']+dock['height']-h)<2 and act['y']+act['height']<=dock['y']+1 and hero['height']>=h*.24,(w,name,dock,act,hero)
+        await look(g,f'{name.lower()}{w}')
+        await g.evaluate("window.scrollTo(0,500)"); await tick(g,200); await g.wait_for_timeout(350); assert await g.locator('.logf').is_visible() and await g.locator('.pname').evaluate('e=>+getComputedStyle(e).opacity')>.9,'the page is named once you scroll'
+        assert await g.evaluate(f"[...document.querySelectorAll('.hero')].every((x,i)=>i==={k}||+x.style.opacity<.02)"),'the neighbours are gone'
+        await g.evaluate("window.scrollTo(0,0)"); await tick(g,200); await g.wait_for_timeout(350)
+      assert await g.evaluate('document.documentElement.scrollWidth')<=w
+    # ---- the face at the top right really loads, under the phone app's own rules on where pictures may come from
+    page_rules=re.search(r'Content-Security-Policy\" content=\"([^"]+)',open(R+'/build.py').read()).group(1); assert page_rules in open(R+'/dist/android/assets/index.html').read(),'the screens are checked under the real rules'
+    g=await page({**F,'settings':json.dumps({**json.loads(F['settings']),'look':'thermal'})},'train'); await g.evaluate("d=>{homeFace.url=d;redraw()}",'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='); await g.wait_for_timeout(300); assert await g.locator('.me img').evaluate('i=>i.complete&&i.naturalWidth>0')
+    await g.evaluate("()=>{homeFace.url='data:image/png;base64,AAAA';redraw()}"); await g.wait_for_timeout(300); assert not await g.locator('.me img').count() and await g.locator('.me svg').count(),'never a broken picture'
+    # ---- a swipe changes the page, a drag up doesn't, and there is no page past the last
+    g=await page(F,'train'); await tick(g,300)
+    async def drag(x0,y0,x1,y1):
+      await g.mouse.move(x0,y0); await g.mouse.down(); await g.mouse.move((x0+x1)/2,(y0+y1)/2,steps=4); await g.mouse.move(x1,y1,steps=4); await g.mouse.up(); await tick(g,200)
+    at=lambda:g.get_attribute('main.home','data-page')
+    await drag(300,560,120,565); assert await at()=='eat'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(300,300,120,300); assert await at()=='sleep'; await drag(120,300,300,305); assert await at()=='eat'; await drag(200,500,210,300); assert await at()=='eat'
+    # let go of, the part below comes in from the side the swipe is heading from, like the part above
+    await g.evaluate("go({tab:'train'})"); await tick(g,500); await g.wait_for_timeout(500)
+    for x0,x1,way in((300,120,1),(120,300,-1)):
+      await g.evaluate("()=>{window.X=[];const run=window.RUN={},p=document.querySelector('main.home').dataset.page,b=document.querySelector('.below'),f=()=>{if(RUN!==run)return;if(document.querySelector('main.home').dataset.page!==p)X.push(new DOMMatrix(getComputedStyle(b).transform).e);requestAnimationFrame(f)};f()}")
+      await drag(x0,560,x1,560); await g.wait_for_timeout(600); X=await g.evaluate('X'); assert X and all(x*way>=0 for x in X) and any(abs(x)>5 for x in X) and X[-1]==0,(way,X)
+    # a finger slows before it lifts: the page still turns, carries on from the finger's speed and never runs past. Dragging back says no
+    async def swipe(xs):
+      await g.evaluate("go({tab:'train'})"); await g.wait_for_timeout(700)
+      await g.evaluate("()=>{window.X=[];window.LET=false;addEventListener('pointerup',()=>{LET=true},{once:true,capture:true});const run=window.RUN={},t=document.querySelector('.thumb'),f=()=>{if(RUN!==run)return;if(LET)X.push([document.timeline.currentTime,new DOMMatrix(getComputedStyle(t).transform).e/t.offsetWidth]);requestAnimationFrame(f)};f()}")
+      await g.mouse.move(330,560); await g.mouse.down()
+      for x in xs: await g.mouse.move(330-x,560); await g.wait_for_timeout(8)
+      await g.mouse.up(); await g.wait_for_timeout(1000); return await at(),await g.evaluate('X')
+    ease=lambda far,n=20:[far*(1-(1-i/n)**2) for i in range(1,n+1)]
+    for far in(190,95):
+      page_,X=await swipe(ease(far)); d=[b[1]-a[1] for a,b in zip(X,X[1:])]; assert page_=='eat' and abs(X[-1][1]-1)<.01 and max(x[1] for x in X)<=1.005 and min(d)>=-.002,(far,X)
+      went=[x for x in X if x[0]-X[0][0]<=50]; assert went[-1][1]-X[0][1]<.55*(1-X[0][1]),('no lurch as the finger lifts',far,X[:6])
+    back,X=await swipe(ease(200)+[200-x for x in ease(110)]); assert back=='train' and abs(X[-1][1])<.01,'dragged back'
+    back,X=await swipe([x*3 for x in range(1,17)]+[48]*20); assert back=='train','a small slow nudge'
+    await g.evaluate("go({tab:'train'})"); await g.wait_for_timeout(600)
+    # ---- food: the goal for today and why it moved, and offers that go away
+    g=await page(F,'eat',key='false'); await tick(g,300); said=await g.inner_text('.notes'); assert '280 kcal less today' in said and re.search(r'2,520',await g.inner_text('main')),(said,'the goal for today, and why it moved')
     await g.click('[aria-label="Don\'t show this again"]'); await tick(g); assert not await g.locator('text=Add an AI service').count() and (await J(g,'settings'))['aiCardOff']
-    await g.evaluate("go({undo:{id:loadDay(today()).meals[0]?.id||(logAgain(repeats()[0].meal)),name:'Toast'}})"); await tick(g); assert await g.is_visible('.undo'); await tick(g,8500); assert not await g.locator('.undo').count(),'Undo goes after 8 seconds'
-    await g.evaluate("go({undo:{id:loadDay(today()).meals[0].id,name:'Toast'}})"); await tick(g,100); await g.evaluate("openSheet('food');closeSheet()"); await tick(g,100); assert not await g.locator('.undo').count(),'or on leaving'
-    await g.click('.card.morning'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved'); assert (await g.locator('.notice').bounding_box())['y']>400,'clear of the header'
-    # ---- which tab is lit, and no tabs during setup
-    await g.evaluate("onAgain()"); await tick(g,100); assert await g.evaluate('litTab')=='camera'; await g.evaluate('onBack()'); await tick(g,100); assert await g.evaluate('tabName')=='camera','back to Eat'; await g.evaluate("go({tab:'me',sheets:[]})"); await tick(g,100); assert await g.evaluate('litTab')=='me'
+    await g.evaluate("go({undo:{id:loadDay(today()).meals[0]?.id||(logAgain(repeats()[0].meal)),name:'Toast'}})"); await tick(g); undo=g.locator('.slotrow >> text=Undo'); assert await undo.is_visible(); await tick(g,8500); assert not await undo.count(),'Undo goes after 8 seconds'
+    await g.evaluate("go({undo:{id:loadDay(today()).meals[0].id,name:'Toast'}})"); await tick(g,100); await g.evaluate("openSheet('food');closeSheet()"); await tick(g,100); assert not await undo.count(),'or on leaving'
+    await g.click('.pill3 >> text=Train'); await tick(g,500); await g.click('text="Check in"'); await g.click('text=Save check-in'); await tick(g,100); assert await g.is_visible('text=Check-in saved'); assert (await g.locator('.notice').bounding_box())['y']>400,'clear of the header'
+    # ---- the page the phone is told about, and no way past setup
+    await g.evaluate("onAgain()"); await tick(g,100); assert await at()=='eat' and await g.locator('.sheet').count()==1; await g.evaluate('onBack()'); await tick(g,100); assert not await g.locator('.sheet').count(); await g.evaluate("go({tab:'sleep',sheets:[]})"); await tick(g,100); assert await g.evaluate('litTab')=='sleep'
     await g.evaluate("openSheet('setup')"); await tick(g,100); assert await g.evaluate('barShown')==False; await g.evaluate("go({sheets:[]})"); await tick(g,100); assert await g.evaluate('barShown')==True
+    # ---- a backup from an older version: into a new app from its first screen, or into one already set up, which asks whose goals to use
+    old=json.dumps(dict(app='lungebox',version=2,goals=dict(energy_kcal=2800),settings=dict(goals=dict(energy_kcal=2800),rest=95),profile=json.loads(F['profile']),body=dict(days={'2026-12-27':dict(kg=80,sleep=7,at=1)}),workouts=[],days=[]))
+    g=await page({},'train'); await g.click('text=I have a backup'); await g.evaluate('t=>onImport(t)',old); await tick(g,100); assert not await g.locator('.sheet').count() and await g.is_visible('text=/^Restored 1 check-in/') and (await J(g,'settings'))['rest']==95 and (await J(g,'sleep'))['nights']['2026-12-27']['h']==7
+    g=await page({'settings':json.dumps(dict(goals=dict(energy_kcal=2500),setupDone=True))},'train'); await g.evaluate('t=>onImport(t)',old); await tick(g,100); await look(g,'restored'); assert (await J(g,'settings'))['goals']['energy_kcal']==2500; await g.click('text=Use the ones from the backup'); await tick(g,100); x=await J(g,'settings'); assert x['goals']['energy_kcal']==2800 and x['rest']==95 and '2026-12-28' not in (await J(g,'body'))['days']
     # ---- the rest of the screens, for contrast and targets
     g=await page(F,'me')
-    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('settings',"'settings'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
+    for n,s in(('food',"'food'"),('training',"'training'"),('body',"'body'"),('sleep',"'sleep'"),('night',"'night',{k:today()}"),('sleepsetup',"'sleepsetup'"),('settings',"'settings'"),*[(f'set-{x}',f"'setgroup',{{id:'{x}'}}") for x in('food','training','sleep','units','data','about')],('ai',"'ai'"),('diary',"'diary'"),('you',"'you'"),('week',"'week'"),('exercise',"'exercise',{name:'Bench Press (Barbell)'}"),('exercises',"'exercises'"),('past',"'past'"),('sport',"'sport'"),('checkin',"'checkin',{k:today()}"),('wsettings',"'wsettings'"),('routine',"'routine',{id:'p'}")):
       await g.evaluate(f"go({{sheets:[]}});openSheet({s})"); await tick(g,100); await look(g,n)
   for n,m in BAD.items(): print(n,json.dumps(m,indent=1))
   assert not BAD,'contrast or targets'

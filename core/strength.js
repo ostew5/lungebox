@@ -24,10 +24,10 @@ const DAY_KEYS = ['sleep', 'energy', 'soreness', 'set', 'tired'], DAY_MEAN = [0.
 const dayZ = d => [d.sleep === undefined ? 0 : Math.max(-3, Math.min(1.5, d.sleep - 7.5)) / 1.5, d.energy ? (d.energy - 3) / 1.5 : 0, d.soreness ? (d.soreness - 2) / 1.5 : 0];
 
 /** A set as evidence: the log of the most you could have lifted once, and how much to trust it.
- *  rir = reps left in the tank, null if not said. more = true if it was "that many or more". */
+ *  rir = reps left in the tank, null if not said, when aim (what was asked for) or 2 stands in. more = true if it was "that many or more". */
 function evidence(s) {
   if (!(s.load > 0) || !(s.reps > 0) || s.type === 'warmup' || s.type === 'drop') return null;
-  const said = s.type === 'failure' ? 0 : s.rir, quiet = said === null || said === undefined, left = quiet ? 2 : said + (s.more ? 2 : 0), n = s.reps + left;
+  const said = s.type === 'failure' ? 0 : s.rir, quiet = said === null || said === undefined, left = quiet ? s.aim ?? 2 : said + (s.more ? 2 : 0), n = s.reps + left;
   if (n > 40) return null;
   return {y: Math.log(s.load * (1 + n / 30)), sd: 0.03 + 0.004 * Math.max(0, n - 6) + (quiet ? 0.045 : 0.008 * left + (s.more ? 0.03 : 0)), floor: quiet || !!s.more, least: !!s.more, quiet: quiet && s.reps >= 8}; // floor: could easily have been stronger
 }

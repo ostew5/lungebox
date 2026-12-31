@@ -22,7 +22,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.ArrayList;
 
-/** First screen: live camera, photos so far, a note, and Log it. Views only; MainActivity does the work. */
+/** Log food: live camera, photos so far, a note, and Log it. Views only; MainActivity does the work. */
 final class CaptureScreen extends LinearLayout {
     interface Actions {
         void shoot();
@@ -38,12 +38,14 @@ final class CaptureScreen extends LinearLayout {
         void typed(String text);
         void find(String text, String pick, ArrayList<String> photos, boolean ask, int ago);
         void cancel();
+        void close();
     }
 
-    static final int CARD = 0xFF1C1C1E, BLUE = 0xFF0088FF, GREY = 0xFF98989F;
+    static final int CARD = 0xFF1C1C1E, BLUE = 0xFF0088FF, LINK = 0xFF3AA0FF, SOFT = 0xFFC7C7CC, GREY = 0xFF98989F;
     final TextureView texture;
     final EditText note;
-    private ImageView search;
+    private TextView search, many;
+    private LinearLayout meta;
     final ArrayList<String> photos = new ArrayList<String>();
     private final Actions actions;
     private final Typeface medium, semi;
@@ -73,17 +75,21 @@ final class CaptureScreen extends LinearLayout {
 
         top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView close = icon(R.drawable.ic_close, "Close");
+        close.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.close(); } });
+        LayoutParams edge = new LayoutParams(dp(48), dp(48));
+        edge.leftMargin = dp(-12);
+        top.addView(close, edge);
         food = pill("Log food", false);
         fridge = pill("What to eat", true);
         top.addView(food, new LayoutParams(-2, dp(44)));
         LayoutParams gap = new LayoutParams(-2, dp(44));
-        gap.leftMargin = dp(8);
+        gap.leftMargin = dp(2);
         top.addView(fridge, gap);
         TextView repeat = pill("Repeat", false);
-        repeat.setBackground(round(CARD, 22));
         repeat.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.again(); } });
         LayoutParams gap2 = new LayoutParams(-2, dp(44));
-        gap2.leftMargin = dp(8);
+        gap2.leftMargin = dp(2);
         top.addView(repeat, gap2);
         top.setMinimumHeight(dp(48));
         addView(top);
@@ -100,10 +106,10 @@ final class CaptureScreen extends LinearLayout {
         addView(going, new LayoutParams(-1, dp(48)));
 
         frame = new FrameLayout(c);
-        frame.setBackground(round(CARD, 12));
+        frame.setBackground(round(CARD, 20));
         frame.setClipToOutline(true);
         frame.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(12)); }
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(20)); }
         });
         texture = new TextureView(c);
         frame.addView(texture, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
@@ -150,7 +156,9 @@ final class CaptureScreen extends LinearLayout {
         strip.setHorizontalScrollBarEnabled(false);
         strip.addView(thumbs);
         strip.setVisibility(GONE);
-        addView(strip, margin(new LayoutParams(-1, dp(60)), 10));
+        addView(strip, margin(new LayoutParams(-1, dp(64)), 10));
+        many = text("", 14, SOFT, medium);
+        addView(many, margin(new LayoutParams(-1, -2), 10));
 
         // A suggestion being logged. Photos and a note are optional extras to it.
         tagRow = new LinearLayout(c);
@@ -188,7 +196,9 @@ final class CaptureScreen extends LinearLayout {
         note.setTextColor(Color.WHITE);
         note.setHintTextColor(GREY);
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        note.setMaxLines(3);
+        note.setMinLines(2);
+        note.setMaxLines(4);
+        note.setGravity(Gravity.TOP | Gravity.START);
         note.setBackground(null);
         note.setPadding(dp(16), dp(13), dp(4), dp(13));
         note.addTextChangedListener(new TextWatcher() {
@@ -201,11 +211,10 @@ final class CaptureScreen extends LinearLayout {
             }
         });
         LinearLayout noteRow = new LinearLayout(c);
-        noteRow.setBackground(round(CARD, 12));
-        noteRow.setGravity(Gravity.CENTER_VERTICAL);
-        day = text("", 14, GREY, medium);
-        day.setGravity(Gravity.CENTER);
-        day.setPadding(dp(12), 0, dp(4), 0);
+        noteRow.setBackground(round(CARD, 14));
+        day = text("", 15, LINK, medium);
+        day.setGravity(Gravity.CENTER_VERTICAL);
+        day.setPadding(0, 0, dp(12), 0);
         day.setSingleLine();
         day.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
             CharSequence[] days = new CharSequence[7];
@@ -214,15 +223,25 @@ final class CaptureScreen extends LinearLayout {
                 @Override public void onClick(android.content.DialogInterface d, int which) { setDay(which); } }).show();
         } });
         setDay(0);
-        noteRow.addView(day, new LayoutParams(-2, dp(50)));
         noteRow.addView(note, new LayoutParams(0, -2, 1));
-        search = icon(R.drawable.ic_search, "Search the food list");
+        search = text("Search foods", 15, LINK, medium);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setPadding(dp(12), 0, 0, 0);
+        android.graphics.drawable.Drawable glass = c.getDrawable(R.drawable.ic_search).mutate();
+        glass.setTint(LINK);
+        glass.setBounds(0, 0, dp(20), dp(20));
+        search.setCompoundDrawablePadding(dp(6));
+        search.setCompoundDrawables(glass, null, null, null);
         search.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { find(""); } });
-        noteRow.addView(search, new LayoutParams(dp(50), dp(50)));
         ImageView mic = icon(R.drawable.ic_mic, "Dictate a note");
         mic.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { actions.dictate(); } });
         noteRow.addView(mic, new LayoutParams(dp(50), dp(50)));
         addView(noteRow, margin(new LayoutParams(-1, -2), 10));
+        meta = new LinearLayout(c);
+        meta.addView(day, new LayoutParams(-2, dp(44)));
+        meta.addView(new View(c), new LayoutParams(0, 1, 1));
+        meta.addView(search, new LayoutParams(-2, dp(44)));
+        addView(meta, margin(new LayoutParams(-1, dp(44)), 2));
 
         FrameLayout row = new FrameLayout(c);
         ImageView gallery = icon(R.drawable.ic_gallery, "Choose from gallery");
@@ -232,20 +251,22 @@ final class CaptureScreen extends LinearLayout {
         shutter = new View(c);
         shutter.setContentDescription("Take photo");
         GradientDrawable ring = round(Color.WHITE, 36);
-        ring.setStroke(dp(5), 0xFF6E6E73);
-        shutter.setBackground(ring);
+        ring.setStroke(dp(4), Color.BLACK);
+        android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {round(BLUE, 40), ring});
+        both.setLayerInset(1, dp(4), dp(4), dp(4), dp(4));
+        shutter.setBackground(both);
         shutter.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
             busy(1);
             blink.setAlpha(0.7f);
             blink.animate().alpha(0).setDuration(180).start();
             actions.shoot();
         } });
-        row.addView(shutter, new FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER));
+        row.addView(shutter, new FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER));
         log = text("Log it", 16, Color.WHITE, semi);
         log.setGravity(Gravity.CENTER);
         log.setPadding(dp(20), 0, dp(20), 0);
         log.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
-            if (!ai && tag == null) { find(""); return; }
+            if (!ai && tag == null && (ask || photos.isEmpty())) { find(""); return; }
             ArrayList<String> p = new ArrayList<String>(photos);
             String n = note.getText().toString().trim();
             boolean a = ask;
@@ -255,20 +276,22 @@ final class CaptureScreen extends LinearLayout {
             actions.log(p, n, a, t, d);
         } });
         row.addView(log, new FrameLayout.LayoutParams(-2, dp(48), Gravity.END | Gravity.CENTER_VERTICAL));
-        addView(row, margin(new LayoutParams(-1, dp(76)), 10));
+        addView(row, margin(new LayoutParams(-1, dp(76)), 4));
         setMode(false);
     }
 
     private TextView pill(String s, final boolean mode) {
         TextView t = text(s, 15, Color.WHITE, medium);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), 0, dp(16), 0);
+        t.setPadding(dp(14), 0, dp(14), 0);
         t.setSingleLine();
         t.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) { setMode(mode); } });
         return t;
     }
 
     boolean asking() { return ask; }
+    /** Nothing has been taken, typed or asked for. */
+    boolean idle() { return photos.isEmpty() && saving == 0 && tag == null && note.getText().toString().trim().isEmpty(); }
 
     /** How many days ago it was eaten. Today unless chosen. */
     private int ago;
@@ -281,7 +304,7 @@ final class CaptureScreen extends LinearLayout {
     }
     private void setDay(int n) {
         ago = n;
-        day.setText(dayName(n) + " \u25be");
+        day.setText("Eaten " + (n < 2 ? dayName(n).toLowerCase(java.util.Locale.ENGLISH) : dayName(n)) + " \u25be");
         day.setContentDescription("Day eaten, " + dayName(n));
     }
 
@@ -303,7 +326,7 @@ final class CaptureScreen extends LinearLayout {
         tick.run();
     }
 
-    /** Is there an AI service to read what's captured? Without one the button opens the food list. */
+    /** Is there an AI service to read what's captured? Without one, photos are saved for later and words alone open the food list. */
     void assist(boolean on) {
         if (ai == on) return;
         ai = on;
@@ -369,7 +392,7 @@ final class CaptureScreen extends LinearLayout {
         tag = t;
         had = thumbs.getChildCount();
         top.setVisibility(aside() ? GONE : VISIBLE);
-        search.setVisibility(aside() ? GONE : VISIBLE);
+        meta.setVisibility(aside() ? GONE : VISIBLE);
         tagHint = hint;
         tagButton = button;
         tagTitle.setText(title == null ? "" : title);
@@ -380,14 +403,14 @@ final class CaptureScreen extends LinearLayout {
 
     void setMode(boolean asking) {
         ask = asking;
-        if (ask && tag != null) { tag = null; tagRow.setVisibility(GONE); top.setVisibility(VISIBLE); search.setVisibility(VISIBLE); }
-        food.setBackground(round(ask ? CARD : 0xFF0075DA, 22));
-        fridge.setBackground(round(ask ? 0xFF0075DA : CARD, 22));
+        if (ask && tag != null) { tag = null; tagRow.setVisibility(GONE); top.setVisibility(VISIBLE); meta.setVisibility(VISIBLE); }
+        food.setBackground(round(ask ? 0 : 0xFF0075DA, 22));
+        fridge.setBackground(round(ask ? 0xFF0075DA : 0, 22));
         food.setSelected(!ask);
         fridge.setSelected(ask);
-        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : ai ? "How much? e.g. I ate 3 servings" : "What did you eat?");
+        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : "Brands, how much, how it was cooked");
+        many.setText(ask ? "Photos of your fridge or a menu both work." : "Take as many photos as you like. They all count as one meal.");
         day.setVisibility(ask || tag != null ? GONE : VISIBLE);
-        log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : "Find food");
         if (ask || tag != null) clearFound();
         refresh();
     }
@@ -421,7 +444,8 @@ final class CaptureScreen extends LinearLayout {
         final ImageView v = new ImageView(getContext());
         v.setImageBitmap(b);
         v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        v.setBackground(round(CARD, 8));
+        v.setBackground(round(CARD, 10));
+        v.setForeground(new CrossBadge());
         v.setClipToOutline(true);
         v.setContentDescription("Photo " + photos.size() + ". Tap to remove");
         v.setOnClickListener(new OnClickListener() { @Override public void onClick(View x) {
@@ -430,7 +454,7 @@ final class CaptureScreen extends LinearLayout {
             actions.removed(id);
             refresh();
         } });
-        LayoutParams p = new LayoutParams(dp(60), dp(60));
+        LayoutParams p = new LayoutParams(dp(64), dp(64));
         p.rightMargin = dp(8);
         thumbs.addView(v, p);
         refresh();
@@ -439,14 +463,33 @@ final class CaptureScreen extends LinearLayout {
 
     private void refresh() {
         if (log == null) return;
-        // Without an AI service the button opens the food list, so it always has somewhere to go.
+        log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : photos.isEmpty() ? "Find food" : "Save it");
+        // Without an AI service and photos the button opens the food list, so it always has somewhere to go.
         boolean ok = saving == 0 && ((!ai && !ask) || ask || tag != null || !photos.isEmpty() || note.getText().toString().trim().length() > 0);
         strip.setVisibility(photos.isEmpty() ? GONE : VISIBLE);
+        many.setVisibility(photos.isEmpty() && !aside() ? VISIBLE : GONE);
         log.setEnabled(ok);
         log.setTextColor(ok ? Color.WHITE : 0xFF6E6E73);
         log.setBackground(round(ok ? BLUE : CARD, 24));
         shutter.setEnabled(saving == 0);
         shutter.setAlpha(saving == 0 ? 1f : 0.5f);
+    }
+
+    /** The small cross on a photo that says a tap removes it. */
+    private final class CrossBadge extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        @Override public void draw(android.graphics.Canvas c) {
+            float r = dp(10), x = getBounds().right - r - dp(3), y = getBounds().top + r + dp(3), k = dp(3.5f);
+            p.setColor(0xB8000000);
+            c.drawCircle(x, y, r, p);
+            p.setColor(Color.WHITE);
+            p.setStrokeWidth(dp(1.6f));
+            c.drawLine(x - k, y - k, x + k, y + k, p);
+            c.drawLine(x + k, y - k, x - k, y + k, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }

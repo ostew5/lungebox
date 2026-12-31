@@ -5,7 +5,7 @@ function app(files={},ai=false){
   const F={...files},g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise},found=[],gone=[];g.window=g;
   g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>ai,api(){},takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto:p=>gone.push(p),export:(n,j)=>{g.out=j},assist(){},matches(){},used(){},setKey:()=>true,tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},compose(){},dictate(){},exportFile(){},restore(){},workout(){},locate(){},country:()=>'AU',crash:()=>null};
   g.NativeReminders={takeLogged:()=>'[]'};g.NativeHealth={name:()=>'',status:()=>'none',ask(){},read(){}};
-  vm.createContext(g);for(const f of['connector','foods','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','moves','workout','training','import','coach','xlsx','diary','sport','gym','place','next','data','pick'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
+  vm.createContext(g);for(const f of['connector','foods','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clip-match','moves','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','data','pick'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
   g.seen=o=>found.push(o);vm.runInContext("showFind=seen",g);
   return {F,g,found,gone,run:c=>vm.runInContext(c,g)};
 }
@@ -52,9 +52,9 @@ A.deepEqual(C.standing(612,{lo:1620,hi:1980}),{state:'togo',by:1008});A.deepEqua
  a.g.items=[P.foodItem(P.findFood('Banana'),P.findFood('Banana').portions[0])];a.run(`saveFoods(items,{k:'${T}',id:'${id}'})`);A.equal(day().meals[0].items.length,3);A.equal(day().meals.length,1);
  A.equal(a.run(`portionText(usualItem(findFood('White rice, cooked')))`),'150 g');A.equal(a.run(`searchMeals('banana').length`),1);A.equal(a.run(`searchMeals('I ate 4').length`),0);A.equal(a.run(`searchMeals('').length`),1);
  a.run('exportAll()');const b=app();b.g.t=a.g.out;b.run('restore(t)');A.deepEqual(JSON.parse(b.F[T]).meals[0].items.map(i=>i.source),['usda','manual','usda']);
- // with no AI, what's captured opens the list: no entry that is bound to fail, and photos kept only where they can be used
- const c=app();c.g.q=[{photos:['p'],note:'spaghetti bolognese',at:Date.now()}];c.run('onQueue()');
- A.deepEqual(c.run('allDays()').length,0);A.equal(c.found[0].q,'spaghetti bolognese');A.equal(c.found[0].photos.join(),'p');
+ // with no AI, words open the list: no entry that is bound to fail. A photo waits on an entry (see core.js), and one of the fridge isn't kept
+ const c=app();c.g.q=[{photos:[],note:'spaghetti bolognese',at:Date.now()}];c.run('onQueue()');
+ A.deepEqual(c.run('allDays()').length,0);A.equal(c.found[0].q,'spaghetti bolognese');
  c.g.q=[{photos:['x'],note:'',ask:true,at:Date.now()}];c.run('onQueue()');A.equal(c.found[1].ask,true);A.equal(c.gone.join(),'x');
  const d=app({},true);d.g.q=[{photos:[],note:'toast',at:Date.now()}];d.run('onQueue()');A.equal(d.found.length,0);A.equal(d.run('loadDay(today()).meals.length'),1);
  // preferences shape what is offered, and reach the requests as words

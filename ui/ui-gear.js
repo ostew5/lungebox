@@ -111,7 +111,7 @@ function EditGear({s: {id}}) {
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
   return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} whole=${{id: g.whole, take: () => snapWhole({id})}} save=${save} text="Save"/>
-    ${!g.type && !clipFor(g.name, g.equip) && ['w', 'b'].includes(g.kind) && (aiReady() || g.pose) && html`<button class="btn" onClick=${() => openSheet('move', {id})}>${g.pose && g.pose.spec ? 'Change its animation' : 'Make its animation'}</button>`}
+    ${ownMove(g) && !clipFor(g.name, g.equip) && ['w', 'b'].includes(g.kind) && (aiReady() || g.pose) && html`<button class="btn" onClick=${() => openSheet('move', {id})}>${g.pose && g.pose.spec ? 'Change its animation' : 'Make its animation'}</button>`}
     <${Sure} text="Remove from my exercises" act=${() => { removeGear(id); closeSheet(2); }}/><p class="hint">Workouts you logged on it stay.</p><//>`;
 }
 /** The two ways in. pick is called with the new name, when a list is waiting for it. */
