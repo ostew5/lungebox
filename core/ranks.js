@@ -7,6 +7,9 @@
      (Nuzzo et al. 2024, PMC10933212), which is close to the 1 + reps / 30 used here.
    - Bodyweight moves are ranked by reps against levels of their own, with any added weight counted. A pull-up never needs a plate to count.
 
+   - Machines are put right by what the strength model learns about each one (machineLearned), so a light one doesn't hand out a rank and a heavy one doesn't
+     hold you back. Until your other lifts have shown the difference, a machine's rank is marked as rough.
+
    Where the levels come from: tables of beginner, novice, intermediate, advanced and elite lifts for men and women (setforset.com and strengthlevel.com, read 2026-12).
    For bench, overhead press, squat and deadlift the steps between levels are nearly the same shape, so one set of steps is used for every weight.
    CHOICE: that single set for lifts with no table of their own, three steps inside each rank, and three months for "recent". */
@@ -63,17 +66,53 @@ function liftsIn(w, kit, sex) {
 }
 /** The best of several workouts' lifts. */
 const bestLifts = all => { const out = {}; for (const l of all) for (const ex in l) if (!out[ex] || l[ex].x > out[ex].x) out[ex] = l[ex]; return out; };
-/** {muscle: {p, lift, helps, rough}}. The best lift that mainly trains it sets the rank, free weights and bodyweight first as those weigh the same in
- *  every gym. With none, the best lift it helps in stands in. */
-function muscleRanks(list, now = Date.now()) {
-  const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * 86400000).map(w => liftsIn(w, kit, sex))));
+/* ---------- what each machine really feels like ----------
+   The strength model run once more, starting from the published levels ranks use, so "heavy" and "light" mean next to those. It uses each exercise's starting
+   muscles, not the learned ones: those are refitted from the whole history, and ranks you already had would move.
+   One machine alone can't be told apart from a strong or weak muscle. In simulated lifters the model's own doubt about a machine stays above 20% with no other lift
+   for the muscle, is about 16% with one, and 9 to 13% with a normal week. Putting machines right below 15% halved the error, from about 21% to 10%. */
+const FEELS = {sure: 0.15, seen: 3, move: 0.06}; // CHOICE. move: once settled, what a machine counts as only changes if the model's view of it shifts this much
+let feelMemo = {on: []};
+/** [{t, ex, f}], oldest first: from time t, what you lift on ex is e^f times what it would be on a typical one. Only what was known by then, so a rank earned stays earned. */
+function machineLearned() {
+  const on = [training.list, gear.list, body.days, sleepLog.nights, profile];
+  if (on.some((x, i) => x !== feelMemo.on[i])) {
+    const out = [], held = {}, p = person(), kit = Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, g])), all = modelSessions();
+    if (all.some(w => w.items.some(i => !isFree(kit[i.ex]) && kit[i.ex].kind === 'w'))) {
+      const typical = levelsFor({kind: 'w', name: ''}, p.sex), ex = modelExercises();
+      for (const n in ex) ex[n] = {...ex[n], base: Math.log(kit[n].kind === 'b' ? p.kg * bodyPart(kit[n]) : rankBase(kit[n], p.kg, p.sex))};
+      // Levels for bodyweight moves sit closer together than those for weights, so a set of one counts as the weight that would rank the same.
+      const even = (g, s) => { const own = p.kg * bodyPart(g), x = s.load * (1 + (s.reps + Math.min(3, s.rir || 0)) / 30) / own; return {...s, load: s.load * rankNeeds(rankAt(x, levelsFor(g, p.sex)), typical) / x}; };
+      const L = layout(ex, {}); let s = begin(L);
+      for (const w of all) {
+        s = ahead(L, s, w.t); session(L, s, w.day, w.items.map(i => (kit[i.ex].kind === 'b' ? {...i, sets: i.sets.map(x => even(kit[i.ex], x))} : i)));
+        for (const nm of Object.keys(s.seen)) {
+          const r = L.row[nm], g = kit[nm]; if (isFree(g) || g.kind !== 'w' || s.seen[nm] < FEELS.seen) continue;
+          const f = s.x[r.t] + s.x[r.i], v = s.P[r.t * L.n + r.t] + s.P[r.i * L.n + r.i] + 2 * s.P[r.t * L.n + r.i];
+          if (v <= FEELS.sure ** 2 && (held[nm] === undefined || Math.abs(f - held[nm]) > FEELS.move)) { held[nm] = f; out.push({t: w.t, ex: nm, f}); }
+        }
+      }
+    }
+    feelMemo = {on, list: out};
+  }
+  return feelMemo.list;
 }
-function ranksFrom(best) {
-  const lifts = Object.values(best), out = {};
+/** {name: f} as known at time t. */
+const feelAt = (t = Infinity) => { const o = {}; for (const c of machineLearned()) { if (c.t > t) break; o[c.ex] = c.f; } return o; };
+/** A lift with its machine put right. own is what a beginner would lift on this very machine, so everything worked out from it is in the machine's own numbers. */
+const putRight = (l, f) => (f === undefined ? l : {...l, feel: f, own: l.own * Math.exp(f), x: l.x / Math.exp(f), p: rankAt(l.x / Math.exp(f), l.levels)});
+
+/** {muscle: {p, lift, helps, rough}}. The best lift that mainly trains it sets the rank. Free weights, bodyweight and machines the model knows come
+ *  before a machine it doesn't. With none, the best lift it helps in stands in. */
+function muscleRanks(list, now = Date.now()) {
+  const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * 86400000).map(w => liftsIn(w, kit, sex))), feelAt());
+}
+function ranksFrom(best, feel) {
+  const lifts = Object.entries(best).map(([ex, l]) => putRight(l, feel[ex])), known = l => isFree(l.g) || l.feel !== undefined, out = {};
   for (const m of GROUPS) {
-    const main = lifts.filter(l => byShare(l.g.start)[0][0] === m), free = main.filter(l => isFree(l.g)), helps = lifts.filter(l => (l.g.start[m] || 0) >= 0.12);
+    const main = lifts.filter(l => byShare(l.g.start)[0][0] === m), free = main.filter(known), helps = lifts.filter(l => (l.g.start[m] || 0) >= 0.12);
     const pool = free.length ? free : main.length ? main : helps; if (!pool.length) continue;
-    const lift = pool.reduce((a, b) => (b.p > a.p ? b : a)); out[m] = {p: lift.p, lift, helps: !main.length, rough: !isFree(lift.g)};
+    const lift = pool.reduce((a, b) => (b.p > a.p ? b : a)); out[m] = {p: lift.p, lift, helps: !main.length, rough: !known(lift)};
   }
   return out;
 }
@@ -91,7 +130,7 @@ const activeAsDone = () => (active ? {id: active.id, start: active.start, end: D
 let rankMemo = {on: []};
 /** Ranks from saved workouts, and with the one in progress. Worked out again only when something changes. */
 function ranksNow() {
-  const on = [training.list, gear.list, body.days, profile, active];
+  const on = [training.list, gear.list, body.days, sleepLog.nights, profile, active];
   if (on.some((x, i) => x !== rankMemo.on[i])) { const list = tracked().filter(w => !active || w.id !== active.editing); rankMemo = {on, saved: muscleRanks(list), live: active && !active.editing ? muscleRanks([...list, activeAsDone()]) : null}; }
   return rankMemo;
 }
@@ -100,14 +139,14 @@ const averageRank = ranks => { const p = GROUPS.filter(m => ranks[m]).map(m => r
 /** The highest your average has been after any workout. Worked out from the workouts themselves, so it never drops with time or a break, comes back with a
  *  backup, and puts itself right if a mistyped set is fixed. */
 function highestRank(list) {
-  const kit = {}, sex = (profile || {}).sex, all = [...list].sort((a, b) => a.start - b.start), lifts = all.map(w => liftsIn(w, kit, sex)); let from = 0, top = null;
-  all.forEach((w, i) => { while (all[from].start <= w.start - RANK_DAYS * 86400000) from++; const p = averageRank(ranksFrom(bestLifts(lifts.slice(from, i + 1)))); if (p !== null && (top === null || p > top)) top = p; });
+  const kit = {}, sex = (profile || {}).sex, all = [...list].sort((a, b) => a.start - b.start), lifts = all.map(w => liftsIn(w, kit, sex)); let from = 0, top = null, c = 0; const changes = machineLearned(), feel = {};
+  all.forEach((w, i) => { while (all[from].start <= w.start - RANK_DAYS * 86400000) from++; while (c < changes.length && changes[c].t <= w.start) feel[changes[c].ex] = changes[c++].f; const p = averageRank(ranksFrom(bestLifts(lifts.slice(from, i + 1)), feel)); if (p !== null && (top === null || p > top)) top = p; });
   return top;
 }
 let overallMemo = {on: []};
 /** Your overall rank, 0 (Iron) to 5 (Diamond), from saved workouts. Null until half the muscle groups have a rank. The app icon's plates show it. */
 function overallRank() {
-  const on = [training.list, gear.list, body.days, profile, active && active.editing];
+  const on = [training.list, gear.list, body.days, sleepLog.nights, profile, active && active.editing];
   if (on.some((x, i) => x !== overallMemo.on[i])) { const top = highestRank(tracked().filter(w => !active || w.id !== active.editing)); overallMemo = {on, rank: top === null ? null : Math.min(5, Math.floor(top + 1e-9))}; }
   return overallMemo.rank;
 }

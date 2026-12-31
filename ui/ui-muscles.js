@@ -27,7 +27,7 @@ function MuscleView({first, start}) {
   const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : ranks[m] ? ranks[m].p : -1; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
   const order = [...GROUPS].sort((a, b) => rank(b) - rank(a)), none = m => (view === 'rank' ? !ranks[m] : by[m].days === null), idle = order.filter(none), shown = all ? order : order.filter(m => !none(m)), mean = ranked.length ? ranked.reduce((t, m) => t + ranks[m].p, 0) / ranked.length : 0;
   return html`<${Seg} name="Show" items=${MUSCLE_VIEWS} on=${view} pick=${setView}/>
-    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${plural(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${level} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, flat) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${flat ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
+    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${plural(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${view === 'rank' ? null : on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${level} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, flat) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${flat ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
       <p class="hint">${view === 'sets' ? 'Sets in the last 7 days, not counting warm-ups. Helping muscles count as half. Around 10 or more a week is a good aim for growth.' : view === 'last' ? 'When each muscle last did a working set, as a main or helping muscle.' : html`Set by your best set for each muscle in the last 3 months, for your weight and sex. <button class="blue rkhow" onClick=${() => openSheet('ranks')}>How ranks work</button>`}</p></div>
     ${on ? html`<div class="h2row"><h2>${on}</h2><button class="blue tb" onClick=${() => setOn(null)}>All muscles</button></div>
       ${MUSCLE_MEANS[on] && html`<p class="grey" style="margin-bottom:10px">${MUSCLE_MEANS[on]}</p>`}
@@ -42,6 +42,8 @@ const Muscles = ({s}) => html`<${Sheet} title="Muscles"><${MuscleView} first=${s
 /** A rank and its step as a level. The rank figure reads its material from this (RANK_CAST in looks.js). */
 const rankLevel = p => (stepAt(p) + 0.5) / 18;
 const liftSaid = l => setText(l.s, l.g.kind, false, false, eachHand(l.g.name));
+/** How the machine behind a rank feels, and what that set counts as. */
+const feelSaid = l => { const by = Math.round((Math.exp(l.feel) - 1) * 100), as = l.s.kg / Math.exp(l.feel); return Math.abs(by) < 3 ? 'Going by your other lifts, this machine feels about normal.' : `Going by your other lifts, this machine feels ${by > 0 ? 'light' : 'heavy'}, so ${kgText(l.s.kg)} on it counts as about ${kgText(Math.round(as))}.`; };
 /** A muscle's rank: what set it, and what gets the next step. */
 function RankCard({r}) {
   if (!r) return html`<div class="card rkcard"><p class="grey">No rank yet. One working set with a weight, or of a bodyweight move, gives it one.</p></div>`;
@@ -49,7 +51,7 @@ function RankCard({r}) {
   return html`<div class="card rkcard"><div class="rkhead"><span><b>${rankName(r.p)}</b><small>${name}, ${liftSaid(l)}${r.helps ? '. It only helps in this lift' : ''}</small></span></div>
     ${nx && html`<div class="rkbar" role="img" aria-label=${`${Math.round(part * 100)}% of the way to ${nx.to}`}><i style=${`width:${Math.max(3, part * 100)}%`}/></div>
     <p><b class="sb">${nx.to}</b> at ${l.g.kind === 'b' ? `${nx.reps} reps${l.s.kg ? ` with ${kgText(l.s.kg)}` : ''}` : `${kgText(nx.kg)} × ${l.s.reps}`}${l.g.kind !== 'b' && nx.reps ? ` or ${kgText(l.s.kg)} × ${nx.reps}` : ''}</p>`}
-    ${r.rough && html`<p class="hint">A rough rank. The same number feels different on every machine, so a free weight or bodyweight lift takes over once you log one.</p>`}</div>`;
+    ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}</div>`;
 }
 const upLine = ups => `${andList(ups.map(u => u.m))} ${ups.length > 1 ? 'are' : 'is'} now ${[...new Set(ups.map(u => rankName(u.to)))].join(' and ')}`;
 /** The six materials, on your own figure. One hidden canvas draws them all. */
@@ -69,7 +71,7 @@ function RankPics() {
 function RanksHow() {
   return html`<${Sheet} title="How ranks work"><p class="lead" style="margin-top:4px">A rank compares your best recent set with published levels for someone of your weight and sex.</p>
     <${RankPics}/>
-    <h2>What counts</h2><div class="card cues"><p><b>Light weight, high reps</b> Every rep counts, up to 30. A lateral raise of 8 kg × 22 counts about the same as 11 kg × 8.</p><p><b>Bodyweight</b> Pull-ups, dips and push-ups have their own levels, in reps. Added weight counts on top.</p><p><b>Each muscle</b> Your best lift for it sets the rank. Free weights and bodyweight come first, as machines differ between gyms.</p><p><b>Going down</b> A bad day never lowers a rank. It only slips if you haven't matched it in 3 months.</p></div>
+    <h2>What counts</h2><div class="card cues"><p><b>Light weight, high reps</b> Every rep counts, up to 30. A lateral raise of 8 kg × 22 counts about the same as 11 kg × 8.</p><p><b>Bodyweight</b> Pull-ups, dips and push-ups have their own levels, in reps. Added weight counts on top.</p><p><b>Each muscle</b> Your best lift for it sets the rank. </p><p><b>Machines</b> Some feel heavy, some light. The app works out which from your other lifts, so a light machine doesn't hand you a rank and a heavy one doesn't hold you back. Until it's sure, the rank is marked rough.</p><p><b>Going down</b> A bad day never lowers a rank. It only slips if you haven't matched it in 3 months.</p></div>
     <p class="hint">Three steps in each rank. Nobody else's numbers change yours.</p><//>`;
 }
 
