@@ -19,10 +19,12 @@ async function tx(store, mode, fn) {
   return new Promise((ok, no) => { t.oncomplete = () => ok(req && req.result); t.onerror = t.onabort = () => no(t.error || new Error('Storage failed')); });
 }
 const mem = {}, have = new Set();   // app.js reads synchronously, so days are held here and written through
+let wiped = false;   // deleting everything, so nothing more is saved
 let booted = false, tab = 'camera', page = 'train';   // page is where closing the camera goes back to
 const roomy = matchMedia('(min-width:1000px) and (min-height:481px)');   // a laptop keeps the tabs down its side
 const peers = 'BroadcastChannel' in window ? new BroadcastChannel('servings') : null;
 if (peers) peers.onmessage = e => {  // the same diary open in another tab changed something
+  if (e.data.wiped) { wiped = true; return location.replace(location.pathname); }
   const {name, json} = e.data;
   mem[name] = json;
   if (booted) onStored(name, json);
@@ -334,6 +336,7 @@ window.Native = {
   web: true,
   read: n => (n in mem ? mem[n] : null),
   write: (n, json) => {
+    if (wiped) return false;
     mem[n] = json;
     tx('data', 'readwrite', s => s.put(json, n)).catch(() => toast("Couldn't save. This browser may be out of storage."));
     if (peers) peers.postMessage({name: n, json});
@@ -370,6 +373,15 @@ window.Native = {
     if (left > 0) restTimer = setTimeout(() => { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); new Audio('latch.mp3').play().catch(() => {}); if (document.hidden) return; toast(w.next.length ? `Rest over. Next: ${w.next[0].exercise}` : 'Rest over'); }, left);
   },
   crash: () => localStorage.getItem('servings.crash'),
+  wipe: async () => {
+    wiped = true; if (peers) peers.postMessage({wiped: true}); stopCamera();
+    try {
+      await Promise.all(['data', 'photos', 'vault'].map(s => tx(s, 'readwrite', x => x.clear())));
+      const kept = await stillStore(); if (kept) await new Promise(ok => { const t = kept.transaction('p', 'readwrite'); t.objectStore('p').clear(); t.oncomplete = t.onerror = t.onabort = ok; });
+      Object.keys(localStorage).filter(k => k.startsWith('servings.')).forEach(k => localStorage.removeItem(k));
+    } catch (e) { return toast("Couldn't delete everything. Clear this site's data in your browser's settings instead"); }
+    location.replace(location.pathname);
+  },
   export: (name, json) => { saveFile(name, new Blob([json], {type: 'application/json'})); toast(`Saved ${name} to your downloads`); },
   exportFile: (name, type, data) => { saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})); toast(`Saved ${name} to your downloads`); },
   restore: () => $('fjson').click(),
