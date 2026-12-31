@@ -198,11 +198,11 @@ function Figure({spec, name, bg = CARD}) {
   if (broken) return null;
   return html`<div class="figure"><canvas ref=${at} tabindex="0" role="img" aria-label=${`A figure doing ${name}. Drag to turn it.`}/><button class="round" aria-label=${play ? 'Pause' : 'Play'} onClick=${() => { if (run.current) run.current.s.play = !play; setPlay(!play); }}><${Icon} n=${play ? 'pause' : 'play'} s=${20}/></button></div>`;
 }
-/** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available.
+/** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available, and foot is told so.
  *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
 function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room}) {
   const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
-  if (broken) return html`<div class="guy">${fallback}${foot && foot(null)}</div>`;
+  if (broken) return html`<div class="guy">${fallback}${foot && foot(null, true)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }
 

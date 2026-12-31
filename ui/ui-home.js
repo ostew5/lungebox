@@ -176,35 +176,77 @@ function Later({high, children}) {
 const MORE = [TrainMore, EatMore, SleepMore];
 function Home() {
   const n = PAGES.findIndex(p => p[0] === pageOf(ui.tab)), root = useRef(null), sw = useRef({}), move = useRef({pos: n, x: null}), tops = [TrainTop({swipes: sw.current, on: n === 0}), EatTop(), SleepTop()], More = MORE[n], day = new Date().toLocaleDateString(undefined, {weekday: 'long'});
-  const slide = (s, r) => { const far = Math.min(1, Math.abs(r)); s.style.transform = r ? `translateX(${(r * root.current.clientWidth * 0.4).toFixed(1)}px)` : ''; s.style.opacity = Math.max(0, 1 - far * 1.8).toFixed(3); s.style.visibility = far > 0.55 ? 'hidden' : 'visible'; };
-  /** Puts everything where it belongs for a spot between the pages. 0 is Train, 1 Eat, 2 Sleep. */
-  const place = (pos, glide) => {
-    const el = root.current, m = move.current; if (!el) return; m.pos = pos;
-    const W = el.clientWidth, at = m.page, fade = Math.min(1, window.scrollY / 90); el.classList.toggle('glide', !!glide); el.classList.toggle('far', window.scrollY > 40);
+  // A page you've been to stays built, so coming back is quick. While it's hidden it's left exactly as it was: the same piece of html means nothing to redo.
+  const lows = useRef([null, null, null]); lows.current[n] = html`<${More}/>`;
+  /** How everything looks for a spot between the pages: [element, transform, opacity, how far it is from being shown]. 0 is Train, 1 Eat, 2 Sleep. */
+  const looks = pos => {
+    const el = root.current, W = el.clientWidth, at = move.current.page, fade = Math.min(1, window.scrollY / 90), out = [];
     el.querySelectorAll('.hero').forEach((h, k) => {
-      const r = k - pos, a = Math.max(-1.7, Math.min(1.7, r)) * 1.05, x = Math.sin(a), near = Math.max(0, (Math.cos(a) - 0.2) / 0.8), o = Math.abs(r) > 1.6 ? 0 : (0.14 + 0.86 * Math.pow(near, 1.6)) * (k === at ? 1 : 1 - fade);
-      h.style.transform = Math.abs(r) < 0.002 ? '' : `perspective(900px) translateX(${(x * W * 0.76).toFixed(1)}px) rotateY(${(x * -52).toFixed(1)}deg) scale(${(0.5 + 0.5 * near).toFixed(3)})`; h.style.opacity = o.toFixed(3); h.style.zIndex = Math.round(near * 10);
+      const r = k - pos, a = Math.max(-1.49, Math.min(1.49, r)) * 1.05, x = Math.sin(a), near = Math.max(0, (Math.cos(a) - 0.2) / 0.8), o = Math.abs(r) > 1.6 ? 0 : (0.14 + 0.86 * Math.pow(near, 1.6)) * (k === at ? 1 : 1 - fade);
+      out.push([h, `perspective(900px) translateX(${(x * W * 0.76).toFixed(1)}px) rotateY(${(x * -52).toFixed(1)}deg) scale(${(0.5 + 0.5 * near).toFixed(3)})`, o, r, Math.round(near * 10)]);
     });
+    const slide = (x, r) => out.push([x, `translateX(${(r * W * 0.4).toFixed(1)}px)`, Math.max(0, 1 - Math.min(1, Math.abs(r)) * 1.8), r]);
     el.querySelectorAll('.pg').forEach((p, k) => p.querySelectorAll('.layer').forEach(l => slide(l, k - pos))); slide(el.querySelector('.below'), at - pos);
-    el.querySelector('.thumb').style.transform = `translateX(${(Math.max(-0.15, Math.min(2.15, pos)) * 100).toFixed(1)}%)`;
+    out.push([el.querySelector('.thumb'), `translateX(${(Math.max(-0.15, Math.min(2.15, pos)) * 100).toFixed(1)}%)`, 1, null]);
+    return out;
   };
-  useLayoutEffect(() => { const m = move.current, was = m.page, from = m.left === undefined ? m.pos : m.left; m.page = n; m.left = undefined; if (m.x !== null) return;
-    const turned = was !== undefined && was !== n, low = root.current.querySelector('.below');
-    // What's under the first screen is new, so it starts where that page was, on the side it comes from, and slides in with the rest.
-    if (turned) { low.style.transition = 'none'; slide(low, n - from); low.offsetWidth; low.style.transition = ''; }
-    place(n, turned); }, [n]);
+  const place = pos => {
+    const el = root.current; if (!el) return; move.current.pos = pos; el.classList.toggle('far', window.scrollY > 40);
+    for (const [x, t, o, r, z] of looks(pos)) { x.style.transform = r !== null && Math.abs(r) < 0.002 ? '' : t; if (r === null) continue; x.style.opacity = o.toFixed(3); if (z !== undefined) x.style.zIndex = z; else x.style.visibility = Math.abs(r) > 0.55 ? 'hidden' : 'visible'; }
+  };
+  /* Letting go: everything carries on from where the finger left it, at the speed it was going, and settles without passing the page (a critically
+     damped spring). The whole way there is worked out first and handed to the browser, which plays it even while the next page is being built. */
+  const SPRING = 13, clockNow = () => document.timeline.currentTime;
+  const springAt = ({from, to, v}, t) => { const a = from - to, b = v + SPRING * a; return to + (a + b * t) * Math.exp(-SPRING * t); };
+  const halt = () => { const m = move.current, r = m.run; if (!r) return m.pos; m.run = null; r.list.forEach(a => a.cancel()); return springAt(r, Math.min(r.secs, (clockNow() - r.t0) / 1000)); };
+  /** to: the page to settle on. v: pages a second. only: just these elements, from `from`. */
+  const settle = (to, v = 0) => {
+    const m = move.current, from = halt(), a = to - from; m.pos = to;
+    if (calmly.matches || Math.abs(a) < 0.002) { place(to); return null; }
+    // never so fast that it would run past the page, and never away from it
+    const way = Math.sign(a), run = {from, to, v: way * Math.max(0, Math.min(SPRING * Math.abs(a), way * v)), t0: clockNow(), list: []}; let secs = 0.05; while (Math.abs(springAt(run, secs) - to) > 0.002 && secs < 0.9) secs += 0.016; run.secs = secs;
+    const steps = Math.ceil(secs / 0.016), films = Array.from({length: steps + 1}, (_, i) => looks(i === steps ? to : springAt(run, secs * i / steps)));
+    place(to);
+    films[0].forEach(([x, , , r], k) => { if (x.classList.contains('below') && m.page !== to) return; if (r !== null) x.style.visibility = 'visible'; run.list.push(x.animate(films.map(f => ({transform: f[k][1], opacity: f[k][2]})), {duration: secs * 1000, easing: 'linear'})); });
+    m.run = run; run.list[0].onfinish = () => { if (m.run === run) { m.run = null; place(m.pos); } };
+    return run;
+  };
+  /** The part under the first screen slides in once its page is there, or out while the old one still is. */
+  const lower = (r0, r1, secs) => { const x = root.current.querySelector('.below'), at = r => ({transform: `translateX(${(r * root.current.clientWidth * 0.4).toFixed(1)}px)`, opacity: Math.max(0, 1 - Math.min(1, Math.abs(r)) * 1.8)}), run = {from: r0, to: r1, v: 0}, steps = 20; x.style.visibility = 'visible'; const a = x.animate(Array.from({length: steps + 1}, (_, i) => at(r1 ? r0 + (r1 - r0) * i / steps : i === steps ? 0 : springAt(run, secs * i / steps))), {duration: secs * 1000, easing: 'linear', fill: r1 ? 'forwards' : 'none'}); if (move.current.run) move.current.run.list.push(a); return a; };
+  useLayoutEffect(() => { const m = move.current, was = m.page; m.page = n; m.due = null; if (m.x !== null) { place(m.pos); return; }
+    if (was === undefined) return place(n);
+    if (was === n) return;
+    // Swiped here: the top is already on its way. Tapped: it all starts now.
+    if (!m.run || m.run.to !== n) settle(n);
+    if (!m.run || calmly.matches) return;
+    root.current.querySelector('.below').getAnimations().forEach(a => a.cancel()); const left = n - springAt(m.run, (clockNow() - m.run.t0) / 1000); lower(Math.sign(n - was) * Math.max(0.3, Math.min(0.55, Math.abs(left))), 0, 0.42);
+  }, [n]);
   // The numbers at the body's feet sit just above whatever the bottom of the page is saying.
   useLayoutEffect(() => { root.current.style.setProperty('--act', `${root.current.querySelector('.p0 .act').offsetHeight + 10}px`); });
-  useEffect(() => { const f = () => { if (move.current.x === null) place(move.current.pos, false); }; f(); window.addEventListener('scroll', f, {passive: true}); window.addEventListener('resize', f); return () => { window.removeEventListener('scroll', f); window.removeEventListener('resize', f); }; }, []);
-  const leave = (to, m) => { m.x = null; if (to === n) place(n, true); else { m.left = m.pos; m.pos = to; go({tab: PAGES[to][0]}); } };
+  useEffect(() => { const f = () => { const m = move.current; if (m.x === null && !m.run) place(m.pos); }; f(); window.addEventListener('scroll', f, {passive: true}); window.addEventListener('resize', f); return () => { window.removeEventListener('scroll', f); window.removeEventListener('resize', f); }; }, []);
+  const turnTo = to => { const m = move.current; if (m.due !== to) return; m.due = null; go({tab: PAGES[to][0]}); };
+  const leave = (to, v) => {
+    const m = move.current; m.x = null; const was = m.pos, run = settle(to, v); if (to === n) { m.due = null; return; }
+    m.due = to; if (!run) return turnTo(to);
+    // The next page is built after its slide has begun and the old lower part has faded, so building it can't hold the slide up.
+    const r = Math.abs(n - was); if (r >= 0.5) run.list[0].ready.then(() => turnTo(to), () => turnTo(to)); else { const a = lower(n - was, Math.sign(n - to) * 0.56, Math.max(0.04, (0.56 - r) / Math.max(3, Math.abs(run.v)))); a.finished.then(() => turnTo(to), () => turnTo(to)); }
+  };
+  /** Speed in pixels a second over the last part of the swipe, so a finger that slows as it lifts still counts as moving. */
+  const speed = (m, now, ms = 120) => { const l = m.pts.filter(p => now - p[0] <= ms); return l.length < 2 ? 0 : (l[l.length - 1][1] - l[0][1]) / Math.max(16, now - l[0][0]) * 1000; };
   // Anything that scrolls or drags sideways itself keeps its own drags.
-  const down = e => { const m = move.current; m.moved = false; m.x = null; if (e.button || sheetOpen() || e.target.closest('.swipe,.scrollx,.dock,input,textarea,select,.guy canvas:not(.hero canvas)')) return; m.x = m.x0 = e.clientX; m.y0 = e.clientY; m.from = n; m.t = Date.now(); };
-  const drag = e => { const m = move.current; if (m.x === null || m.x === undefined || sw.current.held) return; const d = e.clientX - m.x0; if (!m.moved) { if (Math.abs(d) < 10 || Math.abs(d) < Math.abs(e.clientY - m.y0)) return; m.moved = true; try { root.current.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } } m.x = e.clientX; let q = m.from - d / (root.current.clientWidth * 0.67); if (q < 0) q *= 0.25; if (q > 2) q = 2 + (q - 2) * 0.25; place(Math.max(m.from - 1, Math.min(m.from + 1, q)), false); };
-  const up = e => { const m = move.current; if (m.x === null || m.x === undefined) return; const d = e.clientX - m.x0; if (!m.moved || e.type === 'pointercancel') { m.x = null; if (m.moved) place(n, true); return; } const quick = Math.abs(d) > 40 && Date.now() - m.t < 350; leave(Math.max(0, Math.min(2, quick || Math.abs(d) > root.current.clientWidth * 0.23 ? n - Math.sign(d) : n)), m); setTimeout(() => { m.moved = false; }, 60); };
+  const down = e => { const m = move.current; m.moved = false; if (e.button || sheetOpen() || e.target.closest('.swipe,.scrollx,.dock,input,textarea,select,.guy canvas:not(.hero canvas)')) { m.x = null; return; }
+    // A finger that lands while it's still moving takes hold of it there.
+    const due = m.due; m.start = m.run ? halt() : m.pos; m.from = due ?? n; m.x = m.x0 = e.clientX; m.y0 = e.clientY; m.pts = [[clockNow(), e.clientX]]; m.far = 0; place(m.start); if (due !== null && due !== undefined) turnTo(due); };
+  const drag = e => { const m = move.current; if (m.x === null || m.x === undefined || sw.current.held) return; const d = e.clientX - m.x0; if (!m.moved) { if (Math.abs(d) < 10 || Math.abs(d) < Math.abs(e.clientY - m.y0)) return; m.moved = true; try { root.current.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } } m.x = e.clientX; m.pts.push([clockNow(), e.clientX]); if (Math.abs(d) > Math.abs(m.far)) m.far = d; let q = m.start - d / (root.current.clientWidth * 0.67); if (q < 0) q *= 0.25; if (q > 2) q = 2 + (q - 2) * 0.25; place(Math.max(m.from - 1, Math.min(m.from + 1, q))); };
+  const up = e => { const m = move.current; if (m.x === null || m.x === undefined) return; const d = m.x - m.x0, W = root.current.clientWidth; if (!m.moved || e.type === 'pointercancel') { m.x = null; settle(n); return; }
+    const v = speed(m, clockNow()), way = Math.sign(d);
+    // Dragged back, or heading back, means no. Otherwise a fifth of the screen is enough, or a short quick flick.
+    const back = Math.abs(m.far) - Math.abs(d) > Math.max(24, 0.3 * Math.abs(m.far)) || v * way < -150 || Math.sign(m.far) !== way, quick = Math.max(...m.pts.map(p => Math.abs(speed({pts: m.pts.filter(q => q[0] <= p[0])}, p[0], 80)))) > 350;
+    leave(Math.max(0, Math.min(2, !back && (Math.abs(d) > W * 0.2 || (quick && Math.abs(d) > 30)) ? n - way : n)), -v / (W * 0.67)); setTimeout(() => { m.moved = false; }, 60); };
   const guard = e => { if (move.current.moved) { e.preventDefault(); e.stopPropagation(); move.current.moved = false; } };
   return html`<main class="home" ref=${root} data-page=${PAGES[n][0]} onPointerDown=${down} onPointerMove=${drag} onPointerUp=${up} onPointerCancel=${up} onClickCapture=${guard}>
     <header><h1><span class="day">${day}</span><span class="pname" aria-hidden="true">${PAGES[n][1]}</span></h1><button class="round spark" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round me" aria-label="You and settings" onClick=${() => openSheet('settings')}>${homeFace.url ? html`<img src=${homeFace.url} alt="" onError=${() => { homeFace.url = ''; redraw(); }}/>` : html`<${Icon} n="person"/>`}</button></header>
     <section class="first">${tops.map((t, k) => html`<div class=${`pg p${k}`} key=${k} aria-hidden=${k === n ? undefined : 'true'} inert=${k !== n}><div class="layer">${t.head}${t.over}</div><div class="hero">${t.hero}</div><div class="layer act">${t.act}</div></div>`)}</section>
-    <section class="below"><${More} key=${n}/></section>
+    <section class="below">${lows.current.map((v, k) => v && html`<div key=${k} hidden=${k !== n}>${v}</div>`)}</section>
     <div class="dock"><nav class="pill3" aria-label="Pages"><i class="thumb"/>${PAGES.map(([id, name, icon], k) => html`<button key=${id} aria-current=${k === n ? 'page' : undefined} onClick=${() => (k === n ? window.scrollTo({top: 0, behavior: 'smooth'}) : homeTo(id))}><${Icon} n=${icon} s=${22}/>${name}${k !== n && noticesFor(id).some(x => x.dot) && html`<u role="img" aria-label="Something to check"/>`}</button>`)}</nav><button class="logf" onClick=${logFood}><${Icon} n="camera" s=${22}/>Log food</button></div></main>`;
 }
