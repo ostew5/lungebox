@@ -42,7 +42,8 @@ def main(src,bodies,who,out,fat=None):
             mine=[i for i in range(N) if holds[i]&own[s] and holds[i]<=on[s] and not trunk(s,i)];cloud=np.concatenate([X[i] for i in mine]+[bv[q] for q in range(len(BN)) if G[q] in own[s]]);skin=patch(rays(P,F,A,C,f2,.17),lo,hi)*tall
             bone=patch(shell(np.concatenate([bv[q] for q in range(len(BN)) if G[q] in own[s]]),U,V,front,.08,False),0,1);flesh=patch(shell(cloud,U,V,front,.13),lo,hi);f=(FAT[who][s] if fat is None else float(fat))/1e3
             a_=np.linspace(0,2*np.pi,NA,endpoint=False);girth=lambda R:(lambda q:np.linalg.norm(q-np.roll(q,-1,1),axis=2).sum(1)*100)(np.stack([R*np.cos(a_),R*np.sin(a_)],2))
-            S=np.clip((girth(skin)-2*np.pi*f*100-girth(bone))/np.maximum(girth(flesh)-girth(bone),1),.85,2.1);S=np.tile(gaussian_filter1d(S,2.,mode='nearest')[:,None],(1,NA))   # the same all the way round: following the surface side by side starved some muscles to feed others
+            S=np.clip((girth(skin)-2*np.pi*f*100-girth(bone))/np.maximum(girth(flesh)-girth(bone),1),.85,2.1);S=np.tile(gaussian_filter1d(S,2.,mode='nearest')[:,None],(1,NA))   # nearly the same all the way round: following the surface side by side starved some muscles to feed others
+            if s=='thigh': side=patch(np.clip((skin-f-bone)/np.maximum(flesh-bone,.008),.5,2.5),lo,hi);S=S*np.clip((side/side.mean(1,keepdims=True))**.35,.85,1.12)   # but the thigh leans on it, or its outer side swells well past the person's
             k=slice(2,NT,4);go or print(s,len(mine),'muscles; girth at',(np.linspace(0,1,NT)[k]*100).round().astype(int).tolist(),'% person',girth(skin)[k].round(1).tolist(),'muscle was',girth(flesh)[k].round(1).tolist(),'scale',S.mean(1)[k].round(2).tolist())
             for i in range(N):
                 if not (holds[i]&own[s]) or trunk(s,i): continue

@@ -166,3 +166,11 @@ is held only to the far side of the radius. The gluteus maximus was held by 22 a
 and ends it in the band down the outside of the thigh (`leg-set-3.npz`). The full leg has not been rerun with it.
 
 The leg to 90 degrees takes 2,776 s on the RTX 4070, down from 5,484 s.
+
+Back: all 17 muscles reach 45 degrees in 993 s. The belly's wall folded in to the spine, since nothing is modelled inside it; each of its layers is now pressed towards a smooth curve between ribs and pelvis
+(`GUTS`, a guess). Tried on two layers only.
+
+Bodies: `size.py` gives a set other bone lengths and widths, by name or from the app's figures; `build.py` then sets limb girths. John, Jane, five random bodies of 1.50 to 1.86 m and seven more (one with
+textbook lengths, six with odd ones such as a long thigh and short trunk) come out with no folded pieces after `size.py`; after `build.py` Jane's tibialis anterior still has one crushed to 12%.
+Our skeleton's thigh (37 cm) is short for its shin (48 cm). On John and Jane the elbow bent to 90 with the arm raised to 60 settles, but the medial triceps is crushed to 4% in its worst spot.
+On John the outer thigh still stands out 2 to 3 cm past his skin. Trunk muscles are not fitted.

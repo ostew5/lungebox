@@ -11,6 +11,7 @@ from shoulder import pose,REST
 SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
+GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
 def group(b):
     """Which moving piece a bone belongs to: 0 upper arm, 1 forearm, 2 shoulder blade, 3 collarbone, 4 trunk and head, 5 thigh, 6 shin and kneecap, 7 foot, 8 hand, 9 top of the heel's tendon."""
     if b in ('right femur',): return 5
@@ -96,7 +97,7 @@ class Body(Whole):
     still,cgtol,look_in=(5e-5,5e-4),.1,10   # stop once nothing moves: polishing the leftover force further took most of the time and moved muscles by hundredths of a millimetre
     reach,near=.05,.015   # muscles further apart than this at rest never touch; near is for two that both stay with the chest, spine, head or legs
     def __init__(s,z,want,B,dev=None,back=False,palm=False):
-        names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=np.array([split(str(b),back,palm) for b in z['bones']]);s.back=back;s.palm=palm;s.joints(z,grp);near=s.nearest(z,grp) if back else None;s.ms=ms=[muscle(z,i,grp,near,back or palm) for i in ks];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
+        names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=np.array([split(str(b),back,palm) for b in z['bones']]);s.back=back;s.palm=palm;s.joints(z,grp);near=s.nearest(z,grp) if back else None;s.ms=ms=[muscle(z,i,grp,near,back or palm) for i in ks];s.wall=[any(q in n for q in ('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis')) for n in s.names];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
         for m in ms: m.sl=__import__('scipy.sparse.linalg',fromlist=['x'])
         m=types.SimpleNamespace(N=at[-1],M=sum(q.M for q in ms),T=np.concatenate([q.T+o for q,o in zip(ms,at)]),S0=np.concatenate([np.full(q.M,q.S0) for q in ms]),SL=np.concatenate([np.full(q.M,q.SL) for q in ms]),**{k:cat(k) for k in ('X','g','vol','a','ten','mu','Vn','kc','fix','bone')},off=np.zeros(at[-1]),KAP=KAP,SIG=SIG,ET=ET,HAX=HAX,R=.001)
         s.at0=at;s.nm=len(ms);s.who=np.concatenate([np.full(q.N,i) for i,q in enumerate(ms)]);s.loc=np.arange(m.N)-at[s.who];Batch.__init__(s,m,B,None,dev);t=s.t=lambda a,d=D:torch.as_tensor(np.array(a),dtype=d,device=s.dev);L=torch.long
@@ -168,6 +169,7 @@ class Body(Whole):
         for i,m in enumerate(s.ms):
             k=slice(s.at0[i],s.at0[i+1]);b=set(m.bone[m.fix].tolist())
             if b&{0,1,2,8,24}: u=(m.X-E)@fore;c=[(0,1),(1,on(u)),(8,on(u-reach))]
+            elif s.back and s.wall[i]: a_,b_=j['back'][0][1],j['back'][5][1];c=[(4,1),(15,np.clip((a_-m.X[:,1])/(a_-b_),0,1))]   # the belly's wall goes over from ribs to pelvis little by little
             elif not b&{5,6,7,9}: c=[(4,1)]
             else: c=[(hips,1)]+[(g,on(j[q][1]-m.X[:,1])) for g,q in ((5,'hip'),(6,'knee'),(7,'ankle'))]
             for q,(g,w) in enumerate(c): W[g][k]=w*(1-(c[q+1][1] if q+1<len(c) else 0))
@@ -181,7 +183,9 @@ class Body(Whole):
         for q,(w,a) in s.lie.items():
             R,t=s.f[q] if q else (s.I.expand(s.B,3,3),torch.zeros(s.B,3,dtype=D,device=s.dev));to=to+w[None,:,None]*(s.X@R.mT+t[:,None]);al=al+w[None,:,None]*(R@a)[:,None]
         upper=s.arm[s.mus][None,:,None];al=torch.where(upper,h.expand_as(al),al/al.norm(dim=2,keepdim=True).clamp(min=1e-9))
-        s.at=torch.where(upper,old,to);s.Ph=s.I-al[...,None]*al[...,None,:];s.kh=(HOLD*s.keep[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
+        s.at=torch.where(upper,old,to);s.Ph=s.I-al[...,None]*al[...,None,:];k=HOLD*s.keep
+        if s.back: k=torch.where(s.t(s.wall,torch.bool),GUTS,k.to(D))   # nothing is modelled inside the belly, and without its contents the wall folds in to the spine when the back bends
+        s.kh=(k[s.mus]*s.Vn/tot[s.mus]*~s.fixed)[None,:,None]
         if not hasattr(s,'mid'): s.mid=s.t(np.concatenate([(m.X[:,0]<.003)&~m.fix&(m.X[:,0].min()>-.01) for m in s.ms]),torch.bool)   # only the right half is modelled: where a sheet meets its mirror image it may slide along the middle but not leave it
         if s.mid.any():
             m=s.mid[None,:,None];R,t=s.f[4];at=s.X@R.mT+t[:,None];n=R[:,None,:,0].expand(-1,s.N,-1)
@@ -189,8 +193,9 @@ class Body(Whole):
                 y=s.X[:,1];a,b=s.J['back'][0][1],s.J['back'][5][1];c,d=s.J['nape'][0][1],s.J['nape'][7][1]
                 for g,w in ((15,((a-y)/(a-b)).clamp(0,1)),(23,((y-c)/(d-c)).clamp(0,1))): Q,u=s.f[g];w=w[None,:,None];at=at+w*(s.X@Q.mT+u[:,None]-s.X@R.mT-t[:,None]);n=n+w*(Q[:,None,:,0]-R[:,None,:,0])
                 n=n/n.norm(dim=2,keepdim=True)
+                m=m&~s.t(s.wall,torch.bool)[s.mus][None,:,None]   # the wall is held front to back as well
             s.at=torch.where(m,at,s.at);s.Ph=torch.where(m[...,None],n[...,:,None]*n[...,None,:],s.Ph)
-            s.kh=torch.where(m,2000.,s.kh)
+            s.kh=torch.where(s.mid[None,:,None],2000.,s.kh)
 if __name__=='__main__':
     if sys.argv[1]=='pack': pack(*sys.argv[2:5]);sys.exit()
     z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));legs=[float(q) for q in os.environ.get('BEND','0,0,0,0').split(',')];legs+=[0.]*(len(JOINTS)-len(legs));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P),back=any(legs[4:6]+legs[11:]),palm=bool(legs[8]));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)
