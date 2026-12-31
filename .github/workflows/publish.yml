@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 python3-pil
           keytool -genkeypair -keystore servings.keystore -storepass servings -keypass servings -alias test -keyalg RSA -validity 30 -dname CN=test
-          /usr/bin/python3 build.py android
+          BETA_KEY=servings.keystore /usr/bin/python3 build.py android beta
       - name: Start a phone
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -51,6 +51,7 @@ jobs:
           timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat emulator.log; exit 1; }
           sleep 20
       - run: /usr/bin/python3 test/phone.py screens
+      - run: /usr/bin/python3 test/pill.py screens
       - if: always()
         uses: actions/upload-artifact@v5
         with: {name: screens, path: screens/*.png, if-no-files-found: ignore}

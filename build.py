@@ -98,7 +98,7 @@ def android(stage=None):
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
     src, tmp, jar = root / 'connectors/android', dist / 'android', '/usr/lib/android-sdk/platforms/android-23/android.jar'
     # Three stages: dev (rough daily builds), beta (carried and used), release. Dev and beta are apps of their own (app.servings.dev, app.servings.beta) beside the real one, each with
-    # its own data, signed with the beta key so neither can be taken for a release. Stage.java puts a pill saying which above every screen
+    # its own data, signed with the beta key so neither can be taken for a release. Stage.java puts a pill saying which at the top of every screen, taking no room
     key, apk = (pathlib.Path(os.environ.get('BETA_KEY', root / 'beta.keystore')), dist / f'Lungebox-{stage.title()}.apk') if stage else (root / 'servings.keystore', dist / 'Lungebox.apk')
     if stage and not key.exists(): sys.exit('The beta key is missing. Set BETA_KEY to where it is kept: a new one means removing the dev and beta apps before the next can go on.')
     if not key.exists(): sys.exit('servings.keystore is missing. Never make a new one: phones refuse an update signed with a different key.')
