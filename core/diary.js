@@ -569,6 +569,7 @@ function finishWorkout(updateRoutine) {
   w.records = records(w, tracked().filter(x => x.id !== w.id && x.start < w.start));
   const rest = training.list.filter(x => x.id !== w.id);
   const r = !old && routines.list.find(x => x.id === active.routine), own = withoutRamp(active.blocks);
+  if (r) w.plan = planKept(r, own);
   // New weights and reps are kept without asking. A change to the exercises or sets only goes into the routine if you said so.
   if (r && (updateRoutine || !routineChanges(r, own).length)) saveRoutines(routines.list.map(x => (x !== r ? x : {...r, blocks: updatedRoutine(r, own, !routineChanges(r, own).length)})));
   active = null;

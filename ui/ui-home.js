@@ -101,7 +101,7 @@ function TrainTop({swipes, on}) {
 const shortHours = n => sleepText(guessed(n) ? near5(n.h * 60) / 60 : n.h).replace(/ min$/, '');
 function TrainMore() {
   const past = training.list.slice(-3).reverse(), start = r => { startWorkout(r); openLive(); };
-  return html`<h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}
+  return html`<${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}
     <h2>Muscles</h2><${Later} high=${640}><${MuscleView}/><//>
     <${WeightCard}/><div class="two" style="margin-top:10px"><button class="btn" onClick=${() => openSheet('checkin', {k: today()})}>${(body.days[today()] || {}).at ? 'Edit check-in' : 'Check in'}</button><button class="btn" onClick=${() => openSheet('body')}>All body stats</button></div>
     <${FoodTraining}/>

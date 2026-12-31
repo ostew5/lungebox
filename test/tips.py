@@ -39,7 +39,7 @@ async def main():
     await g.evaluate("go({sheets:[]})"); await tick(g); assert not await t.count(); await g.evaluate("discardWorkout()"); await tick(g)
     await g.evaluate("openSheet('setgroup',{id:'units'})"); await tick(g); await g.screenshot(path='test/t_setting.png'); await g.click('#tips'); await tick(g); assert (await J(g,'settings'))['tips'] is False; await g.evaluate("go({sheets:[]})"); await tick(g); assert not await t.count()
     # ---- a tip for Eat waits there and isn't used up by looking at Train
-    E={**F,'settings':json.dumps({**json.loads(F['settings']),'goingSeen':'2026-12-28'}),'routines':json.dumps(dict(list=[dict(id='r',name='Push',blocks=[])]))}; g=await page(E,key='true'); await tick(g,1500); assert not await g.locator('.p0 .tip').count() and (await J(g,'tips')).get('day') is None and (await J(g,'tips'))['up']['id']=='ideas'
+    E={**F,'tips':json.dumps(dict(on=dict(report=dict(off=1)))),'settings':json.dumps({**json.loads(F['settings']),'goingSeen':'2026-12-28'}),'routines':json.dumps(dict(list=[dict(id='r',name='Push',blocks=[])]))}; g=await page(E,key='true'); await tick(g,1500); assert not await g.locator('.p0 .tip').count() and (await J(g,'tips')).get('day') is None and (await J(g,'tips'))['up']['id']=='ideas'
     await g.click('.pill3 >> text=Eat'); await tick(g,900); await g.wait_for_timeout(500); t=g.locator('.p1 .tip'); assert await t.count()==1,await g.inner_text('.p1 .act'); assert (await J(g,'tips'))['day']['id']=='ideas'; await g.screenshot(path='test/t_eat.png')
     await t.locator('button >> nth=0').click(); await tick(g); assert ['ask'] in await g.evaluate('calls')
     # ---- every tip opens something, with no errors
@@ -49,6 +49,9 @@ async def main():
     for i in('super','drops','sides','next'):
       await g.evaluate("id=>{go({sheets:[]});openSheet('tip',{id})}",i); await tick(g,200); assert await g.locator('.menu p').count()==1
     await g.screenshot(path='test/t_how.png')
+    # ---- the report and the ranks count as used once they've been on the screen, however they were reached
+    await g.evaluate("go({sheets:[]});tips={...tips,used:{}};openSheet('muscles',{})"); await tick(g,200); assert not await g.evaluate("!!tips.used.ranks"); await g.click('.sheet .seg >> text="Rank"'); await tick(g,200); assert await g.evaluate("!!tips.used.ranks")
+    await g.evaluate("go({sheets:[]});openSheet('report')"); await tick(g,200); assert await g.evaluate("!!tips.used.report")
     # ---- a new person sees none on day one
     g=await page({'settings':json.dumps(dict(setupDone=True))}); await tick(g,1000); assert not await g.locator('.tip').count()
   assert not ERR,ERR
