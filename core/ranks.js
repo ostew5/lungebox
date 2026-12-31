@@ -49,10 +49,10 @@ if (typeof module !== 'undefined') module.exports = {RANKS, LEVELS, levelsFor, r
 
 /* ---------- from your workouts ---------- */
 const RANK_DAYS = 90;
-/** Your best set of each exercise lately: {name: {g, s, t, x, p, levels, own}}. own = what one rep at the beginner's level weighs. */
-function rankedLifts(list, now) {
-  const out = {}, sex = (profile || {}).sex, kit = {};
-  for (const w of list) if (w.start > now - RANK_DAYS * 86400000) for (const s of flatSets(w)) {
+/** The best set of each exercise in one workout: {name: {g, s, t, x, p, levels, own}}. own = what one rep at the beginner's level weighs. */
+function liftsIn(w, kit, sex) {
+  const out = {};
+  for (const s of flatSets(w)) {
     const g = kit[s.ex] === undefined ? (kit[s.ex] = gearOf(s.ex) || null) : kit[s.ex];
     if (!modelled(g) || s.warm || s.type === 'drop' || !(s.reps > 0) || (g.kind === 'w' && !(s.kg > 0))) continue;
     const kg = kgOn(w.start), own = g.kind === 'b' ? kg * bodyPart(g) : rankBase(g, kg, sex), left = Math.min(3, leftOf(s).rir || 0), n = s.reps + left;
@@ -61,10 +61,15 @@ function rankedLifts(list, now) {
   }
   return out;
 }
+/** The best of several workouts' lifts. */
+const bestLifts = all => { const out = {}; for (const l of all) for (const ex in l) if (!out[ex] || l[ex].x > out[ex].x) out[ex] = l[ex]; return out; };
 /** {muscle: {p, lift, helps, rough}}. The best lift that mainly trains it sets the rank, free weights and bodyweight first as those weigh the same in
  *  every gym. With none, the best lift it helps in stands in. */
 function muscleRanks(list, now = Date.now()) {
-  const lifts = Object.values(rankedLifts(list, now)), out = {};
+  const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * 86400000).map(w => liftsIn(w, kit, sex))));
+}
+function ranksFrom(best) {
+  const lifts = Object.values(best), out = {};
   for (const m of GROUPS) {
     const main = lifts.filter(l => byShare(l.g.start)[0][0] === m), free = main.filter(l => isFree(l.g)), helps = lifts.filter(l => (l.g.start[m] || 0) >= 0.12);
     const pool = free.length ? free : main.length ? main : helps; if (!pool.length) continue;
@@ -89,4 +94,20 @@ function ranksNow() {
   const on = [training.list, gear.list, body.days, profile, active];
   if (on.some((x, i) => x !== rankMemo.on[i])) { const list = tracked().filter(w => !active || w.id !== active.editing); rankMemo = {on, saved: muscleRanks(list), live: active && !active.editing ? muscleRanks([...list, activeAsDone()]) : null}; }
   return rankMemo;
+}
+/** The average over the muscles that have a rank, or null while fewer than half do. */
+const averageRank = ranks => { const p = GROUPS.filter(m => ranks[m]).map(m => ranks[m].p); return p.length * 2 < GROUPS.length ? null : p.reduce((a, b) => a + b, 0) / p.length; };
+/** The highest your average has been after any workout. Worked out from the workouts themselves, so it never drops with time or a break, comes back with a
+ *  backup, and puts itself right if a mistyped set is fixed. */
+function highestRank(list) {
+  const kit = {}, sex = (profile || {}).sex, all = [...list].sort((a, b) => a.start - b.start), lifts = all.map(w => liftsIn(w, kit, sex)); let from = 0, top = null;
+  all.forEach((w, i) => { while (all[from].start <= w.start - RANK_DAYS * 86400000) from++; const p = averageRank(ranksFrom(bestLifts(lifts.slice(from, i + 1)))); if (p !== null && (top === null || p > top)) top = p; });
+  return top;
+}
+let overallMemo = {on: []};
+/** Your overall rank, 0 (Iron) to 5 (Diamond), from saved workouts. Null until half the muscle groups have a rank. The app icon's plates show it. */
+function overallRank() {
+  const on = [training.list, gear.list, body.days, profile, active && active.editing];
+  if (on.some((x, i) => x !== overallMemo.on[i])) { const top = highestRank(tracked().filter(w => !active || w.id !== active.editing)); overallMemo = {on, rank: top === null ? null : Math.min(5, Math.floor(top + 1e-9))}; }
+  return overallMemo.rank;
 }

@@ -117,5 +117,8 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 | `python3 ship.py beta` | `v2.30.0-beta.1` | Steady enough to train with, from `main`, after every test |
 | `python3 ship.py release --publish` | `v2.30.0` | The latest beta, released. The only tag that publishes anything |
 | `python3 ship.py next` | none | After a release, raises `version.json` |
+| `python3 ship.py tidy` | none | Deletes branches whose work is all in `main` |
+
+GitHub adds the dev and beta tags when `ship.py` asks (`builds.yml`). It works the number out again itself, and refuses to make a release tag.
 
 Dev and beta are built on your own machine, not on GitHub. Each is an app of its own beside the real one, with its own data: Lungebox Dev is purple and Lungebox Beta is orange. Both say which they are in a small pill above every screen and on the icon; the release has none. They're signed with a separate key, kept out of the repository (`BETA_KEY` says where).

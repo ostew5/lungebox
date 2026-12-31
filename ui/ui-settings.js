@@ -53,7 +53,21 @@ const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} n
     <h2>Backup</h2><div class="card tight"><${Row} name="Make a backup" go=${() => { noteUse('backup'); exportAll(); }}/><${Row} name="Restore a backup" about="Adds what's missing. Nothing here is overwritten" go=${() => Native.restore()}/></div>
     <p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p>
     <h2>Bring in</h2><div class="card tight"><${Row} name="Import from Hevy or another app" go=${() => openSheet('import')}/></div>
+    <h2>Start again</h2><div class="card tight"><${Row} name="Delete everything" about="Empties this app and goes back to the first screen" go=${() => openSheet('wipe')}/></div>
     <p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>`;
+/** Dev is there to be emptied, so one tap does it. Beta and the release hold real workouts: a backup is offered, and the button has to be held. */
+function Wipe() {
+  const kind = (/-(dev|beta)\./.exec(window.APP_VERSION || '') || [])[1], app = `Lungebox${kind ? ` ${kind === 'dev' ? 'Dev' : 'Beta'}` : ''}`;
+  const [at, setAt] = useState(''), timer = useRef(null), wipe = () => { setAt('gone'); clearTimeout(timer.current); Native.wipe(); };
+  const down = () => { if (at === 'gone') return; setAt('held'); clearTimeout(timer.current); timer.current = setTimeout(wipe, 2000); }, up = () => { if (at === 'held') { setAt(''); clearTimeout(timer.current); } };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return html`<${Sheet} title="Delete everything"><p class="lead">This deletes everything in ${app} ${WEB ? 'in this browser' : 'on this phone'}: workouts, food, sleep, photos, settings, AI keys and saved chats. You start again from the first screen.</p>
+    <p class="grey" style="margin:0 0 16px">It can't be undone. ${WEB ? 'Files' : "Other Lungebox apps on this phone aren't touched, and files"} you've saved, such as backups, stay where they are.</p>
+    ${kind === 'dev' ? html`<button class="btn wipe" disabled=${at === 'gone'} onClick=${wipe}>${at === 'gone' ? 'Deleting' : 'Delete everything'}</button>`
+      : html`<button class="btn main" onClick=${() => { noteUse('backup'); exportAll(); }}>Make a backup first</button><p class="hint">A backup doesn't include photos or AI keys.</p>
+        <button class=${'btn wipe' + (at === 'held' ? ' held' : '')} disabled=${at === 'gone'} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()}
+          onClick=${e => { if (e.detail === 0) at === 'again' ? wipe() : setAt('again'); }}><i/><span>${{held: 'Keep holding', gone: 'Deleting', again: 'Press again to delete everything'}[at] || 'Delete everything'}</span></button><p class="hint" style="text-align:center">Hold for two seconds</p>`}<//>`;
+}
 /** Restoring adds what's missing. Goals and settings already chosen here are only swapped if you say so. */
 function restored(text) {
   const fresh = !settings.setupDone && ui.sheets.some(s => s.kind === 'setup'), msg = restore(text), ok = /^(Restored|Everything)/.test(msg), other = ok ? otherSettings(text) : null;

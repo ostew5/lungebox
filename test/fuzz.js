@@ -7,7 +7,7 @@ const CODE = FILES.map(f => new vm.Script(fs.readFileSync(R + f + '.js', 'utf8')
 function app(files = {}) {
   const F = {...files}, calls = [], g = {console, URL, TextEncoder, btoa, Intl, Date, Math, JSON, setTimeout, Promise};
   g.window = g;
-  g.Native = {read: n => F[n] ?? null, write: (n, j) => (F[n] = j, true), list: () => JSON.stringify(Object.keys(F)), hasKey: () => true, setKey: () => true, api: (i, j) => calls.push(i), takeQueue: () => JSON.stringify(g.q || []), hasPhoto: () => true, deletePhoto() {}, tab: () => 'me', tabBar() {}, lit() {}, go() {}, ask() {}, dictate() {}, export: (n, j) => { g.out = j; }, restore() {}, locate() {}, country: () => 'AU', assist() {}, matches() {}, used() {}, crash: () => null, compose() {}, exportFile() {}, workout() {}};
+  g.Native = {read: n => F[n] ?? null, write: (n, j) => (F[n] = j, true), list: () => JSON.stringify(Object.keys(F)), hasKey: () => true, setKey: () => true, api: (i, j) => calls.push(i), takeQueue: () => JSON.stringify(g.q || []), hasPhoto: () => true, deletePhoto() {}, tab: () => 'me', tabBar() {}, lit() {}, go() {}, ask() {}, dictate() {}, export: (n, j) => { g.out = j; }, restore() {}, locate() {}, country: () => 'AU', assist() {}, matches() {}, used() {}, crash: () => null, wipe() {}, compose() {}, exportFile() {}, workout() {}};
   vm.createContext(g);
   for (const s of CODE) s.runInContext(g);
   return {F, calls, g, run: c => vm.runInContext(c, g)};

@@ -74,4 +74,24 @@ before = sh('dumpsys notification --noredact'); assert 'Set 3 of 4' in before
 sh('input swipe 100 1200 900 1200 200'); time.sleep(3)
 sh('input tap 250 1338'); time.sleep(3) # Did it. The countdown never sits still long enough for the screen to be read
 shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
+# Delete everything, from Settings, in the middle of a workout: nothing of the person's is left in the app's folders, and it opens on the first screen, now and after a restart
+HOME = f'/data/data/{PKG}'; SAFE = f'/data/user_de/0/{PKG}'
+sh(f'am force-stop {PKG}'); put('active', None); put('profile', dict(age=24, height=178, sex='m'))
+sh(f'mkdir -p {HOME}/files/photos {HOME}/cache/small && echo SEEDED > {HOME}/files/photos/old.jpg && echo SEEDED > {HOME}/files/night.bin && echo SEEDED > {HOME}/cache/small/old.jpg && echo "<map><string name=\\"anthropic:data\\">SEEDED</string></map>" > {HOME}/shared_prefs/vault.xml'
+   f' && chown -R $(stat -c %U:%G {HOME}) {HOME}/files {HOME}/cache {HOME}/shared_prefs', True)
+traces = lambda: sh(f'grep -rlE "SEEDED|Weet-Bix|Chicken Wrap|Bench Press|energy_kcal.:2800" {HOME}/files {HOME}/cache {HOME}/shared_prefs {HOME}/app_webview {SAFE} 2>/dev/null').split()
+assert len(traces()) >= 6, ('there is something to delete', traces())
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); was = sh(f'pidof {PKG}').strip()
+def data_open():
+    if find('Delete everything', 2400): return True
+    at = find('Your data', 2300) or find('You and settings')
+    if at: sh(f'input tap {(at[0] + at[2]) // 2} {(at[1] + at[3]) // 2}'); time.sleep(2)
+    if not find('Delete everything', 2400): sh('input swipe 300 1700 300 1000 900'); time.sleep(1)
+until(data_open, 'Delete everything in Settings', 90); tap('Delete everything', low=2400); shot('10-wipe')
+a, b, c, d = until(lambda: find('Hold for two seconds', 2400), 'the button to hold'); x, y = (a + c) // 2, b - 90
+sh(f'input tap {x} {y}'); time.sleep(3); assert traces(), 'a tap is not enough'; assert sh(f'pidof {PKG}').strip() == was
+sh(f'input swipe {x} {y} {x} {y} 3000')
+until(lambda: (sh(f'pidof {PKG}').strip() or was) != was, 'the app starting again', 30); until(lambda: find('I have a backup', 2400), 'the first screen', 60); shot('11-first-screen'); alive('deletes everything and starts again')
+assert not traces(), traces(); assert 'Bench Press' not in sh('dumpsys notification --noredact')
+sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity', True); until(lambda: find('I have a backup', 2400), 'the first screen after a restart', 60); assert not traces(), traces(); alive('still empty after a restart')
 print('phone ok')

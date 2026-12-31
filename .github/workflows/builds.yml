@@ -1,0 +1,20 @@
+# Tags dev and beta builds, and deletes branches that are finished with. Nothing here can publish: it refuses any version without dev or beta in it,
+# and publish.yml only runs on a plain version tag, which GitHub doesn't act on anyway when a job like this one made it.
+# ship.py starts it by pushing a branch that says what it wants: ask/tag/v2.30.0-beta.1, or ask/tidy. That branch is deleted afterwards.
+name: Builds
+on:
+  push: {branches: ['ask/**']}
+permissions: {contents: write}
+concurrency: {group: builds, cancel-in-progress: false}
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          python3 ship.py answer "${GITHUB_REF_NAME#ask/}"
+      - if: always()
+        run: git push origin ":refs/heads/$GITHUB_REF_NAME"

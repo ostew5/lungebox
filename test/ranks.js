@@ -1,0 +1,25 @@
+// Ranks: where a set lands, light weights and bodyweight moves are fair, and the overall rank only ever goes up with training.
+const A=require('assert'),fs=require('fs'),R=require('../core/ranks.js');
+const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick'),W=require('../core/weight.js'),N=require('../core/nutrition.js'),vm=require('vm'),D=864e5,now=Date.now();
+const {app}=eval('(()=>{const R=__dirname+"/../core/";'+src.slice(i,j)+';return{app}})()');
+// a place and the lift it needs undo each other, and more is never worse
+{const l=R.LEVELS.weight?R.levelsFor({kind:'w',main:[],start:{}},'m'):null;const levels=Array.isArray(l)?l:[1,1.4,1.9,2.5,3.1];let last=-1;for(let x=.3;x<6;x+=.1){const p=R.rankAt(x,levels);A(p>=last&&p<6);last=p;}for(let p=1;p<5;p+=.3)A(Math.abs(R.rankAt(R.rankNeeds(p,levels),levels)-p)<1e-6);}
+A.equal(R.rankName(2.4),'Silver 2');A.equal(R.rankName(5.999),'Diamond 3');A.equal(R.rankName(0),'Iron 1');
+const wk=(ago,lifts)=>({id:'w'+ago+Math.random(),start:now-ago*D,end:now-ago*D+36e5,from:'forkcast',title:'t',blocks:lifts.map(([ex,kg,reps,o={}],n)=>({id:'b'+n,ex,ss:'',sets:[{type:'normal',kg,reps,secs:null,km:null,rpe:null,done:1,...o}]}))});
+const B='Bench Press (Barbell)',Q='Squat (Barbell)',P='Pull Up',O='Overhead Press (Barbell)',ROW='Bent Over Row (Barbell)',DL='Romanian Deadlift (Barbell)',C='Bicep Curl (Dumbbell)',K='Standing Calf Raise (Machine)',T='Triceps Rope Pushdown',SH='Shrug (Barbell)';
+const all=k=>[[B,80*k,8],[Q,110*k,6],[P,null,Math.round(9*k)],[O,45*k,8],[ROW,65*k,8],[DL,90*k,8],[C,14*k,10],[K,80*k,12],[T,30*k,12],[SH,80*k,10]];
+const load=list=>{const a=app();a.g.X=[B,Q,P,O,ROW,DL,C,K,T,SH];a.g.L=list;a.run("saveProfile({sex:'m',weight:80,height:180,age:28});for(const n of X)addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));gear.since=0;training={...training,list:L}");return a;},top=l=>load(l).run('overallRank()');
+// too little to go on: nothing at all, or only a few muscles
+A.equal(top([]),null);A.equal(top([wk(1,[[C,14,10]])]),null);
+const strong=top([wk(3,all(1.3))]),weak=top([wk(3,all(.7))]);A(Number.isInteger(strong)&&strong>=0&&strong<=5);A(strong>weak,`${strong} ${weak}`);
+// it holds through lighter weeks and a long break, though the muscles' own ranks move on
+for(const l of [[wk(200,all(1.3)),wk(3,all(.7))],[wk(200,all(1.3))],[wk(3,all(.7)),wk(200,all(1.3))]])A.equal(top(l),strong);
+{const a=load([wk(200,all(1.3)),wk(3,all(.7))]);A(a.run('averageRank(ranksNow().saved)')<strong);}
+// muscles add up across workouts, but not across more than 3 months
+const half=n=>all(1.3).filter((x,i)=>i%2===n),few=[wk(10,[[B,100,8],[O,60,8]]),wk(8,[[Q,140,6]])];A.notEqual(top([wk(10,half(0)),wk(8,half(1))]),null);
+A.equal(load([wk(200,[[B,100,8]]),wk(3,[[C,14,10]])]).run('overallRank()'),null);
+// fixing a mistyped set puts it right, and warm-ups never count
+{const a=load([wk(5,all(.7)),wk(3,all(4))]);A(a.run('overallRank()')>weak);a.run('training={...training,list:training.list.slice(0,1)}');A.equal(a.run('overallRank()'),weak);}
+A.equal(top([wk(3,all(1.3).map(([e,k,r])=>[e,k,r,{type:'warmup'}]))]),null);
+// quick enough with years of training
+{const l=[];for(let n=0;n<800;n++)l.push(wk(2+n*2,all(.7+.5*(800-n)/800)));const a=load(l),t=Date.now();A.notEqual(a.run('overallRank()'),null);const ms=Date.now()-t;A(ms<3000,ms+' ms');const u=Date.now();for(let n=0;n<1000;n++)a.run('overallRank()');A(Date.now()-u<1000);console.log('ranks ok',ms+' ms for 800 workouts, overall '+weak+' to '+strong);}
