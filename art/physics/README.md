@@ -149,5 +149,10 @@ did not settle (40% left) and the vastus lateralis is crushed to 12% in places n
 until muscle, fat and skin reach the person's girth at every height. The meshes are bent, not rebuilt. John's limbs land within about 1 cm of girth (upper arm 18 to 31 cm).
 Growing side by side to match the surface exactly was tried: it starved some muscles to feed others, so growth is even all the way round.
 Not yet: the trunk, bone size and limb lengths (Jane's forearm and ankle need smaller bones), and the outer thigh swells too much. The fat thicknesses are guesses.
-`girth.py` measures the upper arm as a tape would: 28.2 cm hanging, 30.9 bent and tensed, against means of 30.8 and 33.3 cm in 188 men of the general population (PMC10975034, Table 1). The tape has no skin or fat, and those arms come from the older take-turns solver with overlapping muscles.
+`girth.py` measures the upper arm as a tape would, round muscle and bone only. With `whole.py` on the split meshes: 28.2 cm hanging and relaxed (halfway down), 30.4 at its
+widest bent to 90 degrees and tensed, so 2.2 cm more. In 188 men of the general population the means are 30.8 and 33.3 cm, 2.5 more (PMC10975034, Table 1).
+The older take-turns solver gave 28.2 and 30.9. The relaxed triceps carries 434 N at 90 degrees, which is too much.
 A few stubs stick out of the finger and toe tendons at the wrist and ankle in the source set; they are not yet trimmed.
+
+Speed: a stage now stops once 999 points in 1,000 move under 0.05 mm and none over 0.5 mm, twice running, and the inner solve is looser. On three thigh muscles that was
+about 1.2 times faster and within 0.06 mm of the strict answer (`STRICT=1` goes back). `farm.py` works through a list of poses unattended.
