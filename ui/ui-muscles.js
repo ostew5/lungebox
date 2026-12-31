@@ -88,6 +88,69 @@ function WorkedMap({w, fresh}) {
     ${ups.map(u => html`<button class="f lk rkup" key=${u.m} onClick=${() => openSheet('muscles', {on: u.m})}><span class="l"><b class="sb">${u.m} is now ${rankName(u.to)}</b><small>Up from ${rankName(u.from)}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>`;
 }
 
+/* ---------- after a set ----------
+   Tick a set and the workout blurs behind your body, which goes from how it was before the set to how it is now. After the last set of an exercise it's
+   everything that exercise did, and the names of its muscles fill towards what today's plan gives them. A tap anywhere hides it. The rest timer stays on
+   top, and the question about the set moves in here, so nothing waits for it. */
+const BURST_HIT = 0.55, BURST_SECS = 4.2, BURST_TURN = 9; // seconds: when the change lands, when the picture comes to rest, and the slow turn after a whole exercise
+/** of: the muscles that changed, most first. before and after: levels. whole: turn all the way round, so nothing's hidden. It stops drawing once at rest. */
+async function runBurst(cv, {of, before, after, whole}, lit) {
+  const LB = await loadPerson(); if (!cv.isConnected) return null;
+  const b = await LB.create(cv, {body: bodyKind(), palette: paletteFor(LB, lookId(), PAGE), both: false, clear: true}); if (!b) return null;
+  const home = BEHIND.includes(of[0]) ? 180 : 0, low = LOW.includes(of[0]), calm = calmly.matches, end = calm ? 1.4 : whole ? BURST_SECS + BURST_TURN : BURST_SECS; let id = 0, dead = false, t0 = 0, last = 0, hit = false;
+  b.setSize(1); b.setShadow(false);
+  const frame = now => {
+    if (dead) return; if (!t0) t0 = now; const t = (now - t0) / 1000, a = t - BURST_HIT, k = glide(a / 0.7); if (t < end || !hit) id = requestAnimationFrame(frame);
+    if (now - last < 24 && t < end) return; last = now;
+    // one set may only move a level a little, so the muscles that changed flare white-hot as it moves. The colours either side are the true ones
+    b.setLevels(Object.fromEntries(GROUPS.map(g => [g, (before[g] || 0) + ((after[g] || 0) - (before[g] || 0)) * k])));
+    b.setPulse(Object.fromEntries(of.map((g, i) => { const d = a - Math.min(i, 3) * 0.14; return [g, calm || d < 0 ? 0 : glide(d / 0.14) * Math.exp(-Math.max(0, d - 0.14) * 1.9)]; })), 0.95);
+    b.setPose(LB.poses.flex(calm ? 0 : t, calm ? 1 : glide((t - 0.1) / 0.6) * (0.55 + 0.45 * glide((end - t) / 0.6))));
+    const ratio = cv.clientWidth / (cv.clientHeight || 1), full = 2.14 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.62 / ratio), out = calm ? 1 : glide((t - 1) / 1.3), y = low ? 0.7 : 1.3;
+    b.setCamera({az: home - (calm ? 0 : 38 * (1 - glide(t / 1.5))) + (whole && !calm ? 360 * glide((t - 2.6) / (end - 2.6)) : 0), el: 3, fov: 20, target: [0, y + (1.02 - y) * out, 0], dist: full * (0.52 + 0.48 * out)});
+    b.resize(Math.min(2, devicePixelRatio || 1)); b.setTime(calm ? 0 : t); b.draw(); if (a > 0 && !hit) { hit = true; lit(); }
+  };
+  id = requestAnimationFrame(frame); return () => { dead = true; cancelAnimationFrame(id); b.destroy(); };
+}
+/** Sets by muscle once everything still planned today is ticked. */
+const plannedSets = () => setsIn({...activeAsDone(), blocks: active.blocks.map(b => ({...b, sets: b.sets.map((s, i) => { if (s.done) return s; const h = hintFor(b, i); return {...s, kg: h.kg || 20, reps: h.reps || 8, secs: h.secs || 30, done: 1}; })}))});
+/** What ticking set s of block b did, or null if it trained nothing (a warm-up, say). */
+function burstOf(b, s) {
+  const now = activeAsDone(), whole = b.sets.every(x => x.done), without = keep => setsIn({...now, blocks: now.blocks.map(x => ({...x, sets: x.sets.filter(keep)})).filter(x => x.sets.length)});
+  const had = without(x => x !== s), after = setsIn(now); if (!GROUPS.some(g => (after[g] || 0) > (had[g] || 0))) return null;
+  const before = whole ? without(x => !b.sets.includes(x)) : had, of = GROUPS.filter(g => (after[g] || 0) > (before[g] || 0)).sort((x, y) => after[y] - (before[y] || 0) - after[x] + (before[x] || 0));
+  return {id: b.id, si: b.sets.indexOf(s), at: Date.now(), whole, of, before, after, plan: whole ? plannedSets() : null, rest: restLeft() > 0};
+}
+let burstHide = null;
+/** The back button hides it first. Says whether there was one. */
+const hideBurst = () => { if (!burstHide) return false; burstHide(); return true; };
+/** Watches for a set being ticked. */
+function AfterSet() {
+  const [show, setShow] = useState(null), seen = useRef(null), did = active.blocks.flatMap(b => b.sets.filter(s => s.done).map(s => [b, s])), key = did.map(([b, s]) => b.id + s.done).join();
+  useEffect(() => {
+    const was = seen.current; seen.current = new Set(did.map(([b, s]) => b.id + s.done)); if (!was) return;
+    const fresh = did.filter(([b, s]) => !was.has(b.id + s.done) && Date.now() - s.done < 3000).pop();
+    // a weight that looks like a slip has a question of its own on the page, so it isn't covered
+    if (fresh && slip(...fresh) === null) setShow(burstOf(...fresh)); else if (show && !did.some(([b, s]) => b.id === show.id && b.sets.indexOf(s) === show.si)) setShow(null);
+  }, [key]);
+  return show && html`<${Burst} key=${show.at} show=${show} close=${() => setShow(null)}/>`;
+}
+function Burst({show, close}) {
+  const {id, si, whole, of, before, after, plan} = show, cv = useRef(null), [, tick] = useState(0), [land, setLand] = useState(false), [broken, setBroken] = useState(false), [asked, setAsked] = useState(null), bi = active.blocks.findIndex(b => b.id === id), b = active.blocks[bi], s = b && b.sets[si];
+  useEffect(() => { burstHide = close; const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }; window.addEventListener('keydown', key, true); return () => { burstHide = null; window.removeEventListener('keydown', key, true); }; }, []);
+  useEffect(() => { let stop = null, gone = false; const flat = () => { if (!gone) { setBroken(true); setLand(true); } }; runBurst(cv.current, {of, before: workLevels(before), after: workLevels(after), whole}, () => setLand(true)).then(x => { if (gone) { if (x) x(); } else if (x) stop = x; else flat(); }, flat); return () => { gone = true; if (stop) stop(); }; }, []);
+  // It goes by itself when the rest is over or skipped, or after a few seconds if there's no rest.
+  useEffect(() => { const i = setInterval(() => { if (show.rest ? restLeft() <= 0 : Date.now() - show.at > (whole ? 9000 : 6000)) close(); else tick(n => n + 1); }, 500); return () => clearInterval(i); }, []);
+  if (!s) return null;
+  const kind = findExercise(b.ex).kind, answered = () => { setAsked(true); if (!whole) setTimeout(close, 1100); }, rate = settings.rpe && canRate(kind, s) && (asked || !s.rpe), words = whole ? of.slice(0, 3) : [], [, , , c1, c2] = LOOKS[lookId()].key.split(' ');
+  const said = `${whole ? 'Muscles trained' : 'Muscles worked'}: ${andList(of)}`;
+  return html`<div class=${'burst' + (whole ? ' whole' : '') + (land ? ' land' : '')} role="dialog" aria-label=${said} onClick=${close}>
+    ${broken ? html`<div class="flat"><${BodyMap} level=${g => workLevel(after[g] || 0)} label=${said}/></div>` : html`<canvas ref=${cv} role="img" aria-label=${said}/>`}
+    ${words.length > 0 && html`<div class="words">${words.map((g, i) => { const n = plan[g] || after[g], part = v => `${Math.round(100 * Math.min(1, (v || 0) / n))}%`; return html`<p key=${g}><b style=${`--k:${part(land ? after[g] : before[g])};--a:${c1};--b:${c2};transition-delay:${i * 0.14}s`}>${g}</b><small>${plain(+(after[g]).toFixed(1))}/${plural(+n.toFixed(1), 'set')}</small></p>`; })}</div>`}
+    ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
+    <button class="hide" onClick=${close}>Tap anywhere to hide</button></div>`;
+}
+
 /* ---------- reaching a new rank ----------
    Ranks stay quiet everywhere else. A step inside a rank is one line on the finished workout. A whole new rank gets the screen to itself, once. */
 const NEW_RANK = ups => ups.filter(u => Math.floor(u.to) > Math.floor(u.from)), BEHIND = ['Triceps', 'Lats', 'Upper back', 'Traps', 'Hamstrings', 'Glutes', 'Calves', 'Lower back'], LOW = ['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves'];

@@ -32,7 +32,7 @@ window.onStart = what => {
   if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]});
 };
 // Back leaves the app from the first screen, as there is nothing behind it until it's accepted.
-window.onBack = () => { if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : backOut(); return true; };
+window.onBack = () => { if (hideBurst()) return true; if (!sheetOpen() || mustAccept()) return false; ui.sheets[ui.sheets.length - 1].kind === 'setup' ? leaveSetup() : backOut(); return true; };
 window.onResumeApp = () => { syncHealth(); syncRecorder(); syncSleep(); if (recorderState().running && !ui.sheets.some(s => s.kind === 'sleeping')) openRecorder(); onLogged(); redraw(); };
 // The phone app says so itself (MainActivity). A browser raises this.
 window.addEventListener('online', () => onOnline());
