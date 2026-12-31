@@ -99,11 +99,22 @@ function gearCaptured(q, from) {
 }
 /* ---------- pictures ---------- */
 const aboutMove = e => ({name: e.gear && e.gear.type ? e.gear.type : e.gear && !/\(/.test(e.name) ? `${e.name} (${e.equip})` : e.name, equipment: e.equip, muscle: e.muscle, others: e.more || []});
+/** What an exercise is drawn from. Its library match says how it moves, but not that you do it one arm or leg at a time: when your own name for it
+ *  says so and the match doesn't, your name decides, and the match only helps where the name means nothing by itself. */
+function nameSpec(e) {
+  const x = aboutMove(e), g = e.gear, limb = oneLimb(e.name);
+  if (!g || !g.type || !limb) return matchSpec(x);
+  const own = /\(/.test(e.name) ? e.name : `${e.name} (${e.equip})`;
+  if (clipFor(own, e.equip) || moveNamed(plainSide(own))) return matchSpec({...x, name: own});
+  return matchSpec(oneLimb(g.type) ? x : {...x, name: `Single ${limb === 'arm' ? 'Arm' : 'Leg'} ${g.type}`});
+}
+/** No library exercise shows how it moves, so its animation can be made or changed. */
+const ownMove = g => !g.type || (!!oneLimb(g.name) && !nameSpec(asExercise(g)));
 /** What to draw for an exercise: {spec, fits}. An answer saved on the equipment wins, then its name. spec is null if there's nothing to draw. */
 function pictureOf(name) {
   const e = findExercise(name), g = e.gear, saved = g && g.pose;
   if (saved) return {fits: saved.fits, spec: saved.fits === 'none' ? null : cleanSpec({...saved.spec, main: [e.muscle], helping: e.more})};
-  const spec = matchSpec(aboutMove(e));
+  const spec = nameSpec(e);
   return {spec, fits: spec ? 'name' : 'unknown'};
 }
 const drawing = new Set(); let drawError = '';
@@ -112,7 +123,7 @@ const setWait = (id, poseWait) => saveGear({list: gear.list.map(g => (g.id === i
 /* Making a movement needs the body, to check it, and the imported movements. The screens say how to load them (ui/figure.js). */
 let moveKit = null;
 /** Nothing here matches it well, so it's worth asking AI how it moves. */
-const needsMove = g => !!g && !g.type && ['w', 'b'].includes(g.kind) && !clipFor(g.name, g.equip);
+const needsMove = g => !!g && ownMove(g) && ['w', 'b'].includes(g.kind) && !clipFor(g.name, g.equip);
 /** What AI is told about an item: its name, what the sticker said and up to two photos of it. */
 function moveFacts(g) {
   const e = asExercise(g), photos = [['sticker', g.photo], ['whole', g.whole]].filter(([, id]) => id && Native.hasPhoto(id)).map(([what, id]) => ({what, id}));
@@ -213,14 +224,14 @@ const modelled = g => !!g && (g.kind === 'w' || g.kind === 'b') && Object.keys(g
 const extraOn = (g, t) => (g.kind === 'b' ? kgOn(t) * bodyPart(g) : 0);
 /** Reps you had left: the quick question after a set, or RPE. */
 const leftOf = s => (s.left !== null && s.left !== undefined ? {rir: s.left, more: s.left >= 12} : s.rpe ? {rir: 10 - s.rpe, more: s.rpe <= 6} : {rir: null});
-const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: d.sleep, energy: d.energy, soreness: d.soreness}; };
+const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: sleptOn(dayKey(new Date(t))), energy: d.energy, soreness: d.soreness}; };
 const asItems = (blocks, t) => blocks.map(b => { const g = gearOf(b.ex); return modelled(g) ? {ex: b.ex, sets: b.sets.filter(s => s.done !== null && s.reps > 0 && !(s.fast && leftOf(s).rir === null)).map(s => ({load: (s.kg || 0) + extraOn(g, t), reps: s.reps, type: s.type, ...(s.sure ? {sure: true} : {}), ...leftOf(s)}))} : null; }).filter(x => x && x.sets.length);
 const modelSessions = () => tracked().map(w => ({t: w.start, day: dayOf(w.start), items: asItems(blocksOf(w), w.start)})).filter(s => s.items.length).sort((a, b) => a.t - b.t);
 const modelExercises = () => { const p = person(); return Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, {type: g.type || `own ${g.id}`, muscles: g.start, base: baseOf(g, p.kg, p.sex), free: isFree(g)}])); };
 let brainMemo = null, suggestMemo = {};
 /** The model after everything saved so far. Rebuilt only when something it depends on changes. */
 function brain() {
-  const on = [training.list, gear.list, body.days, learned, profile];
+  const on = [training.list, gear.list, body.days, sleepLog.nights, learned, profile];
   if (!brainMemo || on.some((x, i) => x !== brainMemo.on[i])) {
     const m = strengthNow(modelExercises(), learned.shares || {}, modelSessions()), score = scoreModel(m.first);
     // Where it has been a worse guide than simply repeating last time, it steps aside.
@@ -407,7 +418,7 @@ function nearRelative(g, p, br, a) {
   if (p.before + p.done > 0 || p.fast || g.kind !== 'w' || !isFree(g) || !RATIO[g.type]) return p;
   const close = gear.list.filter(x => x.id !== g.id && RATIO[x.type] && x.equip === g.equip && x.kind === 'w' && mainOf(x) === mainOf(g) && movement(x.type) === movement(g.type) && exerciseHistory(tracked(), x.name).length >= 3);
   let best = null;
-  for (const x of close) { const c = capacity(br.m, x.name, {t: a.start, day: dayOf(a.start), items: []}), max = c && Math.exp(c.y) * Math.min(1, RATIO[g.type] / RATIO[x.type]) * 0.85; if (max && (!best || max > best.max)) best = {max, x}; }
+  for (const x of close) { const c = capacity(br.m, x.name, {t: a.start, day: dayOf(a.start), items: []}), max = c && Math.exp(c.y) * Math.min(1, RATIO[g.type] * sideShare(g) / (RATIO[x.type] * sideShare(x))) * 0.85; if (max && (!best || max > best.max)) best = {max, x}; }
   if (!best) return p;
   const step = stepOf(g), reps = Math.round((p.lo + p.hi) / 2), kg = Math.round(Math.floor(best.max / (1 + (reps + p.rest) / 30) / step) * step * 100) / 100;
   return kg > (p.kg || 0) ? {...p, kg, reps, low: Math.min(p.low ?? kg, kg), high: Math.max(p.high ?? kg, kg), relative: best.x.name} : p;
@@ -513,6 +524,8 @@ function whyNumbers(b, a) {
   }
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before && a.relative) return `First time here. Based on your ${a.relative.replace(/ \(.*\)$/, '').toLowerCase()}, starting on the light side.`;
+  const both = !a.before && sideShare(g) < 1 && gear.list.find(x => x.id !== g.id && x.type && x.type === g.type && sideShare(x) === 1 && lastTime(tracked(), x.name));
+  if (both) return `First time here. Based on your ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()} with both ${oneLimb(g.name)}s, starting light.`;
   if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other machines and weights, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
   const last = lastTime(tracked(), g.name), days = Math.round((active.start - last.w.start) / 86400000), mixed = last.block.sets.some(s => s.type === 'normal' && s.kg !== a.kg);
   return days > 28 ? `It's been ${Math.round(days / 7)} weeks, so this allows for some lost strength.` : a.same ? (mixed ? 'Same weight as your last sets last time.' : 'Same weight as last time.') : 'From your recent sessions.';

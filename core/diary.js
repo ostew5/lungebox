@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', look: 'classic', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false};
+  rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false, sleepFrom: '', sleepStep: '', sleepSince: '', sleepCardOff: false, sleepMic: false, recRead: 0, freeAsked: false, alarmMode: 'easy', alarmAt: '06:30', alarmWindow: 30, alarmSnooze: 9, alarmQuiet: true, alarmVibrate: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 /** Goals that are real numbers above 0. */
@@ -45,7 +45,7 @@ const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {}, added = () => {};
+let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {}, showWaiting = () => {}, added = () => {};
 /** Creatine used to be on for everyone. Now it's off until turned on, and stays on where any has been logged. */
 function creatineDefault() {
   if (settings.creatineChosen) return;
@@ -137,7 +137,7 @@ async function work(k, id, pick = rapid()) {
   const meal = loadDay(k).meals.find(m => m.id === id);
   if (!meal || running.has(id)) return;
   running.add(id);
-  editMeal(k, id, m => { m.status = 'working'; m.error = ''; delete m.offline; });
+  editMeal(k, id, m => { m.status = 'working'; m.error = ''; delete m.offline; delete m.wait; });
   try {
     const r = await analyse(meal, {model: pick.model, search: settings.search && endpointOf(pick.id).search, country: Native.country(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone}, sendTo(pick));
@@ -152,6 +152,16 @@ async function work(k, id, pick = rapid()) {
   }
 }
 
+/** Entries saved with photos while there was no AI service to read them. */
+const waitingMeals = () => allDays().slice(-14).flatMap(k => loadDay(k).meals.filter(m => m.wait && !m.items).map(m => ({k, id: m.id})));
+let hadAi = false;
+/** Once there is a service they're read, one at a time and once each. */
+async function readWaiting() {
+  const now = aiReady(), start = now && !hadAi;
+  hadAi = now;
+  if (start) for (const {k, id} of waitingMeals()) await work(k, id);
+}
+
 const asSuggested = i => ({status: 'done', error: '', name: i.title, description: (i.portions || []).join(', '), items: [ideaItem(i)]});
 /** Opens the add screen with a suggestion attached, ready for photos and changes. */
 const eatIdea = n => { const idea = plan.result.ideas[n]; Native.compose(idea.title, (idea.portions || []).join(', '), JSON.stringify({idea, n, plan: plan.id}), 'Anything different? Add photos too if you like', 'Log it'); };
@@ -163,14 +173,15 @@ window.onQueue = () => {
     if (from && from.gear) { gearCaptured(q, from); continue; }
     if (from && from.creatine) { const k = dayKey(new Date(q.at)); if (!creatineOf(loadDay(k))) editDay(k, d => { d.creatine = settings.creatine; }); continue; }
     if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
-    // With nothing to read it, an entry would only fail. What was typed goes to the food list instead.
-    if (!from && !aiReady()) { showFind({q: q.note, photos: q.photos, ...(q.ago ? {day: shift(dayKey(new Date(q.at)), -q.ago)} : {})}); continue; }
+    // With nothing to read it, words alone go to the food list. Photos are kept on an entry that's read once there is a service.
+    if (!from && !aiReady() && !q.photos.length) { showFind({q: q.note, photos: q.photos, ...(q.ago ? {day: shift(dayKey(new Date(q.at)), -q.ago)} : {})}); continue; }
     const at = new Date(q.at), made = dayKey(at), k = q.ago ? shift(made, -q.ago) : dayOfNote(q.note, made) || made, id = uid(), idea = from && from.idea;
     const meal = {id, time: k === made ? hhmm(at) : timeOfNote(q.note) || hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
     if (k !== made) added(k);
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
     // A suggestion eaten exactly as written already has its numbers, so there's nothing to ask.
     if (idea && !q.note && !q.photos.length) { editDay(k, d => d.meals.push({...meal, ...asSuggested(idea)})); continue; }
+    if (!aiReady()) { const first = !waitingMeals().length; editDay(k, d => d.meals.push({...meal, status: 'failed', error: '', wait: true})); if (first) showWaiting(k, id); continue; }
     editDay(k, d => d.meals.push({...meal, status: 'working'}));
     work(k, id);
   }
@@ -288,7 +299,7 @@ async function review(k, pick = review1()) {
   const status = {date: k, day_is_over: over, ...(day.complete ? {that_was_everything: true} : {}), ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
     ...(shownGoals(k).energy_kcal && shownGoals(k).energy_kcal < myFloor() ? {calorie_goal_is_very_low: 'The calorie goal is under what this body uses at rest. Never praise meeting it or eating less, and suggest talking to a doctor or dietitian.'} : {}),
     totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(shownGoals(k)[n.k] ? {goal: Math.round(shownGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
-    creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(body.days[k] ? {morning_check_in: checkInBrief(k)} : {})};
+    creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(Object.keys(checkInBrief(k)).length ? {morning_check_in: checkInBrief(k)} : {})};
   try {
     const r = await reviewDay(day, status, pick.model, sendTo(pick));
     editDay(k, d => { d.review = {...r, status: 'done', at: Date.now(), sign, model: pick.model, service: pick.id}; });
@@ -311,21 +322,22 @@ const saveTraining = list => { training = {...training, list}; Native.write('wor
 const isActive = () => !!active;
 /** One line per exercise, for Claude: "Bench Press (Barbell): 3 sets, best 80 kg x 8". */
 const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.filter(s => s.reps !== 0).reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
-  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : eachHand(b.ex) ? 'each hand ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${b.side ? ' each side' : ''}` : ''}`; });
+  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : eachHand(b.ex) ? 'each hand ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${t.l ? ` on the weaker side (left ${t.l.reps ?? t.l.secs}${t.l.kg ? ` at ${t.l.kg} kg` : ''}, right ${t.r.reps ?? t.r.secs}${t.r.kg ? ` at ${t.r.kg} kg` : ''})` : b.side ? ' each side' : ''}` : ''}`; });
 const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: sessionMinutes(w), ...(w.start > Date.now() ? {planned: true} : {}), ...(w.sport ? {kind: 'sport', effort_how_it_felt: w.sport.effort, session_load: sessionLoad(Math.round((w.end - w.start) / 60000), w.sport.effort)} : {}), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
 const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
 let found = {}; // body numbers the phone knows, offered during setup
 window.onHealth = (status, json) => {
-  if (!json) { if (status === 'on') syncHealth(); return redraw(); }
+  if (!json) { if (status === 'on') syncHealth(); else if (settings.sleepStep === 'watch') saveSettings({sleepStep: ''}); return redraw(); }
   const h = JSON.parse(json);
-  if (h.error) { healthNote = `Couldn't read ${EXTRA.health.name()}. ${h.error}`; return redraw(); }
+  if (h.error) { if (settings.sleepStep === 'watch') saveSettings({sleepStep: ''}); healthNote = `Couldn't read ${EXTRA.health.name()}. ${h.error}`; return redraw(); }
   healthNote = h.allowed ? '' : `${EXTRA.health.name()} is on, but Lungebox can't see workouts. Allow Exercise there.`;
   const since = Date.now() - 30 * 86400000, ids = new Set(h.workouts.map(w => w.id));
   // Drop phone workouts that were deleted at the source, then add what's new.
   const keep = training.list.filter(w => w.from !== 'phone' || w.start < since || ids.has(w.id));
-  const list = mergeWorkouts(keep, h.workouts.filter(w => !(training.hidden || []).includes(w.id) && !keep.some(x => x.phone === w.id || (x.timed && x.id === w.id))).map(w => ({id: w.id, start: w.start, end: w.end, title: w.title, type: w.type, from: 'phone'})));
+  const list = mergeWorkouts(keep, h.workouts.filter(w => !(training.hidden || []).includes(w.id) && !keep.some(x => x.phone === w.id || (x.timed && x.id === w.id))).map(w => ({id: w.id, start: w.start, end: w.end, title: unscramble(w.title), type: w.type, from: 'phone'})));
   if (JSON.stringify(list) !== JSON.stringify(training.list)) saveTraining(list);
   for (const w of h.weights) { const k = dayKey(new Date(w.t)); if (settings.weight && !weights()[k] && !body.skip[k] && okWeight(w.kg)) editBody(k, {kg: Math.round(w.kg * 10) / 10, approx: false}); }
+  healthSleep(!!h.sleepAllowed, h.sleep);
   const last = a => a.reduce((m, x) => (!m || x.t > m.t ? x : m), null), w = last(h.weights), f = last(h.fat);
   found = {...(w ? {weight: Math.round(w.kg * 10) / 10} : {}), ...(h.height ? {height: Math.round(h.height)} : {}), ...(f ? {fat: Math.round(f.pct * 10) / 10} : {})};
   redraw();
@@ -349,7 +361,7 @@ function saveProfile(p, weighs = true) {
 }
 
 /* ---------- body log: one record a day for everything measured about you ---------- */
-/* {days: {'2026-12-28': {kg, approx, height, fat: {pct, method}, tape: {neck, waist, hip, chest, arm, thigh}, sleep, energy, soreness, note, at}}, skip: {}} */
+/* {days: {'2026-12-28': {kg, approx, height, fat: {pct, method}, tape: {neck, waist, hip, chest, arm, thigh}, energy, soreness, note, at}}, skip: {}}. Sleep is in sleep.js */
 function migrateBody() {
   // Before 2.0 weigh-ins, body fat and tape readings lived in separate files. Those files are left where they are.
   const old = readJson('weight', {entries: {}}), days = {};
@@ -389,7 +401,7 @@ function editBody(k, change) {
   redraw();
 }
 const lastBody = (key, before = '9999') => { const k = Object.keys(body.days).filter(k => k <= before && body.days[k][key] !== undefined).sort().pop(); return k ? {k, v: body.days[k][key]} : null; };
-const checkInBrief = k => { const d = body.days[k] || {}; return {...(d.kg ? {weight_kg: d.kg} : {}), ...(d.sleep !== undefined ? {sleep_hours: d.sleep} : {}), ...(d.energy ? {energy_1_to_5: d.energy} : {}), ...(d.soreness ? {soreness_1_to_5: d.soreness} : {}), ...(d.note ? {note: d.note} : {})}; };
+const checkInBrief = k => { const d = body.days[k] || {}; return {...(d.kg ? {weight_kg: d.kg} : {}), ...(sleptOn(k) !== undefined ? {sleep_hours: Math.round(sleptOn(k) * 10) / 10} : {}), ...(d.energy ? {energy_1_to_5: d.energy} : {}), ...(d.soreness ? {soreness_1_to_5: d.soreness} : {}), ...(d.note ? {note: d.note} : {})}; };
 
 /* ---------- workout tracker ---------- */
 let routines = readJson('routines', {list: []}), custom = readJson('exercises', {list: []}), active = readJson('active', null);
@@ -412,7 +424,9 @@ const sideFor = ex => (gearOf(ex) || {}).side ?? oneSided(ex);
 const restOf = b => (b.off ? 0 : b.rest > 0 ? b.rest : settings.autoRest ? usualRest(b.ex) : 0);
 /** Heavy barbell lifts rest longer, unless you've chosen your own usual rest. */
 const usualRest = ex => (settings.rest === DEFAULTS.rest && findExercise(ex).equip === 'Barbell' && /\b(squat|deadlift|bench press|overhead press)\b/i.test((gearOf(ex) || {}).type || ex) ? 180 : settings.rest);
-const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: 0, ss: '', ...(sideFor(ex) ? {side: true} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
+/** Whether the sides are logged apart: as you last left it for this exercise, and apart to begin with. */
+const splitFor = ex => { const last = lastTime(tracked(), ex); return (last && last.block.split) ?? true; };
+const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: 0, ss: '', ...(sideFor(ex) ? {side: true, split: splitFor(ex)} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
 
 function saveActive(a) {
   active = a;
@@ -423,7 +437,7 @@ function saveActive(a) {
 function startWorkout(routine) {
   if (active) return;
   saveActive({id: uid(), start: Date.now(), gym: gear.gym, title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
-    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.type === 'warmup' && s.kg > 0 ? warmupKg(b.ex, s.kg) : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
+    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), ...((b.side ?? sideFor(b.ex)) ? {split: splitFor(b.ex)} : {}), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.type === 'warmup' && s.kg > 0 ? warmupKg(b.ex, s.kg) : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
   if (settings.locate) locateGym();
 }
 /** A workout done earlier: you give the time and length, so it isn't timed by your typing. */
@@ -437,7 +451,7 @@ const warmupKg = (ex, kg) => { if (findExercise(ex).equip !== 'Barbell') return 
 /** A warm-up needs about a minute, not the full rest. */
 const restAfter = (b, s) => (s.type === 'warmup' ? Math.min(restOf(b), 60) : restOf(b));
 /** Greyed-out numbers for a set: the model's suggestion if it has one, else last time's. */
-const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && (s.type === 'normal' || s.type === 'failure') ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
+const hintOne = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && (s.type === 'normal' || s.type === 'failure') ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
   // A warm-up copied from last time may be a weight the plates can't make.
   if (s.type === 'warmup' && s.kg === null && h.kg > 0) h.kg = warmupKg(b.ex, h.kg);
   // A drop set is lighter than the set it drops from. Last time's drop is kept if it was.
@@ -449,11 +463,28 @@ const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s =
   // A routine's own time or reps come before last time's. For timed moves the planned number is seconds.
   if (kind === 't' || kind === 'd') return s.secs === null && s.target ? {...h, secs: s.target} : h;
   return s.reps === null && s.target ? {...h, reps: s.target} : h; };
+/** The same for a set logged as two sides, as h.l and h.r where they differ. Type one side and the other follows it, keeping the gap there was
+ *  on the set before, so most sets need one side typed at most. */
+function hintFor(b, n) {
+  const s = b.sets[n];
+  if (!twoSides(b, s)) return hintOne(b, n);
+  const at = x => hintOne({...b, sets: b.sets.map((y, i) => (i === n ? {...s, l: undefined, r: undefined, ...x} : y))}, n), blank = {kg: null, reps: null, secs: null};
+  const first = at(blank), warm = x => x.type === 'warmup', above = b.sets.slice(0, n).filter(x => x.done && warm(x) === warm(s)).pop(), was = above || first.prev || {}, own = {l: sideOf(s, 'l'), r: sideOf(s, 'r')};
+  const gap = (k, f, from) => (was.l && ['l', 'r'].every(x => was[x].reps !== 0) ? (was[k][f] || 0) - (from[f] || 0) : 0);
+  const side = (k, o) => {
+    const fill = (f, base, least) => own[k][f] ?? (own[o][f] !== null ? Math.max(least, own[o][f] + (own[o][f] ? gap(k, f, was[o] || {}) : 0)) : base === null || base === undefined ? null : Math.max(least, base + gap(k, f, was)));
+    const kg = fill('kg', first.kg, 0), h = at({...blank, kg: own.l.kg !== null || own.r.kg !== null ? kg : null});
+    return {kg: kg === null ? null : Math.round(kg * 1000) / 1000, reps: fill('reps', h.reps, 1), secs: fill('secs', h.secs, 1)};
+  };
+  return {...first, ...joinSides(side('l', 'r'), side('r', 'l'), assisted(b.ex))};
+}
 /** Ticks a set, filling anything left blank from the greyed-out numbers. False if there's nothing to log. */
+/** Can this be logged as it stands, on both sides if it has them? */
+const ready = (h, kind) => (h.l ? [h.l, h.r].every(x => complete({...h, ...x}, kind)) : complete(h, kind));
 function logSet(bi, si, at = Date.now()) {
   const b = active.blocks[bi], h = hintFor(b, si), kind = findExercise(b.ex).kind;
-  if (!complete(h, kind)) return false;
-  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
+  if (!ready(h, kind)) return false;
+  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
   const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restAfter(b, b.sets[si]);
@@ -462,16 +493,16 @@ function logSet(bi, si, at = Date.now()) {
 }
 const kgText = kg => `${(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100).toLocaleString('en-AU', {maximumFractionDigits: 2})} ${settings.lb ? 'lb' : 'kg'}`;
 /** help: the number is assistance, not load. */
-const setText = (s, kind, help, side, each) => { const t = each && kind === 'w' ? oneSideText(s, kind, help).replace(' × ', ' each hand × ') : oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
+const setText = (s, kind, help, side, each) => { if (s.l) return SIDES.map(([k]) => `${k.toUpperCase()} ${oneSideText(s[k], kind, help)}`).join(', '); const t = each && kind === 'w' ? oneSideText(s, kind, help).replace(' × ', ' each hand × ') : oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
 const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km || s.km === 0 ? `${s.km} km` : '', s.secs || s.secs === 0 ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
 /** The next sets in order, worked out as if each goes to plan, so the phone can carry on without the app being open. */
 function upcoming(max = 12) {
   const out = [], a = {...active, blocks: active.blocks.map(b => ({...b, sets: b.sets.map(s => ({...s}))}))};
   while (out.length < max) {
-    const at = nextSet(a.blocks);
+    const at = nextSet(a.blocks, a.at);
     if (!at) break;
-    const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
-    Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
+    const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = ready(h, kind);
+    Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, l: h.l, r: h.r, done: 1});
     const round = !b.ss || a.blocks.every(x => x.ss !== b.ss || x.sets.length <= at[1] || x.sets[at[1]].done);
     out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${setName(b.sets, at[1]).n} of ${setName(b.sets, at[1]).of}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side, eachHand(b.ex)) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restAfter(b, s) : 0});
   }
@@ -494,9 +525,9 @@ const setSet = (bi, si, change) => saveActive({...active, blocks: active.blocks.
 window.onLogged = () => {
   for (const {at, said, rest} of EXTRA.reminders ? JSON.parse(EXTRA.reminders.takeLogged()) : []) {
     if (rest !== undefined) { if (active && !active.editing) saveActive({...active, restUntil: rest}); continue; }
-    const n = active && !active.editing && nextSet(active.blocks), r = said ? readReply(said) : {};
+    const n = active && !active.editing && nextSet(active.blocks, active.at), r = said ? readReply(said) : {};
     if (!n || !r) continue;
-    if (said) setSet(n[0], n[1], r);
+    if (said) setSet(n[0], n[1], {...r, l: undefined, r: undefined}); // one number typed is for both sides
     logSet(n[0], n[1], at);
   }
 };
@@ -612,7 +643,7 @@ const setCalories = kcal => saveSettings({goals: fitMacros(settings.goals, kcal)
 
 /* ---------- backup ---------- */
 /** Everything except the API key and photos. Restoring it rebuilds the app. */
-const exportAll = () => Native.export(`lungebox-${today()}.json`, JSON.stringify({app: 'lungebox', version: 2, goals: settings.goals, settings, profile, body, workouts: training.list, routines: routines.list, exercises: custom.list, gear: {since: gear.since, gyms: gear.gyms, list: gear.list}, days: allDays().map(loadDay)}, null, 2));
+const exportAll = () => Native.export(`lungebox-${today()}.json`, JSON.stringify({app: 'lungebox', version: 2, goals: settings.goals, settings, profile, body, sleep: {nights: sleepLog.nights, auto: sleepLog.auto, skip: sleepLog.skip}, workouts: training.list, routines: routines.list, exercises: custom.list, gear: {since: gear.since, gyms: gear.gyms, list: gear.list}, days: allDays().map(loadDay)}, null, 2));
 const exportXlsx = () => Native.exportFile(`lungebox-${today()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', toBase64(makeXlsx(tables())));
 const validItem = i => i && typeof i.quantity === 'number' && i.per_basis && typeof i.per_basis === 'object';
 const webLink = l => !!l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url);
@@ -621,7 +652,7 @@ const tidyMeal = m => ({...m, photos: Array.isArray(m.photos) ? m.photos : [], .
   ...(m.story ? {story: {...m.story, links: (Array.isArray(m.story.links) ? m.story.links : []).filter(webLink), queries: m.story.queries || [], photos_show: m.story.photos_show || []}} : {})});
 const goalEntry = x => !!x && isDay(x.date) && !!x.goals && typeof x.goals === 'object';
 /** Nothing logged, built or set here yet. What the phone's health app shares doesn't count. */
-const nothingHere = () => !training.list.some(w => w.from !== 'phone') && !gear.list.length && !routines.list.length && !Object.keys(body.days).length && !Object.values(settings.goals).some(Boolean) && !allDays().some(k => loadDay(k).meals.length || creatineOf(loadDay(k)));
+const nothingHere = () => !training.list.some(w => w.from !== 'phone') && !gear.list.length && !routines.list.length && !Object.keys(body.days).length && !Object.values(sleepLog.nights).some(n => n.by === 'you') && !Object.values(settings.goals).some(Boolean) && !allDays().some(k => loadDay(k).meals.length || creatineOf(loadDay(k)));
 /** Settings from a backup, on a new install. Keys are never in one. Anything of the wrong shape is left out. */
 function restoreSettings(from) {
   const fits = (k, v) => k !== 'notice' && (!(k in DEFAULTS) || DEFAULTS[k] === null || (v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k])));
@@ -631,6 +662,17 @@ function restoreSettings(from) {
   if (next.endpoints) next.endpoints = Object.fromEntries(Object.entries(next.endpoints).filter(([, e]) => e && (!e.url || !checkUrl(String(e.url)).error)));
   settings = {...settings, ...next};
   Native.write('settings', JSON.stringify(settings));
+}
+/** What a backup has set differently from here: goals, body details and choices, but not the AI service, which needs a key that isn't in the file. Null if there's nothing to offer. */
+function otherSettings(text) {
+  let data;
+  try { data = JSON.parse(text); } catch (e) { return null; }
+  if (!isObj(data) || !Array.isArray(data.days) || !isObj(data.settings)) return null;
+  const leave = ['notice', 'goals', 'goalLog', 'goalSince', 'model', 'endpoint', 'endpoints', 'rapid', 'review', 'setupDone', 'aiCardOff', 'rpeSaid', 'sleepStep', 'sleepSince', 'sleepCardOff', 'recRead'], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const set = Object.fromEntries(Object.entries(data.settings).filter(([k, v]) => k in DEFAULTS && !leave.includes(k) && v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k]) && !same(v, settings[k])));
+  const goals = tidyGoals(data.settings.goals || data.goals), order = o => Object.entries(o).sort(([a], [b]) => a.localeCompare(b));
+  const next = {...set, ...(Object.keys(goals).length && !same(order(goals), order(settings.goals)) ? {goals} : {})}, who = isObj(data.profile) && data.profile.age && !same(data.profile, profile) ? data.profile : null;
+  return Object.keys(next).length || who ? {settings: next, profile: who} : null;
 }
 /** Goals a backup had for days before any this install knows about. */
 function restoreGoals(log) {
@@ -661,7 +703,11 @@ function restore(text) {
   }
   let kilos = 0;
   const bodyDays = data.body && data.body.days ? data.body.days : Object.fromEntries(Object.entries(data.weight || {}).map(([k, kg]) => [k, {kg}]));
-  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const clean = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).length) { editBody(k, clean); kilos++; } }
+  for (const [k, v] of Object.entries(bodyDays)) if (isDay(k) && v && typeof v === 'object' && (v.kg === undefined || okWeight(v.kg)) && !body.days[k]) { const {sleep: typed, ...clean} = tidyBody({days: {[k]: v}}).days[k] || {}; if (Object.keys(clean).some(x => x !== 'at')) { editBody(k, clean); kilos++; } }
+  // Older backups keep the hours in the check-in.
+  const nights = {...tidyNights(Object.fromEntries(Object.entries(bodyDays).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {h: v.sleep, by: 'you'}]))), ...tidyNights((isObj(data.sleep) ? data.sleep : {}).nights)}, kept = isObj(data.sleep) ? data.sleep : {}, missing = Object.keys(nights).filter(k => !sleepLog.nights[k] && !sleepLog.skip[k]);
+  saveSleep({auto: {...tidyNights(kept.auto), ...sleepLog.auto}, skip: {...Object.fromEntries(Object.keys(isObj(kept.skip) ? kept.skip : {}).filter(k => isDay(k) && !sleepLog.nights[k]).map(k => [k, 1])), ...sleepLog.skip}});
+  if (missing.length) saveSleep({nights: {...Object.fromEntries(missing.map(k => [k, nights[k]])), ...sleepLog.nights}});
   const fresh = (now, more) => (Array.isArray(more) ? more.filter(x => x && named(x.name) && !now.some(y => (x.id ? y.id === x.id : y.name === x.name))) : []);
   if (data.gear && Array.isArray(data.gear.list)) {
     const g = data.gear, more = fresh(gear.list, g.list).filter(x => x.start && x.kind && !gearOf(x.name)).map(x => ({...x, photo: x.photo && Native.hasPhoto(x.photo) ? x.photo : null, ...(x.whole ? {whole: Native.hasPhoto(x.whole) ? x.whole : null} : {})}));
@@ -683,7 +729,7 @@ function restore(text) {
   const count = (n, one, many = `${one}s`) => n > 0 && `${n} ${n === 1 ? one : many}`;
   const main = [count(added, 'entry', 'entries'), count(kilos, 'check-in')].filter(Boolean);
   const also = [count(training.list.length - before.workouts, 'workout'), count(routines.list.length - before.routines, 'routine'), count(gear.list.length - before.gear, 'exercise in My exercises', 'exercises in My exercises'), count(custom.list.length - before.exercises, 'older exercise'),
-    count(creatine, 'day of creatine', 'days of creatine'), JSON.stringify(settings) !== before.settings && (olderGoals ? 'your older goals' : 'your settings'), JSON.stringify(profile) !== before.profile && 'your profile'].filter(Boolean);
+    count(missing.length, 'night of sleep', 'nights of sleep'), count(creatine, 'day of creatine', 'days of creatine'), JSON.stringify(settings) !== before.settings && (olderGoals ? 'your older goals' : 'your settings'), JSON.stringify(profile) !== before.profile && 'your profile'].filter(Boolean);
   if (!main.length && !also.length) return 'Everything in that file is already here.';
   return main.length ? `Restored ${listed(main)}.${also.length ? ` Also ${listed(also)}.` : ''}` : `Restored ${listed(also)}.`;
 }

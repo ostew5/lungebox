@@ -36,10 +36,13 @@ There is no server. Everything stays on your device, and photos go straight to y
       coach.js            routines, workout reviews and questions
       foods.js            the built-in food list, made by art/foods from USDA SR28 (public domain)
       pick.js             finding a food in it, or typing the numbers in, with no AI
+      stages.js           light, deep and REM sleep, estimated from how loud the room was (stages-net.js is the trained part)
+      record.js           a night recorded with the microphone, from Start sleep to the morning
+      sleep.js            your nights, from a recording, the screen log the phone keeps, or a watch
       diary.js            saved data, settings, the live workout, jobs, backup
       glance.js           the short summary that home screen widgets draw from
       data.js xlsx.js     every table in one place, and the Excel file made from it
-    ui/                   the shared screens and styles. Three tabs: Train, Eat (each platform's own camera screen) and Me (ui-me.js)
+    ui/                   the shared screens and styles. On a phone: Train, Eat and Sleep pages (ui-home.js), with each platform's own camera screen for logging food. A laptop has its own layout (ui-wide.js)
       body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)
       looks.js            the ways the two can be drawn: Classic, Pop art, Lava and so on
       figure.js           runs John and Jane: your muscles on Me, your exercises, the avatar choice
@@ -111,3 +114,5 @@ Tags say which commit a build came from. They count up towards the next release:
 - `v2.30.0`: the release, from `main`. This is the only kind that publishes anything.
 
 Dev and beta builds are made on your own machine, not on GitHub, and their files are named after the tag.
+
+Try it on a phone with `python3 build.py beta`, which makes Lungebox Beta, an app of its own beside the real one with its own data and an orange icon. It's signed with a separate key, kept out of the repository (`BETA_KEY` says where).

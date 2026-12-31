@@ -1,10 +1,10 @@
-"""Builds both apps from one codebase.   python3 build.py [web] [android]
+"""Builds both apps from one codebase.   python3 build.py [web] [android] [beta]
    core/ logic · ui/ screens · connectors/ what each platform adds · version.json one version for both"""
-import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, zipfile
+import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, time, zipfile
 root = pathlib.Path(__file__).resolve().parent; dist = root / 'dist'
 VERSION = json.loads((root / 'version.json').read_text())
-SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js', 'pick.js',
-           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'looks.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-progress.js', 'ui-me.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
+SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'stages.js', 'stages-net.js', 'record.js', 'sleep.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'data.js', 'pick.js',
+           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'looks.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-sleep.js', 'ui-record.js', 'ui-progress.js', 'ui-me.js', 'ui-home.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['person.js', 'app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 
 def shared(out):
@@ -37,44 +37,55 @@ def web():
     (out / 'sw.js').write_text(sw.replace('__HASH__', h.hexdigest()[:12]).replace('__FILES__', json.dumps(files)))
     print('web', VERSION['name'], sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) // 1024, 'KB')
 
-def service_type(data):
-    """Android 14 needs foregroundServiceType on the workout service, an attribute newer than the SDK Ubuntu packages. Android finds attributes by
-    number, so the manifest is compiled with a stand-in (priority, used nowhere else) and its number is swapped for the real one."""
+def newer_attributes(data):
+    """Android 14 needs foregroundServiceType on services, and an alarm that survives a restart needs directBootAware. Both are newer than the SDK Ubuntu packages. Android finds
+    attributes by number, so the manifest is compiled with stand-ins (priority and multiprocess, used nowhere else) and their numbers are swapped for the real ones.
+    Android also expects each element's attributes in order of number, so a stand-in must come after every ordinary attribute on its element."""
     b = bytearray(data); pool = struct.unpack_from('<I', b, 12)[0]; ids = 8 + pool
     kind, _, size = struct.unpack_from('<HHI', b, ids); assert kind == 0x0180, 'no attribute table'
-    at = [i for i in range(ids + 8, ids + size, 4) if struct.unpack_from('<I', b, i)[0] == 0x0101001c]; assert len(at) == 1, at
-    struct.pack_into('<I', b, at[0], 0x01010599); return bytes(b)
+    for stand_in, real in ((0x0101001c, 0x01010599), (0x01010013, 0x01010505)):
+        at = [i for i in range(ids + 8, ids + size, 4) if struct.unpack_from('<I', b, i)[0] == stand_in]; assert len(at) == 1, (hex(stand_in), at)
+        struct.pack_into('<I', b, at[0], real)
+    return bytes(b)
 
-def android():
+def android(beta=False):
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
     src, tmp, jar = root / 'connectors/android', dist / 'android', '/usr/lib/android-sdk/platforms/android-23/android.jar'
-    key, apk = root / 'servings.keystore', dist / 'Lungebox.apk'
+    # The beta is an app of its own (app.servings.beta) beside the real one, with its own data and its own key, so it can never be taken for a release
+    key, apk = (pathlib.Path(os.environ.get('BETA_KEY', root / 'beta.keystore')), dist / 'Lungebox-Beta.apk') if beta else (root / 'servings.keystore', dist / 'Lungebox.apk')
+    if beta and not key.exists(): sys.exit('The beta key is missing. Set BETA_KEY to where it is kept: a new one means removing the beta app before the next can go on.')
     if not key.exists(): sys.exit('servings.keystore is missing. Never make a new one: phones refuse an update signed with a different key.')
-    shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
+    name = VERSION['name'] + (time.strftime(' beta %d %b %H:%M') if beta else ''); shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
+    if beta: p = tmp / 'assets/connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{name}';\n")
+    res = src / 'res'
+    if beta:   # an orange icon tells the two apart
+        res = shutil.copytree(res, tmp / 'res')
+        for f, was, now in (('values/styles.xml', '"icon">#0088FF', '"icon">#E8590C'), ('drawable/ic_fg.xml', '#FF0088FF', '#FFE8590C')): t = (res / f).read_text(); assert was in t, f; (res / f).write_text(t.replace(was, now))
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <title>Lungebox</title><link rel="stylesheet" href="app.css"></head><body><div id="app"></div>
 ''' + ''.join(f'<script src="{s}"></script>\n' for s in SCRIPTS) + '</body></html>\n')
     (tmp / 'classes').mkdir(); (tmp / 'gen').mkdir()
     man = tmp / 'AndroidManifest.xml'
-    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(VERSION['code'])).replace('__NAME__', VERSION['name']))
+    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(int(time.time()) // 60 if beta else VERSION['code'])).replace('__NAME__', name))
+    if beta: man.write_text(man.read_text().replace('<application android:label="Lungebox"', '<application android:label="Lungebox Beta"'))
     env = {k: v for k, v in os.environ.items() if k != 'JAVA_TOOL_OPTIONS'}
     run = lambda *a, cwd=root: subprocess.run([str(x) for x in a], check=True, cwd=cwd, env=env, stdout=subprocess.DEVNULL)
-    pack = ['aapt', 'package', '-f', '-M', man, '-S', src / 'res', '-I', jar]
+    pack = ['aapt', 'package', '-f', '-M', man, '-S', res, '-I', jar]
     run(*pack, '-m', '-J', tmp / 'gen')
     run('javac', '-nowarn', '-Xlint:-options', '-source', '8', '-target', '8', '-bootclasspath', jar, '-d', tmp / 'classes', *src.glob('src/app/servings/*.java'), tmp / 'gen/app/servings/R.java')
     run('dalvik-exchange', '--dex', '--min-sdk-version=26', f"--output={tmp / 'classes.dex'}", tmp / 'classes')
-    run(*pack, '-A', tmp / 'assets', '-F', tmp / 'raw.apk')
+    run(*pack, *(['--rename-manifest-package', 'app.servings.beta'] if beta else []), '-A', tmp / 'assets', '-F', tmp / 'raw.apk')
     with zipfile.ZipFile(tmp / 'raw.apk') as old, zipfile.ZipFile(tmp / 'new.apk', 'w') as new:
         for f in old.infolist():
             out = zipfile.ZipInfo(f.filename, (2009, 1, 1, 0, 0, 0)); out.compress_type = f.compress_type
-            new.writestr(out, service_type(old.read(f)) if f.filename == 'AndroidManifest.xml' else old.read(f))
+            new.writestr(out, newer_attributes(old.read(f)) if f.filename == 'AndroidManifest.xml' else old.read(f))
         new.write(tmp / 'classes.dex', 'classes.dex', zipfile.ZIP_DEFLATED)
     run('zipalign', '-f', '-p', '4', tmp / 'new.apk', tmp / 'aligned.apk')
     run('apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:servings', '--v4-signing-enabled', 'false', '--out', apk, tmp / 'aligned.apk')
     run('apksigner', 'verify', '--min-sdk-version', '26', apk)
-    print('android', VERSION['name'], f"(code {VERSION['code']})", apk.stat().st_size // 1024, 'KB')
+    print('beta' if beta else 'android', name, apk.stat().st_size // 1024, 'KB')
 
-for t in sys.argv[1:] or ['web', 'android']: {'web': web, 'android': android}[t]()
+for t in sys.argv[1:] or ['web', 'android']: {'web': web, 'android': android, 'beta': lambda: android(True)}[t]()

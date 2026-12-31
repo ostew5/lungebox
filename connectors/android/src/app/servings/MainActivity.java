@@ -11,7 +11,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkRequest;
@@ -21,7 +20,6 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.util.Base64;
-import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
@@ -30,9 +28,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -55,35 +51,36 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** The Android connector: native camera first, with the shared app (core/ and ui/, in a WebView) loading behind it. See core/connector.js for the contract. Also files, key storage and API calls. */
+/** The Android connector: the shared app (core/ and ui/) in a WebView, with a native camera screen that opens over it. See core/connector.js for the contract. Also files, key storage and API calls. */
 public class MainActivity extends Activity implements Cam.Listener, CaptureScreen.Actions {
     private static final String ORIGIN = "https://servings.invalid/";
     private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, NOTIFY = 8, PLACE = 9;
-    static final int HEALTH = 7;
+    static final int HEALTH = 7, MIC = 10;
     private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
-    private static final String[] TABS = {"train", "camera", "me"}, NAMES = {"Train", "Eat", "Me"};
-    private static final int[] ICONS = {R.drawable.ic_train, R.drawable.ic_eat, R.drawable.ic_me};
+    /** The app's own pages. The camera opens over them. */
+    private static final List<String> PAGES = Arrays.asList("train", "eat", "sleep");
+    private static boolean known(String name) { return "camera".equals(name) || "me".equals(name) || PAGES.contains(name); }
 
     private WebView web;
     private FrameLayout stage;
-    private LinearLayout nav;
-    private boolean noBar, typing; // why the tab bar might be hidden
     private CaptureScreen capture;
     private String composedFrom = "train";
     private Cam cam;
     private KeyVault vault;
     Health health;
     private final Extras extras = new Extras(this);
-    long healthAsked;
+    long healthAsked, micAsked;
+    int healthHad;
     private SharedPreferences prefs;
     private File data, photos;
     private byte[] exportData;
     /** The live screen, if there is one, for the workout service to tell about logged sets. */
     static MainActivity current;
     static volatile boolean inFront;
-    private volatile String tab = "camera";
+    /** What is showing, and the page the camera goes back to. */
+    private volatile String tab = "train", page = "train";
     private boolean resumed, dictateToWeb, loaded;
     private String waiting;
     private long leftAt;
@@ -112,15 +109,6 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         capture.assist(vault.any()); // a first guess: the app says for sure once it has loaded
         stage.addView(capture, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        nav = buildNav(medium);
-        root.addView(nav, new LinearLayout.LayoutParams(-1, dp(66)));
-        // Give the keyboard the room: hide the tab bar while it is up.
-        root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            @Override public void onLayoutChange(View v, int l, int t, int r, int b, int a1, int a2, int a3, int a4) {
-                typing = b - t < getResources().getDisplayMetrics().heightPixels * 0.75f;
-                nav.post(new Runnable() { @Override public void run() { placeBar(); } });
-            }
-        });
         setContentView(root);
         cam = new Cam(this, capture.texture, this);
 
@@ -133,8 +121,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         }
         boolean again = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0; // reopened from recents, so an old widget tap is spent
         String from = state == null && !again ? getIntent().getStringExtra("tab") : null; // opened from a widget
-        String start = from != null ? from : state != null ? state.getString("tab", "camera") : training() ? "train" : ready() ? "camera" : "me";
-        if (!Arrays.asList(TABS).contains(start)) start = "me"; // saved by a version with more tabs
+        if (state != null) page = pageOf(state.getString("page"));
+        String start = from != null ? from : state != null ? state.getString("tab", "train") : "train";
+        if (!known(start)) start = "train"; // saved by a version with other tabs
         show(start);
         begin(state == null && !again ? getIntent() : null);
         // The WebView doesn't notice the connection coming back, so it's told.
@@ -146,14 +135,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         stage.postDelayed(new Runnable() { @Override public void run() { loadWeb(); } }, 1200);
     }
 
-    /** Set up already, so open on the camera. */
-    private boolean ready() { return vault.any() || new File(data, "settings.json").exists(); }
     private boolean training() { return WorkoutService.saved(this) != null; }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String to = i.getStringExtra("tab");
-        if (to != null && Arrays.asList(TABS).contains(to)) { leftAt = 0; if ("camera".equals(to)) capture.setMode(false); show(to); begin(i); return; }
+        if (to != null && known(to)) { leftAt = 0; if ("camera".equals(to)) capture.setMode(false); show(to); begin(i); return; }
         if (!i.getBooleanExtra("workout", false)) return;
         leftAt = 0;
         show("train");
@@ -169,58 +156,14 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     /** Called by the workout service when a set is logged from its notification. */
     void logged() { js("window.onLogged&&onLogged()"); }
 
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    /** "me" is what widgets and older versions call the page with the day's food. */
+    private static String pageOf(String name) { return "me".equals(name) ? "eat" : PAGES.contains(name) ? name : "train"; }
 
-    private LinearLayout buildNav(Typeface font) {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setBackgroundColor(CaptureScreen.CARD);
-        for (int i = 0; i < TABS.length; i++) {
-            final String name = TABS[i];
-            LinearLayout b = new LinearLayout(this);
-            b.setOrientation(LinearLayout.VERTICAL);
-            b.setGravity(Gravity.CENTER);
-            ImageView icon = new ImageView(this);
-            icon.setImageResource(ICONS[i]);
-            icon.setScaleType(ImageView.ScaleType.CENTER);
-            b.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(32)));
-            TextView t = new TextView(this);
-            t.setText(NAMES[i]);
-            t.setTextSize(12);
-            t.setTypeface(font);
-            t.setSingleLine();
-            // A vertical LinearLayout stretches children to full width by default, which left-aligned the label.
-            t.setGravity(Gravity.CENTER_HORIZONTAL);
-            b.addView(t, new LinearLayout.LayoutParams(-1, -2));
-            b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { show(name); } });
-            bar.addView(b, new LinearLayout.LayoutParams(0, -1, 1));
-        }
-        return bar;
-    }
-
-    private void placeBar() {
-        int vis = typing || noBar && !"camera".equals(tab) ? View.GONE : View.VISIBLE;
-        if (nav.getVisibility() != vis) nav.setVisibility(vis);
-    }
-
-    private void light(String name) {
-        for (int i = 0; i < TABS.length; i++) {
-            LinearLayout b = (LinearLayout) nav.getChildAt(i);
-            boolean on = TABS[i].equals(name);
-            ImageView icon = (ImageView) b.getChildAt(0);
-            icon.setColorFilter(on ? CaptureScreen.BLUE : Color.WHITE);
-            GradientDrawable pill = new GradientDrawable();
-            pill.setCornerRadius(dp(16));
-            pill.setColor(on ? 0xFF001A33 : 0);
-            icon.setBackground(pill);
-            ((TextView) b.getChildAt(1)).setTextColor(on ? CaptureScreen.BLUE : Color.WHITE);
-            b.setSelected(on);
-        }
-    }
-
-    private void show(String name) {
+    private void show(String to) {
+        boolean camera = "camera".equals(to);
+        String name = camera ? to : pageOf(to);
         tab = name;
-        boolean camera = "camera".equals(name);
-        light(name);
+        if (!camera) page = name;
         View focus = getCurrentFocus();
         if (focus != null) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(focus.getWindowToken(), 0);
         if (!camera) { capture.dropAside(); loadWeb(); }
@@ -228,7 +171,6 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         capture.setVisibility(camera ? View.VISIBLE : View.INVISIBLE);
         if (!camera) js("window.onTab&&onTab(" + JSONObject.quote(name) + ")");
         else { capture.running(WorkoutService.now(this)); js("window.onCapture&&onCapture()"); }
-        placeBar();
         updateCamera();
     }
 
@@ -260,9 +202,14 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         if (code == NOTIFY) { WorkoutService.refresh(this); return; }
         if (code == PLACE) { if (mayLocate()) look(); else tellPlace("denied", null); return; }
+        if (code == MIC) {
+            if (!SleepRecorder.allowed(this) && System.currentTimeMillis() - micAsked < 700) open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())), 0); // refused twice before, so Android showed nothing
+            js("window.onMic&&onMic()");
+            return;
+        }
         if (code != HEALTH) { updateCamera(); return; }
         // Android answers at once, without showing anything, after two refusals. Then only its settings can turn this on.
-        if (!"on".equals(health.status()) && System.currentTimeMillis() - healthAsked < 700)
+        if (health.allowed() <= healthHad && System.currentTimeMillis() - healthAsked < 700)
             open(new Intent("android.health.connect.action.HEALTH_HOME_SETTINGS"), 0);
         tellHealth(null);
     }
@@ -282,6 +229,18 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         String json = at == null ? "null" : JSONObject.quote("{\"lat\":" + at.getLatitude() + ",\"lon\":" + at.getLongitude() + ",\"acc\":" + Math.round(at.getAccuracy()) + "}");
         js("window.onPlace&&onPlace(" + JSONObject.quote(status) + "," + json + ")");
     }
+
+    /** The night screen: stays on, as dim as the phone goes, until it's put away. */
+    void night(final boolean on) {
+        SleepRecorder.nightShown = on;
+        runOnUiThread(new Runnable() { @Override public void run() {
+            android.view.WindowManager.LayoutParams p = getWindow().getAttributes();
+            if (on) p.flags |= android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; else p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+            p.screenBrightness = on ? 0.01f : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            getWindow().setAttributes(p);
+        } });
+    }
+    void tellSleep(String json) { js("window.onSleep&&onSleep(" + (json == null ? "null" : JSONObject.quote(json)) + ")"); }
 
     void tellHealth(String json) {
         js("window.onHealth&&onHealth(" + JSONObject.quote(health.status()) + "," + (json == null ? "null" : JSONObject.quote(json)) + ")");
@@ -321,7 +280,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         super.onResume();
         resumed = inFront = true;
         WorkoutService.opened(this);
-        if (leftAt > 0 && System.currentTimeMillis() - leftAt > AWAY && ready() && !training()) show("camera");
+        if (leftAt > 0 && System.currentTimeMillis() - leftAt > AWAY && !training() && "camera".equals(tab) && capture.idle()) show("train");
         else updateCamera();
         leftAt = 0;
         js("window.onResumeApp&&onResumeApp()");
@@ -332,6 +291,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         resumed = inFront = false;
         leftAt = System.currentTimeMillis();
         if (looking != null) looking.finish();  // never looks while the app is away
+        SleepRecorder.listen(this, false);
+        SleepRecorder.left(this);
         updateCamera();
     }
 
@@ -339,6 +300,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         super.onSaveInstanceState(b);
         b.putStringArrayList("photos", capture.photos);
         b.putString("tab", tab);
+        b.putString("page", page);
         b.putBoolean("ask", capture.asking());
         b.putString("tag", capture.tag);
         b.putString("from", composedFrom);
@@ -366,11 +328,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     @Override public void onBackPressed() {
         if ("camera".equals(tab) && capture.aside()) { cancel(); return; }
-        if ("camera".equals(tab) || web == null) { moveTaskToBack(true); return; }
+        if ("camera".equals(tab)) { show(page); return; }
+        if (web == null) { moveTaskToBack(true); return; }
         web.evaluateJavascript("!!(window.onBack&&onBack())", new android.webkit.ValueCallback<String>() {
             @Override public void onReceiveValue(String handled) {
                 if ("true".equals(handled)) return;
-                if (ready()) { capture.setMode(false); show("camera"); } else moveTaskToBack(true);
+                moveTaskToBack(true);
             }
         });
     }
@@ -428,9 +391,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         later("window.onWorkoutOpen&&onWorkoutOpen()");
     }
     @Override public void again() {
-        show("me");
+        show("eat");
         later("window.onAgain&&onAgain()");
     }
+
+    /** Closed without logging. Anything taken or typed stays for next time. */
+    @Override public void close() { show(page); }
 
     @Override public void gallery() {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
@@ -464,7 +430,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                 prefs.edit().putString("queue", q.toString()).commit();
             } catch (org.json.JSONException e) { toast("Couldn't save that entry"); return; }
         }
-        show("me");
+        show("eat");
         js("window.onQueue&&onQueue()");
     }
 
@@ -475,7 +441,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
 
     /** Over to the food list. The note and photos stay on the capture screen until something is saved from it. */
     @Override public void find(String text, String pick, ArrayList<String> photos, boolean ask, int ago) {
-        show("me");
+        show("eat");
         later("window.onFind&&onFind(" + JSONObject.quote(text) + "," + JSONObject.quote(pick) + "," + JSONObject.quote(new JSONArray(photos).toString()) + "," + ask + "," + ago + ")");
     }
 
@@ -626,14 +592,14 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         runOnUiThread(new Runnable() { @Override public void run() { capture.add(id, small); } });
     }
 
-    private static byte[] read(InputStream in) throws IOException {
+    static byte[] read(InputStream in) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         byte[] buf = new byte[16384];
         for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
         return o.toByteArray();
     }
 
-    private static byte[] read(File f) throws IOException {
+    static byte[] read(File f) throws IOException {
         InputStream in = new FileInputStream(f);
         try { return read(in); } finally { in.close(); }
     }
@@ -792,13 +758,13 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             open(i, IMPORT);
         }
 
-        @JavascriptInterface public String tab() { return tab; }
+        @JavascriptInterface public String tab() { return page; }
 
         @JavascriptInterface public void lit(final String name) {
-            runOnUiThread(new Runnable() { @Override public void run() { if (!"camera".equals(tab)) light(name); } });
+            runOnUiThread(new Runnable() { @Override public void run() { if (!"camera".equals(tab) && PAGES.contains(name)) tab = page = name; } });
         }
         @JavascriptInterface public void tabBar(final boolean show) {
-            runOnUiThread(new Runnable() { @Override public void run() { noBar = !show; placeBar(); } });
+            // The pages carry their own.
         }
         @JavascriptInterface public void go(final String name) {
             runOnUiThread(new Runnable() { @Override public void run() { show(name); } });

@@ -5,7 +5,8 @@
    The platform calls back into the app with:
      onApi(id, status, body)   an answer to Native.api. If status is 0, body is 'nokey', 'offline', 'timeout' or a message
      onQueue()                 something was captured, collect it with takeQueue
-     onTab(name)               the person switched to me or train, or to export where there is room for it. Eat is the platform's own capture screen, which it calls camera
+     onTab(name)               the platform left its capture screen for one of the app's pages: train, eat or sleep ('me' still means eat). A platform with tabs of its own, for
+                               wide screens, sends me, train or export. The capture screen, which it calls camera, is the platform's: it opens over the pages and has its own way to close
      onCapture()               the capture screen is now showing
      onAgain()                 the person asked, on the capture screen, to repeat an earlier meal
      onBack()                  back was pressed. Returns true if a sheet was closed (sheetOpen() says if one is)
@@ -15,7 +16,7 @@
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
      onTyped(text)             the capture note changed. Answers through matches
-     onFind(text, pick, photos, ask)  the platform has switched to me: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
+     onFind(text, pick, photos, ask)  the platform has switched to eat: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
    It also serves photo/ID and thumb/ID as JPEGs, and shows its own capture screen. */
 const CONNECTOR = {
   // method: number of arguments
@@ -28,9 +29,9 @@ const CONNECTOR = {
                   // redirects, allows http only on the local network, and swaps "photo-base64:ID" and "photo-dataurl:ID" strings for the picture
   takeQueue: 0,   // -> JSON array of captures {photos, note, ask, at, tag}, removing them
   hasPhoto: 1, deletePhoto: 1,
-  tab: 0, go: 1,  // current tab, and switch tab
-  tabBar: 1,      // (show) hide the tab bar while there is something to accept first. It stays on the capture screen, or there would be no way back
-  lit: 1,         // (tab) light this tab while a screen opened from it is showing. Nothing while the capture screen is up
+  tab: 0, go: 1,  // the page showing (never camera), and switch to a page or the camera
+  tabBar: 1,      // (show) hide the platform's own tabs, where it has any, while there is something to accept first. On a phone the pages carry their own
+  lit: 1,         // (page) the person swiped to this page, so remember it as where the capture screen goes back to. camera means a screen opened from there is showing. Nothing while the capture screen is up
   ask: 0,         // open the capture screen in "What should I eat?" mode
   compose: 5,     // (title, detail, tag, hint, button): open it for one particular thing, named on screen. Photos and a note are optional, hint is the empty note's text,
                   // button is the text on the button, and tag comes back in the queue
@@ -64,8 +65,35 @@ const EXTRAS = {
     canAdd: 0,      // -> true if the home screen lets an app offer one
     add: 1,         // ('food', 'workout' or 'morning'): offer it
   },
-  Health: {       // workouts and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
-                  // weights, fat, height or error after read
+  Sleep: {        // when the screen was on, from the log the phone keeps anyway. Nothing may run or wake the phone for this. Calls onSleep(json) after read, null if it failed
+    status: 0,      // -> 'none' if there is no such log, 'ask' if not allowed yet, 'on'
+    ask: 0,         // open the phone's setting for it
+    details: 0,     // open the phone's page about this app
+    strict: 0,      // -> true if the phone may refuse that setting to an app installed from a file, until it's allowed on that page
+    read: 1,        // (from, ms) -> [[time, 'on' | 'off' | 'lock' | 'unlock' | 'up' | 'down']] since then, oldest first. Only that: never which apps were used
+  },
+  Recorder: {     // listens overnight, only between start and stop. Sound becomes ten loudness numbers a second and is never saved or sent. Calls onMic() after ask, and onStart('sleeping' or 'awake')
+                  // from the notification that must show the whole time
+    status: 0,      // -> 'none' without a microphone, 'ask' if not allowed yet, 'on'
+    ask: 0,         // for the microphone and for notifications
+    start: 0,       // -> true if starting. A night that was cut short carries on. Replaces the last night otherwise
+    state: 0,       // -> {start, end, why, running, last, battery, used, charging}. start 0 without a night, end 0 until it ends, why 'you', 'used', 'long' or 'lost', last when its numbers stop, used in percent
+    stop: 2,        // (time it ended, why)
+    drop: 0,        // as if it never started
+    read: 0,        // -> the numbers as base64, a byte each: 0 not recorded, 1 pure silence, else half decibels
+    all: 0,         // -> everything measured as base64, for the person to save while this is being tested
+    awake: 1,       // (on) the night screen is up: keep the screen on and as dim as it goes, until told otherwise
+    log: 0,         // -> [[time, what, detail]] for this night. what: 'start', 'again', 'refused', 'nomic', 'mic', 'closed', 'stop why', or 'exit' and Android's number for why the app closed
+    free: 0, askFree: 0,  // is battery saving kept from closing it, and ask for that
+    listen: 1, level: 0,  // (on) for the bar in setup, and how loud it is now in decibels, -1 before anything is heard
+  },
+  Alarm: {        // wakes the person. The latest time must be given to the phone's own alarm clock at once, and ring whatever happens to the app or the recording. Calls onStart('awake') when they say they're up,
+                  // after ending the recording itself
+    set: 1,         // (json {at, window, quiet, vibrate, snooze}, or '' for none) -> true if set. window: minutes it may ring early if the recorder hears them sleeping lightly, 0 for exactly then
+    state: 0,       // -> {at, next, ringing, volume}. at 0 when none is set, next later than at after a snooze, volume 0 when the phone's alarms are silent
+  },
+  Health: {       // workouts, sleep and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
+                  // weights, fat, sleep [{start, end, awake, app}], sleepAllowed, height or error after read
     name: 0,        // -> what the person knows it as, such as Health Connect
     status: 0,      // -> 'none' if there is nothing to connect to, 'ask' if not allowed yet, 'on'
     ask: 0, read: 1,  // ask for access, and read the last N days

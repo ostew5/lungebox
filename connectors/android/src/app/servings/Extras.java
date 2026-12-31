@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import org.json.JSONObject;
@@ -19,6 +20,9 @@ final class Extras {
         web.addJavascriptInterface(new Reminders(), "NativeReminders");
         web.addJavascriptInterface(new Glow(), "NativeGlow");
         web.addJavascriptInterface(new WidgetBridge(), "NativeWidgets");
+        web.addJavascriptInterface(new SleepBridge(), "NativeSleep");
+        web.addJavascriptInterface(new RecorderBridge(), "NativeRecorder");
+        web.addJavascriptInterface(new AlarmBridge(), "NativeAlarm");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
     }
 
@@ -44,12 +48,66 @@ final class Extras {
         @JavascriptInterface public void add(String which) { Widgets.pin(app, which); }
     }
 
+    final class SleepBridge {
+        @JavascriptInterface public String status() { return Sleep.status(app); }
+        /** Straight to this app's switch where the phone allows it, or else to the list of apps. */
+        @JavascriptInterface public void ask() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                try { app.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + app.getPackageName()))); }
+                catch (RuntimeException e) { app.open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS), 0); }
+            } });
+        }
+        @JavascriptInterface public void details() { app.open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())), 0); }
+        /** Android 15 added usage access to its restricted settings. */
+        @JavascriptInterface public boolean strict() { return Build.VERSION.SDK_INT >= 35; }
+        @JavascriptInterface public void read(final double from) {
+            app.io.execute(new Runnable() { @Override public void run() {
+                String out = null;
+                try { out = Sleep.read(app, (long) from).toString(); } catch (RuntimeException e) { /* turned off a moment ago: there is just nothing new */ }
+                app.tellSleep(out);
+            } });
+        }
+    }
+
+    final class RecorderBridge {
+        @JavascriptInterface public String status() { return SleepRecorder.status(app); }
+        @JavascriptInterface public void ask() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                app.micAsked = System.currentTimeMillis();
+                app.requestPermissions(Build.VERSION.SDK_INT >= 33 ? new String[] {"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"} : new String[] {"android.permission.RECORD_AUDIO"}, MainActivity.MIC);
+            } });
+        }
+        @JavascriptInterface public boolean start() { SleepRecorder.listen(app, false); return SleepRecorder.start(app); }
+        @JavascriptInterface public String state() { return SleepRecorder.state(app); }
+        @JavascriptInterface public void stop(double end, String why) { SleepRecorder.stop(app, (long) end, why); }
+        @JavascriptInterface public void drop() { SleepRecorder.drop(app); }
+        @JavascriptInterface public String read() { return SleepRecorder.read(app); }
+        @JavascriptInterface public String all() { return SleepRecorder.all(app); }
+        @JavascriptInterface public void listen(boolean on) { SleepRecorder.listen(app, on); }
+        @JavascriptInterface public void awake(boolean on) { app.night(on); }
+        @JavascriptInterface public String log() { return SleepRecorder.log(app); }
+        @JavascriptInterface public boolean free() { return SleepRecorder.free(app); }
+        @JavascriptInterface public void askFree() {
+            app.runOnUiThread(new Runnable() { @Override public void run() {
+                try { app.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + app.getPackageName()))); }
+                catch (RuntimeException e) { app.open(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), 0); }
+            } });
+        }
+        @JavascriptInterface public double level() { return SleepRecorder.level(); }
+    }
+
+    final class AlarmBridge {
+        @JavascriptInterface public boolean set(String json) { return Alarm.set(app, json); }
+        @JavascriptInterface public String state() { return Alarm.state(app); }
+    }
+
     final class HealthBridge {
         @JavascriptInterface public String name() { return "Health Connect"; }
         @JavascriptInterface public String status() { return app.health.status(); }
         @JavascriptInterface public void ask() {
             app.runOnUiThread(new Runnable() { @Override public void run() {
                 app.healthAsked = System.currentTimeMillis();
+                app.healthHad = app.health.allowed();
                 app.requestPermissions(Health.PERMISSIONS, MainActivity.HEALTH);
             } });
         }

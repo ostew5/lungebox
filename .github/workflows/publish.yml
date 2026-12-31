@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: for t in connectors logic logic2 core more carry train gym reps moves newmove limits form clips swell pick ai fuzz; do node test/$t.js; done
+      - run: for t in connectors logic logic2 core more carry train gym reps moves newmove limits form clips oneside sides swell pick sleep stages alarm ai fuzz; do node test/$t.js; done
         env: {TZ: Australia/Brisbane}
 
   # The real app on an emulator, with screenshots to look at. Signed with a throwaway key, so it can't be mistaken for a release.
