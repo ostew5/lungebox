@@ -298,7 +298,7 @@ function bendTo(a, b, l1, l2, pole) {
 /* The movements that can be done one side at a time by leaving the other arm or leg out of it. Anything else with one arm or leg is a different
    movement (a one-arm swing, a one-leg squat), so it's an imported one or no picture. */
 const ONE_SIDED = {arm: ['bench_press', 'machine_chest_press', 'chest_fly', 'seated_fly', 'cable_crossover', 'low_cable_fly', 'overhead_press', 'arnold_press', 'lateral_raise', 'front_raise', 'rear_delt_fly', 'machine_rear_fly', 'face_pull', 'upright_row', 'shrug', 'pulldown', 'straight_arm_pulldown', 'seated_row', 'machine_row', 'chest_supported_row', 'curl', 'reverse_curl', 'incline_curl', 'preacher_curl', 'pushdown', 'overhead_extension', 'skullcrusher', 'kickback'],
-  leg: ['leg_extension', 'lying_leg_curl', 'seated_leg_curl', 'calf_raise', 'glute_bridge', 'hip_thrust', 'leg_press']};
+  leg: ['leg_extension', 'lying_leg_curl', 'seated_leg_curl', 'calf_raise', 'calf_press', 'glute_bridge', 'hip_thrust', 'leg_press']};
 /** The side that isn't working (the right), changed in place: its arm rests, or its leg keeps still. */
 function restSide(J, spec) {
   const s = J.side[1], w = J.side[0], X = [-1, 0, 0], tilt = Math.atan2(J.up[2], J.up[1]) * 180 / Math.PI;
@@ -314,6 +314,8 @@ function restSide(J, spec) {
     const d = VEC.norm(VEC.sub(w.knee, w.hip)), along = VEC.norm([0, d[1], d[2]]); s.knee = VEC.add(s.hip, along, LIMB.thigh); s.foot = VEC.add(s.knee, along, LIMB.shin - 0.004); s.toe = VEC.add(s.foot, VEC.norm(VEC.add([0, -along[2], along[1]], along, 0.35)), 0.142); if (s.toe[1] < s.foot[1]) s.toe = VEC.add(s.foot, VEC.norm(VEC.add([0, along[2], -along[1]], along, 0.35)), 0.142);
   } else if (spec.movement === 'calf_raise') { // bent up behind
     s.knee = VEC.add(s.hip, VEC.norm([-0.02, -1, 0.12]), LIMB.thigh); s.foot = VEC.add(s.knee, VEC.norm([0, -0.6, -0.8]), LIMB.shin); s.toe = VEC.add(s.foot, VEC.norm([0, -0.85, 0.3]), 0.142); s.k = [0, 0, 1];
+  } else if (spec.movement === 'calf_press') { // off the plate, its foot on the floor in front of the seat
+    const leg = bendTo(s.hip, [-0.16, 0.09, 0.5], LIMB.thigh, LIMB.shin, [-0.15, 1, 0.3]); Object.assign(s, {knee: leg.mid, foot: leg.end, toe: VEC.add(leg.end, VEC.norm([-0.03, -0.3, 1]), 0.142), k: [-0.15, 1, 0.3]});
   } else { const o = solvePose({...spec, one: undefined}, 0).side[1]; Object.assign(s, {knee: o.knee, foot: o.foot, toe: o.toe, k: o.k}); }
   return J;
 }
@@ -506,7 +508,7 @@ function gearShapes(spec, J) {
     const v = mv === 'front_squat' ? [0, 1, 0] : VEC.norm(VEC.off([0, 1, 0.01], J.front)), c = VEC.add(both, v, -0.05); rod(VEC.add(c, v, -0.09), VEC.add(c, v, 0.09), 0.016); disc(VEC.add(c, v, -0.11), v, 0.075, 0.035); disc(VEC.add(c, v, 0.1), v, 0.075, 0.035);
   } else if (load === 'kettlebell') { const d = VEC.norm(VEC.sub(both, VEC.mix(R.sh, Lf.sh, 0.5))), c = VEC.add(both, d, 0.15); rod(c, VEC.add(c, d, 0.001), 0.092, 2); rod(VEC.add(both, X, -0.055), VEC.add(both, X, 0.055), 0.015); for (const x of [-0.055, 0.055]) rod(VEC.add(both, X, x), VEC.add(c, d, -0.05), 0.014); }
   if (mv === 'calf_press') { // a plain plate under the toes, so they aren't pushing on nothing
-    const q = solvePose(spec, 0).side[0], d = VEC.norm(VEC.sub(q.toe, q.foot)), n = [0, -d[2], d[1]], at = VEC.mix(VEC.mix(R.foot, Lf.foot, 0.5), VEC.mix(R.toe, Lf.toe, 0.5), 0.9);
+    const q = solvePose(spec, 0).side[0], d = VEC.norm(VEC.sub(q.toe, q.foot)), n = [0, -d[2], d[1]], at = spec.one ? VEC.mix(J.side[0].foot, J.side[0].toe, 0.9) : VEC.mix(VEC.mix(R.foot, Lf.foot, 0.5), VEC.mix(R.toe, Lf.toe, 0.5), 0.9);
     box(VEC.add([0, at[1], at[2]], n, 0.045), [0.25, 0.012, 0.075], Math.atan2(n[2], n[1]), 2);
   }
   // bars that hold you up
@@ -557,7 +559,7 @@ const MOVE_RULES = [
   [/running|treadmill|walking$|cycling|rowing machine|elliptical|swimming|stair|jump rope|stretching|warm up|clean|snatch|thruster|burpee|get up|twist|bicycle|side plank|wrist (roller|rotation)|rotation/i, null], // no picture yet
   [/wrist/i, 'wrist_curl'], [/(captain|parallel bar|vertical).*raise|raise.*(captain|parallel bar)/i, 'captains_chair_raise'],
   [/hang(ing)?\b.*knee/i, 'hanging_knee_raise'], [/hang(ing)?\b.*leg|leg raise/i, 'hanging_leg_raise'], [/knee raise/i, 'captains_chair_raise'], [/dead hang/i, 'dead_hang'], [/farmer|carry/i, 'carry'],
-  [/nordic/i, 'nordic_curl'], [/lying leg curl/i, 'lying_leg_curl'], [/leg curl/i, 'seated_leg_curl'], [/leg extension/i, 'leg_extension'], [/calf press/i, 'calf_press'], [/seated calf/i, 'seated_calf_raise'], [/calf/i, 'calf_raise'], [/leg press/i, 'leg_press'],
+  [/nordic/i, 'nordic_curl'], [/lying leg curl/i, 'lying_leg_curl'], [/leg curl/i, 'seated_leg_curl'], [/leg extension/i, 'leg_extension'], [/calf press|\bcal(f|ves)\b.*leg press|leg press.*\bcal(f|ves)\b/i, 'calf_press'], [/seated calf/i, 'seated_calf_raise'], [/calf/i, 'calf_raise'], [/leg press/i, 'leg_press'],
   [/pallof|palloff/i, 'press_out'], [/ab wheel|rollout/i, 'ab_wheel'], [/plank/i, 'plank'], [/wall sit/i, 'wall_sit'], [/cable.*crunch|crunch.*cable/i, 'cable_crunch'], [/machine.*crunch|crunch.*machine/i, 'machine_crunch'], [/crunch|sit.?up/i, 'crunch'],
   [/bulgarian|rear foot/i, 'rear_foot_split_squat'], [/lunge|split squat/i, 'lunge'], [/step.?up/i, 'step_up'], [/hack|pendulum/i, 'hack_squat'], [/front squat|goblet/i, 'front_squat'], [/sissy/i, 'sissy_squat'], [/squat/i, 'squat'],
   [/single leg.*(romanian|deadlift)/i, 'single_leg_hinge'], [/pull.?through/i, 'pull_through'], [/romanian|straight leg|stiff/i, 'hip_hinge'], [/sumo/i, 'sumo_deadlift'], [/trap bar|hex bar/i, 'trap_bar_deadlift'], [/rack pull/i, 'rack_pull'], [/deadlift/i, 'deadlift'], [/good morning/i, 'good_morning'], [/swing/i, 'swing'], [/back extension|hyperextension/i, 'back_extension'],

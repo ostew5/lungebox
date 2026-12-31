@@ -46,4 +46,4 @@ const editGym = (id, c) => saveGear({gyms: gear.gyms.map(g => (g.id === id ? {..
 /** Machines there stay on your list without a gym. */
 function removeGym(id) { saveGear({gyms: gear.gyms.filter(g => g.id !== id), gym: gear.gym === id ? null : gear.gym, list: gear.list.map(g => (g.gym === id ? {...g, gym: null} : g))}); if (active && active.gym === id) saveActive({...active, gym: null}); }
 /** For an exercise on another gym's machine: your machine of the same kind here, null if none, undefined if it isn't elsewhere. */
-function sameHere(name) { const g = gearOf(name), here = gymNow(); return !g || !g.gym || !here || g.gym === here || !training1() ? undefined : gear.list.find(x => x.gym === here && x.type && x.type === g.type) || null; }
+function sameHere(name) { const g = gearOf(name), here = gymNow(); return !g || !g.gym || !here || g.gym === here || !training1() ? undefined : gear.list.find(x => x.gym === here && x.type && x.type === g.type && sameSides(x.name, name)) || null; }

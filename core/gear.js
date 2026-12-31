@@ -1,5 +1,6 @@
 'use strict';
 if (typeof oneLimb === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {oneLimb: require('./clip-match.js').oneLimb});
+if (typeof oneSided === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {oneSided: require('./workout.js').oneSided});
 /* Your equipment: what a machine or typed exercise is, which muscles it starts on, and roughly what a beginner lifts on it.
    All of it is plain rules. AI is only used to read a sticker, or to place an exercise the library doesn't have.
    item = {id, name, type (library name or null), kind, equip, gym (id or null), photo, brand, model, start: {muscle: share}, step (kg), added, by} */
@@ -17,17 +18,58 @@ function near(a, b) {
   return a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 const TOOLS = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'smith'];
+/* What a typed name says beyond the movement: that it's done one side at a time, and on which machine. */
+const SIDE_TEXT = [[/\b(?:one|1|single) (?:arm|hand|leg)(?:s|ged|ed)?(?: at a time)?\b/g, t => oneLimb(t)], [/\b(?:each|per) leg\b|\bsl\b/g, () => 'leg'], [/\bsa\b/g, () => 'arm'], [/\bunilateral(?:ly)?\b|\b(?:one|1|single|each|per) side(?:d)?(?: at a time)?\b/g, () => 'side'], [/\balternat(?:e|es|ed|ing)(?: (?:arm|leg|side)s?)?\b/g, () => 'alternating']];
+/** {side: 'arm', 'leg', 'side' (whichever the movement uses), 'alternating' or '', rest: the text without it}. */
+function sideTyped(text) {
+  // "single leg press" and "single leg curl" are a leg press and a leg curl, so that "leg" stays
+  let side = '', rest = ` ${String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `.replace(/\b(single|one|1) (leg) (?=(press|curl|extension)(e?s)?\b)/g, '$1 leg leg ');
+  for (const [re, what] of SIDE_TEXT) rest = rest.replace(re, t => { side = side && side !== 'alternating' ? side : what(t); return ' '; });
+  return {side, rest: rest.replace(/\s+/g, ' ').trim()};
+}
+/** "Single Leg" in front of a name, without saying leg twice: a leg press becomes a single leg press. */
+const withSide = (limb, name) => ({arm: 'Single Arm ', leg: 'Single Leg ', alternating: 'Alternating '}[limb] + (limb === 'leg' ? name.replace(/^leg /i, '') : name));
+const plainName = name => name.replace(/ \(.*\)$/, '');
+/** The machine an exercise is done on when the text names another one, as in "calf raise on leg press": its library exercise, or null. */
+function machineTyped(rest, list = LIBRARY) {
+  const m = rest.match(/^(.+?) (?:on|in|with|using) (?:(?:the|a|an|my) )?(.+?)(?: machine)?$/) || (/\bcalf\b|\bcalves\b/.test(rest) && /\bleg press\b/.test(rest) ? [0, rest.replace(/\bleg press\b/, ' '), 'leg press'] : null);
+  if (!m) return null;
+  const said = wordsOf(m[2]).join(' '), on = list.find(e => /^(Machine|Cable)$/.test(e.equip) && wordsOf(plainName(e.name)).join(' ') === said);
+  return on ? {on, move: m[1].replace(/\s+/g, ' ').trim()} : null;
+}
+/** A library exercise as it was typed: its own name, plus the side and the machine the text gave, which the match would lose. */
+function typedAs(e, text) {
+  const d = fromLibrary(e), {side, rest} = sideTyped(text), m = machineTyped(rest), on = m && m.on !== e && plainName(m.on.name) !== plainName(e.name) ? m.on : null;
+  const limb = side === 'side' ? oneLimb(`unilateral ${e.name}`) : side, has = !side || (side === 'alternating' ? /alternat/i.test(e.name) : oneSided(e.name));
+  const name = on ? `${plainName(e.name)} (${plainName(on.name)})` : e.name;
+  return {...d, name: has ? name : withSide(limb, name), ...(on ? {on: on.name} : {})};
+}
+/** A name from elsewhere (AI), with the side that was typed put back if it went missing. */
+const keepSide = (name, text) => { const {side} = sideTyped(text), limb = side === 'side' ? oneLimb(`unilateral ${name}`) : side; return !side || oneSided(name) ? name : withSide(limb, name); };
+/** Two names for the same machine are only the same exercise when both, or neither, are done one side at a time. */
+const sameSides = (a, b) => oneLimb(a) === oneLimb(b);
+
 /** Library exercises that fit what was typed, best first. Empty if nothing does. */
 function matchText(text, list = LIBRARY) {
+  const {side, rest} = sideTyped(text), m = machineTyped(rest, list);
+  if (side && !rest) return [];
+  if (m) { // calf raises on a leg press are what the library calls a calf press
+    const found = matchText(/calf|calves/.test(m.move) && /^leg press/i.test(m.on.name) ? 'calf press' : m.move, list);
+    const there = found.filter(e => e.equip === m.on.equip);
+    if (found.length) return there.length ? there : found;
+  }
+  return matchWords(side ? rest : text, list, side);
+}
+function matchWords(text, list, side) {
   const q = [...new Set(wordsOf(text.replace(/\bham(?:my|string)?s? curl/i, 'leg curl')))];
   if (!q.length) return [];
   const weight = w => (TOOLS.includes(w) ? 0.6 : 1), all = q.reduce((t, w) => t + weight(w), 0);
-  return list.map((e, i) => {
-    const name = wordsOf(e.name), about = [...wordsOf(e.equip), ...wordsOf(e.muscle)], hit = q.reduce((t, w) => t + weight(w) * (name.some(x => near(w, x)) ? 1 : about.some(x => near(w, x)) ? 0.8 : name.some(x => w.length > 2 && x.startsWith(w)) ? 0.9 : 0), 0) / all;
+  return list.filter(e => side !== 'leg' || !/^(Chest|Shoulders|Triceps|Lats|Upper back|Traps|Biceps|Forearms)$/.test(e.muscle)).map((e, i) => {
+    const mine = side && oneLimb(e.name), name = wordsOf(mine ? sideTyped(e.name).rest : e.name), about = [...wordsOf(e.equip), ...wordsOf(e.muscle)], hit = q.reduce((t, w) => t + weight(w) * (name.some(x => near(w, x)) ? 1 : about.some(x => near(w, x)) ? 0.8 : name.some(x => w.length > 2 && x.startsWith(w)) ? 0.9 : 0), 0) / all;
     // A different tool from the one typed is a different exercise.
     const tool = q.filter(w => TOOLS.includes(w)), clash = tool.length && !tool.some(t => name.includes(t) || about.includes(t)) ? 0.35 : 0;
     const extra = name.filter(x => !q.some(w => near(w, x) || x.startsWith(w))).reduce((t, w) => t + (TOOLS.includes(w) ? 0.02 : 0.06), 0);
-    return {e, score: hit - clash - extra - i * 1e-5, hit: hit - clash};
+    return {e, score: hit - clash - extra - i * 1e-5 + (mine ? 0.1 : 0), hit: hit - clash};
   }).filter(x => x.hit >= 0.6).sort((a, b) => b.score - a.score).slice(0, 6).map(x => x.e);
 }
 
@@ -132,7 +174,7 @@ function starterPlan(picked) {
 /* ---------- the one job for AI: reading a sticker ---------- */
 const GEAR_SCHEMA = () => obj({
   clear: {type: 'boolean', description: 'False if you cannot tell what the equipment or exercise is'},
-  name: str('Short everyday name of the exercise it is for, e.g. "Leg Extension". Not the brand.'),
+  name: str('Short everyday name of the exercise it is for, e.g. "Leg Extension". Not the brand. Keep single arm, single leg or alternating if the note says it.'),
   brand: str('Maker printed on it, or empty'), model: str('Model name or number printed on it, or empty'),
   library: str('The matching name from the library list, copied exactly. Empty if none is the same exercise.'),
   equipment: {type: 'string', enum: ['Machine', 'Cable', 'Barbell', 'Dumbbell', 'Kettlebell', 'Bodyweight', 'Other']},
@@ -148,6 +190,7 @@ async function readGear({photos = [], text = ''}, model, send) {
 
 - What is printed beats a guess from the shape.
 - library: only the same movement on the same kind of equipment. A Bulgarian split squat is not a split squat.
+- library: the same movement done with one arm or leg still matches. Calf raises on a leg press are the Calf Press.
 - A typed name that doesn't say the equipment: take the usual way. Squat, bench press, deadlift: Barbell. Curl, raise, row: Dumbbell. Split squat, lunge, calf raise, jump, crunch, plank: Bodyweight (weight can still be added).
 - logged_as: bodyweight reps for Bodyweight moves, time for holds, distance and time for cardio, otherwise weight and reps.
 - A sport, class or activity (not a gym exercise or cardio machine): sport true, library empty.
@@ -157,11 +200,11 @@ async function readGear({photos = [], text = ''}, model, send) {
   const lib = LIBRARY.find(e => e.name.toLowerCase() === String(out.library || '').trim().toLowerCase()), ok = a => (Array.isArray(a) ? a.filter(m => GROUPS.includes(m)) : []), kinds = {'weight and reps': 'w', 'bodyweight reps': 'b', time: 't', 'distance and time': 'd'};
   const step = out.weight_step_kg > 0.4 && out.weight_step_kg <= 25 ? out.weight_step_kg : null, words = {brand: String(out.brand || '').trim().slice(0, 40), model: String(out.model || '').trim().slice(0, 40), ...(String(out.setup || '').trim() ? {setup: String(out.setup).trim().slice(0, 240)} : {})};
   // With a library match, its kind, equipment and muscles come from the library, not from the AI.
-  if (lib) return {clear: true, ...words, ...fromLibrary(lib), ...(step ? {step} : {})};
+  if (lib) return {clear: true, ...words, ...typedAs(lib, text), ...(step ? {step} : {})};
   // Not a lift, so the screen can offer to log a session of it rather than set it up as equipment.
   if (out.sport === true) return {clear: true, sport: true, brand: '', model: '', name: String(out.name || 'Activity').trim().slice(0, 60), type: null, equip: 'Other', kind: kinds[out.logged_as] === 'd' ? 'd' : 't', main: ok(out.main_muscles), help: [], step: usualStep('Other')};
   const main = ok(out.main_muscles), equip = out.equipment || 'Machine';
-  return {clear: true, ...words, name: String(out.name || 'Machine').trim().slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
+  return {clear: true, ...words, name: keepSide(String(out.name || 'Machine').trim(), text).slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
 }
 const fromLibrary = e => ({name: e.name, type: e.name, equip: e.equip, kind: e.kind, main: e.muscle === 'Full body' ? WHOLE : GROUPS.includes(e.muscle) ? [e.muscle] : [], help: (e.more || []).filter(m => GROUPS.includes(m)), step: usualStep(e.equip)});
-if (typeof module !== 'undefined') module.exports = {wordsOf, matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, sideShare, ONE_SIDE, usualStep, STARTER, starterPlan};
+if (typeof module !== 'undefined') module.exports = {wordsOf, matchText, sideTyped, typedAs, keepSide, sameSides, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, sideShare, ONE_SIDE, usualStep, STARTER, starterPlan};

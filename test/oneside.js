@@ -81,3 +81,30 @@ if (process.argv[2]) console.log(none.join('\n'));
   A.match(one.why, /your lat pulldown with both arms, starting light/); A.match(two.why, /your other lat pulldown/);
   console.log('one side weights ok:', one.kg, 'to', one.high, 'against', two.kg, 'to', two.high, '| back', back.kg, '| dumbbell', db.kg);
 }
+
+// ---- typed names: the match keeps the side, and the machine it's done on (the calf raise on a leg press of 31 December 2026)
+{
+  const {matchText, typedAs, keepSide} = require('../core/gear.js'), {oneSided} = require('../core/workout.js'), t = app(); t.g.console = console;
+  const first = text => { t.g.X = text; return JSON.parse(JSON.stringify(t.run('(e=>e?typedAs(e,X):null)(matchText(X)[0])'))); };
+  for (const [text, name, type] of [['single leg calf raise on leg press', 'Single Leg Calf Press (Leg Press)', 'Calf Press (Machine)'], ['leg press calf raise one leg at a time', 'Single Leg Calf Press (Leg Press)', 'Calf Press (Machine)'], ['calf raise on the leg press', 'Calf Press (Leg Press)', 'Calf Press (Machine)'],
+    ['single leg press', 'Single Leg Press (Machine)', 'Leg Press (Machine)'], ['One-legged leg extensions', 'Single Leg Extension (Machine)', 'Leg Extension (Machine)'], ['single arm lat pulldown', 'Single Arm Lat Pulldown (Cable)', 'Lat Pulldown (Cable)'], ['SL RDL', 'Single Leg Romanian Deadlift (Dumbbell)', 'Single Leg Romanian Deadlift (Dumbbell)'],
+    ['alternating hammer curls', 'Alternating Hammer Curl (Dumbbell)', 'Hammer Curl (Dumbbell)'], ['one arm dumbbell row', 'Dumbbell Row', 'Dumbbell Row'], ['bulgarian split squat single leg', 'Bulgarian Split Squat', 'Bulgarian Split Squat'],
+    ['leg press on leg press machine', 'Leg Press (Machine)', 'Leg Press (Machine)'], ['straight arm pulldown', 'Straight Arm Lat Pulldown (Cable)', 'Straight Arm Lat Pulldown (Cable)'], ['incline dumbbell press', 'Incline Bench Press (Dumbbell)', 'Incline Bench Press (Dumbbell)']]) {
+    const d = first(text); A(d, text); A.equal(d.name, name, text); A.equal(d.type, type, text);
+  }
+  // every lift in the library, typed with a side in front, is still found and still logs left and right
+  for (const e of LIBRARY) for (const limb of ['arm', 'leg']) { if (!'wb'.includes(e.kind) || !LIMBS[limb].test(e.name) || oneSided(e.name) || limb === 'leg' && /^(Chest|Shoulders|Triceps|Lats|Upper back|Traps|Biceps|Forearms)$/.test(e.muscle)) continue;
+    t.g.X = `single ${limb} ${e.name}`; const got = JSON.parse(JSON.stringify(t.run('matchText(X).map(e=>typedAs(e,X))'))); A(got.some(d => d.type === e.name), t.g.X); for (const d of got) A(oneSided(d.name), `${t.g.X}: ${d.name}`); }
+  A.equal(keepSide('Belt Squat', 'one leg belt squat'), 'Single Leg Belt Squat'); A.equal(keepSide('Single Arm Row', 'single arm row'), 'Single Arm Row'); A.equal(keepSide('Belt Squat', 'belt squat'), 'Belt Squat');
+  // on the leg press you have: its gym and weight jumps, a one-leg picture, a lighter start, and the two-leg calf press isn't offered in its place
+  t.run("pickGym(gymNamed('Here'));addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Leg Press (Machine)')),gym:'Here',step:10});X='single leg calf raise on leg press';N=addGear(onMine(typedAs(matchText(X)[0],X)))");
+  A.equal(t.run("gymName(gearOf(N).gym)+gearOf(N).step"), 'Here10'); A.equal(t.run('sideFor(N)'), true); A.equal(t.run('sideShare(gearOf(N))'), 0.55);
+  const s = t.run('pictureOf(N).spec'); A.equal(s.movement + s.one, 'calf_pressleg'); A.equal(t.run("sameSides(N,'Calf Press (Machine)')"), false);
+  t.run("pickGym(gymNamed('Elsewhere'))"); A.equal(t.run('onMine(typedAs(matchText(X)[0],X)).mine'), undefined, 'a leg press at another gym is another machine');
+  // the side survives when AI does the matching, or finds nothing in the library
+  const ai = async (text, o) => { Object.assign(t.g, {X: text, O: {clear: true, name: '', library: '', equipment: 'Machine', logged_as: 'weight and reps', main_muscles: ['Quads'], helping_muscles: [], ...o}}); t.run('converse=async()=>({out:O})'); return (await t.run("readGear({text:X},'m')")).name; };
+  (async () => {
+    A.equal(await ai('one leg calf thing on leg press', {library: 'Calf Press (Machine)'}), 'Single Leg Calf Press (Leg Press)'); A.equal(await ai('single leg belt squat', {name: 'Belt Squat'}), 'Single Leg Belt Squat'); A.equal(await ai('belt squat', {name: 'Belt Squat'}), 'Belt Squat');
+    console.log('typed one side ok');
+  })().catch(e => { console.error(e); process.exit(1); });
+}

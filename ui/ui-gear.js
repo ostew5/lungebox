@@ -14,7 +14,7 @@ const shareRows = m => { const rows = byShare(m), pc = percents(rows.map(r => r[
 function TypeBox({start = '', chose, none, noneText}) {
   const [t, setT] = useState(start), found = matchText(t);
   return html`<input class="text" style="margin:12px 0 10px" aria-label="Exercise" placeholder="e.g. incline dumbbell press" value=${t} onInput=${e => setT(e.target.value)}/>
-    ${found.length > 0 && html`<div>${found.map(e => html`<button class="ex" key=${e.name} onClick=${() => chose({...fromLibrary(e), by: 'text'})}><span><b>${e.name}</b><small>${[e.muscle, ...(e.more || [])].join(', ')}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>`}
+    ${found.length > 0 && html`<div>${found.map(e => [e, typedAs(e, t)]).map(([e, d]) => html`<button class="ex" key=${e.name} onClick=${() => chose({...onMine(d), by: 'text'})}><span><b>${d.name}</b><small>${[e.muscle, ...(e.more || [])].join(', ')}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>`}
     ${t.trim().length > 2 && html`<button class="btn" style="margin-top:14px" onClick=${() => none(t.trim())}>${found.length ? 'None of these' : noneText}</button>`}`;
 }
 const blankGear = (name, equip = 'Machine') => ({name, type: null, equip, kind: 'w', main: [], help: [], step: usualStep(equip), by: 'text'});
@@ -77,7 +77,7 @@ function NewGear({s}) {
   const unknown = t => { if (!aiReady()) return setD(blankGear(t, photo ? 'Machine' : 'Other'));
     if (p) { setPending(p.id, {note: t}); identify(p.id); } else { const id = uid(); saveGear({pending: [...gear.pending, {id, photos: [], note: t, status: 'typed', live: !!s.live}]}); swapSheet('newgear', {id, pick: s.pick}); identify(id); } };
   // Much the same machine as one already there: offer that one, so its history stays together.
-  const twin = it && gear.list.find(x => (it.type && x.type === it.type) || x.name.toLowerCase() === it.name.trim().toLowerCase());
+  const twin = it && gear.list.find(x => (it.type && x.type === it.type && sameSides(x.name, it.name)) || x.name.toLowerCase() === it.name.trim().toLowerCase());
   const useTwin = () => {
     const keep = !twin.photo && photo;
     setClosing(true);
@@ -93,7 +93,7 @@ function NewGear({s}) {
   const sport = it && it.sport && !asGear, logIt = () => { setClosing(true); if (p) dropPending(p.id); swapSheet('sport', {guess: sportGuess(it.name)}); };
   return html`<${Sheet} title=${sport ? 'Sport or activity' : it ? 'Check this is right' : photo ? 'What is it?' : 'Type an exercise'} back=${back}>
     ${sport ? html`<p class="lead">${it.name} isn't a lift.</p><p class="grey" style="margin-bottom:14px">Log it as a session, with how long it took and how hard it felt.</p><button class="btn main" onClick=${logIt}>Log sport</button><button class="btn" onClick=${() => setAsGear(true)}>Add it as an exercise instead</button>`
-      : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} whole=${whole} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
+      : it ? html`${it.type && html`<p class="grey" style="margin-top:4px">Recognised as ${it.type}${it.brand ? `, made by ${it.brand}` : ''}.${oneSided(it.name) && !oneSided(it.type) ? ' Left and right are logged separately.' : ''}${it.mine ? ` Gym and weight jumps come from your ${it.mine}.` : ''}</p>`}${twin && html`<div class="card warnc" style="margin-bottom:12px"><b>You already have ${twin.name}${twin.gym ? ` at ${gymName(twin.gym)}` : ''}</b><p>Use that one to keep its history together. Add this only if it's a different machine.</p><button class="btn" style="margin-top:10px;background:var(--raise)" onClick=${useTwin}>Use that one</button></div>`}<${GearForm} key=${it.name} d=${it} photo=${photo} whole=${whole} save=${save} text=${live || s.live ? 'Add to workout' : 'Add'}/>`
       : p && p.status === 'working' ? html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}<${Working} text=${photo ? 'Reading the sticker' : 'Working out which muscles it uses'}/><button class="btn" style="margin-top:12px" onClick=${() => setPending(p.id, {status: 'typed'})}>Type it instead</button>`
       : html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}${p && p.error && html`<p class="fail">${p.error}</p>`}${photo && !aiReady() && html`<p class="hint">Without an AI service the sticker can't be read, so type what it says.</p>`}
         <${TypeBox} key=${p ? p.id : 't'} start=${p ? p.note : ''} chose=${setD} none=${unknown} noneText=${aiReady() ? 'Work out what it uses' : 'Set it up yourself'}/>
