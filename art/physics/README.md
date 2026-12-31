@@ -192,3 +192,11 @@ Leg to 90 degrees with the re-held gluteus maximus: 3,026 s, all muscles settled
 tendon is now held ten times harder by the wrapping (`TIE`, a guess): with six calf muscles and the knee at 22.5 degrees it takes about 30% fewer
 steps per stage and ends 7% off balance. The whole leg hasn't been rerun with it. Relaxed arm from rest to 150 degrees, 28 muscles: 1,789 s,
 leftover under 1%, nearly half of it in the last 20 degrees. Worst single pieces there: subscapularis 4% of its volume, subclavius 6%, serratus 13%.
+
+### What's in the belly: `belly.py`
+
+`python belly.py set.npz out.npz` adds one soft part, 'Belly contents', to a set with the diaphragm and the belly's wall. It is found by flooding the
+space between them, the spine and the pelvis (3.2 litres on the modelled side), keeps its volume, has no fibres and slides along what it touches
+(`SOFT`, 1 kPa, a guess). With it in the set the push on the wall (`GUTS`) is off: bending to 45 degrees, that push had only cut the worst fold from
+38 to 25 mm. On the processor with the diaphragm, transversus and rectus only, the wall doesn't fold in up to 30 degrees, where the test was read.
+The rectus buckles 3 cm outward there, with no obliques over it to hold it down.

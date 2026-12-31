@@ -11,6 +11,8 @@ from shoulder import pose,REST
 SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
+WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
+SOFT=float(os.environ.get('SOFT',1000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
 TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
 def group(b):
@@ -64,7 +66,7 @@ def split(b,back,palm): return 24 if palm and b=='right radius' else (spine if b
 def muscle(z,i,grp,near=None,fine=False):
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
-    X=z[f'X{i}'].astype(float);T=z[f'T{i}'].astype(int);g,V=grads(X,T);N=len(X);on=z[f'on{i}'];end=z[f'end{i}'] if os.environ.get('NOTRIM') else trim(z,i,z[f'end{i}'],on);fix=end>0;m=types.SimpleNamespace(N=N,M=len(T),X=X,T=T,g=g,vol=V,fix=fix,end=end,a=z[f'fib{i}'].astype(float),S0=1.,SL=1.)
+    X=z[f'X{i}'].astype(float);T=z[f'T{i}'].astype(int);g,V=grads(X,T);N=len(X);on=z[f'on{i}'];end=z[f'end{i}'] if os.environ.get('NOTRIM') or str(z['names'][i])==FILLING else trim(z,i,z[f'end{i}'],on);fix=end>0;m=types.SimpleNamespace(N=N,M=len(T),X=X,T=T,g=g,vol=V,fix=fix,end=end,a=z[f'fib{i}'].astype(float),S0=1.,SL=1.)
     m.bone=np.where(on>=0,grp[np.maximum(on,0)],4)
     if near is not None and (fix&(on==-1)).any(): m.bone[fix&(on==-1)]=near(X[fix&(on==-1)])   # held on the middle line: goes with the nearest vertebra
     soft=fix&(on==-2)   # ends in a sheet or skin: rides with whatever its nearest held neighbour rides on
@@ -77,6 +79,7 @@ def muscle(z,i,grp,near=None,fine=False):
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
     f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
+    if str(z['names'][i])==FILLING: m.ten=np.zeros(len(T));m.mu=np.full(len(T),SOFT);m.mus=np.ones(len(T),bool);m.SL=99.   # no pull and no fibres
     s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~m.fix;return m
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])
 def turn_axis():   # the elbow's hinge, signed so that bending brings the forearm forward
@@ -101,7 +104,7 @@ class Body(Whole):
     still,cgtol,look_in=(5e-5,5e-4),.1,10   # stop once nothing moves: polishing the leftover force further took most of the time and moved muscles by hundredths of a millimetre
     reach,near=.05,.015   # muscles further apart than this at rest never touch; near is for two that both stay with the chest, spine, head or legs
     def __init__(s,z,want,B,dev=None,back=False,palm=False):
-        names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=np.array([split(str(b),back,palm) for b in z['bones']]);s.back=back;s.palm=palm;s.joints(z,grp);near=s.nearest(z,grp) if back else None;s.ms=ms=[muscle(z,i,grp,near,back or palm) for i in ks];s.wall=[any(q in n for q in ('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis')) for n in s.names];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
+        names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=np.array([split(str(b),back,palm) for b in z['bones']]);s.back=back;s.palm=palm;s.joints(z,grp);near=s.nearest(z,grp) if back else None;s.ms=ms=[muscle(z,i,grp,near,back or palm) for i in ks];s.wall=[any(q in n for q in WALL) and FILLING not in s.names for n in s.names];s.full=[n==FILLING for n in s.names];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
         for m in ms: m.sl=__import__('scipy.sparse.linalg',fromlist=['x'])
         m=types.SimpleNamespace(N=at[-1],M=sum(q.M for q in ms),T=np.concatenate([q.T+o for q,o in zip(ms,at)]),S0=np.concatenate([np.full(q.M,q.S0) for q in ms]),SL=np.concatenate([np.full(q.M,q.SL) for q in ms]),**{k:cat(k) for k in ('X','g','vol','a','ten','mu','Vn','kc','fix','bone')},off=np.zeros(at[-1]),KAP=KAP,SIG=SIG,ET=ET,HAX=HAX,R=.001)
         s.at0=at;s.nm=len(ms);s.who=np.concatenate([np.full(q.N,i) for i,q in enumerate(ms)]);s.loc=np.arange(m.N)-at[s.who];Batch.__init__(s,m,B,None,dev);t=s.t=lambda a,d=D:torch.as_tensor(np.array(a),dtype=d,device=s.dev);L=torch.long
@@ -122,6 +125,7 @@ class Body(Whole):
         for j,q in enumerate(ms): d,_=cKDTree(q.X).query(m.X[sp],distance_upper_bound=s.reach);k=np.isfinite(d)&(s.who[sp]!=j)&((d<s.near)|goes[j]|goes[s.who[sp]]);a.append(sp[k]);b.append(np.full(k.sum(),j))
         s.pt,s.pj=t(np.concatenate(a),L),t(np.concatenate(b),L);x=s.X[None];s.find(x);s.roff=s.gaps(x)[0][0].clamp(max=0)
         s.x=s.X.expand(B,-1,-1).clone();s.th=torch.zeros(B,NJ,dtype=D,device=s.dev);s.E=torch.full((B,),REST,dtype=D,device=s.dev);s.f=s.frames(s.E,s.th);s.follow=s.pull();s.wrap()
+    def effort(s,x,eff): return super().effort(x,eff)*(~s.t(s.full,torch.bool)[s.el])
     def joints(s,z,grp):
         """Middles of the hip, knee, ankle and wrist, found from the bones' own shapes."""
         B=[str(b) for b in z['bones']];v=lambda n:z[f'bv{B.index(n)}'].astype(float)
@@ -156,7 +160,11 @@ class Body(Whole):
         h=s.J['heel'];f[9]=(f[6][0],((f[7][0]-f[6][0])@h[...,None])[...,0]+f[7][1]);return f   # 9: the top of the heel's tendon, pulled along by the heel but lying along the shin
     def pull(s):
         W={b:[] for b in range(1,25)}
-        for m in s.ms:
+        for m,full in zip(s.ms,s.full):
+            if full:   # goes over from ribs to pelvis little by little
+                a,c=(float(s.J['back'][k][1]) for k in (0,5));w=np.clip((a-m.X[:,1])/(a-c),0,1)*bool(s.back)
+                for b in W: W[b].append(w*(b==15)+(1-w)*(b==4))
+                continue
             f=~m.fix;lu=None;e=[set(m.bone[m.end==k].tolist()) for k in (1,2)]
             if m.phi is not None and len(e[0])==len(e[1])==1:   # one bone at each end: how far along the fibres a spot is says which it follows, evenly, however small the attachment
                 w=np.clip(m.phi,0,1);p,q=e[0].pop(),e[1].pop()
