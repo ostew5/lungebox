@@ -55,11 +55,19 @@ async def main():
     await g.click('.pill3 >> text=Train'); await g.click('text="Check in"'); await g.fill('#kg','81.2'); await g.click('text=Save check-in'); await g.wait_for_timeout(100); assert await g.is_visible('text=81.2 kg')
     # export, wipe, restore
     await g.click('[aria-label="You and settings"]'); await g.click('.sheet >> text="Your data"')
-    async with g.expect_download() as d: await g.click('text=Make a backup')
-    f=await (await d.value).path(); x=json.load(open(f)); assert len(x['days'])==1 and x['body']['days'] and 'sk-ant' not in json.dumps(x); shutil.copy(f,'/tmp/e.json')
+    async with g.expect_download() as d: await g.click('text=Back up everything')
+    f=await (await d.value).path(); import zipfile; z=zipfile.ZipFile(f); assert z.testzip() is None; x=json.loads(z.read('data.json')); shots=[n for n in z.namelist() if n!='data.json']; assert len(x['days'])==1 and x['body']['days'] and 'sk-ant' not in json.dumps(x) and len(shots)==2 and all(z.read(n)[:2]==b'\xff\xd8' for n in shots); shutil.copy(f,'/tmp/e.zip')
+    # the same squeezed, as another program would save it, with one photo's name made unsafe and one that isn't a picture
+    with zipfile.ZipFile('/tmp/e2.zip','w',zipfile.ZIP_DEFLATED) as o:
+      for n in z.namelist(): o.writestr(n,z.read(n))
+      o.writestr('photos/../../x.jpg',b'\xff\xd8'); o.writestr('photos/00000000-0000-4000-8000-000000000000.jpg',b'<script>'); o.writestr('photos/00000000-0000-4000-8000-000000000001.jpg',z.read(shots[0]))
+    open('/tmp/e3.zip','wb').write(open(f,'rb').read()[:-3000])
     c2=await b.new_context(service_workers='allow',viewport=dict(width=384,height=780)); 
     s2=http.server.ThreadingHTTPServer(('127.0.0.1',8766),functools.partial(H,directory=W)); threading.Thread(target=s2.serve_forever,daemon=True).start()
-    q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=I understand'); await q.click('text=Skip'); await q.wait_for_selector('.dock'); await q.set_input_files('#fjson','/tmp/e.json'); await q.wait_for_selector('text=Restored 2 entries and 1 check-in')
+    q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=I understand'); await q.click('text=Skip'); await q.wait_for_selector('.dock'); await q.set_input_files('#fjson','/tmp/e3.zip'); await q.wait_for_selector("text=Couldn't read that file"); assert await q.evaluate('!have.size&&!allDays().length')
+    await q.set_input_files('#fjson','/tmp/e2.zip'); await q.wait_for_selector('text=/Restored 2 entries and 1 check-in.*2 photos/'); assert await q.evaluate("tx('photos','readonly',s=>s.getAllKeys())")==sorted(n[7:-4] for n in shots),'only the photos something shows'
+    await q.click('.pill3 >> text=Eat'); await q.wait_for_selector('.mrow >> text=Weet-Bix Stack'); await q.wait_for_timeout(600); a=await q.eval_on_selector_all('#app img','x=>x.map(i=>i.complete&&i.naturalWidth>0)'); assert a and all(a),a
+    await q.set_input_files('#fjson','/tmp/e.zip'); await q.wait_for_selector('text=already here')
     # camera refused
     c3=await b.new_context(viewport=dict(width=384,height=780)); r=await c3.new_page(); await r.goto('http://127.0.0.1:8766/servings/'); await r.click('text=I understand'); await r.click('text=Skip'); await r.evaluate("()=>{navigator.mediaDevices.getUserMedia=()=>Promise.reject(Object.assign(new Error('x'),{name:'NotAllowedError'}))}"); await r.click('.logf'); await r.wait_for_selector('text=Camera access is off')
     # with no key a photo and a note are still kept, and searching is on the same screen

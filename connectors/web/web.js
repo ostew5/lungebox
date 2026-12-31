@@ -331,6 +331,62 @@ setInterval(() => { if (barWorkout && tab === 'camera') resumeBar(); }, 500);
 $('cresume').onclick = () => { show('train'); if (booted && window.onWorkoutOpen) onWorkoutOpen(); };
 function saveFile(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
+/* ---------- backups: a zip with data.json and photos/ID.jpg ---------- */
+async function saveBackup(name, json, ids) {
+  const parts = [], dir = [];
+  let at = 0;
+  const add = async (as, blob) => {
+    const z = zipEntry(as, crc32(new Uint8Array(await blob.arrayBuffer())), blob.size, at);
+    parts.push(z.before, blob); dir.push(z.listed); at += z.before.length + blob.size;
+    if (at > 0xF0000000 || dir.length > 65000) throw new Error('too big for a zip');
+  };
+  if (ids.length > 20) toast('Gathering your photos');
+  await add('data.json', new Blob([json]));
+  for (const id of ids) { const b = await tx('photos', 'readonly', s => s.get(id)); if (b) await add(`photos/${id}.jpg`, b); }
+  saveFile(name, new Blob([...parts, ...dir, zipEnd(dir.length, dir.reduce((s, b) => s + b.length, 0), at)], {type: 'application/zip'}));
+  toast(`Saved ${name} to your downloads`);
+}
+/** The files in a zip as [name, get its blob], from the list at its end. */
+async function unzip(f) {
+  const bytes = async (from, to) => new DataView(await f.slice(from, to).arrayBuffer()), tail = await bytes(Math.max(0, f.size - 65557), f.size);
+  let e = tail.byteLength - 22;
+  while (e >= 0 && tail.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a whole zip');
+  const start = tail.getUint32(e + 16, true), size = tail.getUint32(e + 12, true), dir = await bytes(start, start + size), out = [];
+  for (let o = 0; o + 46 <= dir.byteLength && dir.getUint32(o, true) === 0x02014b50;) {
+    const how = dir.getUint16(o + 10, true), packed = dir.getUint32(o + 20, true), whole = dir.getUint32(o + 24, true), n = dir.getUint16(o + 28, true), at = dir.getUint32(o + 42, true);
+    out.push([new TextDecoder().decode(new Uint8Array(dir.buffer, o + 46, n)), whole, async () => {
+      const h = await bytes(at, at + 30), from = at + 30 + h.getUint16(26, true) + h.getUint16(28, true), b = f.slice(from, from + packed);
+      return how === 0 ? b : new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    }]);
+    o += 46 + n + dir.getUint16(o + 30, true) + dir.getUint16(o + 32, true);
+  }
+  return out;
+}
+/** A file someone picked: a backup with photos, one from before 2.30, or a table from another app. */
+async function openFile(f) {
+  if (await f.slice(0, 4).text() !== 'PK\x03\x04') return onImport(await f.text(), '[]');
+  const came = [];
+  try {
+    const files = await unzip(f), data = files.find(([n, size]) => n === 'data.json' && size < 268435456);
+    if (!data) return toast("That file isn't a Lungebox backup");
+    const text = await (await data[2]()).text();
+    if (files.length > 20) toast('Bringing in your photos');
+    for (const [n, size, get] of files) {
+      const id = (/^photos\/([a-f0-9-]{36})\.jpg$/.exec(n) || [])[1];
+      if (!id || have.has(id) || size > 20971520) continue;
+      const b = new Blob([await (await get()).arrayBuffer()], {type: 'image/jpeg'});
+      if (b.size < 4 || new DataView(await b.slice(0, 2).arrayBuffer()).getUint16(0) !== 0xFFD8) continue;
+      await tx('photos', 'readwrite', s => s.put(b, id));
+      have.add(id); came.push(id);
+    }
+    onImport(text, JSON.stringify(came));
+  } catch (e) {
+    came.forEach(id => Native.deletePhoto(id));
+    toast(e && e.name === 'QuotaExceededError' ? 'This browser is out of storage, so nothing was brought in' : "Couldn't read that file, so nothing was brought in");
+  }
+}
+
 // No extras: a page can't light a locked phone, sit on the home screen, see the phone being picked up or read its health app.
 window.Native = {
   web: true,
@@ -382,11 +438,11 @@ window.Native = {
     } catch (e) { return toast("Couldn't delete everything. Clear this site's data in your browser's settings instead"); }
     location.replace(location.pathname);
   },
-  export: (name, json) => { saveFile(name, new Blob([json], {type: 'application/json'})); toast(`Saved ${name} to your downloads`); },
+  backup: (name, json, ids) => { saveBackup(name, json, JSON.parse(ids)).catch(() => toast("Couldn't make the backup")); },
   exportFile: (name, type, data) => { saveFile(name, new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type})); toast(`Saved ${name} to your downloads`); },
   restore: () => $('fjson').click(),
 };
-$('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.onImport) onImport(await f.text()); };
+$('fjson').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f && window.onImport) await openFile(f); };
 
 /* ---------- start ---------- */
 setMode(false);
