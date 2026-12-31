@@ -1,4 +1,5 @@
 'use strict';
+if (typeof oneLimb === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {oneLimb: require('./clip-match.js').oneLimb});
 /* Your equipment: what a machine or typed exercise is, which muscles it starts on, and roughly what a beginner lifts on it.
    All of it is plain rules. AI is only used to read a sticker, or to place an exercise the library doesn't have.
    item = {id, name, type (library name or null), kind, equip, gym (id or null), photo, brand, model, start: {muscle: share}, step (kg), added, by} */
@@ -81,12 +82,25 @@ const LOWER = ['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Lower ba
 /** How much of your bodyweight a bodyweight exercise moves. */
 const BODY_PART = {'Push Up': 0.64, 'Inverted Row': 0.6, 'Bench Dip': 0.5, 'Squat (Bodyweight)': 0.65, 'Glute Bridge': 0.5, 'Back Extension (Hyperextension)': 0.5, Crunch: 0.3, 'Decline Crunch': 0.35, 'Bicycle Crunch': 0.3, 'Hanging Leg Raise': 0.4, 'Hanging Knee Raise': 0.3, 'Leg Raise Parallel Bars': 0.4, 'Ab Wheel': 0.5, 'Pull Up': 1, 'Chin Up': 1, 'Chest Dip': 0.95, 'Triceps Dip': 0.95, 'Nordic Hamstrings Curls': 0.6, 'Sissy Squat': 0.7};
 const bodyPart = g => (g.kind === 'b' ? BODY_PART[g.type] || 0.6 : 0);
+/* One arm or leg lifts a little more than half of what two do together: 56% on a leg extension (135 kg for both legs one at a time, 120 kg together,
+   PMC4314602), 47% in a bench press (Front Physiol 2023, 1130914). CHOICE: 0.55 for everything, and your own sets take over from there. */
+const ONE_SIDE = 0.55;
+/* Library lifts whose numbers above are already for one side: one hand on each cable, or one arm or leg at a time. */
+const SIDE_ALREADY = /^(dumbbell row|concentration curl|lateral raise \(cable\)|(low )?cable fly crossovers|glute kickback|bulgarian|lunge|walking lunge|reverse lunge|step up)/i;
+/** What to multiply the usual starting numbers by when an exercise's own name says one arm or leg. Dumbbells are logged per hand, so one arm changes
+ *  nothing, unless both hands usually share the one weight. Bodyweight moves are left alone: the weight there is you. */
+function sideShare(g) {
+  const limb = oneLimb(g.name), type = g.type || '';
+  if (g.kind !== 'w' || !limb || oneLimb(type) || SIDE_ALREADY.test(type)) return 1;
+  if (limb === 'arm' && /^(Dumbbell|Kettlebell)$/.test(g.equip) && !/goblet|pullover|triceps extension|kettlebell swing/i.test(type)) return 1;
+  return ONE_SIDE;
+}
 /** Log of the one-rep max a beginner of this weight might have on it. */
 function baseOf(g, kg, sex) {
   const main = (byShare(g.start)[0] || ['Core'])[0];
   if (g.kind === 'b') return Math.log(kg * bodyPart(g) * 1.2);
   const r = RATIO[g.type] || RATIO_BY[main][g.equip === 'Barbell' ? 1 : g.equip === 'Dumbbell' || g.equip === 'Kettlebell' ? 2 : 0];
-  return Math.log(kg * r * (sex === 'f' ? (LOWER.includes(main) ? 0.75 : 0.6) : sex === 'm' ? 1 : 0.85));
+  return Math.log(kg * r * sideShare(g) * (sex === 'f' ? (LOWER.includes(main) ? 0.75 : 0.6) : sex === 'm' ? 1 : 0.85));
 }
 /** Barbells and dumbbells weigh the same everywhere. Machines and cables don't, so each one gets its own factor. */
 const isFree = g => !['Machine', 'Cable', 'Other'].includes(g.equip);
@@ -150,4 +164,4 @@ async function readGear({photos = [], text = ''}, model, send) {
   return {clear: true, ...words, name: String(out.name || 'Machine').trim().slice(0, 60), type: null, equip, kind: kinds[out.logged_as] || 'w', main, help: ok(out.helping_muscles).filter(m => !main.includes(m)), step: step || usualStep(equip)};
 }
 const fromLibrary = e => ({name: e.name, type: e.name, equip: e.equip, kind: e.kind, main: e.muscle === 'Full body' ? WHOLE : GROUPS.includes(e.muscle) ? [e.muscle] : [], help: (e.more || []).filter(m => GROUPS.includes(m)), step: usualStep(e.equip)});
-if (typeof module !== 'undefined') module.exports = {wordsOf, matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, usualStep, STARTER, starterPlan};
+if (typeof module !== 'undefined') module.exports = {wordsOf, matchText, startMap, SHARES, movement, mapOf, baseOf, isFree, uniqueName, readGear, fromLibrary, bodyPart, RATIO, RATIO_BY, BODY_PART, lightest, sideShare, ONE_SIDE, usualStep, STARTER, starterPlan};

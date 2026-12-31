@@ -418,7 +418,7 @@ function nearRelative(g, p, br, a) {
   if (p.before + p.done > 0 || p.fast || g.kind !== 'w' || !isFree(g) || !RATIO[g.type]) return p;
   const close = gear.list.filter(x => x.id !== g.id && RATIO[x.type] && x.equip === g.equip && x.kind === 'w' && mainOf(x) === mainOf(g) && movement(x.type) === movement(g.type) && exerciseHistory(tracked(), x.name).length >= 3);
   let best = null;
-  for (const x of close) { const c = capacity(br.m, x.name, {t: a.start, day: dayOf(a.start), items: []}), max = c && Math.exp(c.y) * Math.min(1, RATIO[g.type] / RATIO[x.type]) * 0.85; if (max && (!best || max > best.max)) best = {max, x}; }
+  for (const x of close) { const c = capacity(br.m, x.name, {t: a.start, day: dayOf(a.start), items: []}), max = c && Math.exp(c.y) * Math.min(1, RATIO[g.type] * sideShare(g) / (RATIO[x.type] * sideShare(x))) * 0.85; if (max && (!best || max > best.max)) best = {max, x}; }
   if (!best) return p;
   const step = stepOf(g), reps = Math.round((p.lo + p.hi) / 2), kg = Math.round(Math.floor(best.max / (1 + (reps + p.rest) / 30) / step) * step * 100) / 100;
   return kg > (p.kg || 0) ? {...p, kg, reps, low: Math.min(p.low ?? kg, kg), high: Math.max(p.high ?? kg, kg), relative: best.x.name} : p;
@@ -524,6 +524,8 @@ function whyNumbers(b, a) {
   }
   if (a.done) return a.before ? 'From your sets today.' : 'From the sets you just did.';
   if (!a.before && a.relative) return `First time here. Based on your ${a.relative.replace(/ \(.*\)$/, '').toLowerCase()}, starting on the light side.`;
+  const both = !a.before && sideShare(g) < 1 && gear.list.find(x => x.id !== g.id && x.type && x.type === g.type && sideShare(x) === 1 && lastTime(tracked(), x.name));
+  if (both) return `First time here. Based on your ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()} with both ${oneLimb(g.name)}s, starting light.`;
   if (!a.before) return gear.list.some(x => x.id !== g.id && x.type && x.type === g.type && lastTime(tracked(), x.name)) ? `First time here. Based on your other ${(g.type || '').replace(/ \(.*\)$/, '').toLowerCase()}, starting light.` : known && brain().m.s.trained[GROUPS.indexOf(mainOf(g))] !== null ? `First time here. Based on how strong your ${m} ${/s$/.test(m) ? 'are' : 'is'} on other machines and weights, starting light.` : 'First time here, so this is a light guess. Your first three sets will set it.';
   const last = lastTime(tracked(), g.name), days = Math.round((active.start - last.w.start) / 86400000), mixed = last.block.sets.some(s => s.type === 'normal' && s.kg !== a.kg);
   return days > 28 ? `It's been ${Math.round(days / 7)} weeks, so this allows for some lost strength.` : a.same ? (mixed ? 'Same weight as your last sets last time.' : 'Same weight as last time.') : 'From your recent sessions.';

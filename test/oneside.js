@@ -59,3 +59,25 @@ for (const [name, type, equip, want] of [['Single Arm Lat Pulldown (Cable)', 'La
 A.equal(add('Single Arm Kettlebell Swing', 'Kettlebell Swing', 'Kettlebell'), null); A.equal(a.run("ownMove(gearOf('Single Arm Kettlebell Swing'))"), true, 'one can be made for it'); A.equal(a.run("ownMove(gearOf('Single Arm Lat Pulldown (Cable)'))"), false);
 console.log('oneside ok:', shown, 'drawn,', none.length, 'with no picture');
 if (process.argv[2]) console.log(none.join('\n'));
+
+// ---- the first weight: one arm or leg gets a bit over half of what both lift, and dumbbells, logged per hand, are never halved
+{
+  const {sideShare, ONE_SIDE} = require('../core/gear.js'), g = (name, type, equip, kind = 'w') => sideShare({name, type, equip, kind});
+  for (const [name, type, equip, want] of [['Single Arm Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 'Cable', ONE_SIDE], ['Single Leg Extensions', 'Leg Extension (Machine)', 'Machine', ONE_SIDE], ['Single Arm Cable Row', null, 'Cable', ONE_SIDE], ['Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 'Cable', 1],
+    ['Single Arm Bench Press (Dumbbell)', 'Bench Press (Dumbbell)', 'Dumbbell', 1], ['Single Arm Row', 'Dumbbell Row', 'Dumbbell', 1], ['Single Arm Triceps Extension (Dumbbell)', 'Triceps Extension (Dumbbell)', 'Dumbbell', ONE_SIDE], ['Single Arm Lateral Raise (Cable)', 'Lateral Raise (Cable)', 'Cable', 1], ['Single Arm Cable Crossover', 'Cable Fly Crossovers', 'Cable', 1],
+    ['Single Leg Romanian Deadlift (Dumbbell)', 'Single Leg Romanian Deadlift (Dumbbell)', 'Dumbbell', 1], ['Bulgarian Split Squat', 'Bulgarian Split Squat', 'Dumbbell', 1]]) A.equal(g(name, type, equip), want, name);
+  A.equal(g('Single Leg Glute Bridge', 'Glute Bridge', 'Bodyweight', 'b'), 1);
+  const D = 864e5, first = (done, type, kg, name) => { // four sessions on one exercise, then the first go at another of the same library type
+    const p = app({settings: '{"trainGoal":"muscle"}'}), now = Date.now(); Object.assign(p.g, {N: name, T: type, O: done});
+    p.run("saveProfile({sex:'m',weight:80,height:180,age:24});for(const n of[O,N])addGear({...fromLibrary(LIBRARY.find(e=>e.name===T)),name:n});gear.since=0");
+    p.g.H = [12, 9, 6, 3].map(d => ({id: 'w' + d, start: now - d * D, end: now - d * D + 36e5, from: 'forkcast', blocks: [{id: 'b', ex: done, sets: [1, 2, 3].map(() => ({type: 'normal', kg, reps: 10, done: 1, rpe: 8}))}]}));
+    p.run('training={...training,list:H};startWorkout(null);saveActive({...active,blocks:[newBlock(N)]})'); return {...JSON.parse(JSON.stringify(p.run('adviceFor(active.blocks[0])'))), why: p.run('adviceWhy(active.blocks[0],adviceFor(active.blocks[0]))')}; };
+  const two = first('Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 60, 'Wide Lat Pulldown'), one = first('Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 60, 'Single Arm Lat Pulldown (Cable)');
+  A(one.kg >= two.kg * 0.4 && one.kg <= two.kg * 0.65, `${one.kg} for one arm, ${two.kg} for both`); A(one.high < two.high * 0.7);
+  const back = first('Single Arm Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 30, 'Lat Pulldown (Cable)'); A(back.kg >= 35 && back.kg <= 50, `both arms after one: ${back.kg}`);
+  const db = first('Bench Press (Dumbbell)', 'Bench Press (Dumbbell)', 30, 'Single Arm Bench Press (Dumbbell)'); A(db.kg >= 22 && db.kg <= 30, `a dumbbell is per hand already: ${db.kg}`);
+  // once you have done it, your own sets decide
+  const p = first('Single Arm Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 35, 'Wide Lat Pulldown'); A(p.kg > 35);
+  A.match(one.why, /your lat pulldown with both arms, starting light/); A.match(two.why, /your other lat pulldown/);
+  console.log('one side weights ok:', one.kg, 'to', one.high, 'against', two.kg, 'to', two.high, '| back', back.kg, '| dumbbell', db.kg);
+}
