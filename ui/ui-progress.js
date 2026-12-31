@@ -114,7 +114,7 @@ function BringIn() {
   const st = EXTRA.health ? EXTRA.health.status() : 'none';
   return html`<h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => EXTRA.health.ask()}>Connect ${EXTRA.health.name()}</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from Hevy or another app</button>`;
 }
-const TrainPart = () => html`${!training.list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`<${WeeksCard}/><${StrengthList}/>`}<${FoodTraining}/><${BringIn}/>`;
+const TrainPart = () => html`${!training.list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`<${ReportCard}/><${WeeksCard}/><${StrengthList}/>`}<${FoodTraining}/><${BringIn}/>`;
 /** Each opens from its tile on Me. */
 const Food = () => html`<${Sheet} title="Food"><div style="height:8px"/><${FoodPart}/><//>`;
 const Training = () => html`<${Sheet} title="Training"><div style="height:8px"/><${TrainPart}/><//>`;
