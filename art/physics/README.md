@@ -140,4 +140,14 @@ pelvis and head each turn, sharing the bend by White and Panjabi's typical range
 Only the right half is modelled, so sheets that meet their mirror image at the front are held to the middle plane, free to slide in it.
 The leg (43 muscles) reached 67.5 degrees of hip and knee, then stalled. Three causes, all fixed: wide attachments reaching across the knee; the
 tensor fasciae latae riding with the shin; and the gentle hold that keeps slack bellies in place pulling them to where they stood before the leg bent, which bowed the calf
-out by 8 cm. It now holds a belly to the limb it lies along (`lies()`). The run to 90 with these is not in yet.
+out by 8 cm. It now holds a belly to the limb it lies along (`lies()`). With these it reached 90 degrees (91 minutes, 5.1 GB of the card); the plantaris
+did not settle (40% left) and the vastus lateralis is crushed to 12% in places near the knee.
+
+### Other builds: `build.py`
+
+`node ../bodies/src/s11_dump.js` writes John and Jane's surfaces and joints; `python build.py set.npz swell_dump.json male out.npz` thickens the limb muscles about their bones
+until muscle, fat and skin reach the person's girth at every height. The meshes are bent, not rebuilt. John's limbs land within about 1 cm of girth (upper arm 18 to 31 cm).
+Growing side by side to match the surface exactly was tried: it starved some muscles to feed others, so growth is even all the way round.
+Not yet: the trunk, bone size and limb lengths (Jane's forearm and ankle need smaller bones), and the outer thigh swells too much. The fat thicknesses are guesses.
+`girth.py` measures the upper arm as a tape would: 28.2 cm hanging, 30.9 bent and tensed, against 30 and 33 cm for the median man (PMC10975034).
+A few stubs stick out of the finger and toe tendons at the wrist and ankle in the source set; they are not yet trimmed.
