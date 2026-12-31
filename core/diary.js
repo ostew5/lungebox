@@ -459,7 +459,7 @@ const hintOne = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s =
     const above = b.sets.slice(0, n).filter(x => x.type !== 'warmup' && x.done && x.kg > 0).pop(), from = above ? above.kg : n ? hintFor(b, n - 1).kg : null, g = gearOf(b.ex), prev = h.prev && h.prev.kg;
     if (from > 0) h.kg = prev >= from * 0.65 && prev <= from * 0.85 ? prev : dropWeight(from, g ? stepOf(g) : usualStep(findExercise(b.ex).equip));
   }
-  if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || a.reps), advice: a};
+  if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || laterReps(b, n, a)), advice: a};
   // A routine's own time or reps come before last time's. For timed moves the planned number is seconds.
   if (kind === 't' || kind === 'd') return s.secs === null && s.target ? {...h, secs: s.target} : h;
   return s.reps === null && s.target ? {...h, reps: s.target} : h; };
@@ -484,7 +484,7 @@ const ready = (h, kind) => (h.l ? [h.l, h.r].every(x => complete({...h, ...x}, k
 function logSet(bi, si, at = Date.now()) {
   const b = active.blocks[bi], h = hintFor(b, si), kind = findExercise(b.ex).kind;
   if (!ready(h, kind)) return false;
-  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
+  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high, rest: h.advice.rest}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
   const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restAfter(b, b.sets[si]);

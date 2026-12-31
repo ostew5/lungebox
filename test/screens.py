@@ -97,7 +97,7 @@ async def main():
     assert await g.locator('.block').count()==2; assert await g.input_value('.set input >> nth=0')==''; assert await g.get_attribute('.set input >> nth=2','placeholder')in('80','82.5','85')
     await g.click('[aria-label="Log warm-up"] >> nth=0'); await g.fill('[aria-label="Weight, set 1"] >> nth=0','85'); await g.fill('[aria-label="Reps, set 1"] >> nth=0','8'); await g.wait_for_timeout(550); await g.click('[aria-label="Log set 1"] >> nth=0'); await g.wait_for_timeout(80); a=await J(g,'active'); assert a['blocks'][0]['sets'][0]['kg']==40 and a['blocks'][0]['sets'][1]['kg']==85 and a['blocks'][0]['sets'][1]['reps']==8,a['blocks'][0]
     assert await g.is_visible('.restbar'); assert await g.locator('.live .figure').count()==1 and await g.locator('.small').count()==1
-    await g.click('[aria-label="Workout menu"]'); await g.click('text=Workout settings'); await g.click('#rpe'); await g.wait_for_timeout(50); await g.evaluate('onBack()'); await g.wait_for_timeout(50); assert await g.locator('.set select').count()==4; await g.select_option('[aria-label="RPE, set 1"] >> nth=0','8.5'); await g.wait_for_timeout(50); await shot(g,'s09',1000,False)
+    await g.click('[aria-label="Workout menu"]'); await g.click('text=Workout settings'); await g.click('#rpe'); await g.wait_for_timeout(50); await g.evaluate('onBack()'); await g.wait_for_timeout(50); assert await g.locator('.set .rp').count()==4; await g.click('.rate >> text="8.5"'); assert await g.is_visible('text=/Definitely 1 more. Maybe 2./'); await g.wait_for_timeout(50); await shot(g,'s09',1000,False)
     await g.click('.ty >> nth=2'); await g.wait_for_timeout(50); await shot(g,'s10',None,False); await g.click('text=Drop set'); await g.wait_for_timeout(50); assert (await J(g,'active'))['blocks'][0]['sets'][2]['type']=='drop'
     await g.click('[aria-label^="Options for Bench"]'); await g.click('text=Superset with'); await g.wait_for_timeout(50); a=await J(g,'active'); assert [b['ss'] for b in a['blocks']]==['A','A']
     await g.click('[aria-label^="Options for Bench"]'); await g.click('text=Plate calculator'); await g.wait_for_timeout(50); await shot(g,'s11',None,False); await g.evaluate('onBack()')
@@ -519,7 +519,7 @@ async def main():
     said=await reps.get_attribute('placeholder'); await tk.click(); await m.wait_for_timeout(100); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['done'] and x['reps']==int(said) and x['kg']==52.5,(said,x)
     # reps changed on a logged set are already saved, box still focused
     await reps.click(); await m.keyboard.press('Control+A'); await m.keyboard.type('11'); x=(await J(m,'active'))['blocks'][0]['sets'][0]; assert x['reps']==11 and x['done'],x
-    await m.select_option('[data-block="0"] [aria-label="RPE, set 1"]','8.5'); await m.wait_for_timeout(60); assert (await J(m,'active'))['blocks'][0]['sets'][0]['rpe']==8.5
+    await m.click('[data-block="0"] [aria-label="RPE 7"]'); await m.wait_for_timeout(60); assert await m.is_visible('text=/Definitely 3 more/'); await m.click('[data-block="0"] [aria-label="RPE 8.5"]'); await m.wait_for_timeout(60); assert (await J(m,'active'))['blocks'][0]['sets'][0]['rpe']==8.5
     await m.set_viewport_size(dict(width=390,height=844)); await m.screenshot(path='test/coach-log.png')
     await m.click('.small .l'); await m.wait_for_timeout(100); assert await m.is_visible('text=kg each hand') and await m.is_visible('text=/Try .* kg each hand/')
     # a warm-up ramp in one tap, and skipped in one
