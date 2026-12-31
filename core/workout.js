@@ -1,7 +1,9 @@
 'use strict';
 /* Pure workout logic. Weights are always kg.
    block = {id, ex, note, rest (seconds, 0 = off), ss (superset letter or ''), lo, hi (rep range), sets: [set]}
-   set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent} */
+   set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent}
+   Done one side at a time (block.side), the sides can be logged apart (block.split). A set where they differ also has l and r, each {kg, reps, secs},
+   and its own kg, reps and secs are the weaker side's. So everything that reads a set still sees one set, and one that both sides managed. */
 const SET_TYPES = [['normal', 'Normal'], ['warmup', 'Warm-up'], ['drop', 'Drop set'], ['failure', 'To failure']];
 /** Emoji whose bytes were read as Chinese text (GBK) somewhere before they got here, put back: "\u9983\u5f38\u9514\ufffd" is a weightlifter. Text that isn't that is returned as it was. */
 let gbkBytes = null;
@@ -40,6 +42,11 @@ const storedNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? 
 function tidySet(s) {
   const out = {...s};
   for (const k of ['kg', 'reps', 'secs', 'km', 'rpe', 'done', 'left']) if (out[k] !== undefined && out[k] !== null && storedNum(out[k]) === null) out[k] = null;
+  if (out.l !== undefined || out.r !== undefined) {
+    const side = x => ({kg: storedNum(x.kg), reps: storedNum(x.reps), secs: storedNum(x.secs)}), both = isObj(out.l) && isObj(out.r) && [side(out.l), side(out.r)];
+    delete out.l; delete out.r;
+    if (both && !sameSide(...both)) Object.assign(out, {l: both[0], r: both[1]});
+  }
   if (out.rpe !== undefined && out.rpe !== null && !(out.rpe >= 1 && out.rpe <= 10)) out.rpe = null;
   return out;
 }
@@ -71,9 +78,40 @@ function blocksOf(w) {
   }
   return out;
 }
-const flatSets = w => blocksOf(w).flatMap(b => b.sets.map(s => ({...s, ex: b.ex, warm: s.type === 'warmup', ...(b.side ? {side: true} : {})})));
+const flatSets = w => blocksOf(w).flatMap(b => b.sets.map(s => ({...s, ex: b.ex, warm: s.type === 'warmup', ...(b.side ? {side: true} : {}), ...(b.split ? {split: true} : {})})));
+
+/* ---------- left and right ---------- */
+const SIDES = [['l', 'left'], ['r', 'right']];
+const sameSide = (a, b) => ['kg', 'reps', 'secs'].every(k => (a[k] ?? null) === (b[k] ?? null));
+/** One side of a set. Where the sides match, both are the set itself. */
+const sideOf = (s, k) => s[k] || {kg: s.kg ?? null, reps: s.reps ?? null, secs: s.secs ?? null};
+/** Is this set shown and logged as two sides? */
+const twoSides = (b, s) => !!s.l || !!(b.side && b.split);
+/** The side that did less. help: the weight is assistance, so more of it is less. */
+function weakerSide(l, r, help) {
+  const n = x => x.reps ?? x.secs ?? -1, a = l.kg || 0, b = r.kg || 0;
+  if (!(n(l) > 0) || !(n(r) > 0) || a === b) return n(r) < n(l) ? r : l;
+  if (help) return b > a ? r : l;
+  return a && b && l.reps && r.reps ? (b * (1 + r.reps / 30) < a * (1 + l.reps / 30) ? r : l) : b < a ? r : l;
+}
+/** What to store for two sides: l and r only while they differ. */
+const joinSides = (l, r, help) => { const w = weakerSide(l, r, help), pick = x => ({kg: x.kg ?? null, reps: x.reps ?? null, secs: x.secs ?? null}); return {...pick(w), ...(sameSide(l, r) ? {l: undefined, r: undefined} : {l: pick(l), r: pick(r)})}; };
+/** Turns logging the sides apart on or off for a block. Off, a logged set whose sides differ stays as it was done. */
+const splitBlock = (b, on) => ({...b, split: on, sets: on ? b.sets : b.sets.map(s => (s.done || !s.l ? s : {...s, l: undefined, r: undefined}))});
+/** Weight times reps for a set, both sides or both hands counted once each. both: the numbers stand for two of them. */
+const setVolume = (s, both) => (s.l ? [s.l, s.r].reduce((t, x) => t + (x.kg || 0) * (x.reps || 0), 0) : (s.kg || 0) * (s.reps || 0) * (both ? 2 : 1));
+/** How far apart your sides are, from the last four workouts where they were logged apart: {pct, weak: 'left' | 'right' | '', n (sets), l, r (best of each)}.
+ *  Null with fewer than three sets to go on. Under 3% is called even. */
+function balance(list, ex, kind) {
+  if (assisted(ex)) return null;
+  const by = list.map(w => flatSets(w).filter(s => s.ex === ex && s.split && !s.warm && s.type !== 'drop')).filter(s => s.length).slice(-4), one = x => (kind === 'w' ? (x.kg || 0) * (1 + (x.reps || 0) / 30) : kind === 't' ? x.secs || 0 : x.reps || 0);
+  const pairs = by.flat().map(s => [sideOf(s, 'l'), sideOf(s, 'r')]).filter(([l, r]) => one(l) > 0 && one(r) > 0 && (kind === 't' || (l.reps > 0 && r.reps > 0)) && (kind === 'w' || (l.kg || 0) === (r.kg || 0)));
+  if (pairs.length < 3) return null;
+  const d = pairs.reduce((t, [l, r]) => t + Math.log(one(l) / one(r)), 0) / pairs.length, pct = Math.round((1 - Math.exp(-Math.abs(d))) * 100), top = i => pairs.map(p => p[i]).reduce((a, b) => (one(b) > one(a) ? b : a));
+  return {pct, weak: pct < 3 ? '' : d < 0 ? 'left' : 'right', n: pairs.length, l: top(0), r: top(1)};
+}
 /** Worked one side at a time, so reps are counted for each side. Blocks saved without the mark keep their old meaning. */
-const oneSided = name => /split squat|lunge|step[ -]?up|single[ -](leg|arm)|one[ -](leg|arm)|unilateral|copenhagen|pistol|^dumbbell row|concentration curl|side plank/i.test(name || '');
+const oneSided = name => /split squat|lunge|step[ -]?up|single[ -](leg|arm)|one[ -](leg|arm)|unilateral|copenhagen|pistol|alternat(e|ing)|^dumbbell row|concentration curl|side plank/i.test(name || '');
 /* During a workout a routine's note is held as the pinned one. */
 const planNote = b => `${b.pin || ''} ${b.note || ''}`;
 /** A routine's own weight instruction, as a share of your usual weight: its load field, else "lighter" or "bodyweight" written in its note. */
@@ -136,13 +174,14 @@ const loadable = (w, lb) => { const step = lb ? 5 : 2.5, bar = lb ? 45 : 20; ret
 /** The best and the latest estimated max for 1 rep from exerciseHistory(), so every screen shows the same two numbers. */
 function maxes(history) { const h = history.filter(x => x.e1rm > 0); return h.length ? {best: Math.max(...h.map(x => x.e1rm)), latest: h[h.length - 1].e1rm} : null; }
 
-/** Double progression: reach the top of the rep range on every set, then add weight. */
+/** Double progression: reach the top of the rep range on every set, then add weight. ex.fail: you train to failure, where later sets always fall short,
+ *  so the first set decides and RPE 10 is no reason to hold back. */
 function suggest1(last, block, ex) {
   if (last && assisted(ex.name)) {
     // Step the help down once every set reaches the top of the range.
     const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.reps >= 0 && s.reps !== null), hi = block.hi || 12;
     if (!work.length) return null;
-    const least = Math.min(...work.map(s => s.kg || 0)), low = Math.min(...work.filter(s => (s.kg || 0) === least).map(s => s.reps)), up = least > 0 && low >= hi && !work.some(s => s.rpe >= 10);
+    const least = Math.min(...work.map(s => s.kg || 0)), at = work.filter(s => (s.kg || 0) === least).map(s => s.reps), low = ex.fail ? at[0] : Math.min(...at), up = least > 0 && low >= hi && (ex.fail || !work.some(s => s.rpe >= 10));
     // Missed altogether: take more help.
     if (!low) return {kg: least + (ex.step || 5), reps: block.lo || Math.max(5, hi - 4), up: false};
     return up ? {kg: Math.max(0, Math.round((least - (ex.step || 5)) * 1000) / 1000), reps: block.lo || Math.max(5, hi - 4), up} : {kg: least, reps: Math.min(hi, low + 1), up};
@@ -151,7 +190,7 @@ function suggest1(last, block, ex) {
   const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.kg > 0 && s.reps >= 0 && s.reps !== null);
   if (!work.length) return null;
   const top = Math.max(...work.map(s => s.kg)), at = work.filter(s => s.kg === top), hi = block.hi || 12, step = ex.step || (['Quads', 'Hamstrings', 'Glutes', 'Lower back'].includes(ex.muscle) && ex.equip === 'Barbell' ? 5 : 2.5);
-  const low = Math.min(...at.map(s => s.reps)), hard = at.some(s => s.rpe >= 10);
+  const low = ex.fail ? at[0].reps : Math.min(...at.map(s => s.reps)), hard = !ex.fail && at.some(s => s.rpe >= 10);
   if (!low) return {kg: Math.max(0, top - step), reps: block.lo || Math.max(5, hi - 4), up: false};
   return low >= hi && !hard ? {kg: top + step, reps: block.lo || Math.max(5, hi - 4), up: true} : {kg: top, reps: Math.min(hi, low + 1), up: false};
 }
@@ -258,7 +297,7 @@ function routineChanges(routine, blocks) {
 function exerciseHistory(list, ex) {
   const help = assisted(ex);
   return list.map(w => { const s = flatSets(w).filter(x => x.ex === ex), all = s.filter(x => !x.warm), work = all.filter(x => x.reps !== 0); return (help ? work : all).length ? {w, t: w.start, sets: s, top: help ? 0 : Math.max(0, ...work.map(x => x.kg || 0)), e1rm: help ? 0 : Math.max(0, ...work.filter(x => x.type !== 'drop').map(x => e1rm(x.kg, x.reps))),
-    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + (x.kg || 0) * (x.reps || 0) * (x.side || eachHand(ex) ? 2 : 1), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
+    ...(help ? {help: Math.min(...work.map(x => x.kg || 0))} : {}), volume: help ? 0 : work.reduce((t, x) => t + setVolume(x, x.side || eachHand(ex)), 0), reps: Math.max(0, ...work.map(x => x.reps || 0)), secs: Math.max(0, ...work.map(x => x.secs || 0))} : null; }).filter(Boolean);
 }
 
 /** Hard sets per muscle. Helping muscles count half. find(name) looks up an exercise. */
@@ -282,4 +321,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

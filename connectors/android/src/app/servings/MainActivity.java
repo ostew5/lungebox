@@ -109,7 +109,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         capture.assist(vault.any()); // a first guess: the app says for sure once it has loaded
         stage.addView(capture, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
+        Stage.show(this, root);
         cam = new Cam(this, capture.texture, this);
 
         if (state != null) {

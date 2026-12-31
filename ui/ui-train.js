@@ -45,14 +45,21 @@ function SetBox({value, show, read, wrong, hold, label, w, typed}) {
   });
   return html`<input ref=${box} class=${w + (wrong !== undefined ? ' wrong' : '')} aria-invalid=${wrong !== undefined} aria-label=${label} inputmode="decimal" placeholder=${hold} onFocus=${e => e.target.select()} onInput=${e => typed(e.target.value, false)} onChange=${e => typed(e.target.value, true)}/>`;
 }
-function SetRow({b, bi, s, si, kind, best, up, ups}) {
+/** RPE for one set, all in view, so rating it is one tap. What each number means shows as you tap through them. */
+function Rate({s, name, reps, pick}) {
+  return html`<div class="left rate"><p role="status">${s.rpe ? html`<b>RPE ${s.rpe}.</b> ${reps ? rpeTip(s.rpe) : ''}` : `How hard was ${name}?`}</p><div>${[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => html`<button aria-label=${`RPE ${v}`} aria-pressed=${s.rpe === v} onClick=${() => pick(s.rpe === v ? null : v)}>${v}</button>`)}</div></div>`;
+}
+function SetRow({b, bi, s, si, kind, best, up, rating, rate, ups}) {
   const h = hintFor(b, si), set = c => setSet(bi, si, c), n = b.sets.slice(0, si + 1).filter(x => x.type === 'normal' || x.type === 'failure').length;
-  const usual = slip(b, s), help = assisted(b.ex), tag = setName(b.sets, si).name, Tag = tag[0].toUpperCase() + tag.slice(1), min = inMinutes(findExercise(b.ex)), readSecs = v => readTime(v, min);
+  const help = assisted(b.ex), two = kind !== 'd' && twoSides(b, s), heavy = s.l && (s.l.kg || 0) > (s.r.kg || 0) ? s.l : s.r || s, tag = setName(b.sets, si).name, Tag = tag[0].toUpperCase() + tag.slice(1), min = inMinutes(findExercise(b.ex)), readSecs = v => readTime(v, min);
+  const usual = slip(b, {...s, kg: heavy.kg, reps: heavy.reps});
   // Something that can't be read stays in its box with a message, and the set isn't logged until it's fixed.
   // A logged set is only unticked once you've left a box that can't be read, not halfway through typing.
-  const typed = (k, read, v, left) => { const x = v.trim() ? read(v) : null, wrong = Number.isNaN(x), bad = {...s.bad, [k]: v}; if (!wrong) delete bad[k];
-    set({[k]: wrong ? (s.done && !left ? s[k] : null) : x, bad: Object.keys(bad).length ? bad : undefined, ...(wrong && left ? {done: null, left: undefined, sug: undefined} : {}), ...(k === 'kg' && x !== s.kg ? {sure: undefined} : {})}); };
-  const field = (k, show, read, hold, label, w = '') => html`<${SetBox} key=${k} value=${s[k]} show=${show} read=${read} wrong=${s.bad && k in s.bad ? s.bad[k] : undefined} hold=${hold} label=${`${label}, ${tag}`} w=${w} typed=${(v, left) => typed(k, read, v, left)}/>`;
+  // Logged as two sides, a box belongs to one of them (at: l or r) and what it can't read is kept as l.kg.
+  const typed = (k, read, v, left, at) => { const x = v.trim() ? read(v) : null, wrong = Number.isNaN(x), box = at ? `${at}.${k}` : k, bad = {...s.bad, [box]: v}, was = at ? sideOf(s, at) : s; if (!wrong) delete bad[box];
+    const now = {[k]: wrong ? (s.done && !left ? was[k] : null) : x}, sides = at && SIDES.map(([q]) => (q === at ? {...was, ...now} : sideOf(s, q)));
+    set({...(at ? joinSides(...sides, help) : now), bad: Object.keys(bad).length ? bad : undefined, ...(wrong && left ? {done: null, left: undefined, sug: undefined} : {}), ...(k === 'kg' && x !== was.kg ? {sure: undefined} : {})}); };
+  const field = (at, k, show, read, hold, label, w = '') => { const box = at ? `${at}.${k}` : k; return html`<${SetBox} key=${box} value=${at ? sideOf(s, at)[k] : s[k]} show=${show} read=${read} wrong=${s.bad && box in s.bad ? s.bad[box] : undefined} hold=${hold} label=${`${label}, ${at ? `${at === 'l' ? 'left' : 'right'}, ` : ''}${tag}`} w=${w} typed=${(v, left) => typed(k, read, v, left, at)}/>`; };
   const kgTyped = v => (Number.isNaN(readNumber(v)) ? NaN : unlift(v.trim()));
   const tick = e => {
     // A double tap is one tick, not a tick and then an untick, even if the row has moved under the finger.
@@ -60,24 +67,27 @@ function SetRow({b, bi, s, si, kind, best, up, ups}) {
     if (at - lastTick.at < 500 && (key === lastTick.key || near)) return;
     // A tick that didn't take can be tried again straight away.
     const took = () => { lastTick = {at, key, x: e.clientX, y: e.clientY}; };
-    if (s.done || complete(h, kind)) took();
+    if (s.done || ready(h, kind)) took();
     if (s.done) return set({done: null, left: undefined, sug: undefined});
     if (!logSet(bi, si, active.editing ? active.last : active.past ? active.start : Date.now())) {
       const box = e.currentTarget.closest('.set').querySelectorAll('input'), empty = [...box].find(x => x.classList.contains('wrong')) || [...box].find(x => !x.value);
-      notice(s.bad ? TYPO[Object.keys(s.bad)[0]] : h.advice && h.advice.open ? 'Type how many you did, then tick' : 'Fill in this set first'); if (empty) empty.focus();
+      notice(s.bad ? TYPO[Object.keys(s.bad)[0].split('.').pop()] : h.advice && h.advice.open ? 'Type how many you did, then tick' : 'Fill in this set first'); if (empty) empty.focus();
     } else if (b.ss && s.type !== 'warmup') showPartner(bi);
     else setTimeout(() => { const row = document.querySelector(`.live [data-block="${bi}"] .set.up`); if (row) row.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }, 60); };
   // Clears the weight and puts the cursor back in its box.
-  const fix = e => { const block = e.target.closest('.block'); set({kg: null, done: null, left: undefined, sug: undefined}); setTimeout(() => block.querySelector(`[aria-label="Weight, ${tag}"]`).focus(), 30); };
-  return html`<div data-set=${si} class=${`set k${kind} ${settings.rpe ? 'rpe' : ''} ${s.done ? 'done' : up ? 'up' : ''}`}>
+  const fix = e => { const block = e.target.closest('.block'); set({...(two ? joinSides(...SIDES.map(([q]) => { const x = sideOf(s, q); return x.kg === heavy.kg ? {...x, kg: null} : x; }), help) : {kg: null}), done: null, left: undefined, sug: undefined}); setTimeout(() => block.querySelector(`[aria-label="Weight, ${two ? (sideOf(s, 'l').kg === heavy.kg ? 'left, ' : 'right, ') : ''}${tag}"]`).focus(), 30); };
+  // What was done last time and the boxes: once, or a line for each side.
+  const line = at => { const v = at ? sideOf(h, at) : h, old = h.prev && (at ? sideOf(h.prev, at) : h.prev), copy = () => set({...(at ? joinSides(...SIDES.map(([q]) => (q === at ? old : sideOf(s, q))), help) : {kg: old.kg, reps: old.reps, secs: old.secs, km: old.km}), bad: undefined});
+    return html`<button class="pv" aria-label=${`Copy last time${at ? `, ${at === 'l' ? 'left' : 'right'}` : ''}`} disabled=${!old || !!s.done} onClick=${copy}>${at && html`<b>${at.toUpperCase()}</b>`}${old ? setText({...old, l: undefined}, kind, help).replace(/ (kg|lb)( help)? × /, '$2 × ') : '–'}</button>
+    ${kind === 'w' && html`${field(at, 'kg', lift, kgTyped, lift(v.kg), 'Weight')}${field(at, 'reps', plain, whole, plain(v.reps), 'Reps')}`}
+    ${kind === 'b' && html`${field(at, 'kg', lift, kgTyped, lift(v.kg) || '0', help ? 'Help' : 'Added weight')}${field(at, 'reps', plain, whole, plain(v.reps), 'Reps')}`}
+    ${kind === 't' && field(at, 'secs', timeText, readSecs, timeText(v.secs) || (min ? 'min' : 'sec'), min ? 'Time in minutes' : 'Time in seconds', 'wide2')}`; };
+  return html`<div data-set=${si} class=${`set k${kind} ${two ? 'two' : ''} ${settings.rpe ? 'rpe' : ''} ${s.done ? 'done' : up ? 'up' : ''}`}>
     <button class=${'ty ' + s.type} aria-label=${`${Tag}${s.type === 'warmup' || s.type === 'drop' ? '' : `, ${SET_TYPES.find(t => t[0] === s.type)[1]}`}. Change type`} onClick=${() => openSheet('settype', {bi, si})}>${TYPE_MARK[s.type] || n}</button>
-    <button class="pv" aria-label="Copy last time" disabled=${!h.prev || !!s.done} onClick=${() => set({kg: h.prev.kg, reps: h.prev.reps, secs: h.prev.secs, km: h.prev.km, bad: undefined})}>${h.prev ? setText(h.prev, kind, assisted(b.ex)).replace(/ (kg|lb)( help)? × /, '$2 × ') : '–'}</button>
-    ${kind === 'w' && html`${field('kg', lift, kgTyped, lift(h.kg), 'Weight')}${field('reps', plain, whole, plain(h.reps), 'Reps')}`}
-    ${kind === 'b' && html`${field('kg', lift, kgTyped, lift(h.kg) || '0', help ? 'Help' : 'Added weight')}${field('reps', plain, whole, plain(h.reps), 'Reps')}`}
-    ${kind === 't' && field('secs', timeText, readSecs, timeText(h.secs) || (min ? 'min' : 'sec'), min ? 'Time in minutes' : 'Time in seconds', 'wide2')}
-    ${kind === 'd' && html`${field('km', plain, readNumber, plain(h.km), 'Distance')}${field('secs', timeText, readSecs, timeText(h.secs) || 'min', 'Time in minutes')}`}
-    ${settings.rpe && html`<select aria-label=${`RPE, ${tag}`} value=${s.rpe || ''} onChange=${e => set({rpe: e.target.value ? +e.target.value : null})}><option value="">–</option>${[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => html`<option value=${v}>${v}</option>`)}</select>`}
-    <button class="tk" aria-pressed=${!!s.done} aria-label=${`Log ${tag}`} onClick=${tick}><${Icon} n="check" s=${20}/></button></div>${s.bad && html`<p class="fail typo" role="status">${Object.keys(s.bad).map(k => TYPO[k]).join(' ')}</p>`}${best && html`<p class="pr" role="status"><${Icon} n="trophy" s=${16}/>New best: ${setText(s, kind, help, b.side, eachHand(b.ex))}</p>`}${ups && html`<p class="pr rk" role="status"><${Icon} n="up" s=${16}/>${upLine(ups)}</p>`}${usual !== null && html`<div class="slip" role="status"><p>${kgText(s.kg)}${eachHand(b.ex) ? ' each hand' : ''} is far above your usual ${lift(usual)}. Is that right?</p><button class="blue" onClick=${fix}>Fix it</button><button class="blue" onClick=${() => set({sure: true})}>It's right</button></div>`}`;
+    ${two ? SIDES.map(([q]) => line(q)) : line('')}
+    ${kind === 'd' && html`${field('', 'km', plain, readNumber, plain(h.km), 'Distance')}${field('', 'secs', timeText, readSecs, timeText(h.secs) || 'min', 'Time in minutes')}`}
+    ${settings.rpe && html`<button class="rp" aria-label=${`RPE, ${tag}`} aria-expanded=${!!rating} onClick=${rate}>${s.rpe || '–'}</button>`}
+    <button class="tk" aria-pressed=${!!s.done} aria-label=${`Log ${tag}`} onClick=${tick}><${Icon} n="check" s=${20}/></button></div>${s.bad && html`<p class="fail typo" role="status">${[...new Set(Object.keys(s.bad).map(k => TYPO[k.split('.').pop()]))].join(' ')}</p>`}${best && html`<p class="pr" role="status"><${Icon} n="trophy" s=${16}/>New best: ${setText(s, kind, help, b.side, eachHand(b.ex))}</p>`}${ups && html`<p class="pr rk" role="status"><${Icon} n="up" s=${16}/>${upLine(ups)}</p>`}${usual !== null && html`<div class="slip" role="status"><p>${kgText(heavy.kg)}${eachHand(b.ex) ? ' each hand' : ''} is far above your usual ${lift(usual)}. Is that right?</p><button class="blue" onClick=${fix}>Fix it</button><button class="blue" onClick=${() => set({sure: true})}>It's right</button></div>`}`;
 }
 /** In a superset the exercises take turns, so bring the next one with sets left into view. */
 function showPartner(bi) {
@@ -108,32 +118,39 @@ function Small({b, bi}) {
     ${did.map(s => { const i = b.sets.indexOf(s); return html`<p class="did"><span>${TYPE_MARK[s.type] || b.sets.slice(0, i + 1).filter(x => x.type === 'normal' || x.type === 'failure').length}</span><b>${setText(s, e.kind, assisted(b.ex), b.side, eachHand(b.ex))}</b>${settings.rpe && s.rpe ? html`<em>RPE ${s.rpe}</em>` : ''}${best.has(s) && html`<em class="good">New best</em>`}<${Icon} n="check" s=${18}/></p>`; })}</section>`;
 }
 const withSet = b => ({...b, sets: [...b.sets, newSet(b.sets.length && b.sets[b.sets.length - 1].type === 'drop' ? 'drop' : 'normal')]});
-const HEADS = {w: (b) => [eachHand(b.ex) ? `${liftUnit()} each hand` : liftUnit(), b.side ? 'Each side' : 'Reps'], b: b => [`+${liftUnit()}`, b.side ? 'Each side' : 'Reps'], t: (b, ex) => [inMinutes(ex) ? 'Time (min)' : b.side ? 'Secs each side' : 'Time (s)'], d: () => ['km', 'Time (min)']};
+const HEADS = {w: (b) => [eachHand(b.ex) ? `${liftUnit()} each hand` : liftUnit(), b.side && !b.split ? 'Each side' : 'Reps'], b: b => [`+${liftUnit()}`, b.side && !b.split ? 'Each side' : 'Reps'], t: (b, ex) => [inMinutes(ex) ? 'Time (min)' : b.side && !b.split ? 'Secs each side' : 'Time (s)'], d: () => ['km', 'Time (min)']};
 /** A routine's range in words. Timed moves are stored in seconds, and long ones read as minutes. */
 const repText = (b, kind) => { const timed = kind === 't' || kind === 'd', long = timed && b.hi >= 120, n = v => (long ? (v % 60 ? mmss(v) : v / 60) : v); return `${b.lo === b.hi ? n(b.hi) : `${n(b.lo)} to ${n(b.hi)}`} ${long ? 'min' : timed ? 's' : 'reps'}${b.side ? ' each side' : ''}`; };
 const restText = r => (r ? `${mmss(r)} rest` : 'no rest');
 const lightText = b => (b.load > 0 && b.load < 1 ? `about ${Math.round(b.load * 100)}% of your usual weight` : b.load === 0 ? 'bodyweight only' : '');
+/** "It's about 8% weaker than your right." */
+const gapText = (x, kind) => (kind === 'w' ? `It's about ${x.pct}% weaker than your ${x.weak === 'left' ? 'right' : 'left'}.` : `It does about ${x.pct}% ${kind === 't' ? 'less time' : 'fewer reps'} than your ${x.weak === 'left' ? 'right' : 'left'}.`);
 function Block({b, bi, big}) {
-  const ex = findExercise(b.ex), last = lastTime(tracked().filter(w => w.id !== active.editing), b.ex), adv = adviceFor(b), left = b.sets.some(x => !x.done && (x.type === 'normal' || x.type === 'failure')), help = assisted(b.ex), tip = adv ? null : suggest1(last, b, {...ex, ...(ex.gear && (settings.lb || stepOf(ex.gear) !== ex.gear.step) ? {step: stepOf(ex.gear)} : {})}), change = c => saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? {...x, ...c} : x))}), here = b.sets.some(s => s.done) ? undefined : sameHere(b.ex);
+  const ex = findExercise(b.ex), last = lastTime(tracked().filter(w => w.id !== active.editing), b.ex), adv = adviceFor(b), left = b.sets.some(x => !x.done && (x.type === 'normal' || x.type === 'failure')), help = assisted(b.ex), tip = adv ? null : suggest1(last, b, {...ex, fail: !!ex.gear && restFor(ex.gear, b.hi || 12) === 0, ...(ex.gear && (settings.lb || stepOf(ex.gear) !== ex.gear.step) ? {step: stepOf(ex.gear)} : {})}), change = c => saveActive({...active, blocks: active.blocks.map((x, i) => (i === bi ? {...x, ...c} : x))}), here = b.sets.some(s => s.done) ? undefined : sameHere(b.ex);
   // Bests are against earlier workouts, the same ones the summary compares with.
   const before = tracked().filter(w => w.id !== active.editing && w.start < active.start), bests = bestSets(active.blocks.filter(x => x.ex === b.ex), before);
+  const apart = b.side && b.split ? balance(before, b.ex, ex.kind) : null;
   // A ramp up to heavy barbell work, offered until the first real set.
   const first = b.sets.findIndex(s => s.type !== 'warmup'), f = settings.lb ? 2.20462 : 1, heavy = !active.editing && ex.equip === 'Barbell' && first >= 0 && !b.sets.some(s => s.done && s.type !== 'warmup') && b.sets.filter(s => s.type === 'warmup').length < 2 ? (hintFor(b, first).kg || 0) * f : 0;
   const ramp = warmupRamp(Math.round(heavy * 10) / 10, settings.lb), warm = () => change({sets: [...ramp.map(w => ({...newSet('warmup'), kg: unlift(String(w.kg)), reps: w.reps, ramp: true})), ...b.sets.filter(s => s.done || s.type !== 'warmup')]});
   const rose = active.editing || active.past ? [] : rankUps(ranksNow().saved, ranksNow().live).filter(u => ranksNow().live[u.m].lift.g.name === b.ex), latest = b.sets.filter(x => x.done).pop();
+  const newest = b.sets.reduce((m, x, i) => (x.done && (m < 0 || x.done >= b.sets[m].done) ? i : m), -1), [rated, setRated] = useState(null);
+  // The set you just ticked asks for its RPE. Any other opens from its box, until the next tick.
+  const rateAt = !settings.rpe ? -1 : rated && rated.newest === newest ? rated.si : newest >= 0 && !active.editing && !active.past && (ex.kind === 'w' || ex.kind === 'b') && b.sets[newest].type === 'normal' && b.sets[newest].reps > 0 && !b.sets[newest].rpe && (b.sets[newest].left ?? null) === null ? newest : -1, rateSet = si => setRated({si, newest});
   const spec = big && pictureOf(b.ex).spec, on = nextSet(active.blocks, active.at), waiting = b.sets.some(s => s.type === 'warmup' && !s.done);
   return html`<section class=${'block open' + (big ? ' cur' : '')} data-block=${bi}>${spec && html`<${Stage} key=${JSON.stringify(spec) + settings.look + settings.workFx} spec=${spec} name=${b.ex} place=${settings.mapAt || 'lift'} effect=${settings.workFx || 'line'}/>`}<header><button class="l" onClick=${() => openSheet('exercise', {name: b.ex})}>${!spec && html`<${Mini} e=${ex}/>`}<span>${b.ex}</span></button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
-    ${(b.ss || b.pin || b.note || b.side || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) ? repText(b, ex.kind) : b.side && 'One side at a time', b.pin, b.note].filter(Boolean).join('. ')}</p>`}
+    ${(b.ss || b.pin || b.note || (b.side && !b.split) || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) ? repText(b, ex.kind) : b.side && !b.split && 'One side at a time', b.pin, b.note].filter(Boolean).join('. ')}</p>`}
     ${here !== undefined && html`<p class="bn warn">This one is at ${gymName(ex.gear.gym)}.${here ? '' : ' Add the one here to track it separately.'}</p>${here && html`<button class="add" style="margin:0 0 10px" onClick=${() => change({ex: here.name})}>Use ${here.name} instead</button>`}`}
-    ${adv && left && html`<p class="bn adv"><b>${adv.open ? 'As many as feel good, stop with 2 left' : ex.kind === 'b' ? `Aim for ${adv.reps} reps${b.side ? ' each side' : ''}${adv.kg ? ` with ${kgText(adv.kg)} added` : ''}` : `Try ${kgText(adv.kg)}${eachHand(b.ex) ? ' each hand' : ''} × ${adv.reps}${b.side ? ' each side' : ''}${adv.fast ? ', fast' : adv.lighter ? ', lighter' : ''}`}</b> ${adviceWhy(b, adv)}${ex.kind === 'w' && adv.before < 3 && adv.high > adv.low ? ` Your real level is likely between ${kgText(adv.low)} and ${kgText(adv.high)}${eachHand(b.ex) ? ' each hand' : ''}.` : ''}</p>`}
+    ${adv && left && html`<p class="bn adv"><b>${adv.open ? 'As many as feel good, stop with 2 left' : ex.kind === 'b' ? `Aim for ${adv.reps} reps${b.side ? ' each side' : ''}${adv.kg ? ` with ${kgText(adv.kg)} added` : ''}` : `Try ${kgText(adv.kg)}${eachHand(b.ex) ? ' each hand' : ''} × ${adv.reps}${b.side ? ' each side' : ''}${adv.fast ? ', fast' : adv.lighter ? ', lighter' : ''}`}${adv.rest === 0 && !adv.open && !adv.fast && !adv.lighter && !adv.missed ? ', to failure' : ''}</b> ${adviceWhy(b, adv)}${ex.kind === 'w' && adv.before < 3 && adv.high > adv.low ? ` Your real level is likely between ${kgText(adv.low)} and ${kgText(adv.high)}${eachHand(b.ex) ? ' each hand' : ''}.` : ''}</p>`}
     ${adv && left && bi === active.blocks.findIndex(x => adviceFor(x)) && tracked().filter(w => w.from === 'forkcast').length < 3 && html`<p class="bn grey">${brain().m.first.length ? 'An estimate from your logs' : 'A starting guess, with none of your own logs yet'}. Go lighter if unsure, and stop if it hurts.</p>`}
+    ${apart && apart.weak && apart.pct >= 5 && !b.sets.some(s => s.done) && html`<p class="bn">Start with your ${apart.weak}. ${gapText(apart, ex.kind)}</p>`}
     ${plateNote(pictureOf(b.ex).spec) && !b.sets.some(s => s.done) && html`<p class="bn grey">${plateNote(pictureOf(b.ex).spec)}</p>`}
     ${!(adv && adv.open) && html`<${RangeRow} b=${b} bi=${bi} adv=${left ? adv : null}/>`}
-    ${tip && tip.up && !active.editing && loadOf(b) === 1 && html`<p class="bn good">You hit every rep last time. Try ${kgText(tip.kg)}${help ? ' of help' : ''}${eachHand(b.ex) ? ' each hand' : ''} × ${tip.reps}.</p>`}
+    ${tip && tip.up && !active.editing && loadOf(b) === 1 && html`<p class="bn good">You ${ex.gear && restFor(ex.gear, b.hi || 12) === 0 ? 'reached the top of your range' : 'hit every rep'} last time. Try ${kgText(tip.kg)}${help ? ' of help' : ''}${eachHand(b.ex) ? ' each hand' : ''} × ${tip.reps}.</p>`}
     ${ramp.length > 0 && html`<button class="add ramp" onClick=${warm}>Add warm-up: ${ramp.map(w => `${w.kg} × ${w.reps}`).join(', ')} ${liftUnit()}</button>`}
     ${waiting && !active.editing && html`<button class="add ramp" onClick=${() => change({sets: b.sets.filter(s => s.done || s.type !== 'warmup')})}>Skip warm-ups</button>`}
-    <div class=${`set head k${ex.kind} ${settings.rpe ? 'rpe' : ''}`}><span>Set</span><span>Last time</span>${HEADS[ex.kind](b, ex).map((h, i) => html`<span class=${ex.kind === 't' ? 'wide2' : ''}>${help && !i && (ex.kind === 'w' || ex.kind === 'b') ? `Help ${liftUnit()}` : h}</span>`)}${settings.rpe && html`<span>RPE</span>`}<span/></div>
-    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si} ups=${s === latest && rose.length ? rose : null}/>${asksLeft(b, si) && html`<div class="left" key=${b.id + 'l'}><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => setSet(bi, si, {left: n})}>${n === 12 ? '12+' : n}</button>`)}</div></div>`}`)}
+    <div class=${`set head k${ex.kind} ${settings.rpe ? 'rpe' : ''}`}><span>Set</span><span>Last time</span>${HEADS[ex.kind](b, ex).map((h, i) => html`<span class=${ex.kind === 't' ? 'wide2' : ''}>${help && !i && (ex.kind === 'w' || ex.kind === 'b') ? `Help ${liftUnit()}` : h}</span>`)}${settings.rpe && html`<span>RPE</span>`}${b.side && ex.kind !== 'd' ? html`<button class="lr" aria-pressed=${!!b.split} aria-label="Log left and right separately" onClick=${() => change(splitBlock(b, !b.split))}>L/R</button>` : html`<span/>`}</div>
+    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si} rating=${rateAt === si} rate=${() => rateSet(rateAt === si ? -1 : si)} ups=${s === latest && rose.length ? rose : null}/>${rateAt === si && html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${ex.kind === 'w' || ex.kind === 'b'} pick=${rpe => { rateSet(si); setSet(bi, si, {rpe}); }}/>`}${asksLeft(b, si) && html`<div class="left" key=${b.id + 'l'}><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => setSet(bi, si, {left: n})}>${n === 12 ? '12+' : n}</button>`)}</div></div>`}`)}
     <button class="add" onClick=${() => change(withSet(b))}>Add set</button></section>`;
 }
 function Live() {
@@ -194,11 +211,11 @@ function BlockMenu({s}) {
     <div class="card tight"><div class="f"><span class="l">Rest after each set</span><${RestPick} v=${restOf(b)} set=${rest => put(restChoice(rest))}/></div>
       <div class="f"><label for="bnote">Note for today</label><input id="bnote" class="wide" defaultValue=${b.note} placeholder="How it felt" onChange=${e => put({note: e.target.value.trim()})}/></div>
       ${own && html`<div class="f"><label for="bpin">Pinned note<small>Stays on ${r.name}</small></label><input id="bpin" class="wide" defaultValue=${own.note} placeholder="Seat height, grip" onChange=${e => pin(e.target.value.trim())}/></div>`}
-      ${ex.kind !== 'd' && html`<${Check} id="bside" name="One side at a time" about="Reps are for each side" on=${!!b.side} set=${side => { put({side}); if (ex.gear) editGear(ex.gear.id, {side}); }}/>`}</div>
+      ${ex.kind !== 'd' && html`<${Check} id="bside" name="One side at a time" about="Log left and right apart, or tap L/R above the ticks for one entry" on=${!!b.side} set=${side => { put({...splitBlock(b, side), side}); if (ex.gear) editGear(ex.gear.id, {side}); }}/>`}</div>
     <div class="two"><button class="btn" disabled=${!s.bi} onClick=${() => shiftBy(-1)}>Move up</button><button class="btn" disabled=${s.bi === list.length - 1} onClick=${() => shiftBy(1)}>Move down</button></div>
     ${s.bi < list.length - 1 && html`<button class="btn" onClick=${() => { join(); closeSheet(); }}>${joined ? 'Split the superset' : 'Superset with the next exercise'}</button>`}
     ${ex.equip === 'Barbell' && html`<button class="btn" onClick=${() => swapSheet('plates', {kg: plateKg(b)})}>Plate calculator</button>`}
-    <button class="btn" onClick=${() => swapSheet('exercises', {one: true, like: b.ex, pick: ([n]) => put({ex: n, side: sideFor(n), load: undefined, note: '', pin: '', sets: b.sets.map(x => newSet(x.type))})})}>Replace exercise</button>
+    <button class="btn" onClick=${() => swapSheet('exercises', {one: true, like: b.ex, pick: ([n]) => put({ex: n, side: sideFor(n), split: sideFor(n) ? splitFor(n) : undefined, load: undefined, note: '', pin: '', sets: b.sets.map(x => newSet(x.type))})})}>Replace exercise</button>
     <button class="btn bad" onClick=${() => { drop(); closeSheet(); }}>Remove exercise</button><//>`;
 }
 function Plates({s}) {
@@ -210,8 +227,8 @@ function Plates({s}) {
 /** Shared by the live workout and the main settings. */
 const WorkoutSettings = ({units = true}) => html`<div class="card tight">
   <button class="f lk" onClick=${() => openSheet('traingoal')}><span class="l">Training goal<small>Sets your rep ranges</small></span><span class="grey">${trainGoal().name}</span><${Icon} n="next" s=${18}/></button>
-  <${Check} id="rpe" name="Track effort (RPE)" about="Effort out of 10. 8 means you had two reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
-  <${Check} id="al" name="Ask how many more you could have done" about=${settings.rpe ? "Not asked while RPE is on, as RPE says the same thing" : "On every set of a new machine, then only on the last set. It makes suggestions much better"} on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
+  <${Check} id="rpe" name="Track effort (RPE)" about="Effort out of 10, with half steps. 8 means you had 2 reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
+  <${Check} id="al" name="Ask how many more you could have done" about=${settings.rpe ? "Not asked while RPE is on, as RPE says the same thing" : "On every set at first, then only on the last. It teaches the app how hard you train"} on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
   <${Check} id="ar" name="Start a rest timer after each set" on=${settings.autoRest} set=${autoRest => { saveSettings({autoRest}); if (active) saveActive({...active, blocks: active.blocks.map(b => ({...b, off: undefined, ...(autoRest ? {} : {rest: 0})}))}); }}/>
   ${settings.autoRest && html`<div class="f"><span class="l">Usual rest</span><${RestPick} v=${settings.rest} set=${rest => saveSettings({rest})}/></div>`}
   ${units && html`<${Check} id="lb" name="Show lifting weights in pounds" on=${settings.lb} set=${lb => saveSettings({lb})}/>`}
@@ -313,6 +330,7 @@ function Mini({e}) {
 function Exercise({s: {name}}) {
   const e = findExercise(name), h = exerciseHistory(e.gear ? tracked() : training.list, name), views = {w: [['e1rm', 'Max for 1 rep (est.)'], ['top', 'Heaviest'], ['volume', 'Total lifted']], b: [['reps', 'Most reps']], t: [['secs', 'Longest']], d: [['secs', 'Longest']]}[e.kind];
   const high = e.kind === 'w' && !assisted(name) && highReps(h), reps = high ? repsAtWeight(h) : null, hand = e.kind === 'w' && eachHand(name) ? ' each hand' : '';
+  const apart = balance(h.map(x => x.w), name, e.kind);
   const [mean, setMean] = useState(false), plainly = [e.muscle, ...(e.more || [])].filter(m => MUSCLE_MEANS[m]);
   // Over 15 reps an estimated max says little, so those lifts show reps at a weight instead.
   const shownViews = assisted(name) ? [['reps', 'Most reps'], ['help', 'Least help']] : high ? views.slice(1) : views;
@@ -324,6 +342,7 @@ function Exercise({s: {name}}) {
     ${!h.length ? html`<div class="card empty" style="margin-top:14px"><p class="grey">Log this once to start its history.</p></div>${e.gear && html`<${GearStory} g=${e.gear}/>`}` : html`
       <div class=${'card total ' + ((most && shownViews[0][0] === 'e1rm') || high ? 'two' : 'three')} style="margin-bottom:12px">${reps && [[`Best at ${kgText(reps.kg)}${hand}`, reps.best], [`Latest at ${kgText(reps.kg)}${hand}`, reps.now]].map(([t, n]) => html`<div class="stat"><small>${t}</small>${plural(n, 'rep')}</div>`)}${shownViews.map(([k, t]) => k === 'e1rm' && most ? [[`Best max for 1 rep${hand}`, most.best], [`Latest max for 1 rep${hand}`, most.latest]].map(([name, x]) => html`<div class="stat"><small>${name}</small>${fmt(k, x)}</div>`) : html`<div class="stat"><small>${k === 'volume' ? 'Best session total' : `${t}${k === 'top' ? hand : ''}`}</small>${fmt(k, Math[k === 'help' ? 'min' : 'max'](...h.map(x => x[k])))}</div>`)}</div>
       ${rows.length > 1 && html`${shownViews.length > 1 && html`<${Seg} name="Chart" items=${shownViews} on=${v} pick=${setV}/>`}<div class="card"><${Line} key=${v} rows=${rows} fmt=${x => fmt(v, x / scale)} label=${name} date=${t => shortDate(t, rows[rows.length - 1].t - rows[0].t > 300 * 86400000)}/></div>`}
+      ${apart && html`<h2>Left and right</h2><div class="card total two" style="margin-top:0">${SIDES.map(([k, n]) => html`<div class="stat"><small>Best ${n} lately</small>${setText(apart[k], e.kind)}</div>`)}</div><p class="hint">${apart.weak ? `Your ${apart.weak} is behind. ${gapText(apart, e.kind)} Suggested weights go by the weaker side.` : 'Your sides are about even.'} From your last ${plural(apart.n, 'set')} logged this way.</p>`}
       ${e.gear && html`<${GearStory} g=${e.gear}/>`}<h2>History</h2>${[...h].reverse().slice(0, 30).map(x => html`<button class="card rec" key=${x.w.id} onClick=${() => openSheet('workout', {id: x.w.id})}><b>${dayName(dayKey(new Date(x.t)))}</b><small>${x.sets.map(s => `${s.warm ? 'Warm-up ' : ''}${setText(s, e.kind, assisted(name), s.side, !!hand)}`).join(', ')}</small></button>`)}`}<//>`;
 }
 

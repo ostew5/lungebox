@@ -42,7 +42,7 @@ public class AlarmActivity extends Activity {
         l.addView(mid, new LinearLayout.LayoutParams(1, 0, 1));
         l.addView(button("Snooze " + Alarm.prefs(this).getInt("snooze", 9) + " min", 0xFF1C1C1E, new View.OnClickListener() { @Override public void onClick(View v) { Alarm.snooze(AlarmActivity.this); finish(); } }), tall());
         l.addView(button("I'm awake", 0xFF0077E6, new View.OnClickListener() { @Override public void onClick(View v) { up(); } }), tall());
-        setContentView(l);
+        Stage.show(this, l);
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (Alarm.DONE.equals(i.getAction())) up(); }
     @Override protected void onDestroy() { if (showing == this) showing = null; super.onDestroy(); }

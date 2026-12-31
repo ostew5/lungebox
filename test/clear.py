@@ -133,8 +133,22 @@ async def main():
     # let go of, the part below comes in from the side the swipe is heading from, like the part above
     await g.evaluate("go({tab:'train'})"); await tick(g,500); await g.wait_for_timeout(500)
     for x0,x1,way in((300,120,1),(120,300,-1)):
-      await g.evaluate("()=>{if(window.O)O.disconnect();window.X=[];const p=document.querySelector('main.home').dataset.page,b=document.querySelector('.below');(window.O=new MutationObserver(()=>{if(document.querySelector('main.home').dataset.page!==p)X.push(new DOMMatrix(getComputedStyle(b).transform).e)})).observe(b,{attributes:true,attributeFilter:['style']})}")
-      await drag(x0,560,x1,560); await g.wait_for_timeout(500); X=await g.evaluate('X'); assert X and all(x*way>=0 for x in X) and any(abs(x)>5 for x in X),(way,X)
+      await g.evaluate("()=>{window.X=[];const run=window.RUN={},p=document.querySelector('main.home').dataset.page,b=document.querySelector('.below'),f=()=>{if(RUN!==run)return;if(document.querySelector('main.home').dataset.page!==p)X.push(new DOMMatrix(getComputedStyle(b).transform).e);requestAnimationFrame(f)};f()}")
+      await drag(x0,560,x1,560); await g.wait_for_timeout(600); X=await g.evaluate('X'); assert X and all(x*way>=0 for x in X) and any(abs(x)>5 for x in X) and X[-1]==0,(way,X)
+    # a finger slows before it lifts: the page still turns, carries on from the finger's speed and never runs past. Dragging back says no
+    async def swipe(xs):
+      await g.evaluate("go({tab:'train'})"); await g.wait_for_timeout(700)
+      await g.evaluate("()=>{window.X=[];window.LET=false;addEventListener('pointerup',()=>{LET=true},{once:true,capture:true});const run=window.RUN={},t=document.querySelector('.thumb'),f=()=>{if(RUN!==run)return;if(LET)X.push([document.timeline.currentTime,new DOMMatrix(getComputedStyle(t).transform).e/t.offsetWidth]);requestAnimationFrame(f)};f()}")
+      await g.mouse.move(330,560); await g.mouse.down()
+      for x in xs: await g.mouse.move(330-x,560); await g.wait_for_timeout(8)
+      await g.mouse.up(); await g.wait_for_timeout(1000); return await at(),await g.evaluate('X')
+    ease=lambda far,n=20:[far*(1-(1-i/n)**2) for i in range(1,n+1)]
+    for far in(190,95):
+      page_,X=await swipe(ease(far)); d=[b[1]-a[1] for a,b in zip(X,X[1:])]; assert page_=='eat' and abs(X[-1][1]-1)<.01 and max(x[1] for x in X)<=1.005 and min(d)>=-.002,(far,X)
+      went=[x for x in X if x[0]-X[0][0]<=50]; assert went[-1][1]-X[0][1]<.55*(1-X[0][1]),('no lurch as the finger lifts',far,X[:6])
+    back,X=await swipe(ease(200)+[200-x for x in ease(110)]); assert back=='train' and abs(X[-1][1])<.01,'dragged back'
+    back,X=await swipe([x*3 for x in range(1,17)]+[48]*20); assert back=='train','a small slow nudge'
+    await g.evaluate("go({tab:'train'})"); await g.wait_for_timeout(600)
     # ---- food: the goal for today and why it moved, and offers that go away
     g=await page(F,'eat',key='false'); await tick(g,300); said=await g.inner_text('.notes'); assert '280 kcal less today' in said and re.search(r'2,520',await g.inner_text('main')),(said,'the goal for today, and why it moved')
     await g.click('[aria-label="Don\'t show this again"]'); await tick(g); assert not await g.locator('text=Add an AI service').count() and (await J(g,'settings'))['aiCardOff']

@@ -47,9 +47,10 @@ const TrainSettings = () => html`<h2>Suggestions and rest</h2><${WorkoutSettings
 const SleepSettings = () => html`<${SleepFrom}/>${canRecord() && settings.sleepMic && html`<${AlarmSettings}/>`}<h2>Morning check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Remind me in the morning" about="One line on Train until you've checked in" on=${settings.weight} set=${weight => saveSettings({weight})}/><${Check} id="cyc" name="Note my cycle" about="Adds period and cycle day to the check-in. Kept on this device, and only sent to your AI service when you ask about training or energy" on=${!!settings.cycle} set=${cycle => saveSettings({cycle})}/></div>`;
 const UnitSettings = () => html`<h2>Units</h2><div class="card tight"><${Check} id="kj" name="Show kilojoules" on=${settings.kj} set=${kj => saveSettings({kj})}/><${Check} id="lbu" name="Weights in pounds" about="Lifting weights. Body weight stays in kg" on=${settings.lb} set=${lb => saveSettings({lb})}/></div>
-    ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => EXTRA.widgets.add(id)}>Add</button></div>`)}</div>`}`;
-const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} name="Export to Excel" about="Every meal, food, set and check-in, laid out so any AI can read it" go=${exportXlsx}/><${Row} name="Choose what to export" go=${() => openSheet('export')}/></div>
-    <h2>Backup</h2><div class="card tight"><${Row} name="Make a backup" go=${exportAll}/><${Row} name="Restore a backup" about="Adds what's missing. Nothing here is overwritten" go=${() => Native.restore()}/></div>
+    <h2>Tips</h2><div class="card tight"><${Check} id="tips" name="Show me what I haven't tried" about="One line on Train or Eat, once a day at most" on=${settings.tips !== false} set=${tips => saveSettings({tips})}/></div>
+    ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => { noteUse('widget'); EXTRA.widgets.add(id); }}>Add</button></div>`)}</div>`}`;
+const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} name="Export to Excel" about="Every meal, food, set and check-in, laid out so any AI can read it" go=${() => { noteUse('excel'); exportXlsx(); }}/><${Row} name="Choose what to export" go=${() => openSheet('export')}/></div>
+    <h2>Backup</h2><div class="card tight"><${Row} name="Make a backup" go=${() => { noteUse('backup'); exportAll(); }}/><${Row} name="Restore a backup" about="Adds what's missing. Nothing here is overwritten" go=${() => Native.restore()}/></div>
     <p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p>
     <h2>Bring in</h2><div class="card tight"><${Row} name="Import from Hevy or another app" go=${() => openSheet('import')}/></div>
     <p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>`;
@@ -69,7 +70,7 @@ function Restored({s: {msg, other}}) {
     <p class="grey" style="margin:0 0 16px">The backup has different ${what} from the ones here. Which do you want?</p>
     <button class="btn main" onClick=${use}>Use the ones from the backup</button><button class="btn" onClick=${closeSheet}>Keep the ones here</button><//>`;
 }
-const AboutSettings = () => { const crash = Native.crash(); return html`<div class="card tight" style="margin-top:4px"><${Row} name="Safety and accuracy" go=${() => openSheet('facts')}/><div class="f"><span class="l">Version</span><span class="grey">${window.APP_VERSION || ''}</span></div></div>
+const AboutSettings = () => { const crash = Native.crash(); return html`<div class="card tight" style="margin-top:4px"><${Row} name="Safety and accuracy" go=${() => openSheet('facts')}/><div class="f"><span class="l">Version</span><span class="grey">${window.APP_VERSION || ''}${window.APP_COMMIT ? ` (${window.APP_COMMIT})` : ''}</span></div></div>
     <h2>Credits</h2><p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
     <p class="hint">Some movements and all gym machines are adapted from work by Mustafa Cihat Aykaş and devteamdrew (MIT licence).</p>
     <p class="hint">How John and Jane's shoulders move is worked out from muscle studies by Ruslan Gadzhiev (CC Attribution).</p>
@@ -81,7 +82,7 @@ const GROUPS_OF = {
   training: {icon: 'lift', name: 'Training', about: 'Effort, rest timer, reminders', page: TrainSettings},
   sleep: {icon: 'moon', name: 'Sleep and check-in', about: 'How sleep is tracked, alarm, morning questions', page: SleepSettings},
   ai: {icon: 'spark', name: 'AI', about: 'Models, services, web search'},
-  units: {icon: 'grid', name: 'Units and widgets', about: 'kg or lb, calories or kilojoules', page: UnitSettings},
+  units: {icon: 'grid', name: 'Units and widgets', about: 'kg or lb, kilojoules, tips', page: UnitSettings},
   data: {icon: 'down', name: 'Your data', about: 'Export, back up, restore, import', page: DataSettings},
   about: {icon: 'info', name: 'Safety and about', page: AboutSettings},
 };

@@ -4,7 +4,7 @@
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
 const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', look: 'classic', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
-  rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, cycle: false, sleepFrom: '', sleepStep: '', sleepSince: '', sleepCardOff: false, sleepMic: false, recRead: 0, freeAsked: false, alarmMode: 'easy', alarmAt: '06:30', alarmWindow: 30, alarmSnooze: 9, alarmQuiet: true, alarmVibrate: true};
+  rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, tips: true, cycle: false, sleepFrom: '', sleepStep: '', sleepSince: '', sleepCardOff: false, sleepMic: false, recRead: 0, freeAsked: false, alarmMode: 'easy', alarmAt: '06:30', alarmWindow: 30, alarmSnooze: 9, alarmQuiet: true, alarmVibrate: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
 let settings = {...DEFAULTS, ...readJson('settings', {})};
 /** Goals that are real numbers above 0. */
@@ -118,6 +118,7 @@ window.onStored = (name, json) => {
   else if (name === 'profile') profile = JSON.parse(json);
   else if (name === 'gear') gear = JSON.parse(json);
   else if (name === 'model') learned = JSON.parse(json);
+  else if (name === 'tips') tips = JSON.parse(json);
   else if (isDay(name)) delete cache[name];
   redraw();
 };
@@ -322,7 +323,7 @@ const saveTraining = list => { training = {...training, list}; Native.write('wor
 const isActive = () => !!active;
 /** One line per exercise, for Claude: "Bench Press (Barbell): 3 sets, best 80 kg x 8". */
 const briefSets = w => blocksOf(w).map(b => { const added = findExercise(b.ex).kind === 'b', help = assisted(b.ex), heavy = s => (help ? -1 : 1) * (s.kg || 0), x = b.sets.filter(s => s.type !== 'warmup'), t = x.filter(s => s.reps !== 0).reduce((m, s) => (!m || heavy(s) > heavy(m) || (heavy(s) === heavy(m) && (s.reps || 0) > (m.reps || 0)) ? s : m), null);
-  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : eachHand(b.ex) ? 'each hand ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${b.side ? ' each side' : ''}` : ''}`; });
+  return `${b.ex}: ${x.length} ${x.length === 1 ? 'set' : 'sets'}${t ? `, best ${t.kg ? `${added && !help ? '+' : ''}${t.kg} kg ${help ? 'of help ' : added ? 'added to bodyweight ' : eachHand(b.ex) ? 'each hand ' : ''}x ` : ''}${t.reps ?? (t.secs ? `${t.secs} s` : `${t.km} km`)}${t.l ? ` on the weaker side (left ${t.l.reps ?? t.l.secs}${t.l.kg ? ` at ${t.l.kg} kg` : ''}, right ${t.r.reps ?? t.r.secs}${t.r.kg ? ` at ${t.r.kg} kg` : ''})` : b.side ? ' each side' : ''}` : ''}`; });
 const workoutsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {name: w.title || w.type.replace(/_/g, ' '), started: hhmm(d), minutes: sessionMinutes(w), ...(w.start > Date.now() ? {planned: true} : {}), ...(w.sport ? {kind: 'sport', effort_how_it_felt: w.sport.effort, session_load: sessionLoad(Math.round((w.end - w.start) / 60000), w.sport.effort)} : {}), ...(hasSets(w) ? {exercises: briefSets(w)} : {})}; });
 const syncHealth = () => { if (EXTRA.health && EXTRA.health.status() === 'on') EXTRA.health.read(30); };
 let found = {}; // body numbers the phone knows, offered during setup
@@ -424,7 +425,9 @@ const sideFor = ex => (gearOf(ex) || {}).side ?? oneSided(ex);
 const restOf = b => (b.off ? 0 : b.rest > 0 ? b.rest : settings.autoRest ? usualRest(b.ex) : 0);
 /** Heavy barbell lifts rest longer, unless you've chosen your own usual rest. */
 const usualRest = ex => (settings.rest === DEFAULTS.rest && findExercise(ex).equip === 'Barbell' && /\b(squat|deadlift|bench press|overhead press)\b/i.test((gearOf(ex) || {}).type || ex) ? 180 : settings.rest);
-const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: 0, ss: '', ...(sideFor(ex) ? {side: true} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
+/** Whether the sides are logged apart: as you last left it for this exercise, and apart to begin with. */
+const splitFor = ex => { const last = lastTime(tracked(), ex); return (last && last.block.split) ?? true; };
+const newBlock = (ex, o = {}) => { const last = lastTime(tracked(), ex), n = last ? Math.max(1, last.block.sets.length) : 3; return {id: uid(), ex, note: '', rest: 0, ss: '', ...(sideFor(ex) ? {side: true, split: splitFor(ex)} : {}), sets: last && !o.sets ? last.block.sets.map(s => newSet(s.type)) : [...Array(n)].map(() => newSet()), ...o}; };
 
 function saveActive(a) {
   active = a;
@@ -435,7 +438,7 @@ function saveActive(a) {
 function startWorkout(routine) {
   if (active) return;
   saveActive({id: uid(), start: Date.now(), gym: gear.gym, title: routine ? routine.name : defaultTitle(), note: '', routine: routine ? routine.id : null, last: Date.now(), restUntil: 0,
-    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.type === 'warmup' && s.kg > 0 ? warmupKg(b.ex, s.kg) : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
+    blocks: routine ? routine.blocks.map(b => ({...b, id: uid(), side: b.side ?? sideFor(b.ex), ...((b.side ?? sideFor(b.ex)) ? {split: splitFor(b.ex)} : {}), from: b.id, pin: b.note || '', note: '', sets: b.sets.map(s => ({...newSet(s.type), kg: modelled(gearOf(b.ex)) && s.type !== 'warmup' ? null : s.type === 'warmup' && s.kg > 0 ? warmupKg(b.ex, s.kg) : s.kg ?? null, reps: null, target: s.reps ?? null}))})) : []});
   if (settings.locate) locateGym();
 }
 /** A workout done earlier: you give the time and length, so it isn't timed by your typing. */
@@ -449,7 +452,7 @@ const warmupKg = (ex, kg) => { if (findExercise(ex).equip !== 'Barbell') return 
 /** A warm-up needs about a minute, not the full rest. */
 const restAfter = (b, s) => (s.type === 'warmup' ? Math.min(restOf(b), 60) : restOf(b));
 /** Greyed-out numbers for a set: the model's suggestion if it has one, else last time's. */
-const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && (s.type === 'normal' || s.type === 'failure') ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
+const hintOne = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s = b.sets[n], a = !s.done && (s.type === 'normal' || s.type === 'failure') ? adviceFor(b) : null, kind = findExercise(b.ex).kind;
   // A warm-up copied from last time may be a weight the plates can't make.
   if (s.type === 'warmup' && s.kg === null && h.kg > 0) h.kg = warmupKg(b.ex, h.kg);
   // A drop set is lighter than the set it drops from. Last time's drop is kept if it was.
@@ -457,15 +460,32 @@ const hintFor = (b, n) => { const h = hint(b, n, lastTime(tracked(), b.ex)), s =
     const above = b.sets.slice(0, n).filter(x => x.type !== 'warmup' && x.done && x.kg > 0).pop(), from = above ? above.kg : n ? hintFor(b, n - 1).kg : null, g = gearOf(b.ex), prev = h.prev && h.prev.kg;
     if (from > 0) h.kg = prev >= from * 0.65 && prev <= from * 0.85 ? prev : dropWeight(from, g ? stepOf(g) : usualStep(findExercise(b.ex).equip));
   }
-  if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || a.reps), advice: a};
+  if (a) return {...h, kg: s.kg ?? a.kg, reps: s.reps ?? (a.open ? s.target ?? null : (s.kg !== null && s.kg !== a.kg && repsWith(b, s.kg)) || laterReps(b, n, a)), advice: a};
   // A routine's own time or reps come before last time's. For timed moves the planned number is seconds.
   if (kind === 't' || kind === 'd') return s.secs === null && s.target ? {...h, secs: s.target} : h;
   return s.reps === null && s.target ? {...h, reps: s.target} : h; };
+/** The same for a set logged as two sides, as h.l and h.r where they differ. Type one side and the other follows it, keeping the gap there was
+ *  on the set before, so most sets need one side typed at most. */
+function hintFor(b, n) {
+  const s = b.sets[n];
+  if (!twoSides(b, s)) return hintOne(b, n);
+  const at = x => hintOne({...b, sets: b.sets.map((y, i) => (i === n ? {...s, l: undefined, r: undefined, ...x} : y))}, n), blank = {kg: null, reps: null, secs: null};
+  const first = at(blank), warm = x => x.type === 'warmup', above = b.sets.slice(0, n).filter(x => x.done && warm(x) === warm(s)).pop(), was = above || first.prev || {}, own = {l: sideOf(s, 'l'), r: sideOf(s, 'r')};
+  const gap = (k, f, from) => (was.l && ['l', 'r'].every(x => was[x].reps !== 0) ? (was[k][f] || 0) - (from[f] || 0) : 0);
+  const side = (k, o) => {
+    const fill = (f, base, least) => own[k][f] ?? (own[o][f] !== null ? Math.max(least, own[o][f] + (own[o][f] ? gap(k, f, was[o] || {}) : 0)) : base === null || base === undefined ? null : Math.max(least, base + gap(k, f, was)));
+    const kg = fill('kg', first.kg, 0), h = at({...blank, kg: own.l.kg !== null || own.r.kg !== null ? kg : null});
+    return {kg: kg === null ? null : Math.round(kg * 1000) / 1000, reps: fill('reps', h.reps, 1), secs: fill('secs', h.secs, 1)};
+  };
+  return {...first, ...joinSides(side('l', 'r'), side('r', 'l'), assisted(b.ex))};
+}
 /** Ticks a set, filling anything left blank from the greyed-out numbers. False if there's nothing to log. */
+/** Can this be logged as it stands, on both sides if it has them? */
+const ready = (h, kind) => (h.l ? [h.l, h.r].every(x => complete({...h, ...x}, kind)) : complete(h, kind));
 function logSet(bi, si, at = Date.now()) {
   const b = active.blocks[bi], h = hintFor(b, si), kind = findExercise(b.ex).kind;
-  if (!complete(h, kind)) return false;
-  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
+  if (!ready(h, kind)) return false;
+  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high, rest: h.advice.rest}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
   const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restAfter(b, b.sets[si]);
@@ -474,7 +494,7 @@ function logSet(bi, si, at = Date.now()) {
 }
 const kgText = kg => `${(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100).toLocaleString('en-AU', {maximumFractionDigits: 2})} ${settings.lb ? 'lb' : 'kg'}`;
 /** help: the number is assistance, not load. */
-const setText = (s, kind, help, side, each) => { const t = each && kind === 'w' ? oneSideText(s, kind, help).replace(' × ', ' each hand × ') : oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
+const setText = (s, kind, help, side, each) => { if (s.l) return SIDES.map(([k]) => `${k.toUpperCase()} ${oneSideText(s[k], kind, help)}`).join(', '); const t = each && kind === 'w' ? oneSideText(s, kind, help).replace(' × ', ' each hand × ') : oneSideText(s, kind, help); return !side ? t : (kind === 'b' && !s.kg ? `${s.reps} each side` : `${t} each side`); };
 const oneSideText = (s, kind, help) => (help && s.kg && (kind === 'w' || kind === 'b') ? `${kgText(s.kg)} help × ${s.reps}` : kind === 'w' ? `${kgText(s.kg || 0)} × ${s.reps}` : kind === 'b' ? `${s.kg ? `+${kgText(s.kg)} × ` : ''}${s.reps} reps` : [s.km || s.km === 0 ? `${s.km} km` : '', s.secs || s.secs === 0 ? `${Math.floor(s.secs / 60)}:${pad(Math.round(s.secs % 60))}` : ''].filter(Boolean).join(' in '));
 /** The next sets in order, worked out as if each goes to plan, so the phone can carry on without the app being open. */
 function upcoming(max = 12) {
@@ -482,8 +502,8 @@ function upcoming(max = 12) {
   while (out.length < max) {
     const at = nextSet(a.blocks, a.at);
     if (!at) break;
-    const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = complete(h, kind);
-    Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, done: 1});
+    const b = a.blocks[at[0]], s = b.sets[at[1]], kind = findExercise(b.ex).kind, h = hintFor(b, at[1]), ok = ready(h, kind);
+    Object.assign(s, {kg: h.kg, reps: h.reps, secs: h.secs, km: h.km, l: h.l, r: h.r, done: 1});
     const round = !b.ss || a.blocks.every(x => x.ss !== b.ss || x.sets.length <= at[1] || x.sets[at[1]].done);
     out.push({exercise: b.ex, set: `${s.type === 'warmup' ? 'Warm-up' : 'Set'} ${setName(b.sets, at[1]).n} of ${setName(b.sets, at[1]).of}`, plan: ok ? setText(h, kind, assisted(b.ex), b.side, eachHand(b.ex)) : '', ok, reps: kind === 'w' || kind === 'b', rest: round ? restAfter(b, s) : 0});
   }
@@ -508,7 +528,7 @@ window.onLogged = () => {
     if (rest !== undefined) { if (active && !active.editing) saveActive({...active, restUntil: rest}); continue; }
     const n = active && !active.editing && nextSet(active.blocks, active.at), r = said ? readReply(said) : {};
     if (!n || !r) continue;
-    if (said) setSet(n[0], n[1], r);
+    if (said) setSet(n[0], n[1], {...r, l: undefined, r: undefined}); // one number typed is for both sides
     logSet(n[0], n[1], at);
   }
 };

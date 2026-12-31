@@ -98,7 +98,7 @@ function mergeWorkouts(old, more) {
   }
   return out.sort((a, b) => a.start - b.start);
 }
-const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + s.kg * s.reps * (s.side || eachHand(s.ex) ? 2 : 1), 0);
+const volume = w => flatSets(w).filter(s => !s.warm && s.kg && s.reps && !assisted(s.ex)).reduce((t, s) => t + setVolume(s, s.side || eachHand(s.ex)), 0);
 
 /** Best effort per exercise: estimated one-rep max (Epley), or plain reps for bodyweight work. */
 function bests(w) {
