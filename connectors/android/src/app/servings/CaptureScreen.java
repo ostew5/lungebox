@@ -266,7 +266,7 @@ final class CaptureScreen extends LinearLayout {
         log.setGravity(Gravity.CENTER);
         log.setPadding(dp(20), 0, dp(20), 0);
         log.setOnClickListener(new OnClickListener() { @Override public void onClick(View v) {
-            if (!ai && tag == null) { find(""); return; }
+            if (!ai && tag == null && (ask || photos.isEmpty())) { find(""); return; }
             ArrayList<String> p = new ArrayList<String>(photos);
             String n = note.getText().toString().trim();
             boolean a = ask;
@@ -326,7 +326,7 @@ final class CaptureScreen extends LinearLayout {
         tick.run();
     }
 
-    /** Is there an AI service to read what's captured? Without one the button opens the food list. */
+    /** Is there an AI service to read what's captured? Without one, photos are saved for later and words alone open the food list. */
     void assist(boolean on) {
         if (ai == on) return;
         ai = on;
@@ -408,10 +408,9 @@ final class CaptureScreen extends LinearLayout {
         fridge.setBackground(round(ask ? 0xFF0075DA : 0, 22));
         food.setSelected(!ask);
         fridge.setSelected(ask);
-        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : ai ? "Brands, how much, how it was cooked" : "What did you eat?");
+        note.setHint(ask ? "Snap your fridge. Feel like anything?" : tag != null ? tagHint : "Brands, how much, how it was cooked");
         many.setText(ask ? "Photos of your fridge or a menu both work." : "Take as many photos as you like. They all count as one meal.");
         day.setVisibility(ask || tag != null ? GONE : VISIBLE);
-        log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : "Find food");
         if (ask || tag != null) clearFound();
         refresh();
     }
@@ -464,7 +463,8 @@ final class CaptureScreen extends LinearLayout {
 
     private void refresh() {
         if (log == null) return;
-        // Without an AI service the button opens the food list, so it always has somewhere to go.
+        log.setText(ask ? "Ask" : tag != null ? tagButton : ai ? "Log it" : photos.isEmpty() ? "Find food" : "Save it");
+        // Without an AI service and photos the button opens the food list, so it always has somewhere to go.
         boolean ok = saving == 0 && ((!ai && !ask) || ask || tag != null || !photos.isEmpty() || note.getText().toString().trim().length() > 0);
         strip.setVisibility(photos.isEmpty() ? GONE : VISIBLE);
         many.setVisibility(photos.isEmpty() && !aside() ? VISIBLE : GONE);

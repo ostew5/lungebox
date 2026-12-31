@@ -45,7 +45,7 @@ const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {}, added = () => {};
+let redraw = () => {}, showPlan = () => {}, showWorkout = () => {}, showFind = () => {}, showWaiting = () => {}, added = () => {};
 /** Creatine used to be on for everyone. Now it's off until turned on, and stays on where any has been logged. */
 function creatineDefault() {
   if (settings.creatineChosen) return;
@@ -137,7 +137,7 @@ async function work(k, id, pick = rapid()) {
   const meal = loadDay(k).meals.find(m => m.id === id);
   if (!meal || running.has(id)) return;
   running.add(id);
-  editMeal(k, id, m => { m.status = 'working'; m.error = ''; delete m.offline; });
+  editMeal(k, id, m => { m.status = 'working'; m.error = ''; delete m.offline; delete m.wait; });
   try {
     const r = await analyse(meal, {model: pick.model, search: settings.search && endpointOf(pick.id).search, country: Native.country(),
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone}, sendTo(pick));
@@ -152,6 +152,16 @@ async function work(k, id, pick = rapid()) {
   }
 }
 
+/** Entries saved with photos while there was no AI service to read them. */
+const waitingMeals = () => allDays().slice(-14).flatMap(k => loadDay(k).meals.filter(m => m.wait && !m.items).map(m => ({k, id: m.id})));
+let hadAi = false;
+/** Once there is a service they're read, one at a time and once each. */
+async function readWaiting() {
+  const now = aiReady(), start = now && !hadAi;
+  hadAi = now;
+  if (start) for (const {k, id} of waitingMeals()) await work(k, id);
+}
+
 const asSuggested = i => ({status: 'done', error: '', name: i.title, description: (i.portions || []).join(', '), items: [ideaItem(i)]});
 /** Opens the add screen with a suggestion attached, ready for photos and changes. */
 const eatIdea = n => { const idea = plan.result.ideas[n]; Native.compose(idea.title, (idea.portions || []).join(', '), JSON.stringify({idea, n, plan: plan.id}), 'Anything different? Add photos too if you like', 'Log it'); };
@@ -163,14 +173,15 @@ window.onQueue = () => {
     if (from && from.gear) { gearCaptured(q, from); continue; }
     if (from && from.creatine) { const k = dayKey(new Date(q.at)); if (!creatineOf(loadDay(k))) editDay(k, d => { d.creatine = settings.creatine; }); continue; }
     if (from && from.workout) { workoutCaptured(q, from.workout); continue; }
-    // With nothing to read it, an entry would only fail. What was typed goes to the food list instead.
-    if (!from && !aiReady()) { showFind({q: q.note, photos: q.photos, ...(q.ago ? {day: shift(dayKey(new Date(q.at)), -q.ago)} : {})}); continue; }
+    // With nothing to read it, words alone go to the food list. Photos are kept on an entry that's read once there is a service.
+    if (!from && !aiReady() && !q.photos.length) { showFind({q: q.note, photos: q.photos, ...(q.ago ? {day: shift(dayKey(new Date(q.at)), -q.ago)} : {})}); continue; }
     const at = new Date(q.at), made = dayKey(at), k = q.ago ? shift(made, -q.ago) : dayOfNote(q.note, made) || made, id = uid(), idea = from && from.idea;
     const meal = {id, time: k === made ? hhmm(at) : timeOfNote(q.note) || hhmm(at), note: q.note, photos: q.photos, ...(idea ? {idea} : {})};
     if (k !== made) added(k);
     if (idea && plan && plan.id === from.plan) savePlan({...plan, eaten: [...plan.eaten, from.n]});
     // A suggestion eaten exactly as written already has its numbers, so there's nothing to ask.
     if (idea && !q.note && !q.photos.length) { editDay(k, d => d.meals.push({...meal, ...asSuggested(idea)})); continue; }
+    if (!aiReady()) { const first = !waitingMeals().length; editDay(k, d => d.meals.push({...meal, status: 'failed', error: '', wait: true})); if (first) showWaiting(k, id); continue; }
     editDay(k, d => d.meals.push({...meal, status: 'working'}));
     work(k, id);
   }
@@ -323,7 +334,7 @@ window.onHealth = (status, json) => {
   const since = Date.now() - 30 * 86400000, ids = new Set(h.workouts.map(w => w.id));
   // Drop phone workouts that were deleted at the source, then add what's new.
   const keep = training.list.filter(w => w.from !== 'phone' || w.start < since || ids.has(w.id));
-  const list = mergeWorkouts(keep, h.workouts.filter(w => !(training.hidden || []).includes(w.id) && !keep.some(x => x.phone === w.id || (x.timed && x.id === w.id))).map(w => ({id: w.id, start: w.start, end: w.end, title: w.title, type: w.type, from: 'phone'})));
+  const list = mergeWorkouts(keep, h.workouts.filter(w => !(training.hidden || []).includes(w.id) && !keep.some(x => x.phone === w.id || (x.timed && x.id === w.id))).map(w => ({id: w.id, start: w.start, end: w.end, title: unscramble(w.title), type: w.type, from: 'phone'})));
   if (JSON.stringify(list) !== JSON.stringify(training.list)) saveTraining(list);
   for (const w of h.weights) { const k = dayKey(new Date(w.t)); if (settings.weight && !weights()[k] && !body.skip[k] && okWeight(w.kg)) editBody(k, {kg: Math.round(w.kg * 10) / 10, approx: false}); }
   healthSleep(!!h.sleepAllowed, h.sleep);

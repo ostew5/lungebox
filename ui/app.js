@@ -1,12 +1,12 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, start: Start, note: Note, diary: Diary, setgroup: SetGroup, restored: Restored, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, sleeprec: RecordSetup, sleeping: Sleeping, sleepfree: SleepFree, bedtime: Bedtime, nightview: NightView, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, start: Start, note: Note, diary: Diary, setgroup: SetGroup, restored: Restored, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, sleeprec: RecordSetup, sleeping: Sleeping, sleepfree: SleepFree, bedtime: Bedtime, nightview: NightView, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, newplan: NewPlan, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = WIDE.matches ? WIDE_TABS[pageOf(ui.tab)] : Home;
-  redraw = () => { tick(n => n + 1); tellGlance(); Native.assist(aiReady()); };
-  useEffect(() => { tellGlance(); Native.assist(aiReady()); }, []);
+  redraw = () => { tick(n => n + 1); tellGlance(); Native.assist(aiReady()); readWaiting(); };
+  useEffect(() => { tellGlance(); Native.assist(aiReady()); readWaiting(); }, []);
   // The first-run questions are one thing at a time, so the tabs wait for them too.
   useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup' || s.kind === 'sleeping')));
   useEffect(() => { WIDE.addEventListener('change', redraw); return () => WIDE.removeEventListener('change', redraw); }, []);
@@ -41,6 +41,7 @@ window.onImport = t => { if (!startImport(t)) restored(t); else if (!ui.sheets.s
 
 showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
 added = k => notice(`Added to ${dayWord(k)}`);
+showWaiting = (k, id) => go({tab: 'me', sheets: [{kind: 'meal', k, id, key: uid()}]});
 showPlan = () => go({sheets: [{kind: 'plan', key: uid()}]});
 showFind = o => { go({tab: 'me', sheets: [{...o, eat: true, kind: 'find', key: uid()}]}); };
 window.onTyped = text => Native.matches(JSON.stringify(quickMatches(text)));

@@ -8,13 +8,13 @@ const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g 
 const Going = () => html`${goingWords(goingFacts()).map(x => html`<p style="margin-top:6px">${x}</p>`)}`;
 const GoingCard = () => (goingDue() ? html`<section class="card going" style="margin-bottom:14px"><b>How you're going</b><${Going}/><button class="blue tb" onClick=${() => saveSettings({goingSeen: today()})}>OK</button></section>` : null);
 const GoingSection = () => html`<h2 style="margin-top:0">How you're going</h2><div class="card going" style="margin-bottom:14px"><${Going}/></div>`;
-/** With nothing to read a photo, logging starts at the food list. */
-const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
+/** Always the camera with its note. With no AI service, photos wait on the entry until there is one, and Search foods is beside the note. */
+const logFood = () => Native.go('camera');
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
 function Pending() {
   const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
   const picked = (drafts().new || {}).items;
-  return html`${picked && html`<button class="card need pending" onClick=${() => openSheet('find', {photos: []})}><b>${plural(picked.length, 'food')} picked, not saved</b><small>${entryName(picked)}. Tap to save or clear</small></button>`}${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : x.offline ? x.error : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : !aiReady() ? '. Tap to pick it from the food list' : x.offline ? '. Tap to try now' : '. Tap to try again'}</small></button>`)}
+  return html`${picked && html`<button class="card need pending" onClick=${() => openSheet('find', {photos: []})}><b>${plural(picked.length, 'food')} picked, not saved</b><small>${entryName(picked)}. Tap to save or clear</small></button>`}${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : x.offline ? x.error : x.wait ? 'Saved, not read yet' : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : x.wait ? '. Tap to add an AI service or pick the foods' : !aiReady() ? '. Tap to pick it from the food list' : x.offline ? '. Tap to try now' : '. Tap to try again'}</small></button>`)}
     ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : `${ideas.error ? `${ideas.error.replace(/[.]$/, '')}. ` : ''}Open to try again`}</small></button>`}`;
 }
 
@@ -30,7 +30,7 @@ function Post({k, m}) {
   return html`<article class="post"><button class="posthead" onClick=${open}><strong>${title(m)}${m.status === 'working' && html`<span class="spin" role="status" aria-label="Working it out"/>`}</strong>
       <small>${clock(m.time)}${m.status === 'working' ? ', working it out' : from.length ? `, from ${from.join(' and ')}` : ''}</small>${m.items && m.items.length > 0 && html`<${MealStats} m=${m}/>`}
       ${(m.items || []).some(i => faults(i).length) && html`<p class="hint warn">A number here looks misread. Tap to check it.</p>`}
-      ${m.error && html`<p class="fail">${!m.items && !aiReady() ? 'Not read. Tap to pick it from the food list.' : `${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}`}</p>`}</button>
+      ${m.error && html`<p class="fail">${m.wait ? 'Not read yet. Tap to add an AI service or pick the foods.' : !m.items && !aiReady() ? 'Not read. Tap to pick it from the food list.' : `${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}`}</p>`}</button>
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}<${Swipe} ps=${ps} name=${title(m)} open=${open}/>
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }

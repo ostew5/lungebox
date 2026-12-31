@@ -19,15 +19,16 @@ function noticesFor(page) {
     if (settings.weight && !active && !(body.days[T] || {}).at && new Date().getHours() < 12) add({b: 'Morning check-in', s: 'Weight, energy and soreness', go: () => openSheet('checkin', {k: T})});
   }
   if (page === 'eat') {
-    const u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed'), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayKey(new Date(plan.at)) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;
+    const wait = waitingMeals(), u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed' && !x.wait), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayKey(new Date(plan.at)) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;
     if (u && loadDay(T).meals.some(m => m.id === u.id)) add({b: `Logged ${u.name}`, act: 'Undo', go: () => { removeMeal(T, u.id); go({undo: null}); }});
     if (bad) add({b: bad.offline ? bad.error : "Couldn't work that one out", s: `${title(bad)}. ${!aiReady() ? 'Tap to pick it from the food list' : bad.offline ? 'Tap to try now' : 'Tap to try again'}`, go: () => openMeal(T, bad.id), dot: true});
+    if (wait.length && !aiReady()) add({b: wait.length > 1 ? `${wait.length} meals saved, not read yet` : 'Saved, not read yet', s: 'Add an AI service, or pick the foods yourself', go: () => openMeal(wait[0].k, wait[0].id), dot: true});
     if (busy.length) add({b: busy.length > 1 ? `Working out ${busy.length} meals` : 'Working it out', s: title(busy[0]), go: () => openMeal(T, busy[0].id), spin: true});
     if (ideas) add({b: ideas.status === 'working' ? 'Finding ideas' : "Ideas didn't load", s: ideas.status === 'working' ? 'They will show here' : 'Open to try again', go: () => openSheet('plan'), spin: ideas.status === 'working', dot: ideas.status !== 'working'});
     if (picked) add({b: `${plural(picked.length, 'food')} picked, not saved`, s: entryName(picked), go: () => openSheet('find', {photos: []}), dot: true});
     if (lowKind()) add({b: 'Eating much less than you need', s: 'Tap to read', go: more('lowfuel', 'Your food'), dot: true});
     if (g && g < myFloor() && settings.lowOk !== g) add({b: 'Your calorie goal is very low', s: 'Tap to check it', go: () => openSheet('settings', {at: 'goals'}), dot: true});
-    if (!aiReady() && !settings.aiCardOff) add({b: 'Add an AI service', s: 'It reads food photos and sentences for you', go: () => openSheet('ai'), shut: () => saveSettings({aiCardOff: true})});
+    if (!aiReady() && !settings.aiCardOff && !wait.length) add({b: 'Add an AI service', s: 'It reads food photos and sentences for you', go: () => openSheet('ai'), shut: () => saveSettings({aiCardOff: true})});
     if (goingDue()) add({b: "How you're going", s: 'Your week in a few sentences', go: more('going', 'Your week')});
     const c = bigSession(shift(T, 1)); if (c && c.planned) add({b: c.sport.kind === 'match' ? 'Match tomorrow' : 'Long session tomorrow', s: 'What to eat today', go: more('carbs', 'Before a big day')});
   }
@@ -89,7 +90,7 @@ function TrainMore() {
     <h2>Past workouts</h2>${past.map(w => html`<button class="card rec" key=${w.id} onClick=${() => openSheet('workout', {id: w.id})}><b>${workoutName(w)}</b><small>${when(w.start)}, ${workoutLine(w)}</small></button>`)}${past.length ? html`<button class="more blue" onClick=${() => openSheet('past')}>All ${plural(training.list.length, 'workout')}</button>` : html`<p class="grey">None yet.</p>`}
     <div class="h2row"><h2>Routines</h2><button class="blue tb" onClick=${() => openSheet('routine')}>New</button></div><${RoutineList} start=${start}/>
     <h2>Set up</h2><div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
-      <${Row} icon="spark" name="Make me a plan" about="AI builds routines for your goal" go=${() => openSheet('coach')}/><${Row} icon="down" name="Import from Hevy or another app" go=${() => openSheet('import')}/><${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;
+      <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/><${Row} icon="down" name="Import from Hevy or another app" go=${() => openSheet('import')}/><${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;
 }
 const RoutineList = ({start, skip}) => html`${routines.list.filter(r => r.id !== skip).map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
     ${!routines.list.length && html`<p class="grey">A routine is a workout you repeat. Build your own, save one after a workout, or have one made for you.</p>`}`;
@@ -101,9 +102,18 @@ function Start() {
     ${next && html`<button class="nextup" aria-label=${`Start ${next.name}`} onClick=${() => start(next.routine)}><span><small>${next.routine.id ? 'Next in your routine' : 'Do it again'}</small><b>${upFirst(next.name)}</b><small>${upFirst(andList(next.routine.blocks.slice(0, 3).map(b => shortEx(b.ex))))}</small></span><${Icon} n="next" s=${22}/></button>`}
     ${!next && !rs.length && !training.list.length && html`<button class="nextup" onClick=${() => swapSheet('starter')}><span><small>New to this?</small><b>A first workout</b><small>Pick what your gym has and get a short full-body session</small></span><${Icon} n="next" s=${22}/></button>`}
     ${rs.some(r => !next || r.id !== next.routine.id) && html`<h2>Your routines</h2><${RoutineList} start=${start} skip=${next && next.routine.id}/>`}
-    <h2>${next || rs.length ? 'Something else' : 'Start with'}</h2><div class="card tight"><${Row} icon="plus" name="Empty workout" about="Add exercises as you go" go=${() => start(null)}/>
-      <${Row} icon="timer" name="Sport, run or class" about="Log a match, training or cardio" go=${() => swapSheet('sport')}/><${Row} icon="list" name="Past workout" about="Add one you already did" go=${() => swapSheet('logpast')}/>
-      <${Row} icon="spark" name="Make me a plan" about="AI builds routines for your goal" go=${() => swapSheet('coach')}/></div><//>`;
+    <h2>${next || rs.length ? 'Something else' : 'Start with'}</h2><div class="card tight"><${Row} icon="plus" name="Start an empty workout" about="Add exercises as you go" go=${() => start(null)}/>
+      <${Row} icon="timer" name="Log a sport, run or class" about="A match, training or cardio" go=${() => swapSheet('sport')}/><${Row} icon="cal" name="Add a past workout" about="One you already did" go=${() => swapSheet('logpast')}/>
+      <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/></div><//>`;
+}
+
+/** A plan is the routines in the order you do them, so it can be built by hand one workout at a time, each saved as it's made. */
+function NewPlan() {
+  const l = routines.list, up = i => { const n = [...l]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; saveRoutines(n); };
+  return html`<${Sheet} title="Create a plan"><p class="grey" style="margin:4px 0 14px">A plan is the workouts you take turns doing, in order. After one, Lungebox offers you the next.</p>
+    ${l.map((r, i) => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${i + 1}. ${r.name}</b><small>${r.blocks.map(b => shortEx(b.ex)).join(', ')}</small></button>${i > 0 && html`<button class="round" aria-label=${`Move ${r.name} up`} onClick=${() => up(i)}><${Icon} n="up" s=${20}/></button>`}</div>`)}
+    <button class="btn main" onClick=${() => openSheet('routine')}>${l.length ? 'Add another workout' : 'Add the first workout'}</button>
+    <h2>Or have it written</h2><div class="card tight"><${Row} icon="spark" name="Make it with AI" about="Say your goal and days, and it picks from My exercises" go=${() => openSheet('coach')}/></div><//>`;
 }
 
 /* ---------- eat ---------- */

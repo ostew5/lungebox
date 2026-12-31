@@ -108,9 +108,10 @@ async function busy(fn) { draft.saving++; refresh(); try { await fn(); } catch (
 const draft = {photos: [], saving: 0, ask: false, tag: '', ai: true};
 let stream = null, starting = false, front = false;
 function refresh() {
-  // Without an AI service the button opens the food list, so it always has somewhere to go.
+  // Without an AI service or photos the button opens the food list, so it always has somewhere to go.
   const ok = !draft.saving && (finds() || draft.ask || draft.tag || draft.photos.length || $('cnote').value.trim());
   $('clog').disabled = !ok;
+  $('clog').textContent = draft.ask ? 'Ask' : draft.tag ? draft.button : draft.ai ? 'Log it' : draft.photos.length ? 'Save it' : 'Find food';
   $('shutter').disabled = !!draft.saving || !stream;
   $('thumbs').hidden = !draft.photos.length;
   $('cmany').hidden = draft.photos.length > 0;
@@ -186,11 +187,10 @@ function setMode(ask) {
   $('cday').hidden = ask || !!draft.tag;
   $('mfood').classList.toggle('on', !ask); $('mask').classList.toggle('on', ask);
   $('mfood').setAttribute('aria-pressed', !ask); $('mask').setAttribute('aria-pressed', ask);
-  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : draft.ai ? 'Brands, how much, how it was cooked' : 'What did you eat?';
+  $('cnote').placeholder = ask ? 'Snap your fridge. Feel like anything?' : draft.tag ? draft.hint : 'Brands, how much, how it was cooked';
   $('cmany').textContent = ask ? 'Photos of your fridge or a menu both work.' : 'Take as many photos as you like. They all count as one meal.';
   $('cmany').hidden = draft.photos.length > 0;
   $('cwhen').hidden = ask || !!draft.tag;
-  $('clog').textContent = ask ? 'Ask' : draft.tag ? draft.button : draft.ai ? 'Log it' : 'Find food';
   if (ask || draft.tag) showMatches([]);
   refresh();
 }
@@ -253,7 +253,7 @@ addEventListener('dragleave', e => { if (!e.relatedTarget) $('dropping').hidden 
 addEventListener('drop', e => { if (!holdsFiles(e)) return; e.preventDefault(); $('dropping').hidden = true; const p = pictures(e.dataTransfer); if (p.length) takeFiles(p); else toast('Only photos can be dropped here'); });
 addEventListener('paste', e => { const p = pictures(e.clipboardData); if (p.length) { e.preventDefault(); takeFiles(p); } });
 $('clog').onclick = () => {
-  if (booted && !draft.ai && !draft.tag) return find('');
+  if (booted && !draft.ai && !draft.tag && (draft.ask || !draft.photos.length)) return find('');
   const q = readQueue();
   q.push({photos: draft.photos, note: $('cnote').value.trim(), ask: draft.ask, at: Date.now(), ago: +$('cday').value, ...(draft.tag ? {tag: draft.tag} : {})});
   try { localStorage.setItem('servings.queue', JSON.stringify(q)); } catch (e) { return toast("Couldn't save that entry"); }
