@@ -40,10 +40,10 @@ function standingPrs(list) {
   }).filter(x => x.rows.length).sort((a, b) => b.t - a.t || a.ex.localeCompare(b.ex));
 }
 
-/** Where a set quoted somewhere else was done: {id, at: [block, set]}, or null once it's gone. t: when its workout started. */
-function whereSet(ex, t, s) {
-  const same = x => ['kg', 'reps', 'secs', 'type'].every(k => (x[k] ?? null) === (s[k] ?? null));
-  for (const w of training.list) if (w.start === t) { const l = blocksOf(w); for (let bi = 0; bi < l.length; bi++) if (l[bi].ex === ex) { const si = l[bi].sets.findIndex(same); if (si >= 0) return {id: w.id, at: [bi, si]}; } }
+/** Where a set quoted somewhere else is in its workout: {id, at: [block, set]}, or null once it's gone. */
+function whereSet(id, ex, s) {
+  const same = x => ['kg', 'reps', 'secs', 'type'].every(k => (x[k] ?? null) === (s[k] ?? null)), w = training.list.find(x => x.id === id), l = w ? blocksOf(w) : [];
+  for (let bi = 0; bi < l.length; bi++) if (l[bi].ex === ex) { const si = l[bi].sets.findIndex(same); if (si >= 0) return {id, at: [bi, si]}; }
   return null;
 }
 /** Is it open for editing right now? Two edits of one workout would undo each other. */

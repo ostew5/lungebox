@@ -10,6 +10,9 @@
    - Machines are put right by what the strength model learns about each one (machineLearned), so a light one doesn't hand out a rank and a heavy one doesn't
      hold you back. Until your other lifts have shown the difference, a machine's rank is marked as rough.
 
+   - One small lift, such as a lateral raise, can't make a muscle Platinum or Diamond alone (backed), and a set that may be two dumbbells added up counts as
+     that until you say.
+
    Where the levels come from: tables of beginner, novice, intermediate, advanced and elite lifts for men and women (setforset.com and strengthlevel.com, read 2026-12).
    For bench, overhead press, squat and deadlift the steps between levels are nearly the same shape, so one set of steps is used for every weight.
    CHOICE: that single set for lifts with no table of their own, three steps inside each rank, and three months for "recent". */
@@ -52,15 +55,18 @@ if (typeof module !== 'undefined') module.exports = {RANKS, LEVELS, levelsFor, r
 
 /* ---------- from your workouts ---------- */
 const RANK_DAYS = 90;
-/** The best set of each exercise in one workout: {name: {g, s, t, x, p, levels, own}}. own = what one rep at the beginner's level weighs. */
+/** A set that may hold both dumbbells, or both arms, added up (see logged.js) counts as if it does, until you've said. */
+const lowReading = s => saidNumbers(s, eachHand(s.ex) && (!sideFor(s.ex) || LOWER.includes(findExercise(s.ex).muscle)) ? 'weight' : 'reps');
+/** The best set of each exercise in one workout: {name: {g, s, w, t, x, p, levels, own}}. ask = the set as logged, if it isn't clear what it was for. own = what one rep at the beginner's level weighs. */
 function liftsIn(w, kit, sex) {
-  const out = {};
-  for (const s of flatSets(w)) {
+  const out = {}, unclear = new Set(blocksOf(w).filter(b => (b.said === 'unsure' || unsaid(w, b)) && askable(b.ex, [b])).map(b => b.ex));
+  for (const f of flatSets(w)) {
+    const ask = unclear.has(f.ex), s = ask ? {...f, ...lowReading(f)} : f;
     const g = kit[s.ex] === undefined ? (kit[s.ex] = gearOf(s.ex) || null) : kit[s.ex];
     if (!modelled(g) || s.warm || s.type === 'drop' || !(s.reps > 0) || (g.kind === 'w' && !(s.kg > 0))) continue;
     const kg = kgOn(w.start), own = g.kind === 'b' ? kg * bodyPart(g) : rankBase(g, kg, sex), left = Math.min(3, leftOf(s).rir || 0), n = s.reps + left;
     const load = (s.kg || 0) + (g.kind === 'b' ? own : 0), x = load * (1 + (g.kind === 'b' ? n : Math.min(MOST_REPS, n)) / 30) / own, levels = levelsFor(g, sex);
-    if (!out[s.ex] || x > out[s.ex].x) out[s.ex] = {g, s, t: w.start, x, left, levels, own, p: rankAt(x, levels)};
+    if (!out[s.ex] || x > out[s.ex].x) out[s.ex] = {g, s, ...(ask ? {ask: f} : {}), w: w.id, t: w.start, x, left, levels, own, p: rankAt(x, levels)};
   }
   return out;
 }
@@ -113,12 +119,21 @@ const putRight = (l, f) => (f === undefined ? l : {...l, feel: f, own: l.own * M
 function muscleRanks(list, now = Date.now()) {
   const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * 86400000).map(w => liftsIn(w, kit, sex))), feelAt());
 }
+const SINGLE = ['raise', 'curl', 'fly', 'triceps', 'knee extension', 'leg curl', 'calf'], BIG_CLAIM = 4; // Platinum
+/** Lifts for one joint are easy to swing, and published numbers for them are all over the place. So one alone can't make a muscle Platinum or Diamond: a bigger
+ *  lift that trains it has to be within one rank. Where none does (calves, say), another of the small ones will do. */
+function backed(l, m, lifts) {
+  const small = x => x.g.kind === 'w' && SINGLE.includes(movement(x.g.type || x.g.name)); if (l.p < BIG_CLAIM || !small(l)) return true;
+  const others = lifts.filter(x => x !== l && !x.ask && (x.g.start[m] || 0) >= 0.12), big = others.filter(x => !small(x)); return (big.length ? big : others).some(x => x.p >= l.p - 1);
+}
 function ranksFrom(best, feel) {
-  const lifts = Object.entries(best).map(([ex, l]) => putRight(l, feel[ex])), known = l => isFree(l.g) || l.feel !== undefined, out = {};
+  const lifts = Object.entries(best).map(([ex, l]) => putRight(l, feel[ex])), known = l => !l.ask && (isFree(l.g) || l.feel !== undefined), out = {};
   for (const m of GROUPS) {
     const main = lifts.filter(l => byShare(l.g.start)[0][0] === m), free = main.filter(known), helps = lifts.filter(l => (l.g.start[m] || 0) >= 0.12);
-    const pool = free.length ? free : main.length ? main : helps; if (!pool.length) continue;
-    const lift = pool.reduce((a, b) => (b.p > a.p ? b : a)); out[m] = {p: lift.p, lift, helps: !main.length, rough: !known(lift)};
+    const top = l => l.reduce((a, b) => (b && (!a || b.p > a.p) ? b : a), null), ok = l => l.filter(x => backed(x, m, lifts)), odd = top(main.filter(l => !l.ask && !backed(l, m, lifts)));
+    const pool = [free, main, helps].find(l => ok(l).length); if (!pool && !odd) continue;
+    // with nothing else to go by, an odd one counts as the most it could be without being backed up
+    const lift = pool ? top(ok(pool)) : odd; out[m] = {p: pool ? lift.p : BIG_CLAIM - 0.01, lift, helps: !main.includes(lift), rough: !known(lift), odd: odd && (odd === lift || odd.p > lift.p) ? odd : null};
   }
   return out;
 }

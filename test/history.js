@@ -18,8 +18,8 @@ const B='Bench Press (Barbell)',P='Pull Up',H='Assisted Pull Up (Machine)',K='Pl
  A.equal(a.run('fixSet("b",[0,0],{kg:75,reps:5})'),'fixed');const w=J(a.run('training.list[1]'));A.equal(w.blocks[0].sets[0].kg,75);A.equal(w.sets,undefined);A.equal(w.title,'b');A.equal(a.run('prs().best[0].rows[0].w.id'),'a');A.equal(a.run('prsIn(training.list[1]).length'),0);}
 // a slip of the thumb: found, fixed, and later workouts get their records back
 {const l=()=>[wk('a',30,[[B,set(80,5)]]),wk('b',20,[[B,set(800,5),set(80,6)],[P,set(null,8)]]),wk('c',10,[[B,set(85,5)]])];let a=load(l());A.equal(a.run('prsIn(training.list[2]).length'),0);
- const s=J(a.run('whereSet(L[1].blocks[0].ex,L[1].start,flatSets(L[1])[0])'));A.deepEqual(s,{id:'b',at:[0,0]});
- A.equal(a.run('fixSet("b",[0,0],{kg:80})'),'fixed');A(a.run('training.list[2].records.length')>0);A.equal(a.run('prs().best.find(x=>x.ex===L[0].blocks[0].ex).rows[0].w.id'),'c');A.equal(a.run('whereSet(L[1].blocks[0].ex,L[1].start,flatSets(L[1])[0])'),null);
+ const s=J(a.run('whereSet("b",L[1].blocks[0].ex,flatSets(L[1])[0])'));A.deepEqual(s,{id:'b',at:[0,0]});
+ A.equal(a.run('fixSet("b",[0,0],{kg:80})'),'fixed');A(a.run('training.list[2].records.length')>0);A.equal(a.run('prs().best.find(x=>x.ex===L[0].blocks[0].ex).rows[0].w.id'),'c');A.equal(a.run('whereSet("b",L[1].blocks[0].ex,flatSets(L[1])[0])'),null);
  // deleting: the set, then its exercise, then the whole workout
  a=load(l());A.equal(a.run('fixSet("b",[0,0],null)'),'fixed');A.equal(a.run('training.list[1].blocks[0].sets.length'),1);A.equal(a.run('fixSet("b",[0,0],null)'),'fixed');A.equal(a.run('training.list[1].blocks.length'),1);A.equal(a.run('fixSet("b",[0,0],null)'),'gone');A.equal(a.run('training.list.length'),2);
  // not under an edit that's open, and not a set that isn't there
