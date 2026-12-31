@@ -12,7 +12,7 @@ SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upr
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
 WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
-SOFT=float(os.environ.get('SOFT',1000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
+SOFT=float(os.environ.get('SOFT',5000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
 TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
 def group(b):

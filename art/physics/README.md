@@ -197,7 +197,7 @@ leftover under 1%, nearly half of it in the last 20 degrees. Worst single pieces
 
 `python belly.py set.npz out.npz` adds one soft part, 'Belly contents', to a set with the diaphragm and the belly's wall. It is found by flooding the
 space between them, the spine and the pelvis (3.2 litres on the modelled side), keeps its volume, has no fibres and slides along what it touches
-(`SOFT`, 1 kPa, a guess). With it in the set the push on the wall (`GUTS`) is off: bending to 45 degrees, that push had only cut the worst fold from
+(`SOFT`, 5 kPa, a guess). With it in the set the push on the wall (`GUTS`) is off: bending to 45 degrees, that push had only cut the worst fold from
 38 to 25 mm. On the processor with the diaphragm, transversus and rectus only, the wall doesn't fold in up to 30 degrees, where the test was read.
 The rectus buckles 3 cm outward there, with no obliques over it to hold it down.
 
@@ -222,4 +222,4 @@ within 12.5 mm from 4 people, 10.3 from 8, 7.4 to 8.6 from 12 to 15. It is worst
 batches of `trial.py` go nearer the ends of each joint.
 
 The medial triceps' worst piece falls to a few per cent of its volume past 90 degrees of elbow. That is about 1% of the muscle below 0.4 of its
-volume and 0.05% below 0.1, at the edge of its hold on the ulna. Several runs end with a leftover force above 0.5; `MORE=1` checks whether that moves anything.
+volume and 0.05% below 0.1, at the edge of its hold on the ulna. Several runs end with a leftover force above 0.5; `MORE=1` carries on the slow way: in one of them (arm0009) a typical point then moved 0.02 mm and 95% less than 0.7 mm, the worst spot 10.7 mm on the upper chest, with 0.47 still left over.
