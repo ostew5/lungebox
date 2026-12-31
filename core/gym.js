@@ -214,8 +214,9 @@ function saveImport(learn) {
     saveGear({list: [...gear.list, ...more]});
   }
   const mark = w => (learn ? {...w, learn: true} : w);
-  saveTraining(here ? training.list.map(w => (ids.has(w.id) ? mark(w) : w)) : mergeWorkouts(training.list, list.map(w => { const old = training.list.find(x => sameImport(x, w)); return old && old.learn ? {...w, learn: true} : mark(w); })));
+  saveTraining(here ? training.list.map(w => (ids.has(w.id) ? mark(w) : w)) : mergeWorkouts(training.list, list.map(w => { const old = training.list.find(x => sameImport(x, w)), next = old ? keepSaid(old, w) : w; return old && old.learn ? {...next, learn: true} : mark(next); })));
   if (learn) relearn();
+  if (settings.loggedOff && toAsk().length) saveSettings({loggedOff: false});
   // History with RPE means you track it. Said once, and if you turn it off again it stays off.
   const rpe = !settings.rpe && !settings.rpeSaid && list.some(w => flatSets(w).some(s => s.rpe > 0));
   if (rpe) saveSettings({rpe: true, rpeSaid: true});

@@ -16,7 +16,9 @@ function noticesFor(page) {
   if (page === 'train') {
     const p = gear.pending[0]; if (p) add({b: p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine', s: p.status === 'working' ? 'This takes a few seconds' : 'Then it joins My exercises', go: () => openSheet('newgear', {id: p.id}), dot: p.status !== 'working', spin: p.status === 'working'});
     const w = toConfirm()[0]; if (w) add({b: `Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?`, s: `${w.title}, ${dayWord(dayKey(new Date(w.start)))}`, go: more('didyou', 'Did it happen?'), dot: true});
+    const ask = !active && !settings.loggedOff ? toAsk().length : 0;
     if (settings.weight && !active && !(body.days[T] || {}).at && new Date().getHours() < 12) add({b: 'Morning check-in', s: 'Weight, energy and soreness', go: () => openSheet('checkin', {k: T})});
+    if (ask) add({b: `Check how ${plural(ask, 'exercise')} ${ask === 1 ? 'was' : 'were'} logged`, s: 'Were the numbers for one arm, or both together?', go: () => openSheet('logged'), shut: () => saveSettings({loggedOff: true})});
   }
   if (page === 'eat') {
     const wait = waitingMeals(), u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed' && !x.wait), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayKey(new Date(plan.at)) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;

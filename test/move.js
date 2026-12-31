@@ -1,6 +1,6 @@
 // Moving between two copies of the app (beta to release): everything comes across, the newest version of each entry stays, and nothing is lost whichever way it goes.
 const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','glance','tips','data','backup'];
+const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','place','next','glance','tips','data','backup'];
 const DAY=86400000,T0=new Date(2026,11,20,12).getTime(),key=n=>{const d=new Date(T0+n*DAY);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const clock={now:T0};class D extends Date{constructor(...a){a.length?super(...a):super(clock.now)}static now(){return clock.now}}
 const later=(ms=60000)=>{clock.now+=ms};

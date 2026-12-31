@@ -47,6 +47,8 @@ function tidySet(s) {
     delete out.l; delete out.r;
     if (both && !sameSide(...both)) Object.assign(out, {l: both[0], r: both[1]});
   }
+  // What it said before it was rewritten (core/logged.js)
+  if (out.was !== undefined) { if (isObj(out.was)) out.was = {kg: storedNum(out.was.kg), reps: storedNum(out.was.reps), secs: storedNum(out.was.secs), ...(isObj(out.was.sug) ? {sug: out.was.sug} : {})}; else delete out.was; }
   if (out.rpe !== undefined && out.rpe !== null && !(out.rpe >= 1 && out.rpe <= 10)) out.rpe = null;
   return out;
 }
@@ -55,7 +57,7 @@ function tidyShape(w) {
   const out = {...w};
   for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined) out[k] = typeof out[k] === 'string' ? unscramble(out[k]) : named(out[k]);
   if (w.sets !== undefined) out.sets = (Array.isArray(w.sets) ? w.sets : []).filter(s => isObj(s) && named(s.ex)).map(s => ({...tidySet(s), ex: named(s.ex)}));
-  if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(b => ({...b, ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
+  if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(({said, ...b}) => ({...b, ...(['each', 'weight', 'reps', 'both', 'unsure'].includes(said) ? {said} : {}), ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
   return out;
 }
 /** Saved workouts as they should have been. An import with no set left is dropped altogether. */

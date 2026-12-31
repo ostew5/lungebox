@@ -139,12 +139,53 @@ function Import() {
       : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
         ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
         ${i.order && i.order.ambiguous && html`<p class="hint" role="status">Dates read as ${i.dayFirst ? 'day/month/year' : 'month/day/year'}.</p><button class="btn" onClick=${() => i.redo(!i.dayFirst)}>Read as ${i.dayFirst ? 'month/day/year' : 'day/month/year'}</button>`}
-        ${ex.some(x => eachHand(x.ex)) && html`<p class="hint">Dumbbell weights are kept as they are in the file and read as each hand. Totals count both hands.</p>`}
+        ${ex.some(x => eachHand(x.ex)) && html`<p class="hint">Dumbbell weights are kept as they are in the file and read as each hand. If yours were both added together, you can fix that next, from Train.</p>`}
         <h2>Check a workout</h2><div class="card">${briefSets(i.list[i.list.length - 1]).slice(0, 5).map(x => html`<p class="ds2">${x}</p>`)}</div>
         <h2>${plural(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${plural(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
         ${odd > 0 && html`<p class="hint">${plural(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
         <button class="btn main" style="margin-top:18px" onClick=${() => shut(saveImport(true))}>Learn from these</button><p class="hint">Adds them to My exercises and uses the history for suggestions.</p>
         ${!i.here && html`<button class="btn" style="margin-top:14px" onClick=${() => shut(saveImport(false))}>Only show them in my feed</button>`}`}<//>`;
+}
+
+/* ---------- how older sets were written down (core/logged.js) ---------- */
+/** "arm", "leg", "hand" or "side": what one of the two numbers was for. */
+const limbOf = ex => (!sideFor(ex) ? 'hand' : /side plank|copenhagen/i.test(ex) ? 'side' : /^(Quads|Hamstrings|Glutes|Calves|Adductors|Abductors)$/.test(findExercise(ex).muscle) ? 'leg' : 'arm');
+/** What was done to the past sets, in a few words. */
+const saidText = (ex, how) => ({each: `for each ${limbOf(ex)}`, weight: 'weight was added up, so it was halved', reps: `${findExercise(ex).kind === 't' ? 'time' : 'reps'} were added up, so they were halved`, both: 'weight and reps were added up, so both were halved', unsure: 'left as it was'}[how] || '');
+/** On an exercise's page: what was answered, or the question if it hasn't been. */
+function LoggedRow({ex}) {
+  const said = saidOf(ex), ask = toAsk().some(x => x.ex === ex);
+  if (active || (!said && !ask)) return null;
+  return html`<button class="card rec" onClick=${() => openSheet('logged', {ex})}><b>${ask ? `Were these for one ${limbOf(ex)} or both?` : 'How older sets were logged'}</b><small>${ask ? 'Answer once and your past sets are fixed to match' : `${upFirst(saidText(ex, said))}. Tap to change or undo`}</small></button>`;
+}
+/** Asks about one exercise at a time, shows what the answer would change, then rewrites the past sets. */
+function Logged({s: {ex: only}}) {
+  const [list] = useState(() => (only ? [only] : toAsk().map(x => x.ex))), [i, setI] = useState(0), ex = list[i], before = ex ? saidOf(ex) : '';
+  const [picked, setPicked] = useState(before === 'unsure' || before === 'each' || !before ? before : 'together'), [part, setPart] = useState(null), [done, setDone] = useState([]);
+  const undo = x => { sayLogged(x.ex, ''); setDone(done.filter(y => y !== x)); };
+  if (!ex) return html`<${Sheet} title="Past sets checked" foot=${html`<button class="btn main" onClick=${() => closeSheet()}>Done</button>`}>
+    <p class="grey" role="status" style="margin:4px 0 14px">${done.length ? 'Your records, ranks and suggested weights now go by these. You can change an answer later on the exercise\'s own page.' : 'Nothing was changed.'}</p>
+    ${done.map(x => html`<div class="card routine" key=${x.ex}><span class="l"><b>${x.ex}</b><small>${upFirst(saidText(x.ex, x.how))}. ${plural(x.n, 'workout')}</small></span><button class="pill" aria-label=${`Undo ${x.ex}`} onClick=${() => undo(x)}>Undo</button></div>`)}<//>`;
+  const e = findExercise(ex), blocks = resaid(ex, 'unsure').flatMap(x => blocksOf(x.was).filter(b => b.ex === ex).map(unsayBlock)), limb = limbOf(ex), can = couldAdd(ex, blocks.flatMap(b => b.sets)), timed = e.kind === 't';
+  // Both can only have been added up where there are both. The likelier one is offered first: a pair of dumbbells by weight, one arm at a time by reps.
+  const parts = [['weight', 'Weight', can.weight], ['reps', timed ? 'Time' : 'Reps', can.reps], ['both', 'Both', can.weight && can.reps]].filter(x => x[2]).map(x => x.slice(0, 2)), was = ['weight', 'reps', 'both'].includes(before) ? before : '';
+  const add = [part, was, limb === 'arm' || !eachHand(ex) ? 'reps' : 'weight', 'weight', 'reps'].find(x => x && parts.some(p => p[0] === x)), how = picked === 'together' ? add : picked;
+  const top = l => l.filter(s => s.type !== 'warmup')[0] || l[0], last = blocks[blocks.length - 1], s = last && top(last.sets), say = x => setText(x, e.kind, assisted(ex)), one = s && saidNumbers(s, add), p = how ? saidPreview(ex, how) : null, moves = p && p.sets > 0, tot = v => `${Math.round(settings.lb ? v * 2.20462 : v).toLocaleString('en-AU')} ${liftUnit()}`;
+  if (!s) return html`<${Sheet} title="How was this logged?"><p class="grey">There are no older sets to check.</p><//>`;
+  const next = () => { setPart(null); setI(i + 1); const to = list[i + 1]; if (!to) return; if (how === 'unsure') setPicked(''); const b = saidOf(to); if (b) setPicked(['each', 'unsure'].includes(b) ? b : 'together'); };
+  const same = !!how && how === before, save = () => { if (only && same) return closeSheet(); const n = sayLogged(ex, how); if (only) { closeSheet(); return notice(how === 'unsure' ? 'Left as it was' : moves ? `Rewrote ${plural(n, 'workout')}` : 'Saved. Your numbers stay as they are'); } if (how !== 'unsure') setDone([...done, {ex, how, n}]); next(); };
+  const foot = html`<button class="btn main" disabled=${!how} onClick=${save}>${!how ? 'Pick one' : same && only ? 'Keep this answer' : moves ? `Rewrite ${plural(p.n, 'workout')}` : how === 'unsure' ? 'Leave as it is' : 'Keep these numbers'}</button>`;
+  return html`<${Sheet} title="How was this logged?" right=${list.length > 1 && html`<span class="grey">${i + 1} of ${list.length}</span>`} foot=${foot}>
+    <h2 style="margin-top:8px">${ex}</h2><p class="grey" style="margin-bottom:4px">On ${longDate(p && p.rows[0] ? p.rows[0].t : resaid(ex, 'unsure').pop().was.start)} you logged <b class="sb">${say(s)}</b>. What was that for?</p>
+    <${Choice} on=${picked === 'each'} name=${`Each ${limb}`} about=${limb === 'hand' ? `${kgText(s.kg || 0)} in each hand` : `${say(s)} on the left, then the same on the right`} pick=${() => setPicked('each')}/>
+    <${Choice} on=${picked === 'together'} name=${limb === 'side' ? 'Both sides together' : `Both ${limb}s together`} about=${limb === 'hand' ? `${kgText(one.kg || 0)} in each hand, added up` : `${say({...s, ...one})} on each ${limb}, added up`} pick=${() => setPicked('together')}/>
+    ${picked === 'together' && parts.length > 1 && html`<div class="addup"><small class="grey">What was added up?</small><${Seg} name="What was added up" items=${parts} on=${add} pick=${setPart}/></div>`}
+    <${Choice} on=${picked === 'unsure'} name="Something else, or not sure" about="Nothing changes" pick=${() => setPicked('unsure')}/>
+    ${p && how !== 'unsure' && html`<h2>${!moves ? 'Your numbers stay' : same && only ? 'What was changed' : 'What will change'}</h2><div class="card">
+      ${moves && p.rows.map(r => html`<p class="ds"><small class="grey when">${shortDate(r.t, true)}</small><span class="from">${say(r.was)}</span><b class="sb">${say(r.now)}</b></p>`)}
+      <p class=${'grey' + (moves ? ' sumup' : '')}>${plural(p.n, 'workout')}, ${longDate(p.from)}${p.n > 1 ? ` to ${longDate(p.to)}` : ''}. Numbers will be for each ${limb}.${Math.round(p.was) !== Math.round(p.now) ? ` Total lifted goes from ${tot(p.was)} to ${tot(p.now)}, counting both ${limb}s.` : ''}${how === 'reps' || how === 'both' ? ' Odd numbers round down.' : ''}</p></div>
+      <p class="hint">Records, ranks and suggested weights are worked out again. You can undo this at any time.</p>`}
+    ${only && before && before !== 'unsure' && html`<button class="btn" style="margin-top:10px" onClick=${() => { const n = sayLogged(ex, ''); closeSheet(); notice(`Put ${plural(n, 'workout')} back as first logged`); }}>Undo and put back the first numbers</button>`}<//>`;
 }
 
 /** The model's view of one exercise: which muscles, how this machine compares, and why. */
