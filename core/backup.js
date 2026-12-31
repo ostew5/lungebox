@@ -19,7 +19,7 @@ const tidyMeal = m => ({...m, photos: Array.isArray(m.photos) ? m.photos : [], .
   ...(m.story ? {story: {...m.story, links: (Array.isArray(m.story.links) ? m.story.links : []).filter(webLink), queries: m.story.queries || [], photos_show: m.story.photos_show || []}} : {})});
 const goalEntry = x => !!x && isDay(x.date) && !!x.goals && typeof x.goals === 'object';
 /** Nothing logged, built or set here yet. What the phone's health app shares doesn't count. */
-const nothingHere = () => !training.list.some(w => w.from !== 'phone') && !gear.list.length && !routines.list.length && !Object.keys(body.days).length && !Object.values(sleepLog.nights).some(n => n.by === 'you') && !Object.values(settings.goals).some(Boolean) && !allDays().some(k => loadDay(k).meals.length || creatineOf(loadDay(k)));
+const nothingHere = () => !training.list.some(w => w.from !== 'phone') && !gear.list.length && !routines.list.length && !Object.keys(body.days).length && !Object.values(sleepLog.nights).some(n => n.by === 'you') && !Object.values(settings.goals).some(Boolean) && !allDays().some(k => loadDay(k).meals.length || creatineOf(loadDay(k)) || isCheat(k));
 /** Settings from a backup, on a new install. Keys are never in one. Anything of the wrong shape is left out. */
 function restoreSettings(from) {
   const fits = (k, v) => k !== 'notice' && (!(k in DEFAULTS) || DEFAULTS[k] === null || (v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k])));
@@ -69,7 +69,7 @@ function restore(text, came = []) {
   if (!data || !Array.isArray(data.days)) { drop(came); return "That file isn't a Lungebox export."; }
   const blank = nothingHere(), before = {settings: JSON.stringify(settings), profile: JSON.stringify(profile), workouts: training.list.length, routines: routines.list.length, gear: gear.list.length, exercises: custom.list.length};
   const list = l => (Array.isArray(l) ? l : []), here = ids => list(ids).filter(p => typeof p === 'string' && Native.hasPhoto(p)), left = []; // left: photos of versions that were replaced
-  let added = 0, creatine = 0, newer = 0, olderGoals = false;
+  let added = 0, creatine = 0, cheats = 0, newer = 0, olderGoals = false;
   /** The file's version, ready to take the place of the one here. If neither says when it changed, the photos of both are kept. */
   const over = (file, mine) => { const extra = changedAt(file) ? [] : list(mine.photos).filter(p => !list(file.photos).includes(p)); return extra.length ? {...file, photos: [...list(file.photos), ...extra]} : file; };
   const replaced = (file, mine) => { newer++; left.push(...photosIn(mine).filter(p => !photosIn(file).includes(p))); return file; };
@@ -97,6 +97,8 @@ function restore(text, came = []) {
     if (fresh.length) { editDay(d.date, x => x.meals.push(...fresh), true); added += fresh.length; }
     const dose = storedNum(d.creatine), had = creatineOf(loadDay(d.date)), said = at1(d.creatineEdited), mine = at1(now.creatineEdited);
     if (dose !== null && (dose > 0 && !had && !mine || kept(data) && said > mine && dose !== now.creatine)) { editDay(d.date, x => { x.creatine = dose; if (said) x.creatineEdited = said; }, true); creatine++; }
+    const saidCheat = at1(d.cheatEdited), cheat = d.cheat === true;
+    if (cheat !== isCheat(d.date) && saidCheat > at1(loadDay(d.date).cheatEdited)) { editDay(d.date, x => { if (cheat) x.cheat = true; else delete x.cheat; x.cheatEdited = saidCheat; }, true); cheats++; }
     if (kept(data) && isObj(d.review) && d.review.status === 'done' && (!isObj(now.review) || at1(d.review.at) > at1(now.review.at))) editDay(d.date, x => { x.review = d.review; }, true);
     if (kept(data) && isObj(d.shown) && !now.shown && d.date < today()) editDay(d.date, x => { x.shown = tidyGoals(d.shown); }, true);
   }
@@ -200,7 +202,7 @@ function restore(text, came = []) {
   const count = (n, one, many = `${one}s`) => n > 0 && `${n} ${n === 1 ? one : many}`, used = new Set(savedPhotos());
   const main = [count(added, 'entry', 'entries'), count(kilos, 'check-in')].filter(Boolean);
   const also = [count(training.list.length - before.workouts, 'workout'), count(routines.list.length - before.routines, 'routine'), count(gear.list.length - before.gear, 'exercise in My exercises', 'exercises in My exercises'), count(custom.list.length - before.exercises, 'older exercise'),
-    count(missing.length, 'night of sleep', 'nights of sleep'), count(creatine, 'day of creatine', 'days of creatine'), count(came.filter(p => used.has(p)).length, 'photo'), count(chats.length, 'saved chat'),
+    count(missing.length, 'night of sleep', 'nights of sleep'), count(creatine, 'day of creatine', 'days of creatine'), count(cheats, 'cheat day'), count(came.filter(p => used.has(p)).length, 'photo'), count(chats.length, 'saved chat'),
     JSON.stringify(settings) !== before.settings && (olderGoals ? 'your older goals' : 'your settings'), JSON.stringify(profile) !== before.profile && 'your profile'].filter(Boolean);
   const swaps = newer > 0 && `${newer} ${newer === 1 ? 'entry' : 'entries'} here ${newer === 1 ? 'was' : 'were'} older, so ${newer === 1 ? 'it was' : 'they were'} brought up to date.`;
   const absent = lost ? ` ${lost === 1 ? "1 photo wasn't" : `${lost} photos weren't`} in the file.` : '';

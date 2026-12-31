@@ -21,6 +21,7 @@ const loadDay = k => cache[k] || (cache[k] = tidyDay(k, readJson(k, {date: k, me
 function tidyDay(k, d) {
   if (!isObj(d)) return {date: k, meals: []};
   d.meals = (Array.isArray(d.meals) ? d.meals : []).filter(isObj);
+  if (d.cheat !== true) delete d.cheat;
   if ('creatine' in d && storedNum(d.creatine) === null) delete d.creatine;
   for (const m of d.meals) {
     if (typeof m.time !== 'string' || !/^\d\d?:\d\d/.test(m.time)) m.time = '12:00';
@@ -76,11 +77,12 @@ function keepShownGoals() {
 }
 /** asIs: what it changes isn't marked, for entries that come from a file. */
 function editDay(k, fn, asIs) {
-  const day = loadDay(k), was = asIs ? null : new Map(day.meals.map(m => [m.id, JSON.stringify(m)])), creatine = day.creatine;
+  const day = loadDay(k), was = asIs ? null : new Map(day.meals.map(m => [m.id, JSON.stringify(m)])), creatine = day.creatine, cheat = day.cheat;
   fn(day);
   if (!asIs) {
     for (const m of day.meals) if (was.has(m.id) && was.get(m.id) !== JSON.stringify(m)) m.edited = Date.now();
     if (day.creatine !== creatine) day.creatineEdited = Date.now();
+    if (day.cheat !== cheat) day.cheatEdited = Date.now();
   }
   day.meals.sort((a, b) => a.time.localeCompare(b.time));
   day.totals = {...dayTotals(day), creatine_g: creatineOf(day)};
@@ -88,6 +90,30 @@ function editDay(k, fn, asIs) {
   redraw();
 }
 const editMeal = (k, id, fn) => editDay(k, d => { const m = d.meals.find(m => m.id === id); if (m) fn(m, d); });
+
+/* ---------- cheat days ---------- */
+/** On a cheat day nothing needs logging and what was eaten counts as unknown. What it did is worked out from the weigh-ins after it (weight.js).
+ *  Anything already logged stays on the day, so taking the mark off brings it all back. */
+const isCheat = k => loadDay(k).cheat === true;
+const setCheat = (k, on) => editDay(k, d => { if (on) d.cheat = true; else delete d.cheat; });
+const cheatDays = () => allDays().filter(k => k <= today() && isCheat(k));
+let cheatMemo = {key: ''};
+/** What each cheat day of the last half year did. See cheatEffects. */
+function cheatFacts() {
+  const from = shift(today(), -182), list = cheatDays().filter(k => k >= from);
+  if (!list.length) return {days: [], usual: null};
+  const kg = weights(), eaten = Object.fromEntries(allDays().filter(k => k >= shift(list[0], -CHEAT.before) && k < today()).map(k => [k, loadDay(k)]).filter(([k, d]) => fullDay(d, goalsOn(k).energy_kcal)).map(([k, d]) => [k, Math.round(dayTotals(d).energy_kcal)]));
+  const key = JSON.stringify([list, kg, eaten]);
+  if (key !== cheatMemo.key) cheatMemo = {key, facts: cheatEffects(kg, list, eaten)};
+  return cheatMemo.facts;
+}
+/** Weigh-ins for a trend: exact ones, without the water a cheat day leaves for a few days. */
+const steadyWeights = kept => withoutCheats(weights(), cheatFacts().days, kept);
+/** The likely range of extra kcal, 4 times in 5, to the nearest 100. Never under nothing. */
+function cheatRange(e) {
+  const r = v => Math.round(v / 100) * 100, lo = Math.max(0, r(e.kcal - 1.28 * e.sd));
+  return {lo, hi: Math.max(lo + 100, r(e.kcal + 1.28 * e.sd)), mid: Math.max(lo, r(e.kcal))};
+}
 
 /* ---------- talking to Claude through the native side ---------- */
 const waiting = {}, running = new Set();
@@ -233,7 +259,7 @@ const goalsOn = k => { const log = (settings.goalLog || []).filter(x => x.date <
 function carryFor(k) {
   // Match day is already fuelled for the match; the last few days don't move it.
   if (!settings.carry || matchOn(k)) return {kcal: 0, from: []};
-  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: dayTotals(d).energy_kcal, goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), hard: hardOn(p), train: Math.max(0, trainedKcal(p) - fuelFor(p).kcal)}; });
+  const past = [1, 2, 3, 4, 5, 6, 7].map(ago => { const p = shift(k, -ago), d = loadDay(p); return {k: p, ago, kcal: d.cheat ? 0 : dayTotals(d).energy_kcal, /* unknown, and nothing is taken off the days after it */ goal: fuelledGoals(p).energy_kcal, whole: looksWhole(d), hard: hardOn(p), train: Math.max(0, trainedKcal(p) - fuelFor(p).kcal)}; });
   return carryOver(past, fuelledGoals(k).energy_kcal, {aim: settings.aim, hard: hardOn(k), floor: myFloor()});
 }
 /** That day's goals after any carry-over. */
@@ -361,7 +387,7 @@ window.onHealth = (status, json) => {
 function trainingLog() {
   const perf = performance(training.list), cacheMeals = {};
   const mealsOn = k => cacheMeals[k] || (cacheMeals[k] = loadDay(k).meals.filter(m => m.items && m.items.length).map(m => { const d = keyDate(k), [h, mi] = m.time.split(':').map(Number); d.setHours(h, mi); return {t: d.getTime(), ...totals(m.items)}; }));
-  return training.list.map(w => { const k = dayKey(new Date(w.start)); return {w, perf: w.id in perf ? perf[w.id] : null, fuel: fuel(w, [...mealsOn(shift(k, -1)), ...mealsOn(k)])}; }).reverse();
+  return training.list.map(w => { const k = dayKey(new Date(w.start)); return {w, perf: w.id in perf ? perf[w.id] : null, fuel: isCheat(k) || isCheat(shift(k, -1)) ? null : fuel(w, [...mealsOn(shift(k, -1)), ...mealsOn(k)])}; }).reverse();
 }
 
 /* ---------- about you ---------- */
@@ -620,11 +646,13 @@ const dropWorkoutPhoto = (id, p) => { editSaved(id, w => { w.photos = (w.photos 
 const removeWorkout = id => { const old = training.list.find(w => w.id === id) || {}; (old.photos || []).forEach(p => Native.deletePhoto(p)); training = {...training, hidden: [...(training.hidden || []), id, ...(old.phone ? [old.phone] : [])]}; saveTraining(training.list.filter(w => w.id !== id)); rerecord(old.start); relearn(); };
 
 function weightStatus() {
-  const t = today(), since = settings.goalSince, trend = weightTrend(weights(), t, since), logged = [...Array(14)].map((_, i) => loadDay(shift(t, -1 - i))).filter(d => fullDay(d, goalsOn(d.date).energy_kcal) && (!since || d.date >= since));
+  const t = today(), since = settings.goalSince, trend = weightTrend(steadyWeights(), t, since), logged = [...Array(14)].map((_, i) => loadDay(shift(t, -1 - i))).filter(d => fullDay(d, goalsOn(d.date).energy_kcal) && (!since || d.date >= since));
   const eaten = logged.length ? logged.reduce((s, d) => s + dayTotals(d).energy_kcal, 0) / logged.length : 0;
   // Creatine holds water in muscle, so the first month of taking it can look like fast gain.
   const doses = allDays().filter(k => creatineOf(loadDay(k)) > 0), creatineNew = doses.length > 0 && dayNo(t) - dayNo(doses[0]) < 28;
-  const out = {trend, eaten, advice: weightAdvice({trend, aim: settings.aim, goal: settings.goals.energy_kcal, eaten, days: logged.length, creatineNew, profile})};
+  const advise = trend => weightAdvice({trend, aim: settings.aim, goal: settings.goals.energy_kcal, eaten, days: logged.length, creatineNew, profile}), out = {trend, eaten, advice: advise(trend)};
+  // The goal is for usual days. If it's the cheat days that add the weight, the goal isn't what's wrong.
+  if (out.advice.kind === 'lower' && cheatFacts().days.length && advise(weightTrend(steadyWeights(true), t, since)).kind !== 'lower') out.advice = {kind: 'cheat'};
   // Never suggests a cut to under the floor.
   if (out.advice.kind === 'lower' && out.advice.to < myFloor()) out.advice = {kind: 'fast'};
   return out;
@@ -636,7 +664,7 @@ function goingFacts() {
   const full = keys.filter(k => fullDay(loadDay(k), goalsOn(k).energy_kcal)), pro = full.filter(k => { const g = shownGoals(k).protein_g; return g && dayTotals(loadDay(k)).protein_g >= goalRange('protein_g', g).lo; });
   const older = allDays().some(k => k < keys[0]) || training.list.some(w => dayKey(new Date(w.start)) < keys[0]);
   return {gym: mine.filter(w => !w.sport).length, sport: mine.filter(w => w.sport).length, logged: keys.filter(k => isLogged(loadDay(k))).length, fullDays: full.length, proteinDays: pro.length,
-    records: mine.reduce((s, w) => s + (w.records || []).length, 0), first: !older, aim: settings.aim, trend: settings.weight ? weightTrend(weights(), t, settings.goalSince) : null,
+    records: mine.reduce((s, w) => s + (w.records || []).length, 0), first: !older, aim: settings.aim, trend: settings.weight ? weightTrend(steadyWeights(), t, settings.goalSince) : null,
     low: !!lowKind(), underFloor: !!settings.goals.energy_kcal && settings.goals.energy_kcal < myFloor(), lowOk: settings.lowOk === settings.goals.energy_kcal, planned: training.list.some(w => w.planned && w.start > Date.now())};
 }
 /** The Monday that began this week. */

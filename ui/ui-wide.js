@@ -5,7 +5,7 @@ function WideMe() {
   const list = weighIns(weights()), w = list.filter(x => x.d > dayNo(T) - 56), avg = weekAverage(list, dayNo(T)), trend = list.length ? weightStatus().trend : {};
   const best = allExercises().filter(e => e.used && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).map(e => ({e, h: exerciseHistory(tracked(), e.name).filter(x => x.e1rm > 0)})).find(x => x.h.length > 1);
   return html`<main class="wide"><div class="top"><h1>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</h1>
-      <button class="pill" onClick=${() => openSheet('ask')}>Ask about your data</button><button class="pill on" onClick=${logFood}>Log food</button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
+      <button class="pill" onClick=${() => openSheet('ask')}>Ask about your data</button><button class=${`pill${isCheat(T) ? '' : ' on'}`} onClick=${logFood}>Log food</button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
     <${NeedsAi}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>
     <${Pending}/><div class="dash"><div class="cols">
       <div class="a"><${Summary} t=${dayTotals(day)}/>${settings.weight && !did && html`<${Morning}/>`}<${SleepCard}/>${WEB && html`<button class="drop" onClick=${() => Native.go('camera')}>Drop a food photo anywhere, or paste one</button>`}</div>

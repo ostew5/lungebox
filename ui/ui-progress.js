@@ -24,17 +24,17 @@ function Radar({rows, prev, names, frac, now = new Date()}) {
     </svg><div class="legend"><span><i style="background:#4aa8ff"/>${names[0]}</span>${paced && html`<span><i class="pace"/>On pace, ${clock}</span>`}${was && html`<span><i class="dash"/>${names[1]}</span>`}<span><i style="background:#fff"/>Goal</span></div>`;
 }
 function Trend({keys, n, goal}) {
-  const data = keys.map(k => { const d = loadDay(k); return {k, on: isLogged(d), v: dayTotals(d)[n.k], goal: goal ? (k === today() ? dayGoals(k) : shownGoals(k))[n.k] || 0 : 0}; });
+  const data = keys.map(k => { const d = loadDay(k); return {k, cheat: d.cheat, on: isLogged(d), v: d.cheat ? 0 : dayTotals(d)[n.k], goal: goal ? (k === today() ? dayGoals(k) : shownGoals(k))[n.k] || 0 : 0}; });
   const full = data.filter(d => d.k !== today() && fullDay(loadDay(d.k), goalsOn(d.k).energy_kcal)), avg = full.length ? full.reduce((s, d) => s + d.v, 0) / full.length : null;
   // Each day is drawn against the goal it was shown, not today's.
   const max = Math.max(...data.map(d => d.goal * 1.15), ...data.map(d => d.v), 1), over = full.length ? full : data.filter(d => d.goal), mean = goal ? over.reduce((s, d) => s + (d.goal || goalsOn(d.k)[n.k] || 0), 0) / (over.length || 1) || goal : 0, sel = data.find(d => d.k === ui.pick);
   const label = d => `${dayName(d.k)}${d.k === today() ? ' so far' : ''}`;
-  return html`<p class="read">${sel ? html`<b>${sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${plural(full.length, 'full day')}</span>`}</p>
+  return html`<p class="read">${sel ? html`<b>${sel.cheat ? 'Cheat day' : sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${plural(full.length, 'full day')}</span>`}</p>
     <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>
-      ${data.map(d => html`<button key=${d.k} aria-label=${`${label(d)}, ${d.on ? amount(n, d.v) : 'not logged'}`} aria-pressed=${d.k === ui.pick} onClick=${() => go({pick: ui.pick === d.k ? null : d.k})}>
-        <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/>${d.goal > 0 && html`<b style=${`bottom:${d.goal / max * 100}%`}/>`}</button>`)}</div>
+      ${data.map(d => html`<button key=${d.k} aria-label=${`${label(d)}, ${d.cheat ? 'cheat day' : d.on ? amount(n, d.v) : 'not logged'}`} aria-pressed=${d.k === ui.pick} onClick=${() => go({pick: ui.pick === d.k ? null : d.k})}>
+        <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.cheat ? 'cheat' : d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.cheat ? (d.goal || max / 1.15) / max * 100 : d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/>${d.goal > 0 && html`<b style=${`bottom:${d.goal / max * 100}%`}/>`}</button>`)}</div>
     <div class="xs">${keys.length > 7 ? html`<span>${dayName(keys[0])}</span><span>${dayName(keys[keys.length - 1])}</span>` : keys.map(k => html`<span>${keyDate(k).toLocaleDateString(undefined, {weekday: 'short'})}</span>`)}</div>
-    ${goal > 0 && html`<p class="hint">Dashed line: ${n.kind === 'limit' ? 'the limit' : 'your goal'} on each day, ${amount(n, mean)} on average. Tap a bar for that day.</p>`}`;
+    ${goal > 0 && html`<p class="hint">Dashed line: ${n.kind === 'limit' ? 'the limit' : 'your goal'} on each day, ${amount(n, mean)} on average. Tap a bar for that day.</p>`}${data.some(d => d.cheat) && html`<p class="hint">Striped: a cheat day, amount not known.</p>`}`;
 }
 
 /** Against one day's goal, or over several days the average of theirs, where a steady shortfall isn't hidden. */

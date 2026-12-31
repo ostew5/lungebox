@@ -67,7 +67,7 @@ public final class Widgets {
         JSONObject o;
         try { o = new JSONObject(prefs(c).getString("json", "{}")); } catch (JSONException e) { o = new JSONObject(); }
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        if (!today.equals(o.optString("date"))) for (String k : new String[] {"kcal", "protein", "creatine", "checked"}) o.remove(k);
+        if (!today.equals(o.optString("date"))) for (String k : new String[] {"kcal", "protein", "creatine", "checked", "cheat"}) o.remove(k);
         return o;
     }
     /** Kept in the same queue as photos, so it is logged for the right day even if the app is opened tomorrow. */
@@ -105,6 +105,13 @@ public final class Widgets {
         v.setTextViewText(R.id.protein, n(p) + (pg > 0 ? " of " + n(pg) : "") + " g");
         v.setImageViewBitmap(R.id.kcalbar, bar(goal > 0 ? had / goal : 0, had > hi && goal > 0 ? 0xFFFF9F0A : 0xFF0A8CFF));
         v.setImageViewBitmap(R.id.proteinbar, bar(pg > 0 ? p / pg : 0, 0xFF7CC4FF));
+        if (o.optBoolean("cheat")) {
+            v.setTextViewText(R.id.big, "Cheat day, enjoy!");
+            v.setTextViewText(R.id.kcal, "Off today");
+            v.setTextViewText(R.id.protein, "Off today");
+            v.setImageViewBitmap(R.id.kcalbar, bar(0, 0));
+            v.setImageViewBitmap(R.id.proteinbar, bar(0, 0));
+        }
         v.setOnClickPendingIntent(R.id.root, open(c, 1, "me", null));
         v.setOnClickPendingIntent(R.id.camera, open(c, 2, "camera", null));
         return v;

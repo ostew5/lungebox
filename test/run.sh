@@ -8,6 +8,7 @@ if [ "${2:-all}" = quick ]; then exit; fi
 python3 test/screens.py | tail -1
 python3 test/clear.py | tail -1
 python3 test/tips.py | tail -1
+python3 test/cheat.py | tail -1
 python3 test/burst.py | tail -1
 python3 test/rankcard.py | tail -1
 python3 test/web.py | tail -5

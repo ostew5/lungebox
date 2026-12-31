@@ -328,3 +328,6 @@ body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .no
 @media(prefers-reduced-motion:reduce){.rise *,.rise .says>*{animation:none!important;transition:none!important}}
 /* how older sets were logged */
 .addup{margin:10px 0 4px}.addup small{display:block;font-size:14px;margin:0 0 6px 2px}.ds .when{width:78px;flex:none;font-size:14px;line-height:22px}.ds .from{width:auto;flex:1;text-align:left;text-decoration:line-through}.sumup{margin-top:10px}
+
+/* cheat days */
+.off{opacity:.28;filter:grayscale(1);pointer-events:none}.pg .hero>.off{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center}.hh.cheat b{font-size:34px;line-height:1.1}.logf.quiet{background:var(--raise);color:var(--off)}.trend .cheat{background:repeating-linear-gradient(135deg,#5b5b61 0 4px,#2c2c2e 4px 8px)}

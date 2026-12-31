@@ -18,7 +18,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       nutrition.js        what the AI is asked about food, checks, totals, pace, ideas, day reviews
       providers.js        one adapter per AI service
       stats.js weight.js  analytics and weight trend
-      carry.js            how one day affects the next, and what counts as on target
+      carry.js            how one day affects the next, and what counts as on target (cheat days are worked out in weight.js)
       body.js             starting goals and body fat
       exercises.js        the exercise library
       workout.js training.js   sets, records, supersets, Hevy import, food against performance
@@ -80,6 +80,10 @@ What that rests on:
 - Protein for building muscle is set per day, from about 1.6 g per kg ([2018](https://pubmed.ncbi.nlm.nih.gov/29497353/)).
 
 The 10% range, four days and 10% cap are practical choices that fit those findings. No study tested these exact numbers.
+
+## Cheat days
+
+A day can be marked as a cheat day, then or later. What was eaten counts as unknown, whatever was logged, so the day is left out of averages, reports and carry-over. The weigh-ins around it say what it did: `cheatEffects` in `core/weight.js` splits the jump on the scale into water, which drains, and energy, which stays. 1,000 kcal is only 0.13 kg and one weigh-in swings by about half a kilo, so it always gives a range. Trends leave out the water, and a cheat day never makes the app suggest a lower goal for the usual days. The starting guesses are marked `CHOICE`.
 
 ## Publishing
 

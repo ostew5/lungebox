@@ -103,7 +103,7 @@ const tellText = t => { const x = t.beat[t.beat.length - 1], h = t.held[t.held.l
 function lifeFacts(now, from) {
   const T = dayKey(new Date(now)), days = n => [...Array(n)].map((_, i) => shift(T, -1 - i)), nights = Object.keys(sleepLog.nights).filter(k => k <= T && k >= dayKey(new Date(from))).map(k => sleepLog.nights[k].h), month = days(28);
   const full = month.filter(k => fullDay(loadDay(k), goalsOn(k).energy_kcal)), pg = full.filter(k => shownGoals(k).protein_g), protein = pg.filter(k => dayTotals(loadDay(k)).protein_g >= goalRange('protein_g', shownGoals(k).protein_g).lo).length;
-  const trend = weightTrend(weights(), T, settings.goalSince), recent = month.map(sleptOn).filter(h => h !== undefined), low = !!lowKind();
+  const trend = weightTrend(steadyWeights(), T, settings.goalSince), recent = month.map(sleptOn).filter(h => h !== undefined), low = !!lowKind();
   const oldest = training.list.filter(hasSets).reduce((m, w) => Math.min(m, w.start), now);
   return {sleep: nights.length >= 10 ? meanOf(nights) : null, recent: recent.length >= 7 ? meanOf(recent) : null, full: full.length, pg: pg.length, protein, trend, low, years: (now - oldest) / WEEK / 52};
 }

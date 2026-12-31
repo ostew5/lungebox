@@ -8,8 +8,8 @@ const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g 
 const Going = () => html`${goingWords(goingFacts()).map(x => html`<p style="margin-top:6px">${x}</p>`)}`;
 const GoingCard = () => (goingDue() ? html`<section class="card going" style="margin-bottom:14px"><b>How you're going</b><${Going}/><button class="blue tb" onClick=${() => saveSettings({goingSeen: today()})}>OK</button></section>` : null);
 const GoingSection = () => html`<h2 style="margin-top:0">How you're going</h2><div class="card going" style="margin-bottom:14px"><${Going}/></div>`;
-/** Always the camera with its note. With no AI service, photos wait on the entry until there is one, and Search foods is beside the note. */
-const logFood = () => Native.go('camera');
+/** Always the camera with its note, except on a cheat day, when there's nothing to log. With no AI service, photos wait on the entry until there is one, and Search foods is beside the note. */
+const logFood = () => (isCheat(today()) ? openSheet('cheat') : Native.go('camera'));
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
 function Pending() {
   const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
@@ -45,8 +45,8 @@ function WorkoutPost({w}) {
 function DayHead({k}) {
   const d = loadDay(k), on = isLogged(d), t = on && dayTotals(d), v = d.review, busy = v && v.status === 'working';
   // Today's totals are already at the top of the page.
-  const line = k === today() ? '' : [on && `${energy(t.energy_kcal)} ${energyUnit()}`, on && `${grams(t.protein_g)} g protein`, (body.days[k] || {}).kg && kilos(body.days[k].kg)].filter(Boolean).join(', ');
-  return html`<div class="dayhead"><div><b>${dayName(k)}</b>${line && html`<small>${line}</small>`}</div>${on && html`<button class="pill" disabled=${busy} onClick=${() => { if (!v || v.status === 'failed') review(k); openSheet('review', {k}); }}>${busy ? 'Reviewing' : v && v.verdict ? 'See review' : k === today() ? 'Review so far' : 'Review day'}</button>`}</div>`;
+  const line = d.cheat ? ['Cheat day', (body.days[k] || {}).kg && kilos(body.days[k].kg)].filter(Boolean).join(', ') : k === today() ? '' : [on && `${energy(t.energy_kcal)} ${energyUnit()}`, on && `${grams(t.protein_g)} g protein`, (body.days[k] || {}).kg && kilos(body.days[k].kg)].filter(Boolean).join(', ');
+  return html`<div class="dayhead"><div><b>${dayName(k)}</b>${line && html`<small>${line}</small>`}</div>${on && !d.cheat && html`<button class="pill" disabled=${busy} onClick=${() => { if (!v || v.status === 'failed') review(k); openSheet('review', {k}); }}>${busy ? 'Reviewing' : v && v.verdict ? 'See review' : k === today() ? 'Review so far' : 'Review day'}</button>`}</div>`;
 }
 /** Every finished workout, newest first. */
 function Past() {

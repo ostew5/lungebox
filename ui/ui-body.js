@@ -78,6 +78,7 @@ function adviceText({trend, eaten, advice}) {
     over: `${high} ${aim}. You're averaging ${kc(eaten)}, over your goal, so try sticking closer to it first.`,
     raise: losing ? `${low} ${aim}, even though you're eating to your goal. Eating a little more helps keep your muscle.` : `${low} ${aim}, even though you're reaching your calories. A small increase should help.`,
     lower: losing ? `${high} ${aim}, even though you're eating to your goal. A small cut should help.` : `${high} ${aim}. The extra is more likely to be fat than muscle, so a small cut makes sense.`,
+    cheat: `${high} ${aim}, but your usual days look about right. The rest came from cheat days, so your calorie goal stays as it is.`,
     held: `${high} ${aim}. Eating less isn't suggested ${advice.why === 'young' ? 'under 18' : "when you're this light for your height"}. Talk to a doctor or dietitian first.`,
     water: `${high} ${aim}, but creatine can add water weight in the first month. Give it time before changing anything.`,
   }[advice.kind];

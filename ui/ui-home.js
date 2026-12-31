@@ -20,7 +20,7 @@ function noticesFor(page) {
     if (settings.weight && !active && !(body.days[T] || {}).at && new Date().getHours() < 12) add({b: 'Morning check-in', s: 'Weight, energy and soreness', go: () => openSheet('checkin', {k: T})});
     if (ask) add({b: `Check how ${plural(ask, 'exercise')} ${ask === 1 ? 'was' : 'were'} logged`, s: 'Were the numbers for one arm, or both together?', go: () => openSheet('logged'), shut: () => saveSettings({loggedOff: true})});
   }
-  if (page === 'eat') {
+  if (page === 'eat' && !isCheat(T)) {
     const wait = waitingMeals(), u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed' && !x.wait), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayKey(new Date(plan.at)) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;
     if (u && loadDay(T).meals.some(m => m.id === u.id)) add({b: `Logged ${u.name}`, act: 'Undo', go: () => { removeMeal(T, u.id); go({undo: null}); }});
     if (bad) add({b: bad.offline ? bad.error : "Couldn't work that one out", s: `${title(bad)}. ${!aiReady() ? 'Tap to pick it from the food list' : bad.offline ? 'Tap to try now' : 'Tap to try again'}`, go: () => openMeal(T, bad.id), dot: true});
@@ -94,7 +94,7 @@ function TrainTop({swipes, on}) {
     hero: html`<${Guy} side=${side} still=${!on} room=${[76, 80]} swipes=${swipes} lively levels=${Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0]))} label=${`${label}. Your ${side}`} tap=${m => openSheet('muscles', {on: m})} onFace=${url => { if (url) { homeFace.url = url; redraw(); } }}
         fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => doing && html`<p class="doing">${doing}</p>`}/>`,
     over: html`<button class="hn tl" onClick=${() => openSheet('muscles')}><small>Trained</small><b>${hit} of ${GROUPS.length}</b><span>muscle groups this week</span></button>
-      <button class="hn tr" onClick=${() => homeTo('eat')}><small>Ate</small><b>${energy(t.energy_kcal)}</b><span>${goal ? `of ${energy(goal)}, ${Math.round(t.energy_kcal / goal * 100)}%` : energyUnit()}</span></button>
+      <button class="hn tr" onClick=${() => homeTo('eat')}><small>Ate</small><b>${isCheat(today()) ? 'Cheat day' : energy(t.energy_kcal)}</b><span>${isCheat(today()) ? 'Enjoy!' : goal ? `of ${energy(goal)}, ${Math.round(t.energy_kcal / goal * 100)}%` : energyUnit()}</span></button>
       <button class="hn bl" onClick=${() => homeTo('sleep')}><small>Slept</small><b>${n ? shortHours(n) : '–'}</b><span>${n ? nightTimes(n).replace(/ ([ap]m) to (.*\1)$/, ' to $2') || nightFromText(n) : 'Nothing yet'}</span></button>
       <button class="hn br blue" onClick=${() => turn(side === 'front' ? 'back' : 'front')}><${Icon} n="flip" s=${18}/>${side === 'front' ? 'See back' : 'See front'}</button>`,
     act: html`<${Slot} page="train"><p>${trainSays()}</p><//><button class="btn main go" onClick=${startTap}><${Icon} n="lift" s=${22}/>${!active ? 'Start exercise' : active.editing ? 'Go back to your edit' : 'Resume workout'}</button>`,
@@ -148,7 +148,12 @@ function eatSays(x) {
   return [energy(c.p.by), `${u} to go${gap === null ? '' : Math.abs(gap) <= near ? `, on pace for ${by}` : gap < 0 ? `, ahead for ${by}` : c.losing ? '' : `, ${gap < c.goal * 0.25 ? 'a little ' : ''}behind for ${by}`}`];
 }
 function EatTop() {
-  const x = foodNumbers(), [big, small] = eatSays(x), again = repeats(new Date(), 3), goals = spokes(x.rows).length >= 3;
+  const x = foodNumbers(), [big, small] = eatSays(x), again = repeats(new Date(), 3), goals = spokes(x.rows).length >= 3, cheat = isCheat(today());
+  if (cheat) return {
+    head: html`<div class="hh cheat"><b>${CHEAT_HI}</b><span>Nothing to log today. Tomorrow starts as usual.</span></div>`,
+    hero: goals && (x.live || x.has) ? html`<${Off}><${FoodRadar} x=${x}/><//>` : html`<${Off}><div class="hempty"><${Icon} n="fork" s=${40}/></div><//>`,
+    act: html`<button class="btn go" onClick=${() => markCheat(today(), false)}>Today isn't a cheat day</button>`,
+  };
   return {
     head: html`<div class="hh"><b>${big}</b><span>${small}</span></div>`,
     hero: goals && (x.live || x.has) ? html`<${FoodRadar} x=${x}/>` : html`<div class="hempty"><${Icon} n="fork" s=${40}/><p>${goals ? 'Pick Today to see how the day is going.' : 'Set goals to see each day against them.'}</p>${!goals && html`<button class="pill on" onClick=${() => openSheet('you')}>Set my goals</button>`}</div>`,
@@ -163,9 +168,11 @@ function MealsToday() {
       ${(m.items || []).some(i => faults(i).length) && html`<small class="warn">A number here looks misread. Tap to check it</small>`}${m.error && html`<small class="bad">${m.error}</small>`}</span>${m.status === 'working' ? html`<span class="spin"/>` : m.items && html`<span class="grey rv">${energy(totals(m.items).energy_kcal)} ${energyUnit()}</span>`}<${Icon} n="next" s=${18}/></button>${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}</div>`)}</div>` : html`<p class="grey">Nothing logged yet.</p>`}`;
 }
 function EatMore() {
-  const day = loadDay(today()), done = plan && dayKey(new Date(plan.at)) === today() && plan.status === 'done', live = ui.range === 'today';
+  const day = loadDay(today()), done = plan && dayKey(new Date(plan.at)) === today() && plan.status === 'done', live = ui.range === 'today', cheat = isCheat(today());
+  if (cheat) return html`${settings.creatine > 0 && html`<section class="card notes"><${Creatine} day=${day}/></section>`}<${Off}><${FoodPart} home mid=${html`<${MealsToday}/>`}/><//>
+    <h2>More</h2><div class="card tight"><${Row} icon="fork" name="Cheat days" about="Mark an earlier one, or see what they did" go=${() => openSheet('cheat')}/><${Row} icon="list" name="Earlier days" about="Every meal and workout, with photos" go=${() => openSheet('diary')}/><${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
   return html`<${FoodPart} home mid=${html`${live && html`<section class="card notes"><${DayNotes} t=${dayTotals(day)}/><${DayDone}/>${settings.creatine > 0 && html`<${Creatine} day=${day}/>`}</section>`}<${MealsToday}/>`}/>
-    <h2>More</h2><div class="card tight">${done && html`<${Row} icon="list" name=${`See your last ${plan.result.ideas.length} ideas`} go=${() => openSheet('plan')}/>`}<${Row} icon="spark" name="What should I eat?" about="Ideas from a photo of your fridge" go=${() => Native.ask()}/><${Row} icon="list" name="Earlier days" about="Every meal and workout, with photos" go=${() => openSheet('diary')}/><${Row} icon="timer" name="Your week" about="How big and small days even out" go=${() => openSheet('week')}/><${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
+    <h2>More</h2><div class="card tight">${done && html`<${Row} icon="list" name=${`See your last ${plan.result.ideas.length} ideas`} go=${() => openSheet('plan')}/>`}<${Row} icon="fork" name="Make today a cheat day" about="No logging, and it stays out of your averages" go=${() => markCheat(today())}/>${cheatDays().length > 0 ? html`<${Row} icon="timer" name="Cheat days" about="Mark an earlier one, or see what they did" go=${() => openSheet('cheat')}/>` : html`<${Row} icon="timer" name="Mark an earlier cheat day" about="Your next weigh-ins show what it did" go=${() => openSheet('cheat')}/>`}<${Row} icon="spark" name="What should I eat?" about="Ideas from a photo of your fridge" go=${() => Native.ask()}/><${Row} icon="list" name="Earlier days" about="Every meal and workout, with photos" go=${() => openSheet('diary')}/><${Row} icon="timer" name="Your week" about="How big and small days even out" go=${() => openSheet('week')}/><${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
 }
 const Diary = () => html`<${Sheet} title="Earlier days"><${Timeline}/><//>`;
 
@@ -271,5 +278,5 @@ function Home() {
     <header><h1><span class="day">${day}</span><span class="pname" aria-hidden="true">${PAGES[n][1]}</span></h1><button class="round spark" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round me" aria-label="You and settings" onClick=${() => openSheet('settings')}>${homeFace.url ? html`<img src=${homeFace.url} alt="" onError=${() => { homeFace.url = ''; redraw(); }}/>` : html`<${Icon} n="person"/>`}</button></header>
     <section class="first">${tops.map((t, k) => html`<div class=${`pg p${k}`} key=${k} aria-hidden=${k === n ? undefined : 'true'} inert=${k !== n}><div class="layer">${t.head}${t.over}</div><div class="hero">${t.hero}</div><div class="layer act">${t.act}</div></div>`)}</section>
     <section class="below">${lows.current.map((v, k) => v && html`<div key=${k} hidden=${k !== n}>${v}</div>`)}</section>
-    <div class="dock"><nav class="pill3" aria-label="Pages"><i class="thumb"/>${PAGES.map(([id, name, icon], k) => html`<button key=${id} aria-current=${k === n ? 'page' : undefined} onClick=${() => (k === n ? window.scrollTo({top: 0, behavior: 'smooth'}) : homeTo(id))}><${Icon} n=${icon} s=${22}/>${name}${k !== n && noticesFor(id).some(x => x.dot) && html`<u role="img" aria-label="Something to check"/>`}</button>`)}</nav><button class="logf" onClick=${logFood}><${Icon} n="camera" s=${22}/>Log food</button></div></main>`;
+    <div class="dock"><nav class="pill3" aria-label="Pages"><i class="thumb"/>${PAGES.map(([id, name, icon], k) => html`<button key=${id} aria-current=${k === n ? 'page' : undefined} onClick=${() => (k === n ? window.scrollTo({top: 0, behavior: 'smooth'}) : homeTo(id))}><${Icon} n=${icon} s=${22}/>${name}${k !== n && noticesFor(id).some(x => x.dot) && html`<u role="img" aria-label="Something to check"/>`}</button>`)}</nav><button class=${`logf${isCheat(today()) ? ' quiet' : ''}`} onClick=${logFood}><${Icon} n="camera" s=${22}/>Log food</button></div></main>`;
 }
