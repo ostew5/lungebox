@@ -76,6 +76,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private SharedPreferences prefs;
     private File data, photos;
     private byte[] exportData;
+    private JSONArray exportPhotos;   // the photos that go with it, for a backup. null for any other file
     /** The live screen, if there is one, for the workout service to tell about logged sets. */
     static MainActivity current;
     static volatile boolean inFront;
@@ -538,16 +539,21 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             @Override public void run() {
                 try {
                     if (code == EXPORT) {
-                        OutputStream o = getContentResolver().openOutputStream(in.getData());
-                        try { o.write(exportData); } finally { o.close(); }
-                        toast("Exported");
+                        final JSONArray ids = exportPhotos;
+                        if (ids != null && ids.length() > 20) toast("Saving. Keep the app open");
+                        OutputStream o = getContentResolver().openOutputStream(in.getData(), "wt");
+                        try { if (ids == null) o.write(exportData); else Backup.write(o, exportData, ids, photos); } finally { o.close(); }
+                        toast(ids == null ? "Exported" : "Backup saved");
                         return;
                     }
                     if (code == IMPORT) {
                         InputStream is = getContentResolver().openInputStream(in.getData());
-                        String text;
-                        try { text = new String(read(is), "UTF-8"); } finally { is.close(); }
-                        js("window.onImport&&onImport(" + JSONObject.quote(text) + ")");
+                        try {
+                            Backup b = Backup.read(is, photos);
+                            if (b.big) toast("There isn't room on this phone, so nothing was brought in");
+                            else if (b.text == null) toast("That file isn't a Lungebox backup");
+                            else js("window.onImport&&onImport(" + JSONObject.quote(b.text) + "," + JSONObject.quote(new JSONArray(b.came).toString()) + ")");
+                        } finally { is.close(); }
                         return;
                     }
                     List<Uri> uris = new ArrayList<Uri>();
@@ -563,7 +569,9 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                         } finally { tmp.delete(); }
                     }
                 } catch (Throwable e) {
-                    toast(code == EXPORT ? "Couldn't export" : code == IMPORT ? "Couldn't read that file" : "Couldn't read that photo");
+                    // Half a backup would look like a whole one, so it doesn't stay.
+                    if (code == EXPORT) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), in.getData()); } catch (Exception x) { /* wherever it was saved can't delete */ }
+                    toast(code == EXPORT ? "Couldn't save that file" : code == IMPORT ? "Couldn't read that file, so nothing was brought in" : "Couldn't read that photo");
                 }
             }
         });
@@ -820,14 +828,15 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             io.execute(new Runnable() { @Override public void run() { callApi(id, body); } });
         }
 
-        @JavascriptInterface public void export(String name, String json) {
-            try { save(name, "application/json", json.getBytes("UTF-8")); } catch (IOException e) { toast("Couldn't export"); }
+        @JavascriptInterface public void backup(String name, String json, String ids) {
+            try { save(name, "application/zip", json.getBytes("UTF-8"), new JSONArray(ids)); } catch (Exception e) { toast("Couldn't make the backup"); }
         }
 
-        @JavascriptInterface public void exportFile(String name, String type, String base64) { save(name, type, Base64.decode(base64, Base64.DEFAULT)); }
+        @JavascriptInterface public void exportFile(String name, String type, String base64) { save(name, type, Base64.decode(base64, Base64.DEFAULT), null); }
 
-        private void save(String name, String type, byte[] bytes) {
+        private void save(String name, String type, byte[] bytes, JSONArray photos) {
             exportData = bytes;
+            exportPhotos = photos;
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.setType(type);
             i.addCategory(Intent.CATEGORY_OPENABLE);

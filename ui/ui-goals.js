@@ -29,7 +29,7 @@ function Reps({s}) {
 /** The rep range under an exercise in a workout. It speaks up when the weight changes or doesn't fit. */
 function RangeRow({b, bi, adv}) {
   if (!modelled(gearOf(b.ex)) || active.editing) return null;
-  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
+  const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && !adv.fresh && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
   return off ? html`<div class="rr off"><p>${plural(off, 'rep')} at that weight is outside your ${r.lo} to ${r.hi}.</p><button onClick=${() => open(off)}>Change rep range?</button></div>`
     : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}${side}. Change rep range?` : repsText(r.lo, r.hi) + side}</button>${warn && html`<span class="grey">Outside the usual range for your goal</span>`}</div>`;
 }

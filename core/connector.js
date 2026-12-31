@@ -12,7 +12,7 @@
      onBack()                  back was pressed. Returns true if a sheet was closed (sheetOpen() says if one is)
      onResumeApp()             the app came back to the front
      onDictate(text)           dictated words, when a screen asked for them
-     onImport(text)            contents of a file picked after restore()
+     onImport(text, photos)    contents of a file picked after restore(), and the ids of any photos that came with it as JSON
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
      onStored(name, json)      optional: another window of the same app saved something
      onTyped(text)             the capture note changed. Answers through matches
@@ -36,9 +36,9 @@ const CONNECTOR = {
   compose: 5,     // (title, detail, tag, hint, button): open it for one particular thing, named on screen. Photos and a note are optional, hint is the empty note's text,
                   // button is the text on the button, and tag comes back in the queue
   dictate: 0,     // listen, then call onDictate
-  export: 2,      // (filename, json): let the person save a file
-  exportFile: 3,  // (filename, type, base64): the same for files that aren't text, such as Excel
-  restore: 0,     // let the person pick a file, then call onImport
+  backup: 3,      // (filename, json, photo ids as JSON): let the person save one zip holding data.json and photos/ID.jpg for each of those there is. Stored, not compressed
+  exportFile: 3,  // (filename, type, base64): let the person save a file, such as Excel
+  restore: 0,     // let the person pick a file, then call onImport. From a zip that backup made, its photos are saved first, never over one that is here
   workout: 1,     // (json, or '' when none is running): {title, start, last, restUntil, next: [{exercise, set, plan, ok, reps, rest}], nudge, minutes, glow}. Time the rest. The rest
                   // of what is sent is for the extras below
   locate: 0,      // find where the phone is, once, asking permission if needed. Never in the background. Answers through onPlace

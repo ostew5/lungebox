@@ -50,8 +50,9 @@ const UnitSettings = () => html`<h2>Units</h2><div class="card tight"><${Check} 
     <h2>Tips</h2><div class="card tight"><${Check} id="tips" name="Show me what I haven't tried" about="One line on Train or Eat, once a day at most" on=${settings.tips !== false} set=${tips => saveSettings({tips})}/></div>
     ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => { noteUse('widget'); EXTRA.widgets.add(id); }}>Add</button></div>`)}</div>`}`;
 const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} name="Export to Excel" about="Every meal, food, set and check-in, laid out so any AI can read it" go=${() => { noteUse('excel'); exportXlsx(); }}/><${Row} name="Choose what to export" go=${() => openSheet('export')}/></div>
-    <h2>Backup</h2><div class="card tight"><${Row} name="Make a backup" go=${() => { noteUse('backup'); exportAll(); }}/><${Row} name="Restore a backup" about="Adds what's missing. Nothing here is overwritten" go=${() => Native.restore()}/></div>
-    <p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'} Neither file includes photos or API keys.</p>
+    <h2>Back up or move</h2><div class="card tight"><${Row} name="Back up everything" about="Every entry, photo and saved chat, in one file" go=${() => { noteUse('backup'); exportAll(); }}/><${Row} name="Bring in a backup" about="Adds what's missing and keeps the newest version of the rest" go=${() => Native.restore()}/></div>
+    <p class="hint">To move to another copy of Lungebox, back up here, then bring the file in there. AI keys aren't in it, so add yours again.${active ? " The workout you're in isn't in it until you finish." : ''}</p>
+    <p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'}</p>
     <h2>Bring in</h2><div class="card tight"><${Row} name="Import from Hevy or another app" go=${() => openSheet('import')}/></div>
     <h2>Start again</h2><div class="card tight"><${Row} name="Delete everything" about="Empties this app and goes back to the first screen" go=${() => openSheet('wipe')}/></div>
     <p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>`;
@@ -64,13 +65,13 @@ function Wipe() {
   return html`<${Sheet} title="Delete everything"><p class="lead">This deletes everything in ${app} ${WEB ? 'in this browser' : 'on this phone'}: workouts, food, sleep, photos, settings, AI keys and saved chats. You start again from the first screen.</p>
     <p class="grey" style="margin:0 0 16px">It can't be undone. ${WEB ? 'Files' : "Other Lungebox apps on this phone aren't touched, and files"} you've saved, such as backups, stay where they are.</p>
     ${kind === 'dev' ? html`<button class="btn wipe" disabled=${at === 'gone'} onClick=${wipe}>${at === 'gone' ? 'Deleting' : 'Delete everything'}</button>`
-      : html`<button class="btn main" onClick=${() => { noteUse('backup'); exportAll(); }}>Make a backup first</button><p class="hint">A backup doesn't include photos or AI keys.</p>
+      : html`<button class="btn main" onClick=${() => { noteUse('backup'); exportAll(); }}>Make a backup first</button><p class="hint">It holds everything but your AI keys${active ? " and the workout you're in" : ''}.</p>
         <button class=${'btn wipe' + (at === 'held' ? ' held' : '')} disabled=${at === 'gone'} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()}
           onClick=${e => { if (e.detail === 0) at === 'again' ? wipe() : setAt('again'); }}><i/><span>${{held: 'Keep holding', gone: 'Deleting', again: 'Press again to delete everything'}[at] || 'Delete everything'}</span></button><p class="hint" style="text-align:center">Hold for two seconds</p>`}<//>`;
 }
-/** Restoring adds what's missing. Goals and settings already chosen here are only swapped if you say so. */
-function restored(text) {
-  const fresh = !settings.setupDone && ui.sheets.some(s => s.kind === 'setup'), msg = restore(text), ok = /^(Restored|Everything)/.test(msg), other = ok ? otherSettings(text) : null;
+/** Restoring adds what's missing and keeps the newest of the rest. Goals and settings are asked about when it isn't known which are newer. */
+function restored(text, came) {
+  const fresh = !settings.setupDone && ui.sheets.some(s => s.kind === 'setup'), msg = restore(text, came), ok = /^(Restored|Everything)/.test(msg), other = ok ? otherSettings(text) : null;
   if (!ok) return notice(msg);
   if (fresh) saveSettings({setupDone: true});
   if (!other && !fresh) return notice(msg);

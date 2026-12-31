@@ -73,6 +73,21 @@ for(const s of[1,5,6]){const{a,out,off}=lifter({seed:s*991,days:long,stop:(w,k,r
 {const{a}=lifter({seed:9,days:[9,6,3],stop:()=>2,rpe:false});A.equal(a.run('readyForRpe()'),true);a.run('saveSettings({rpeSaid:true})');A.equal(a.run('readyForRpe()'),false,'only ever once');
  A.equal(lifter({seed:9,days:[3],stop:()=>2,rpe:false}).a.run('readyForRpe()'),false,'not on day two');
  A.deepEqual([6.5,7,7.5,9,9.5,10].map(v=>a.run(`rpeTip(${v})`)),['Definitely 3 more. Maybe 4.','Definitely 3 more.','Definitely 2 more. Maybe 3.','Definitely 1 more.','Maybe 1 more, but not for sure.','Nothing left. Not one more rep.']);}
+// ---- a machine the model doesn't know yet (Oliver, 31 Dec): their own Chest Press, 30 kg x 8 with 4 left, then 40 kg typed
+{const X='Chest Press (Machine)',{a}=lifter({seed:77,days:[21,18,15],stop:(w,k,r)=>1.5+r()});a.g.X=X;a.run("addGear(fromLibrary(LIBRARY.find(e=>e.name===X)));editGear(gearOf(X).id,{step:2.5,stepSet:true})");
+ const begin=ago=>{a.g.S=Date.now()-ago*D;a.run('startWorkout(null);saveActive({...active,start:S,blocks:[newBlock(X)]})')},set=(i,kg,reps,rpe)=>{a.g.i=i;a.g.s={kg,reps,rpe};a.run("while(active.blocks[0].sets.length<=i)saveActive({...active,blocks:active.blocks.map(x=>({...x,sets:[...x.sets,newSet()]}))});setSet(0,i,s);logSet(0,i)")},adv=()=>J(a.run('adviceFor(active.blocks[0])')),ripe=()=>J(a.run('maturity(X)'));
+ begin(12);A.deepEqual([ripe().known,ripe().fresh,ripe().score,ripe().sessions],[false,true,0,0]);
+ a.g.K=400;A(a.run('slip(active.blocks[0],{kg:K,type:"normal",reps:null})')>0,'a typo is still caught');a.g.K=40;A.equal(a.run('slip(active.blocks[0],{kg:K,type:"normal",reps:null})'),null);
+ const range=J(a.run('rangeFor(X)'));set(0,30,8,6);const up=adv();A(up.fresh&&up.kg>=35,'more than one step up: '+up.kg);
+ a.run('setSet(0,1,{kg:40})');A.equal(a.run('offRange(active.blocks[0])'),null,'no popup');const n=a.run('repsWith(active.blocks[0],40)');A(n>=up.lo&&n<=up.hi,'reps within the range: '+n);
+ A(up.kg<=40,'but not out of reach: '+up.kg);set(1,40,8,7);A.equal(J(a.run('active.blocks[0].sets[0].sug.fresh')),true);A.equal(a.run('offRange(active.blocks[0])'),null,'nor after doing it');A(adv().kg>=40,'the next one starts from where you went');
+ a.run('finishWorkout(false)');const after=J(a.run('rangeFor(X)'));A.deepEqual([after.lo,after.hi],[range.lo,range.hi],'going heavier is not a new rep range');
+ // a couple of workouts later it's known, and an odd weight is worth asking about again
+ const s1=ripe();for(const d of[9,6]){begin(d);for(const i of[0,1,2]){const q=adv();set(i,q.kg,q.reps,8)}a.run('finishWorkout(false)')}
+ begin(3);const m=ripe();A(m.known&&!m.fresh&&m.score>s1.score&&m.sd<s1.sd,JSON.stringify([s1,m]));const q=adv();set(0,q.kg,q.reps,8);a.g.K=q.kg*1.25;a.run('setSet(0,1,{kg:K})');A(a.run('offRange(active.blocks[0])')>0,'the popup is back');
+ const chest=J(a.run("muscleMaturity('Chest')")),none=J(app({}).run("muscleMaturity('Chest')"));A(chest.known&&chest.score>.5,JSON.stringify(chest));A.deepEqual([none.known,none.score,none.trained],[false,0,null]);
+ // sets logged before this was noted go by how many workouts came before
+ A.deepEqual(J(a.run("[[{sug:{kg:30}},0],[{sug:{kg:30}},2],[{sug:{kg:30,fresh:false}},0],[{},0]].map(([s,n])=>wasFresh(s,n))")),[true,false,false,false]);}
 if(process.argv[2])console.log(show,lags.join(),'|',asked.join(),'|',easy.join());
 console.log(`effort ok. Failure noticed after ${lags[5]} sets (most ${lags.at(-1)}), or ${asked[3]} when only answering how many were left`);
 module.exports={lifter,KIT};

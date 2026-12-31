@@ -2,12 +2,12 @@
 // Nothing may throw, nothing that isn't a real number may reach the output, and a backup restores to the same export.
 // Seeded, so a failure repeats: node test/fuzz.js [seed]
 const fs = require('fs'), vm = require('vm'), A = require('assert'), R = __dirname + '/../core/';
-const FILES = ['connector', 'nutrition', 'providers', 'stats', 'weight', 'carry', 'body', 'exercises', 'strength', 'reps', 'gear', 'clip-match', 'moves', 'workout', 'training', 'import', 'coach', 'xlsx', 'diary', 'stages','stages-net','record','sleep', 'sport', 'gym', 'place', 'next', 'glance', 'data', 'pick'];
+const FILES = ['connector', 'nutrition', 'providers', 'stats', 'weight', 'carry', 'body', 'exercises', 'strength', 'reps', 'gear', 'clip-match', 'moves', 'workout', 'training', 'import', 'coach', 'xlsx', 'diary', 'stages','stages-net','record','sleep', 'sport', 'gym', 'place', 'next', 'glance', 'data', 'backup', 'pick'];
 const CODE = FILES.map(f => new vm.Script(fs.readFileSync(R + f + '.js', 'utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if", 'if'), {filename: f + '.js'}));
 function app(files = {}) {
   const F = {...files}, calls = [], g = {console, URL, TextEncoder, btoa, Intl, Date, Math, JSON, setTimeout, Promise};
   g.window = g;
-  g.Native = {read: n => F[n] ?? null, write: (n, j) => (F[n] = j, true), list: () => JSON.stringify(Object.keys(F)), hasKey: () => true, setKey: () => true, api: (i, j) => calls.push(i), takeQueue: () => JSON.stringify(g.q || []), hasPhoto: () => true, deletePhoto() {}, tab: () => 'me', tabBar() {}, lit() {}, go() {}, ask() {}, dictate() {}, export: (n, j) => { g.out = j; }, restore() {}, locate() {}, country: () => 'AU', assist() {}, matches() {}, used() {}, crash: () => null, wipe() {}, compose() {}, exportFile() {}, workout() {}};
+  g.Native = {read: n => F[n] ?? null, write: (n, j) => (F[n] = j, true), list: () => JSON.stringify(Object.keys(F)), hasKey: () => true, setKey: () => true, api: (i, j) => calls.push(i), takeQueue: () => JSON.stringify(g.q || []), hasPhoto: () => true, deletePhoto() {}, tab: () => 'me', tabBar() {}, lit() {}, go() {}, ask() {}, dictate() {}, backup: (n, j) => { g.out = j; }, restore() {}, locate() {}, country: () => 'AU', assist() {}, matches() {}, used() {}, crash: () => null, wipe() {}, compose() {}, exportFile() {}, workout() {}};
   vm.createContext(g);
   for (const s of CODE) s.runInContext(g);
   return {F, calls, g, run: c => vm.runInContext(c, g)};

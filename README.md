@@ -5,7 +5,7 @@ A food diary, workout tracker and check-in that share one set of data. It reads 
 - **Website:** https://ostew5.github.io/lungebox/
 - **Android app:** download `Lungebox.apk` from [Releases](https://github.com/ostew5/lungebox/releases)
 
-There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings.
+There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings: one file with every entry, photo and saved chat, which keeps the newer version of anything both have.
 
 **Two models:** a rapid one for photos and small jobs, and a review one for reviews, plans and questions. Each can come from any service.
 
@@ -39,7 +39,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       stages.js           light, deep and REM sleep, estimated from how loud the room was (stages-net.js is the trained part)
       record.js           a night recorded with the microphone, from Start sleep to the morning
       sleep.js            your nights, from a recording, the screen log the phone keeps, or a watch
-      diary.js            saved data, settings, the live workout, jobs, backup
+      diary.js            saved data, settings, the live workout, jobs
+      backup.js           backing up, and bringing a backup in
       glance.js           the short summary that home screen widgets draw from
       tips.js             the feature you haven't tried yet, one a day at most, from what you've logged
       data.js xlsx.js     every table in one place, and the Excel file made from it
