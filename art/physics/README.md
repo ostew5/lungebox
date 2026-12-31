@@ -200,3 +200,11 @@ space between them, the spine and the pelvis (3.2 litres on the modelled side), 
 (`SOFT`, 1 kPa, a guess). With it in the set the push on the wall (`GUTS`) is off: bending to 45 degrees, that push had only cut the worst fold from
 38 to 25 mm. On the processor with the diaphragm, transversus and rectus only, the wall doesn't fold in up to 30 degrees, where the test was read.
 The rectus buckles 3 cm outward there, with no obliques over it to hold it down.
+
+### The small model: `learn.py`
+
+`python learn.py folder model.pt` reads the runs `farm.py` has finished. Each muscle first follows its bones, then a small network adds up to 16
+learned shapes per muscle from the pose, the person's measurements and every muscle's pull. Marked only on people held back from training.
+First try, 24 states from four made-up people, six elbow muscles: following the bones alone is typically 2.4 mm off
+(95% within 14), the model 1.4 mm (95% within 11), its shapes at best 0.2 mm (95% within 0.9). So what it lacks is people to learn from, not shapes. The biceps is
+worst. The target is 2 mm typically and 95% within 5 mm.
