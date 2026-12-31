@@ -76,8 +76,7 @@ public class GlowActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         low.bottomMargin = dp(56);
         root.addView(how, low);
-        Stage.over(this, root);
-        setContentView(root);
+        Stage.show(this, root);
         root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int bt, int a1, int a2, int a3, int a4) {
                 if (r - l > 0 && bt - t > 0 && (r - l != a3 - a1 || bt - t != a4 - a2)) glow.setImageBitmap(edge(r - l, bt - t));
