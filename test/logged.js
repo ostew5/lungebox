@@ -29,7 +29,7 @@ A.equal(a.run(`splitFor('${ROW}')`),true,'the next one opens left and right');A.
 const v1=q('volume(training.list[23])');a.run(`sayLogged('${SQ}','each')`);A.equal(q('volume(training.list[23])'),v1+(a.run(`eachHand('${SQ}')`)?0:400));A.deepEqual(of(list()[23],SQ).map(s=>[s.kg,s.reps,s.was]),[[40,10,undefined]]);
 A.equal(q('toAsk()').length,0);
 // report, ranks and the spreadsheet all run on it and read the new numbers
-A.notEqual(JSON.stringify(reads()),rep0);A(rank()<k0,`${rank()} ${k0}`);A.equal(q("tables().find(t=>t.name==='Sets')").rows.filter(x=>x.includes(CURL)&&x.includes(22.5)).length,24);
+A.notEqual(JSON.stringify(reads()),rep0);A(rank()>=k0,`a set in doubt already counted as the lower reading: ${rank()} ${k0}`);A.equal(q("tables().find(t=>t.name==='Sets')").rows.filter(x=>x.includes(CURL)&&x.includes(22.5)).length,24);
 // another answer starts from the first numbers, not the halved ones
 a.run(`sayLogged('${ROW}','both')`);A.deepEqual(of(list()[0],ROW)[0].was,{kg:30,reps:21,secs:null});A.deepEqual([of(list()[0],ROW)[0].kg,of(list()[0],ROW)[0].reps],[15,10]);
 // a restart and a backup keep it, and a later import of the same file doesn't bring the old numbers back

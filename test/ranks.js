@@ -40,3 +40,14 @@ A.equal(top([wk(3,all(1.3).map(([e,k,r])=>[e,k,r,{type:'warmup'}]))]),null);
  {const l=go(1.35,80);A(l.run('machineLearned().length')<=8,l.run('machineLearned().length'));let top=-1;for(const n of [4,8,12,20,40,80]){const o=go(1.35,80);o.run(`training={...training,list:training.list.slice(0,${n})}`);const r=o.run('overallRank()');A((r??-1)>=top,`${n}: ${r} after ${top}`);top=r??-1;}}
  // free weights are never touched
  A(go(1.35).run(`machineLearned().every(c=>!isFree(gearOf(c.ex)))`));console.log('machines ok');}
+
+// one odd set of a small lift can't make a muscle Diamond, and older dumbbell sets that may be both hands added up count as that until you say
+{const L='Lateral Raise (Dumbbell)',late=Date.UTC(2026,11,29,21),add=(l,n=[L])=>{const a=load([]);a.g.L=l;a.g.N=n;a.run('for(const n of N)addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));training={...training,list:L}');return a;},sh=a=>a.run('ranksNow().saved.Shoulders');
+ const here=l=>l.map(w=>({...w,start:late+36e5,end:late+72e5})),odd=add(here([wk(1,[[L,30,3],[O,45,8],[B,80,8]])])),r=sh(odd);
+ A.equal(r.lift.g.name,O,'the press sets it');A.equal(r.odd.g.name,L);A.equal(r.odd.w.slice(0,2),'w1');A(r.odd.p>5,'or the test is about nothing');
+ {const x=sh(add(here([wk(1,[[L,30,3]])])));A(x.p<4&&x.odd===x.lift,'alone, it stops short of Platinum');}
+ {const x=sh(add(here([wk(1,[[L,21,8],[O,90,5]])])));A(x.p>=4&&!x.odd,'a strong press backs it up');}
+ // imported: 30 kg may be 15 in each hand
+ const imp=l=>l.map(w=>({...w,from:'hevy',learn:true})),q=sh(add(imp([wk(3,[[L,24,10]])])));A.equal(q.lift.s.kg,12);A.equal(q.lift.ask.kg,24);A.equal(q.rough,true);
+ for(const [how,kg] of [['each',24],['weight',12]]){const a=add(imp([wk(3,[[L,24,10]])]));a.run(`sayLogged('${L}','${how}')`);const x=sh(a);A.equal(x.lift.s.kg,kg);A.equal(x.lift.ask,undefined);A(!x.rough);}
+ console.log('odd sets ok');}
