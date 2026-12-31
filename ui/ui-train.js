@@ -251,7 +251,7 @@ function Finish() {
   const a = active, [upd, setUpd] = useState(false);
   if (!a) return null;
   const sets = a.blocks.flatMap(b => b.sets), ticked = sets.filter(s => s.done), done = ticked.length, count = working(ticked), warm = done - count, left = working(sets) - count, r = !a.editing && routines.list.find(x => x.id === a.routine), changes = r && done ? routineChanges(r, a.blocks) : [];
-  const end = () => { const live = !a.editing && !a.past ? NEW_RANK(rankUps(ranksNow().saved, ranksNow().live)) : [], id = finishWorkout(upd); if (id) go({sheets: [{kind: 'workout', id, fresh: !a.editing, key: uid()}, ...(live.length ? [{kind: 'rankup', ups: live, key: uid()}] : [])]}); };
+  const end = () => { const live = !a.editing && !a.past ? NEW_RANK(rankUps(ranksNow().saved, ranksNow().live)) : [], was = overallRank(), id = finishWorkout(upd), all = overallRank(); if (id && !a.editing && !a.past && all !== null && (was === null || all > was)) live.push({all: true, from: was, to: all}); if (id) go({sheets: [{kind: 'workout', id, fresh: !a.editing, key: uid()}, ...(live.length ? [{kind: 'rankup', ups: live, key: uid()}] : [])]}); };
   return html`<${Menu} title=${a.editing ? 'Save changes?' : 'Finish workout?'}>
     <p>${done ? `${plural(count, 'set')} logged${warm ? `, plus ${plural(warm, 'warm-up')}` : ''}.` : 'No sets are ticked yet, so there is nothing to save.'}${done && left ? ` The ${left} you didn't tick won't be saved.` : ''}</p>
     ${done > 0 && html`<textarea class="text note" rows="1" ref=${grow} aria-label="Workout note" placeholder="Note: how did it go?" defaultValue=${a.note} onInput=${e => grow(e.target)} onChange=${e => active && saveActive({...active, note: e.target.value.trim()})}/>`}

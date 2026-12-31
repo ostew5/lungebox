@@ -157,24 +157,26 @@ function Burst({show, close}) {
 }
 
 /* ---------- reaching a new rank ----------
-   Ranks stay quiet everywhere else. A step inside a rank is one line on the finished workout. A whole new rank gets the screen to itself, once. */
+   Ranks stay quiet everywhere else. A step inside a rank is one line on the finished workout. A whole new rank gets the screen to itself, once, and so
+   does a new overall rank, last. */
 const NEW_RANK = ups => ups.filter(u => Math.floor(u.to) > Math.floor(u.from)), BEHIND = ['Triceps', 'Lats', 'Upper back', 'Traps', 'Hamstrings', 'Glutes', 'Calves', 'Lower back'], LOW = ['Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves'];
 const HIT = 2.5; // seconds from the dark to the moment it lands
-/** A bare graphite cast, the camera circling in. The muscle heats from red to white, he flexes, and it cools into its new material. Then the heat runs
+/** m is the muscle, or null when it's your overall rank: then the whole body heats, and sets in that one material.
+ *  A bare graphite cast, the camera circling in. The muscle heats from red to white, he flexes, and it cools into its new material. Then the heat runs
  *  outwards, and every other muscle sets in its own. */
 async function runRise(cv, {m, from, to, levels}, landed) {
   const LB = await loadPerson(), kind = bodyKind(), b = await LB.create(cv, {body: kind, palette: rankPalette(LB, PAGE), both: false}); if (!b) return null;
-  let id = 0, dead = false, t0 = 0, hit = false; const home = BEHIND.includes(m) ? 180 : 0, low = LOW.includes(m), calm = calmly.matches;
+  let id = 0, dead = false, t0 = 0, hit = false; const home = BEHIND.includes(m) ? 180 : 0, low = LOW.includes(m), whole = !m, calm = calmly.matches;
   const high = {Traps: 1.5, Shoulders: 1.42, Chest: 1.32, 'Upper back': 1.35, Triceps: 1.25, Biceps: 1.25, Lats: 1.2, Forearms: 1.1, Core: 1.1, 'Lower back': 1.08, Glutes: 0.92, Adductors: 0.8, Quads: 0.7, Hamstrings: 0.7, Calves: 0.35}, wait = Object.fromEntries(GROUPS.map(g => [g, 0.55 + Math.abs(high[g] - high[m]) * 1.1]));
   b.setSize(1); b.setShadow(false);
   const frame = now => {
     if (dead) return; id = requestAnimationFrame(frame); if (!t0) t0 = now; const t = calm ? HIT + 6 : (now - t0) / 1000, after = t - HIT;
     const come = glide(t / (HIT + 0.35)), charge = glide((t - 0.5) / (HIT - 0.6)), l = {}, heat = {};
-    for (const g of GROUPS) if (g !== m) { const d = after - wait[g]; l[g] = d > 0 && levels[g] ? levels[g] : 0; heat[g] = d > 0 ? Math.exp(-d * 2.1) * 0.8 : 0; }
+    for (const g of GROUPS) if (whole) { const d = after - Math.abs(high[g] - high.Chest) * 0.3; l[g] = d > 0 ? to : levels[g]; heat[g] = d > 0 ? Math.exp(-Math.max(0, d - 0.12) * 1.25) : charge * (0.72 + 0.28 * Math.abs(Math.sin(t * t * 3.2))); } else if (g !== m) { const d = after - wait[g]; l[g] = d > 0 && levels[g] ? levels[g] : 0; heat[g] = d > 0 ? Math.exp(-d * 2.1) * 0.8 : 0; }
     // while it heats it beats, faster and harder. Then it cools
-    l[m] = after > 0 ? to : from; heat[m] = after > 0 ? Math.exp(-Math.max(0, after - 0.12) * 1.25) : charge * (0.72 + 0.28 * Math.abs(Math.sin(t * t * 3.2)));
+    if (m) l[m] = after > 0 ? to : from; if (m) heat[m] = after > 0 ? Math.exp(-Math.max(0, after - 0.12) * 1.25) : charge * (0.72 + 0.28 * Math.abs(Math.sin(t * t * 3.2)));
     b.setLevels(l); b.setPulse(heat, 1); b.setPose(LB.poses.flex(calm ? 0 : Math.max(0, after), glide((t - HIT + 0.4) / 0.42)));
-    const ratio = cv.clientWidth / (cv.clientHeight || 1), full = 2.14 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.92 / ratio), near = full * (low ? 0.55 : 0.42), kick = after > 0 ? Math.exp(-after * 7) * 0.05 : 0, out = glide((t - HIT + 0.35) / 0.9), y = low ? 0.62 : 1.32;
+    const ratio = cv.clientWidth / (cv.clientHeight || 1), full = 2.14 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.92 / ratio), near = full * (whole ? 0.7 : low ? 0.55 : 0.42), kick = after > 0 ? Math.exp(-after * 7) * 0.05 : 0, out = glide((t - HIT + 0.35) / 0.9), y = low ? 0.62 : whole ? 1.12 : 1.32;
     b.setCamera({az: home - 150 * (1 - come) + (after > 1 && !calm ? 14 * Math.sin((after - 1) * 0.6) : 0), el: 3 + 9 * (1 - come), fov: 20, target: [0, y + ((low ? 0.9 : 1.02) - y) * out, 0], dist: (near + (full - near) * out) * (1 - kick)});
     b.resize(Math.min(2, devicePixelRatio || 1)); b.setTime(calm ? 0 : t); b.draw();
     if (after > 0 && !hit) { hit = true; landed(); }
@@ -184,13 +186,13 @@ async function runRise(cv, {m, from, to, levels}, landed) {
 /** The light behind the rank's name, from its material. The only place a rank has a colour of its own in words. */
 const RANK_GLOW = ['150,120,105', '225,125,60', '190,205,230', '255,190,70', '150,205,255', '120,215,255'];
 function RankUp({s: {ups}}) {
-  const at = useRef(null), [n, setN] = useState(0), [land, setLand] = useState(false), u = ups[n], r = muscleRanks(tracked()), l = r[u.m] && r[u.m].lift, rank = Math.floor(u.to);
+  const at = useRef(null), [n, setN] = useState(0), [land, setLand] = useState(false), u = ups[n], r = muscleRanks(tracked()), l = !u.all && r[u.m] && r[u.m].lift, rank = Math.floor(u.to);
   useEffect(() => {
     let stop = null, gone = false; setLand(false);
-    runRise(at.current, {m: u.m, from: rankLevel(u.from), to: rankLevel(u.to), levels: Object.fromEntries(GROUPS.map(g => [g, r[g] ? rankLevel(r[g].p) : 0]))}, () => { setLand(true); try { navigator.vibrate && navigator.vibrate([30, 60, 90]); } catch (e) { /* not on this device */ } }).then(x => { if (gone) { if (x) x(); } else if (x) stop = x; else setLand(true); }, () => setLand(true));
+    runRise(at.current, {m: u.all ? null : u.m, from: rankLevel(u.from || 0), to: rankLevel(u.all ? u.to + 0.9 : u.to), levels: Object.fromEntries(GROUPS.map(g => [g, r[g] ? rankLevel(r[g].p) : 0]))}, () => { setLand(true); try { navigator.vibrate && navigator.vibrate([30, 60, 90]); } catch (e) { /* not on this device */ } }).then(x => { if (gone) { if (x) x(); } else if (x) stop = x; else setLand(true); }, () => setLand(true));
     return () => { gone = true; if (stop) stop(); };
   }, [n]);
   return html`<div class=${'sheet rise' + (land ? ' land' : '')} style=${`--glow:${RANK_GLOW[rank]}`}><canvas key=${n} ref=${at} aria-hidden="true"/><i class="wave"/><i class="wave two"/>
-    <div class="says" role="status">${land && html`<p>${u.m}</p><h1>${RANKS[rank]}</h1><small>${RANK_MEANS[rank]} level for your size${l && Math.floor(r[u.m].p) === rank ? html`<br/>${l.g.name.replace(/ \(.*\)$/, '')}, ${liftSaid(l)}` : ''}</small>`}</div>
+    <div class="says" role="status">${land && html`<p>${u.all ? 'Your overall rank' : u.m}</p><h1>${RANKS[rank]}</h1><small>${u.all ? `${RANK_MEANS[rank]} level across your whole body` : html`${RANK_MEANS[rank]} level for your size${l && Math.floor(r[u.m].p) === rank ? html`<br/>${l.g.name.replace(/ \(.*\)$/, '')}, ${liftSaid(l)}` : ''}`}</small>${u.all && EXTRA.icon && html`<button class="blue tb" onClick=${() => openSheet('icon')}>${settings.icon ? "It's on your app icon now" : 'Put it on your app icon'}</button>`}`}</div>
     <button class="btn main" onClick=${() => (n + 1 < ups.length ? setN(n + 1) : closeSheet())}>${n + 1 < ups.length ? 'Next' : 'Done'}</button></div>`;
 }

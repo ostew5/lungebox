@@ -46,5 +46,14 @@ async def main():
     g=await page({'autoRest':False,'rest':0,'rpe':False,'askLeft':False},calm=True); await g.evaluate("setSet(0,0,{type:'warmup'})"); await tick(g,0); await g.wait_for_timeout(500); assert not await g.locator('.burst').count()
     await tick(g,1); await lit(g); await g.wait_for_selector('.burst',state='detached',timeout=9000); await g.evaluate("setSet(0,2,{kg:400})"); await tick(g,2); await g.wait_for_timeout(500); assert not await g.locator('.burst').count() and await g.locator('.slip').count(); await g.context.close()
     g=await page({'burst':False}); await tick(g); await g.wait_for_timeout(800); assert not await g.locator('.burst').count()
+    # finishing the workout that lifts your overall rank gives it the screen last, once, with the way to the app icon
+    g=await page(); await g.evaluate("""()=>{window.R0=overallRank;const w=training.list.length;overallRank=()=>training.list.length>w?3:2}"""); await tick(g,0); await lit(g); await g.mouse.click(200,200); await g.wait_for_selector('.burst',state='detached')
+    await g.click('.live .pill.on >> text=Finish'); await g.locator('.sheet').last.locator('.btn.main').click()
+    for i in range(6):
+      await g.wait_for_selector('.rise.land h1',timeout=15000)
+      if await g.is_visible('.rise >> text=Your overall rank'): break
+      await g.click('.rise .btn.main')
+    assert await g.inner_text('.rise h1')=='Gold'; await g.wait_for_timeout(2500); await g.screenshot(path='test/b6.png'); await g.click('.rise >> text=Put it on your app icon'); await g.wait_for_timeout(600); await g.screenshot(path='test/b7.png'); assert await g.evaluate("ui.sheets[ui.sheets.length-1].kind")=='icon'
+    await g.evaluate('onBack()'); await g.wait_for_timeout(300); await g.click('.rise >> text=Done'); await g.wait_for_timeout(300); assert await g.evaluate("ui.sheets[ui.sheets.length-1].kind")=='workout'; await g.context.close()
     print('errors',ERR); assert not ERR
 asyncio.run(main())
