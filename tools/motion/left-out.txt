@@ -68,6 +68,7 @@ decline-machine-chest-press: neck 7
 seated-barbell-military-press: overhead_press: barFromMidfoot 0.557, at most 0.14
 behind-the-neck-press: shoulderOut 10
 standing-alternating-dumbbell-overhead-press: shoulderOut 4
+single-arm-dumbbell-overhead-press: the arm never straightens overhead
 arnold-press: shoulderOut 2; arnold_press: arm 97.7, real people 175
 dumbbell-push-press: shoulderOut 4
 machine-plate-loaded-front-military-press: neck 3; overhead_press: trunk 57.2, real people 8; overhead_press: trunk 59.0, real people 13; overhead_press: forearm 55.173, at most 35
