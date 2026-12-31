@@ -99,11 +99,22 @@ function gearCaptured(q, from) {
 }
 /* ---------- pictures ---------- */
 const aboutMove = e => ({name: e.gear && e.gear.type ? e.gear.type : e.gear && !/\(/.test(e.name) ? `${e.name} (${e.equip})` : e.name, equipment: e.equip, muscle: e.muscle, others: e.more || []});
+/** What an exercise is drawn from. Its library match says how it moves, but not that you do it one arm or leg at a time: when your own name for it
+ *  says so and the match doesn't, your name decides, and the match only helps where the name means nothing by itself. */
+function nameSpec(e) {
+  const x = aboutMove(e), g = e.gear, limb = oneLimb(e.name);
+  if (!g || !g.type || !limb) return matchSpec(x);
+  const own = /\(/.test(e.name) ? e.name : `${e.name} (${e.equip})`;
+  if (clipFor(own, e.equip) || moveNamed(plainSide(own))) return matchSpec({...x, name: own});
+  return matchSpec(oneLimb(g.type) ? x : {...x, name: `Single ${limb === 'arm' ? 'Arm' : 'Leg'} ${g.type}`});
+}
+/** No library exercise shows how it moves, so its animation can be made or changed. */
+const ownMove = g => !g.type || (!!oneLimb(g.name) && !nameSpec(asExercise(g)));
 /** What to draw for an exercise: {spec, fits}. An answer saved on the equipment wins, then its name. spec is null if there's nothing to draw. */
 function pictureOf(name) {
   const e = findExercise(name), g = e.gear, saved = g && g.pose;
   if (saved) return {fits: saved.fits, spec: saved.fits === 'none' ? null : cleanSpec({...saved.spec, main: [e.muscle], helping: e.more})};
-  const spec = matchSpec(aboutMove(e));
+  const spec = nameSpec(e);
   return {spec, fits: spec ? 'name' : 'unknown'};
 }
 const drawing = new Set(); let drawError = '';
@@ -112,7 +123,7 @@ const setWait = (id, poseWait) => saveGear({list: gear.list.map(g => (g.id === i
 /* Making a movement needs the body, to check it, and the imported movements. The screens say how to load them (ui/figure.js). */
 let moveKit = null;
 /** Nothing here matches it well, so it's worth asking AI how it moves. */
-const needsMove = g => !!g && !g.type && ['w', 'b'].includes(g.kind) && !clipFor(g.name, g.equip);
+const needsMove = g => !!g && ownMove(g) && ['w', 'b'].includes(g.kind) && !clipFor(g.name, g.equip);
 /** What AI is told about an item: its name, what the sticker said and up to two photos of it. */
 function moveFacts(g) {
   const e = asExercise(g), photos = [['sticker', g.photo], ['whole', g.whole]].filter(([, id]) => id && Native.hasPhoto(id)).map(([what, id]) => ({what, id}));

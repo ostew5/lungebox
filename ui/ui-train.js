@@ -284,7 +284,7 @@ function Exercises({s}) {
 }
 /** The moving figure on an exercise's page, and what to do when it's missing or wrong. */
 function Picture({e}) {
-  const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && !g.type && aiReady(), busy = g && drawing.has(g.id), saved = g && g.pose, open = () => openSheet('move', {id: g.id});
+  const {spec, fits} = pictureOf(e.name), g = e.gear, own = g && ownMove(g) && aiReady(), busy = g && drawing.has(g.id), saved = g && g.pose, open = () => openSheet('move', {id: g.id});
   return html`${spec && html`<${Figure} spec=${spec} name=${e.name}/>`}${saved && saved.source && spec && html`<p class="hint"><${AiMade} saved=${saved}/> ${saved.source}.</p>`}${own && spec && saved && saved.source && html`<button class="more blue" style="margin-right:20px" onClick=${() => setPose(g.id, {fits: 'none'})}>Looks wrong</button>`}${busy ? html`<p class="hint" role="status">Working out how it moves</p>` : html`
     ${spec && fits === 'close' && html`<p class="hint">Close, not an exact match.</p>`}
     ${g && g.poseWait && html`<p class="hint">Its animation will be made when you're back online.</p>`}
@@ -296,7 +296,7 @@ function Picture({e}) {
 }
 /** How to set up and do it, under the figure, with anything read off your machine's own sticker. */
 function HowTo({e}) {
-  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && !spec.made && !spec.bare && MOVE_CUES[spec.movement], note = plateNote(spec), sticker = e.gear && e.gear.setup;
+  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && !spec.made && !spec.bare && cuesFor(spec), note = plateNote(spec), sticker = e.gear && e.gear.setup;
   return html`${sticker && html`<div class="card cues"><p><b>From your machine's sticker</b> ${sticker}</p></div>`}
     ${(cues || note) && html`<div class="card cues">${cues && html`${['Set up', 'Do', 'Avoid'].map((t, i) => html`<p><b>${t}</b> ${cues[i]}</p>`)}`}${note && html`<p>${note}</p>`}</div>`}`;
 }
