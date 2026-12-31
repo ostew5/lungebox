@@ -376,7 +376,7 @@ async def main():
     await o.click('.btn >> text=set my own'); await o.wait_for_timeout(200); assert await o.is_visible('#goals') and await o.is_visible('#energy_kcal') and (await J(o,'settings'))['diet']==['vegetarian']; await shot(o,'f7',None,False)
     await o.context.close()
     # ---- a first day: nothing set up, no AI, and no dead ends
-    d=await page({},'train',key='false'); await d.evaluate("go({sheets:[]})"); await d.click('text=Create a plan'); await d.wait_for_timeout(50); await d.click('text=Make it with AI'); await top(d).locator('text=/A plan is written by an AI service/').first.wait_for()
+    d=await page({},'train',key='false'); await d.evaluate("saveSettings({burst:false});go({sheets:[]})"); await d.click('text=Create a plan'); await d.wait_for_timeout(50); await d.click('text=Make it with AI'); await top(d).locator('text=/A plan is written by an AI service/').first.wait_for()
     box=await d.locator('.foot .btn').bounding_box(); assert box['y']+box['height']<=760 and await d.is_visible('.why-not') and await d.is_disabled('.foot .btn'),box
     assert await top(d).locator('.pill.on >> text=New to it').count(); await shot(d,'fd1',None,False); await d.evaluate("go({sheets:[]})")
     await begin(d); await d.click('[aria-label="Workout menu"]'); await d.click('text=What should I do next?'); await top(d).locator('text=Add exercise').wait_for(); await top(d).locator('text=First time? Start here').click()
