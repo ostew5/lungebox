@@ -6,7 +6,7 @@
    b.setBody('female')                    'male' or 'female'
    b.setPalette('natural')                'app', 'natural', or an object with any of the keys in LungeBody.PALETTES
    b.setLevels({Chest: 1, Triceps: 0.4})  0 to 1 per group, anything left out is 0. An array of 15 in GROUPS order works too
-   b.setPulse(['Chest'], 0.6)             mixes those groups towards white by 0 to 1, separate from their level. Cheap to call every frame
+   b.setPulse(['Chest'], 0.6)             mixes those groups towards white by 0 to 1, separate from their level. {Chest: 1, Triceps: 0.4} gives each its share
    b.setPose(J, opts)                     J is what solvePose(spec, t) in core/moves.js returns. Give LungeBody.hands(spec) as opts so the hands
                                           hold the equipment. All opts are listed at solve() below
    b.setGear(gearShapes(spec, J))         draws that equipment in the same scene; null removes it. Call it after setPose with the same J. One draw call
@@ -296,8 +296,8 @@ void main(){
 const QUAD = 'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
 const JOIN = 'precision mediump float;varying vec2 u;uniform sampler2D a,b,c,d;void main(){gl_FragColor=vec4(texture2D(a,u).r,texture2D(b,u).r,texture2D(c,u).r,texture2D(d,u).r);}';
 // group ids to levels, softened over a 3x3 neighbourhood
-const LEVEL = `precision highp float;varying vec2 u;uniform sampler2D ids,val;vec2 g(float x,float y){float i=floor(texture2D(ids,u+vec2(x,y)/1024.).r*255./16.+.5);return texture2D(val,vec2((i+.5)/16.,.5)).ra;}
-void main(){vec2 s=g(0.,0.)*.25+(g(1.,0.)+g(-1.,0.)+g(0.,1.)+g(0.,-1.))*.125+(g(1.,1.)+g(-1.,1.)+g(1.,-1.)+g(-1.,-1.))*.0625;gl_FragColor=vec4(s,0.,1.);}`;
+const LEVEL = `precision highp float;varying vec2 u;uniform sampler2D ids,val;vec3 g(float x,float y){float i=floor(texture2D(ids,u+vec2(x,y)/1024.).r*255./16.+.5);vec2 t=texture2D(val,vec2((i+.5)/16.,.5)).ra;return vec3(t,step(.002,t.x));}
+void main(){vec3 s=g(0.,0.)*.25+(g(1.,0.)+g(-1.,0.)+g(0.,1.)+g(0.,-1.))*.125+(g(1.,1.)+g(-1.,1.)+g(1.,-1.)+g(-1.,-1.))*.0625;gl_FragColor=vec4(s,1.);}`;
 const PICK = 'precision highp float;varying vec2 vU;varying float vC;uniform float side,lap;uniform sampler2D ids,map;void main(){\n#ifdef SPLIT\nif(vC*side<-lap)discard;\n#endif\ngl_FragColor=vec4(texture2D(ids,vU).r,texture2D(map,vU).a,1.,1.);}';
 const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;void main(){g=box.xy+p*box.zw;gl_Position=VP*vec4(g.x,0.,g.y,1.);}';
 const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
@@ -460,7 +460,7 @@ async function create(canvas, opt = {}) {
      *  tools is GLSL to go before it. halo {size, colour, solid} is drawn round the outline: a glow, or a line of ink if solid. */
     setPalette(p) { const q = typeof p === 'string' ? PALETTES[p] : {...PALETTES.app, ...p}; st.pal = {}; for (const k in q) st.pal[k] = typeof q[k] === 'string' ? hex(q[k]) : q[k]; return api; },
     setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
-    setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
+    setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = !groups ? 0 : Array.isArray(groups) ? (groups.includes(g) ? 255 : 0) : Math.round(255 * clamp(groups[g] || 0, 0, 1)); if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
     setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
     /** 0 to 1: how much of the working muscles' swell shows. 0, the default, is the body at rest. The muscles are those given to setLevels. */
     setSwell(v) { st.swell = clamp(+v || 0, 0, 1); return api; },

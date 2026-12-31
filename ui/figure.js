@@ -91,13 +91,13 @@ function recentLifts() { const seen = new Set(), out = []; for (const w of track
    Press and hold to join the halves and turn the body. Let go and it splits again. */
 async function runFigure(cv, want, opts = {}) {
   const {bg = PAGE, tap, hold} = opts;
-  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
+  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: want().ranked ? rankPalette(LB, bg) : paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
   let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
   const sheets = window.document.getElementsByClassName('sheet');
   /** A sheet or menu lies over this figure. */
   const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
-  const s = {split: 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
-  let kind = bodyKind(), look = lookId(), lvl = '', waiting = '';
+  const s = {split: opts.split ? 1 : 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
+  let kind = bodyKind(), look = dressed(want()), lvl = '', waiting = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);
   let lifts = null;
   const begin = (name, secs, lift) => { s.act = {name, secs, t: 0, lift}; };
@@ -157,7 +157,7 @@ async function runFigure(cv, want, opts = {}) {
     const w = want(), busy = w.spec || s.act || s.held || (w.side ? s.turning : s.split < 1 || s.yaw);
     if (w.side !== s.side) { s.side = w.side; s.act = null; s.turning = true; touched = t; if (w.onAct && s.drawn) w.onAct(null); }
     // On another page of the home screen it keeps its last picture, unless what it shows has changed.
-    if (w.still && !s.turning && s.drawn && look === lookId() && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
+    if (w.still && !s.turning && s.drawn && look === dressed(w) && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
     if (!seen || document.hidden || covered(t)) { last = t; return; } // nothing is drawn where nobody can see it
     // 30 pictures a second is smooth for a lift, 60 only while a finger is turning it, and breathing needs no more than 20
     const every = s.held ? 14 : busy ? 30 : 48; if (t - last < every) return;
@@ -166,7 +166,7 @@ async function runFigure(cv, want, opts = {}) {
     if (busy) { slow = dt > (s.held ? 0.03 : 0.05) ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
     if (!w.spec && !s.greeted && !w.still) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
     step(w, dt);
-    if (look !== lookId()) { look = lookId(); b.setPalette(paletteFor(LB, look, bg)); shown = ''; }
+    if (look !== dressed(w)) { look = dressed(w); b.setPalette(w.ranked ? rankPalette(LB, bg) : paletteFor(LB, look, bg)); shown = ''; }
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
     b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
     if (key && key === shown) return; shown = key; paint(w, ratio); s.drawn = cv.clientWidth + cv.clientHeight / 1e4;
@@ -185,6 +185,8 @@ async function runFigure(cv, want, opts = {}) {
   id = requestAnimationFrame(frame);
   return {s, b, stop() { dead = true; cancelAnimationFrame(id); clearTimeout(timer); eye.disconnect(); b.destroy(); }};
 }
+/** What the figure is drawn in: your look, or the materials of ranks. */
+const dressed = w => (w.ranked ? 'ranks' : lookId());
 /** Hooks a canvas up to runFigure for as long as it's on screen. Returns [ref, the running figure or null, whether it can't be drawn here]. */
 function useFigure(props, opts) {
   const at = useRef(null), p = useRef(props), run = useRef(null), [broken, setBroken] = useState(false); p.current = props;
@@ -200,8 +202,8 @@ function Figure({spec, name, bg = CARD}) {
 }
 /** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available, and foot is told so.
  *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
-function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room}) {
-  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
+function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room, split, ranked}) {
+  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, ranked, onAct: setDoing}, {bg, split, tap: tap && (g => tap(g)), hold: null, swipes});
   if (broken) return html`<div class="guy">${fallback}${foot && foot(null, true)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }

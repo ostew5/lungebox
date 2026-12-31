@@ -24,11 +24,12 @@ async def main():
     await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',F); await g.goto(U+'?open=me'); await g.wait_for_selector('.guy canvas')
     r=await g.evaluate(TELL)
     for k,(helping,main_,both,err) in r.items(): print(k,helping,main_,both); assert min(helping,main_,both)>=14 and not err,(k,r[k])
-    off=await g.evaluate(KEY); assert len(off)>=12 and all(x<=14 for v in off.values() for x in v),off
+    off=await g.evaluate(KEY); assert len(off)==2*await g.evaluate("Object.keys(LOOKS).length") and all(x<=14 for v in off.values() for x in v),off
     for id in await g.evaluate("Object.keys(LOOKS)"):
       await g.evaluate("id=>{saveSettings({look:id});go({sheets:[]});openSheet('muscles')}",id); await g.wait_for_selector('.sheet .guy canvas'); await g.wait_for_timeout(1500)
-      for tab in('Sets','Last trained','Strength'):
+      for tab in('Sets','Last trained'):
         await g.click(f'.sheet .seg >> text="{tab}"'); await g.wait_for_timeout(120); assert await g.evaluate("id=>{const n=document.createElement('i');n.style.background=keyFill(id);return document.querySelector('.sheet .scale i').style.background===n.style.background}",id),(id,tab)
+      await g.click('.sheet .seg >> text="Rank"'); await g.wait_for_timeout(120); assert not await g.query_selector('.sheet .scale') # ranks are materials, so there's no scale to read
       await g.click('.sheet .seg >> text="Sets"'); await g.wait_for_timeout(700); await g.screenshot(path=f'test/key_{id}.png')
     await g.evaluate("openSheet('settings')"); await g.click('.sheet >> text="Your look"'); await g.wait_for_selector('.looks canvas'); await g.wait_for_timeout(2500); await g.screenshot(path='test/looks.png')
     await g.click('text=Pop art'); assert await g.evaluate("settings.look")=='pop' and await g.get_attribute('.looks .on','aria-pressed')=='true'
