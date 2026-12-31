@@ -23,16 +23,16 @@ const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d ===
 function MuscleView({first, start}) {
   const [view, setView] = useState(start || 'sets'), [on, setOn] = useState(first || null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), ranks = ranksNow().saved, ranked = GROUPS.filter(m => ranks[m]);
   useEffect(() => { if (view === 'rank') noteUse('ranks'); }, [view]);
-  const level = m => { const x = by[m]; return view === 'sets' ? setLevel(x) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : ranks[m] ? rankLevel(ranks[m].p) : null; };
-  const text = m => { const x = by[m]; return view === 'sets' ? `${setsText(x.sets)}${x.usual ? `, usually ${+x.usual.toFixed(1)}` : ''}` : view === 'last' ? agoText(x.days) : ranks[m] ? rankName(ranks[m].p) : 'No rank yet'; };
-  const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : ranks[m] ? ranks[m].p : -1; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
+  const level = m => { const x = by[m]; return view === 'sets' ? setLevel(x) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : ranks[m] ? rankLevel(ranks[m].p) : x.days === null ? NOT_CAST : null; }, flat = m => (level(m) === NOT_CAST && view === 'rank' ? null : level(m));
+  const text = m => { const x = by[m]; return view === 'sets' ? `${setsText(x.sets)}${x.usual ? `, usually ${+x.usual.toFixed(1)}` : ''}` : view === 'last' ? agoText(x.days) : ranks[m] ? rankName(ranks[m].p) : x.days === null ? agoText(null) : 'No rank yet'; };
+  const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : ranks[m] ? ranks[m].p : x.days === null ? -2 : -1; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
   const order = [...GROUPS].sort((a, b) => rank(b) - rank(a)), none = m => (view === 'rank' ? !ranks[m] : by[m].days === null), idle = order.filter(none), shown = all ? order : order.filter(m => !none(m)), mean = ranked.length ? ranked.reduce((t, m) => t + ranks[m].p, 0) / ranked.length : 0;
   return html`<${Seg} name="Show" items=${MUSCLE_VIEWS} on=${view} pick=${setView}/>
-    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${plural(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${view === 'rank' ? null : on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${level} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, flat) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${flat ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
-      <p class="hint">${view === 'sets' ? 'Sets in the last 7 days, not counting warm-ups. Helping muscles count as half. Around 10 or more a week is a good aim for growth.' : view === 'last' ? 'When each muscle last did a working set, as a main or helping muscle.' : html`Set by your best set for each muscle in the last 3 months, for your weight and sex. <button class="blue rkhow" onClick=${() => openSheet('ranks')}>How ranks work</button>`}</p></div>
+    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${plural(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${view === 'rank' ? null : on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${flat} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, plain) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${plain ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
+      <p class="hint">${view === 'sets' ? 'Sets in the last 7 days, not counting warm-ups. Helping muscles count as half. Around 10 or more a week is a good aim for growth.' : view === 'last' ? 'When each muscle last did a working set, as a main or helping muscle.' : html`Set by your best set for each muscle in the last 3 months, for your weight and sex. ${GROUPS.some(m => by[m].days === null && !ranks[m]) ? 'Muscles drawn in thin lines haven\'t been trained yet. ' : ''}<button class="blue rkhow" onClick=${() => openSheet('ranks')}>How ranks work</button>`}</p></div>
     ${on ? html`<div class="h2row"><h2>${on}</h2><button class="blue tb" onClick=${() => setOn(null)}>All muscles</button></div>
       ${MUSCLE_MEANS[on] && html`<p class="grey" style="margin-bottom:10px">${MUSCLE_MEANS[on]}</p>`}
-      <${RankCard} r=${ranks[on]}/>
+      <${RankCard} r=${ranks[on]} fresh=${x.days === null}/>
       <div class="card tight"><div class="f"><span class="l">Last 7 days</span><span>${setsText(x.sets)}</span></div><div class="f"><span class="l">Usual week<small>Average of the 4 weeks before</small></span><span>${setsText(x.usual)}</span></div><div class="f"><span class="l">Last trained</span><span>${agoText(x.days)}</span></div>${workouts >= 4 && x.up !== null && html`<div class="f"><span class="l">Strength<small>Since you first trained it</small></span><span class=${x.up > 0.005 ? 'good' : 'grey'}>${upText(x.up)}</span></div>`}</div>
       <h2>Exercises that use it</h2>${used.length ? html`<div class="card tight">${used.map(({e, v}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}</span><span class="grey">${share(v)}</span><${Icon} n="next" s=${18}/></button>`)}</div>` : html`<p class="grey">Nothing in My exercises trains this yet.</p>`}`
       : html`<div class="card tight" style="margin-top:10px">${shown.map(m => html`<button class="f lk" key=${m} onClick=${() => setOn(m)}><span class="l">${m}</span><span class="grey">${text(m)}</span><${Icon} n="next" s=${18}/></button>`)}${idle.length > 0 && html`<button class="f lk" aria-expanded=${all} onClick=${() => setAll(!all)}><span class="l blue">${all ? 'Hide' : 'Show'} ${idle.length} ${view === 'rank' ? 'with no rank' : 'not trained'} yet</span></button>`}</div>`}`;
@@ -42,13 +42,17 @@ const Muscles = ({s}) => html`<${Sheet} title="Muscles"><${MuscleView} first=${s
 /* ---------- ranks ---------- */
 /** A rank and its step as a level. The rank figure reads its material from this (RANK_CAST in looks.js). */
 const rankLevel = p => (stepAt(p) + 0.5) / 18;
+/** The level of a muscle that has never been trained: above every rank's, and drawn as an outline. No level at all is one that's trained but has no rank. */
+const NOT_CAST = 1;
+const BEFORE_RANKS = [['Not trained yet', 'Only an outline, until its first set.', NOT_CAST], ['No rank yet', 'Trained, but no set the ranks can read.', 0]];
 const liftSaid = l => setText(l.s, l.g.kind, false, false, eachHand(l.g.name));
 /** How the machine behind a rank feels, and what that set counts as. */
 const feelSaid = l => { const by = Math.round((Math.exp(l.feel) - 1) * 100), as = l.s.kg / Math.exp(l.feel); return Math.abs(by) < 3 ? 'Going by your other lifts, this machine feels about normal.' : `Going by your other lifts, this machine feels ${by > 0 ? 'light' : 'heavy'}, so ${kgText(l.s.kg)} on it counts as about ${kgText(Math.round(as))}.`; };
 const bare = l => l.g.name.replace(/ \(.*\)$/, ''), l0 = r => r.lift.ask || r.odd === r.lift;
 /** A muscle's rank: what set it, and what gets the next step. */
-function RankCard({r}) {
-  if (!r) return html`<div class="card rkcard"><p class="grey">No rank yet. One working set with a weight, or of a bodyweight move, gives it one.</p></div>`;
+/** r: the rank, if there is one. fresh: the muscle has never been trained. */
+function RankCard({r, fresh}) {
+  if (!r) return html`<div class="card rkcard"><p class="grey">${fresh ? 'Not trained yet' : 'No rank yet'}. One working set with a weight, or of a bodyweight move, gives it ${fresh ? 'its first rank' : 'one'}.</p></div>`;
   const o = r.odd, nx = l0(r) ? null : nextRank(r), part = r.p * 3 - stepAt(r.p), l = r.lift, name = bare(l), at = x => whereSet(x.w, x.g.name, x.ask || x.s), spot = o === l ? null : at(l), oddAt = o && at(o);
   return html`<div class="card rkcard"><div class="rkhead"><span><b>${rankName(r.p)}</b><small>${name}, ${liftSaid(l.ask ? {...l, s: l.ask} : l)}${r.helps ? '. It only helps in this lift' : ''}</small></span></div>
     ${l.ask && html`<p class="hint">Counted as ${liftSaid(l)} for now, as it may have been logged as both together.</p><button class="blue tb" onClick=${() => openSheet('logged', {ex: l.g.name})}>Say how it was logged</button>`}
@@ -58,7 +62,7 @@ function RankCard({r}) {
     ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && !l.ask && !isFree(l.g) && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}${spot && html`<button class="f lk rkset" onClick=${() => openSetAt(spot.id, spot.at)}><span class="l">See this set<small>${when(l.t)}. Fix or delete it if it's wrong</small></span><${Icon} n="next" s=${18}/></button>`}</div>`;
 }
 const upLine = ups => `${andList(ups.map(u => u.m))} ${ups.length > 1 ? 'are' : 'is'} now ${[...new Set(ups.map(u => rankName(u.to)))].join(' and ')}`;
-/** The six materials, on your own figure. One hidden canvas draws them all. */
+/** The six materials and the two looks before them, on your own figure. One hidden canvas draws them all. */
 function RankPics() {
   const refs = useRef([]);
   useEffect(() => {
@@ -66,11 +70,14 @@ function RankPics() {
     (async () => {
       const LB = await loadPerson(); b = await LB.create(c, {body: bodyKind(), palette: rankPalette(LB, CARD), both: false, preserve: true}); if (!b) return;
       b.setSize(1).setPose(LB.poses.flex(1, 1)); b.setTime(3.1); b.setCamera({az: 14, el: 4, fov: 20, target: [0, 1.42, 0], dist: 3.5});
-      for (let i = 0; i < 6 && !gone; i++) { b.setLevels(Object.fromEntries(GROUPS.map(g => [g, rankLevel(i + 0.9)]))).draw(); const el = refs.current[i]; if (el) el.getContext('2d').drawImage(c, 0, 0); await new Promise(requestAnimationFrame); }
+      const all = [...RANKS.map((n, i) => rankLevel(i + 0.9)), ...BEFORE_RANKS.map(x => x[2])];
+      for (let i = 0; i < all.length && !gone; i++) { b.setLevels(Object.fromEntries(GROUPS.map(g => [g, all[i]]))).draw(); const el = refs.current[i]; if (el) el.getContext('2d').drawImage(c, 0, 0); await new Promise(requestAnimationFrame); }
     })().catch(() => 0).then(() => { if (b) b.destroy(); });
     return () => { gone = true; };
   }, []);
-  return html`<div class="rkpics">${RANKS.map((n, i) => html`<div key=${n}><canvas width="330" height="360" ref=${el => { refs.current[i] = el; }} aria-hidden="true"/><b>${n}</b><small>${RANK_MEANS[i]}</small></div>`)}</div>`;
+  const pic = i => html`<canvas width="330" height="360" ref=${el => { refs.current[i] = el; }} aria-hidden="true"/>`;
+  return html`<div class="rkpics">${RANKS.map((n, i) => html`<div key=${n}>${pic(i)}<b>${n}</b><small>${RANK_MEANS[i]}</small></div>`)}</div>
+    <div class="rkpics two">${BEFORE_RANKS.map(([n, t], i) => html`<div key=${n}>${pic(RANKS.length + i)}<b>${n}</b><small>${t}</small></div>`)}</div>`;
 }
 function RanksHow() {
   return html`<${Sheet} title="How ranks work"><p class="lead" style="margin-top:4px">A rank compares your best recent set with published levels for someone of your weight and sex.</p>
@@ -187,7 +194,7 @@ async function runRise(cv, {m, from, to, levels}, landed) {
   id = requestAnimationFrame(frame); return () => { dead = true; cancelAnimationFrame(id); b.destroy(); };
 }
 /** The light behind the rank's name, from its material. The only place a rank has a colour of its own in words. */
-const RANK_GLOW = ['150,120,105', '225,125,60', '190,205,230', '255,190,70', '150,205,255', '120,215,255'];
+const RANK_GLOW = ['150,120,105', '200,95,60', '190,205,230', '255,200,70', '150,205,255', '120,215,255'];
 function RankUp({s: {ups}}) {
   const at = useRef(null), [n, setN] = useState(0), [land, setLand] = useState(false), u = ups[n], r = muscleRanks(tracked()), l = !u.all && r[u.m] && r[u.m].lift, rank = Math.floor(u.to);
   useEffect(() => {

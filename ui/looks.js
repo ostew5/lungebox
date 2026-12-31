@@ -49,24 +49,30 @@ vec3 h3(vec3 p){return fract(sin(vec3(dot(p,vec3(127.1,311.7,74.7)),dot(p,vec3(2
 vec4 cut3(vec3 x){vec3 i=floor(x),f=fract(x),b=vec3(0.);float d=9.,e=9.;for(int a=0;a<27;a++){float k=float(a);vec3 g=vec3(mod(k,3.),mod(floor(k/3.),3.),floor(k/9.))-1.;vec3 o=h3(i+g),r=g+o-f;float l=dot(r,r);if(l<d){e=d;d=l;b=o;}else if(l<e)e=l;}return vec4(b,sqrt(e)-sqrt(d));}
 /** A made-up studio to reflect: bright above, dark at the horizon, two lamps. */
 float room(vec3 r,float s){return .16+.62*smoothstep(-.2-s,.65+s,r.y)+1.1*smoothstep(.86-s*.5,.93,dot(r,normalize(vec3(-.55,.65,.55))))+.55*smoothstep(.84-s*.5,.94,dot(r,normalize(vec3(.85,.1,.5))))+.25*smoothstep(-.5,-.95,r.y);}`,
-  paint: `vec4 lc=texture2D(lev,vU);float cov=smoothstep(.35,.65,lc.b),code=clamp(lc.r/max(lc.b,.001),0.,.999)*6.,rank=floor(code),fine=fract(code);
+  paint: `vec4 lc=texture2D(lev,vU);float cov=smoothstep(.35,.65,lc.b),raw=lc.r/max(lc.b,.001),code=clamp(raw,0.,.999)*6.,rank=floor(code),fine=fract(code);
     float grain=ns(vR*230.),deep=smoothstep(.1,.5,shade);
     vec3 base=vec3(.115,.12,.135)*(.45+1.1*w+.55*occ*(n.y*.5+.5))*(.35+.75*shade)*(.92+.16*grain)+sp*.10+f*vec3(.15,.17,.21);q=base;
     if(cov>0.){vec3 mt=base;float ao=.22+.88*deep*(.45+.55*shade),go=fract(time*.11)*4.6-1.2,sweep=exp(-pow((vP.y+vP.x*.6-go)*9.,2.))*step(.001,time),gl=mix(.75,1.08,fine);
-      if(rank<.5){ // iron: rough from the mould, rust where it has sat
+      if(raw>.987){ // never trained (NOT_CAST): only drawn so far. Thin lines round an empty shape
+        float at=vR.y*40.+.35*sin(vR.x*9.),ln=abs(fract(at)-.5)*2.,ed=.10;ln=smoothstep(1.-ed-.12,1.-ed+.02,ln);mt=vec3(.018,.021,.028)+vec3(.40,.45,.54)*ln*(.45+.55*w)+vec3(.55,.62,.74)*pow(f,1.6)*.75;ao=1.;gl=1.;sweep=0.;}
+      else if(rank<.5){ // iron: rough from the mould, rust where it has sat
         float r=fb(vR*46.),ru=smoothstep(.50,.66,fb(vR*13.+4.));vec3 c=mix(vec3(.20,.20,.215),vec3(.36,.17,.085),ru*(.85-.5*fine));mt=c*(.40+1.55*w+.35*occ)*(.62+.75*r)+vec3(.55)*pow(nh,14.)*(1.-ru)*(.16+.2*fine)+f*.10;}
-      else if(rank<1.5){ // bronze: warm and worn, green left in the creases
-        float e=room(rf,.35);vec3 c=mix(vec3(.20,.10,.05),vec3(.70,.40,.21),smoothstep(.1,1.2,e));float pt=(1.-smoothstep(.22,.55,shade*.8+.30*fb(vR*30.)-.12))*(1.-.45*fine);mt=mix(c*(.35+.85*e),vec3(.13,.36,.30)*(.5+w),pt*.75)+vec3(1.,.72,.42)*pow(max(e-.95,0.),1.4)*.55;}
+      else if(rank<1.5){ // bronze: a red brown, dark and satin, so it can't be taken for gold
+        float e=room(rf,.4);mt=mix(vec3(.20,.085,.06),vec3(.60,.28,.18),smoothstep(.1,1.2,e))*(.42+.8*e)+vec3(1.,.64,.50)*pow(max(e-.95,0.),1.4)*.5;}
       else if(rank<2.5){ // silver: satin, brushed along the body
         float br=ns(vR*vec3(420.,26.,420.))-.5,e=room(normalize(rf+vec3(0.,br*.22,0.)),.28);mt=mix(vec3(.23,.25,.29),vec3(.86,.89,.94),smoothstep(.08,1.15,e))*(.45+.62*e)+br*.05;}
-      else if(rank<3.5){ // gold
-        float e=room(rf,.08);mt=mix(vec3(.42,.20,.03),vec3(1.,.74,.24),smoothstep(.05,.95,e))*(.36+.88*e)+vec3(1.,.88,.55)*pow(max(e-.92,0.),1.4)*.75+vec3(.10,.05,.0);}
+      else if(rank<3.5){ // gold: bright and yellow
+        float e=room(rf,.08);mt=mix(vec3(.46,.25,.02),vec3(1.,.79,.24),smoothstep(.05,.95,e))*(.36+.88*e)+vec3(1.,.88,.55)*pow(max(e-.92,0.),1.4)*.75+vec3(.10,.05,.0);}
       else if(rank<4.5){ // platinum: a black and white mirror, colder than silver
         float e=room(rf,.0),z=smoothstep(-.10,-.02,rf.y)*(1.-smoothstep(.0,.42,rf.y));e=mix(e,.05,z*.9);mt=mix(vec3(.035,.045,.07),vec3(.90,.97,1.),smoothstep(.12,.95,e))*(.5+.65*e)+vec3(.75,.90,1.)*pow(max(e-.85,0.),1.2)*.8+f*vec3(.35,.5,.65);}
       else{ // diamond: cut faces that each catch the light, and split it
         vec4 k=cut3(vR*30.);vec3 nf=normalize(n0*.72+(k.xyz-.5)*1.25),r2=reflect(-v,nf);float e=room(r2,.05),tw=pow(max(dot(nf,normalize(L+v+vec3(.25*sin(time*.9),.0,.0))),0.),22.),fa=dot(nf,v);
         vec3 fire=.5+.5*cos(6.2832*(fa*2.2+k.x*.6+time*.05+vec3(0.,.33,.67)));mt=mix(vec3(.10,.24,.38),vec3(.80,.94,1.),smoothstep(.15,1.1,e))*(.45+.6*e)+fire*vec3(.42,.40,.52)*(.18+.5*pow(1.-fa*fa,2.))+vec3(1.)*tw*1.5+(1.-smoothstep(.0,.06,k.w))*vec3(.32,.42,.5)+f*vec3(.35,.6,.85);ao=.45+.6*deep;}
-      mt=mt*ao*gl+mt*sweep*(rank<.5?.25:.75);q=mix(base,mt,cov);
+      mt=mt*ao*gl+mt*sweep*(rank<.5?.25:.75);
+      // where two materials meet, the level passes through every one in between: a dark seam hides that
+      vec2 px=vec2(1.2/512.,0.);vec4 s1=texture2D(lev,vU+px),s2=texture2D(lev,vU-px),s3=texture2D(lev,vU+px.yx),s4=texture2D(lev,vU-px.yx);
+      vec4 sr=vec4(s1.r,s2.r,s3.r,s4.r)/max(vec4(s1.b,s2.b,s3.b,s4.b),.001);sr=mix(vec4(raw),sr,step(.35,vec4(s1.b,s2.b,s3.b,s4.b)));sr=abs(sr-raw);
+      mt=mix(mt,vec3(.02,.022,.028),smoothstep(.015,.05,max(max(sr.x,sr.y),max(sr.z,sr.w))));q=mix(base,mt,cov);
       float ho=pulse*lc.g/max(lc.b,.001);vec3 fc=mix(vec3(.55,.03,.0),vec3(1.,.30,.02),smoothstep(.05,.4,ho));fc=mix(fc,vec3(1.,.75,.25),smoothstep(.35,.7,ho));fc=mix(fc,vec3(1.,.98,.92),smoothstep(.65,.95,ho));
       q=mix(q,fc*(.55+.6*body)+f*vec3(.6,.2,.05)*ho,cov*smoothstep(.0,.35,ho));}
     lp.g=0.;`};
