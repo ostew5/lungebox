@@ -21,7 +21,7 @@ function tidySaved() {
   gear = write('gear', gear, {...gear, gyms: list(gear.gyms).filter(isObj), list: names(gear.list), pending: list(gear.pending).filter(isObj)});
 }
 tidySaved();
-const saveGear = c => { gear = {...gear, ...c}; Native.write('gear', JSON.stringify(gear)); redraw(); };
+const saveGear = (c, asIs) => { gear = {...gear, ...c, ...(asIs ? {} : {...(c.list ? {list: markAll(gear.list, c.list)} : {}), ...(c.gyms ? {gyms: markAll(gear.gyms, c.gyms)} : {})})}; Native.write('gear', JSON.stringify(gear)); redraw(); };
 const gearOf = name => gear.list.find(g => g.name === name) || null;
 const gymName = id => (gear.gyms.find(g => g.id === id) || {}).name || '';
 /** Workouts the tracker and the model learn from: logged here since the equipment list began, and imports you chose to learn from. */
@@ -42,18 +42,22 @@ function addGear(d) {
   if (gym && !(training1() && active.gymPicked)) pickGym(gym);
   return name;
 }
+/** Carries an exercise's new name through your workouts, routines and what has been learned about it. */
+function renameEverywhere(was, name, asIs) {
+  const swap = l => l.map(b => (b.ex === was ? {...b, ex: name} : b));
+  if (active) saveActive({...active, blocks: swap(active.blocks)});
+  if (routines.list.some(r => r.blocks.some(b => b.ex === was))) saveRoutines(routines.list.map(r => ({...r, blocks: swap(r.blocks)})), asIs);
+  if (tracked().some(w => blocksOf(w).some(b => b.ex === was))) { const mine = new Set(tracked()); saveTraining(training.list.map(w => (mine.has(w) && blocksOf(w).some(b => b.ex === was) ? {...w, blocks: swap(blocksOf(w)), ...(w.records ? {records: w.records.map(r => (r.ex === was ? {...r, ex: name} : r))} : {})} : w)), asIs); }
+  const {[was]: s, ...rest} = learned.shares || {};
+  saveLearned({...learned, shares: s ? {...rest, [name]: s} : rest});
+}
 /** Changes an item. A new name is carried through your workouts and routines, so its history stays together. */
 function editGear(id, c) {
   const old = gear.list.find(g => g.id === id);
   if (!old) return;
   if (c.name && c.name !== old.name) {
     c = {...c, name: uniqueName(c.name, gear.list.filter(g => g.id !== id).map(g => g.name))};
-    const swap = l => l.map(b => (b.ex === old.name ? {...b, ex: c.name} : b));
-    if (active) saveActive({...active, blocks: swap(active.blocks)});
-    if (routines.list.some(r => r.blocks.some(b => b.ex === old.name))) saveRoutines(routines.list.map(r => ({...r, blocks: swap(r.blocks)})));
-    if (tracked().some(w => blocksOf(w).some(b => b.ex === old.name))) { const mine = new Set(tracked()); saveTraining(training.list.map(w => (mine.has(w) ? {...w, blocks: swap(blocksOf(w)), ...(w.records ? {records: w.records.map(r => (r.ex === old.name ? {...r, ex: c.name} : r))} : {})} : w))); }
-    const {[old.name]: s, ...rest} = learned.shares || {};
-    saveLearned({...learned, shares: s ? {...rest, [c.name]: s} : rest});
+    renameEverywhere(old.name, c.name);
   }
   if (c.start) { const {[c.name || old.name]: gone, ...rest} = learned.shares || {}; saveLearned({...learned, shares: rest}); }
   saveGear({list: gear.list.map(g => (g.id === id ? {...g, ...c} : g))});
@@ -637,7 +641,7 @@ function newShares() {
   });
   if (!moved.length) return;
   saveLearned({...learned, shares: Object.fromEntries(Object.entries(learned.shares || {}).filter(([n]) => !moved.includes(n)))});
-  saveGear({list});
+  saveGear({list}, true);
   relearn();
 }
 newShares();
