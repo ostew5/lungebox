@@ -106,6 +106,8 @@ sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity', True); until(
 # and the backup brings it all back, photo included
 if find('I understand', 2400): tap('I understand', low=2400)
 tap('I have a backup', low=2400); until(lambda: 'documentsui' in sh('dumpsys activity activities | grep -E "ResumedActivity"'), "the phone's open screen"); time.sleep(3); shot('12-open')
-tap('Lungebox backup', low=2500); there = f'{HOME}/files/photos/{PIC}.jpg'; until(lambda: PIC in sh(f'ls {HOME}/files/photos'), 'the photo coming back'); time.sleep(3); shot('13-back'); alive('brings a backup in')
+def named_file():  # the name under the picture: the button to preview it says the name too
+    sh('uiautomator dump /sdcard/u.xml'); m = re.search(r'text="Lungebox backup[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/u.xml')); return m and [int(v) for v in m.groups()]
+a, b, c, d = until(named_file, 'the backup in the list'); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); there = f'{HOME}/files/photos/{PIC}.jpg'; until(lambda: PIC in sh(f'ls {HOME}/files/photos'), 'the photo coming back'); time.sleep(3); shot('13-back'); alive('brings a backup in')
 adb('pull', there, str(out / 'back.jpg')); assert (out / 'back.jpg').read_bytes() == pic; assert 'Weet-Bix' in sh(f'cat {DATA}/{day}.json') and '178' in sh(f'cat {DATA}/profile.json')
 print('phone ok')
