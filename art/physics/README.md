@@ -174,3 +174,14 @@ Bodies: `size.py` gives a set other bone lengths and widths, by name or from the
 textbook lengths, six with odd ones such as a long thigh and short trunk) come out with no folded pieces after `size.py`; after `build.py` Jane's tibialis anterior still has one crushed to 12%.
 Our skeleton's thigh (37 cm) is short for its shin (48 cm). On John and Jane the elbow bent to 90 with the arm raised to 60 settles, but the medial triceps is crushed to 4% in its worst spot.
 On John the outer thigh still stands out 2 to 3 cm past his skin. Trunk muscles are not fitted.
+
+### Runs to learn from: `trial.py`
+
+`python trial.py set.npz folder 16 arm` makes 16 runs, each with its own made-up person (height 1.50 to 2.00 m, every bone length, chest, frame
+and muscle thickness on its own), its own place to move to and its own tensions, spread evenly by a Latin hypercube. Half the muscle teams rest in
+any run. A person whose muscles would fold is brought nearer to our own body, and the job says by how much (`nearer`). `SWEEP` holds tensions all
+through a movement, and `THEN` tries others where it ends. Checked on the processor with six muscles from one made-up person: elbow to 30 degrees
+with the biceps at 0.8, then two other tensions, all settled (largest leftover 1.5%). The whole shoulder has not been run this way yet.
+
+Reading a second person in the same process used to keep the first one's shoulder joints, which folded muscles that were fine; `marks()` now
+puts ours back.

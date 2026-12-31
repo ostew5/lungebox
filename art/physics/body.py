@@ -80,9 +80,12 @@ def muscle(z,i,grp,near=None,fine=False):
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])
 def turn_axis():   # the elbow's hinge, signed so that bending brings the forearm forward
     k=np.cross(HAX,[0,0,1.]);k/=np.linalg.norm(k);C=cross(k);r=np.eye(3)+np.sin(.5)*C+(1-np.cos(.5))*C@C;return -C if (r@np.array([0,-.2,0]))[2]<0 else C
+OURS={k:getattr(shoulder,k).copy() for k in ('GH','AC','SC')}
 def marks(z):
     """The elbow's middle for this set, after telling the shoulder where its joints are: they move with the size of the bones (size.py)."""
-    if 'marks_ELB' not in z: return ELB
+    if 'marks_ELB' not in z:   # back to our own shoulder, in case another person was read before
+        for k,v in OURS.items(): setattr(shoulder,k,v.copy())
+        return ELB
     for k in ('GH','AC','SC'): setattr(shoulder,k,np.array(z[f'marks_{k}'],float))
     return np.array(z['marks_ELB'],float)
 def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
@@ -204,16 +207,31 @@ if __name__=='__main__':
     def write(p,**k): np.savez_compressed(p+'.part.npz',**k);os.replace(p+'.part.npz',p)   # never leaves half a file behind
     each_=os.environ.get('EACH');eff=[0.]   # a folder that keeps every stage, not just the last
     def save():
-        if each_: write(os.path.join(each_,f"up{a.E.max().item():.1f}_"+'_'.join(f'{v:.1f}' for v in a.th[0].tolist())+f'_e{eff[0]:g}.npz'),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],effort=eff[0],left=now_[0],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)})
+        if each_: write(os.path.join(each_,f"up{a.E.max().item():.1f}_"+'_'.join(f'{v:.1f}' for v in a.th[0].tolist())+f'_e{eff[0]}.npz'),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],effort=str(eff[0]),efforts=(lev[0]).cpu().numpy(),left=now_[0],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)})
         write(out,poses=np.array(P),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
     now_=[-1.]
+    def levels(v):   # 'part of a name:0 to 1' for each muscle that works, joined by |; the rest stay slack
+        e=torch.full((len(P),a.nm),.03,dtype=D,device=a.dev)
+        for q in filter(None,(v or '').split('|')): k,w=q.split(':');e[:,a.t([k in n for n in a.names],torch.bool)]=max(float(w),.03)
+        return e
+    sweep=levels(os.environ.get('SWEEP')) if os.environ.get('SWEEP') else None   # tension held all through the movement
     def squash():   # the most crushed piece of each muscle, as a share of its own volume
         J=torch.linalg.det(torch.einsum('Zeia,eib->Zeab',a.x[:,a.T],a.g)).amin(0);w=torch.full((a.nm,),9.,dtype=D,device=a.dev).scatter_reduce_(0,a.el,J,'amin');k=w.argsort()[:3].tolist();return 'most squashed',[(a.names[i],round(w[i].item(),2)) for i in k]
     def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);f=q(~a.fixed);r=f/q(a.fixed).clamp(min=5);w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
     if os.environ.get('FROM'):   # carry on from the relaxed first pose of an earlier result
         r=np.load(os.environ['FROM']);n=[str(q) for q in r['names']];a.x=a.t(np.concatenate([r[f'x{n.index(q)}'][:1] for q in a.names],1),D).expand(len(P),-1,-1).clone();a.E=a.t(np.full(len(P),r['now'][0][0]));a.th=a.t(np.tile(np.r_[r['now'][0][1:],np.zeros(1+NJ-len(r['now'][0]))],(len(P),1)));a.f=a.frames(a.E,a.th)
+    lev=[levels('')[0]]
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
-    while bool(((a.th-to).abs().amax(1)+(a.E-up).abs()>1e-6).any()): n=a.move(up,to);say(', '.join(f'{k} {v:.1f}' for k,v in zip(('elbow',)+JOINTS,a.th[0].tolist()) if v) or 'arm only','raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
+    if sweep is not None:
+        for q in (.3,.6,1.): lev[0]=(sweep*q).clamp(min=.03)[0];G,r,it=a.settle((sweep*q).clamp(min=.03),tol=2e-3,maxit=100)
+        eff[0]='s';say('tensed',it,'worst',each(G),*squash());save()
+    while bool(((a.th-to).abs().amax(1)+(a.E-up).abs()>1e-6).any()): n=a.move(up,to,eff=sweep);say(', '.join(f'{k} {v:.1f}' for k,v in zip(('elbow',)+JOINTS,a.th[0].tolist()) if v) or 'arm only','raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
+    if sweep is not None:   # then other tensions where the movement ends
+        for c,v in enumerate(filter(None,os.environ.get('THEN','').split(';'))):
+            e=levels(v)
+            for q in (.5,1.): G,r,it=a.settle((lev[0]+q*(e-lev[0])).clamp(min=.03),tol=2e-3,maxit=100)
+            lev[0]=e[0];eff[0]=f't{c}';now_[0]=r.amax().item();say('then',c,'steps',it,'left',round(now_[0],4),'worst',each(G),*squash());save()
+        say('done');sys.exit()
     a.patience=25   # a hard pull can get worse for a dozen steps before it settles
     for q in (0,.1,.3,.6,1):
         if q and not want.any(): break

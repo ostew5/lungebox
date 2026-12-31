@@ -61,4 +61,19 @@ def main(src,bodies,who,out,fat=None):
     ch=sorted(((round(float(q),2),str(z['names'][i])) for i,q in enumerate(new)));print('volume against before, least',ch[:5],'most',ch[-6:]);print('badly bent pieces',bad);np.savez_compressed(out,**o)
     for s,(a,b,lo,hi) in SEG.items():
         U,V=ours[s];front=fz if s!='fore' else np.cross(V-U,[1.,0,0]);mine=[i for i in range(N) if holds[i]&own[s] and holds[i]<=on[s] and not trunk(s,i)];R=patch(shell(np.concatenate([o[f'X{i}'].astype(float) for i in mine]+[bv[q] for q in range(len(BN)) if G[q] in own[s]]),U,V,front,.13),lo,hi);print(s,'muscle now',girth(R)[k].round(1).tolist())
+def bulk(z,much):
+    """A made-up person's muscles: much = how many times as thick, by part (uarm, fore, thigh, shin, trunk). Changes the set in place and returns the pieces it bent badly."""
+    BN=[str(b) for b in z['bones']];G=np.array([group(b) for b in BN]);bv=[z[f'bv{i}'].astype(float) for i in range(len(BN))];B=Body.__new__(Body);B.joints(z,G);j=B.J;E=marks(z);import shoulder;N=len(z['names']);fz=np.array([0,0,1.]);lo,hi=j['back'][5],j['nape'][0]
+    line=dict(uarm=(shoulder.GH,E),fore=(E,j['wrist']),thigh=(j['hip'],j['knee']),shin=(j['knee'],j['ankle']),trunk=(np.r_[0,lo[1:]],np.r_[0,hi[1:]]));own=dict(uarm={0},fore={1},thigh={5},shin={6},trunk={4});bad=[]
+    holds=[set(G[z[f'on{i}'][(z[f'end{i}']>0)&(z[f'on{i}']>=0)]].tolist()) for i in range(N)];chest=[bool(4 in h or 2 in h and not h&{1} and not 'deltoid' in str(z['names'][i])) and not h&{5,6,7} for i,h in enumerate(holds)]
+    for i in range(N):
+        X=z[f'X{i}'].astype(float);move=np.zeros_like(X)
+        for s,k in much.items():
+            if chest[i]!=(s=='trunk') or s!='trunk' and not holds[i]&own[s]: continue
+            U,V=line[s];front=fz if s!='fore' else np.cross(V-U,[1.,0,0]);far=.2 if s=='trunk' else .13;bone=patch(shell(np.concatenate([bv[q] for q in range(len(BN)) if G[q] in own[s]]),U,V,front,.2 if s=='trunk' else .08,False),0,1)
+            t,w,r,(ax,e1,e2)=polar(X,U,V,front);u,y=np.clip(t,0,1)*(NT-1),w/2/np.pi*NA;a,b=np.minimum(u.astype(int),NT-2),y.astype(int);p,q=u-a,y-b;rb=(bone[a,b%NA]*(1-q)+bone[a,(b+1)%NA]*q)*(1-p)+(bone[a+1,b%NA]*(1-q)+bone[a+1,(b+1)%NA]*q)*p
+            f=np.clip((t+.25)/.35,0,1)*np.clip((1.15-t)/.3,0,1);f=f*f*(3-2*f)*np.clip((far+.04-r)/.04,0,1);move+=(np.maximum(r-rb,0)*(k-1)*f)[:,None]*(np.cos(w)[:,None]*e1+np.sin(w)[:,None]*e2)
+        Y=X+move;T=z[f'T{i}'];E1,E2=(np.stack([x[T[:,c]]-x[T[:,0]] for c in (1,2,3)],2) for x in (X,Y));F=E2@np.linalg.inv(E1);D=np.linalg.det(F);a=np.einsum('eab,eb->ea',F,z[f'fib{i}']);z[f'fib{i}']=(a/np.linalg.norm(a,axis=1,keepdims=True)).astype(np.float32);z[f'X{i}']=Y.astype(np.float32)
+        if D.min()<.25: bad.append((str(z['names'][i]),round(float(D.min()),2)))
+    return bad
 if __name__=='__main__': main(*sys.argv[1:6])

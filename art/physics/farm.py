@@ -17,7 +17,7 @@ def work(card,j,res,end,procs):
     """One pose. A second try carries on from the last saved step; a pose that stalls or fails twice is marked and left."""
     f=os.path.join(res,j['name']);os.makedirs(f+'/steps',exist_ok=True);last=f+'/last.npz';log=f+'/log.txt'
     for go in range(2):
-        e={**os.environ,'ONLY':j.get('only','r|a|e|i|o'),'WORK':j.get('work','nothing'),'BEND':j.get('bend','0,0,0,0,0,0'),'OUT':last,'EACH':f+'/steps','PYTHONUNBUFFERED':'1','CUDA_VISIBLE_DEVICES':'' if card.startswith('cpu') else card}
+        e={**os.environ,'ONLY':j.get('only','r|a|e|i|o'),'WORK':j.get('work','nothing'),'BEND':j.get('bend','0,0,0,0,0,0'),'OUT':last,'EACH':f+'/steps',**{k.upper():j[k] for k in ('sweep','then') if k in j},'PYTHONUNBUFFERED':'1','CUDA_VISIBLE_DEVICES':'' if card.startswith('cpu') else card}
         e.pop('FROM',None)
         if os.path.exists(last): shutil.copy(last,f+'/start.npz');e['FROM']=f+'/start.npz'
         arg=[sys.executable,'-u',os.path.join(HERE,'body.py'),os.path.join(HERE,j['set']),str(j.get('elbow',0)),str(j.get('effort',0))]+([str(j['raise'])] if 'raise' in j else [])

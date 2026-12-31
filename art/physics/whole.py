@@ -145,8 +145,8 @@ class Whole(Batch):
         """eff: position by muscle. Over-stretched fibres pull less."""
         l=torch.einsum('Zeia,eib,eb->Zea',x[:,s.T],s.g,s.a).norm(dim=2)*s.w;l=torch.zeros(s.B,s.nm,dtype=D,device=s.dev).index_add_(1,s.el,l);return (eff*torch.exp(-((l*s.S0m-1).clamp(min=0)/.45)**2))[:,s.el]
     def settle(s,eff,**k): x=s.seat(s.x,s.f);s.wrap();s.x,G,r,it=s.newton(x,s.effort(x,eff),**{"cgtol":s.cgtol,**k});return G,r,it
-    def move(s,E,th,tol=2e-3,step=7.5,**k):
-        go=lambda a,b:a+(b-a).clamp(-step,step);E0,T0=s.E,s.th;E1,T1=go(E0,E),go(T0,th);at=torch.zeros(s.B,dtype=D,device=s.dev);rest=torch.full((s.B,s.nm),.03,dtype=D,device=s.dev);its=0
+    def move(s,E,th,tol=2e-3,step=7.5,eff=None,**k):
+        go=lambda a,b:a+(b-a).clamp(-step,step);E0,T0=s.E,s.th;E1,T1=go(E0,E),go(T0,th);at=torch.zeros(s.B,dtype=D,device=s.dev);rest=torch.full((s.B,s.nm),.03,dtype=D,device=s.dev) if eff is None else eff;its=0
         while bool((at<1-1e-6).any()):
             st=1-at;s.find(s.x);was=(s.gaps(s.x)[0]-s.roff).amin(1).clamp(max=0)
             while True:

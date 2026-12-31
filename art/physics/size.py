@@ -6,17 +6,18 @@ import sys,json,numpy as np,scipy.sparse as sp
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 import shoulder
-from body import Body,ELB,group,grads
+from body import Body,ELB,group,grads,marks
 OUR=1.751   # the skeleton's own height, sole to crown
 def bones(z):
+    marks(z)
     BN=[str(b) for b in z['bones']];G=np.array([group(b) for b in BN]);s=Body.__new__(Body);s.joints(z,G);return BN,G,s.J
 def plain(z):
     J=bones(z)[2];d=lambda a,b:float(np.linalg.norm(a-b));return dict(uarm=d(shoulder.GH,ELB),fore=d(ELB,J['wrist']),thigh=d(J['hip'],J['knee']),shin=d(J['knee'],J['ankle']),trunk=float(shoulder.GH[1]-J['hip'][1]),shoulder=float(shoulder.GH[0]),hip=float(J['hip'][0]))
 def person(bodies,who):
-    """Joint distances of one of the app's figures. John is drawn with his shoulders 22 cm from the middle; past 20.5 the serratus, held to ribs and shoulder blade, folds."""
+    """Joint distances of one of the app's figures. John is drawn with his hip joints 11 cm from the middle, which put the hip bones outside his skin, and his shoulders 22 cm; past 20.5 the serratus, held to ribs and shoulder blade, folds."""
     D=json.load(open(bodies));J=dict(zip(D['bones'],np.array(D['bodies'][who]['J']).reshape(-1,3)));P=np.array(D['bodies'][who]['P']).reshape(-1,3);d=lambda a,b:float(np.linalg.norm(J[a]-J[b]))
     w=dict(uarm=d('uarmL','foreL'),fore=d('foreL','handL'),thigh=d('thighL','shinL'),shin=d('shinL','footL'),trunk=float(J['uarmL'][1]-J['thighL'][1]),shoulder=float(J['uarmL'][0]),hip=float(J['thighL'][0]),height=float(np.ptp(P[:,1]))-.012)
-    return {**w,**(dict(ribs=1.15,depth=.9,shoulder=.205) if who=='male' else dict(ribs=.85,depth=.8,frame=.88))}
+    return {**w,**(dict(ribs=1.15,depth=.9,shoulder=.205,hip=.098) if who=='male' else dict(ribs=.85,depth=.8,frame=.88))}
 def size(z,w):
     z={k:z[k] for k in z.files} if hasattr(z,'files') else dict(z);BN,G,J=bones(z);o=plain(z);w=dict(w);h=w.get('height',OUR)/OUR;L={k:w.get(k,o[k]*h)/o[k] for k in o};fr=w.get('frame',1.)*h;rib=w.get('ribs',h);dep=w.get('depth',h);hand,foot,head=(w.get(k,1.)*h for k in ('hand','foot','head'))
     y0,yh=J['hip'][1],shoulder.GH[1];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1))
