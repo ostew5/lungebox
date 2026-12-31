@@ -1,10 +1,10 @@
 # One codebase, two apps. Pull requests are tested. Only a version tag such as v2.30.0 publishes: the website, and the Android app as a release.
-# Pushes to main, and dev- and beta- tags, run nothing here. Running this by hand on a branch only runs the tests.
-# The website needs: Settings > Pages > Source: GitHub Actions, and Settings > Environments > github-pages must let tags named v* deploy
+# Pushes to main, and tags such as v2.30.0-dev.1 and v2.30.0-beta.1, run nothing here. Running this by hand on a branch only runs the tests.
+# The website needs: Settings > Pages > Source: GitHub Actions, and Settings > Environments > github-pages must let tags named v*.*.* deploy
 # The Android app needs a secret called ANDROID_KEYSTORE: the signing key as base64. Without it, that part is skipped.
 name: Publish
 on:
-  push: {tags: ['v[0-9]*']}
+  push: {tags: ['v[0-9]+.[0-9]+.[0-9]+']}
   pull_request:
   workflow_dispatch:
 permissions: {contents: read}
@@ -12,7 +12,7 @@ concurrency: {group: 'publish-${{ github.ref }}', cancel-in-progress: false}
 jobs:
   # A version tag has to match version.json and be on main, or nothing is published.
   tag:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

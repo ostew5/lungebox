@@ -104,10 +104,10 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 
 `main` holds everything that's finished and tested. Each piece of work gets its own short-lived branch from `main`, and is merged back and deleted when it passes `test/run.sh`. A pull request also runs the tests on GitHub. Half-finished features stay on their branch.
 
-Tags say which commit a build came from, and they have to be on `main`, except `dev-`:
+Tags say which commit a build came from. They count up towards the next release:
 
-- `dev-2.29.0-31-Dec-1306`: a rough build, from any branch.
-- `beta-2.29.0-31-Dec-1306`: a build steady enough to train with. The version, date and time match the ones in the file's name.
-- `v2.30.0`: a release. This is the only kind that publishes anything.
+- `v2.30.0-dev.1`: a rough build, from any branch.
+- `v2.30.0-beta.1`: a build steady enough to train with, from `main`.
+- `v2.30.0`: the release, from `main`. This is the only kind that publishes anything.
 
-Dev and beta builds are made on your own machine, not on GitHub.
+Dev and beta builds are made on your own machine, not on GitHub, and their files are named after the tag.
