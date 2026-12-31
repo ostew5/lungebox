@@ -20,7 +20,9 @@ def main(src,folder,n,part='arm',seed=0):
             p={k:me+(a+(b-a)*v-me)*shrink for (k,(a,b)),v in zip(WHO.items(),u) for me in (1.751 if k=='height' else 1.,)};h=p['height']/1.751;w={k:o[k]*h*p[k] for k in o};w.update(height=p['height'],ribs=h*p['ribs'],depth=h*p['depth'],frame=p['frame']);s,bad=size(small,w);m=p['muscle'];l=m*p['limbs'];bad+=bulk(s,dict(uarm=l,fore=l,thigh=l,shin=l,trunk=m))
             if not bad: break
         # after the first batch, more poses near the ends of what a joint can do: the model was worst there
-        c=len(WHO);e=u[c:c+len(go)];e=.5+.5*np.sign(e-.5)*abs(2*e-1)**.6 if int(seed) else e;q={k:round(float(a+(b-a)*v),1) for (k,(a,b)),v in zip(go.items(),e)};c+=len(go);T=[levels(u[c+i*len(team):c+(i+1)*len(team)])(team) for i in range(3)];name=f'{part}{int(seed)*1000+r:04d}';np.savez_compressed(f'{folder}/sets/{name}.npz',**s)
+        c=len(WHO);e=u[c:c+len(go)];e=.5+.5*np.sign(e-.5)*abs(2*e-1)**.6 if int(seed) else e;q={k:round(float(a+(b-a)*v),1) for (k,(a,b)),v in zip(go.items(),e)};c+=len(go);
+        if part=='leg': q['hip']=min(q['hip'],round(75+.45*q['knee'],1))   # with a straight knee the hamstrings stop the hip well short
+        T=[levels(u[c+i*len(team):c+(i+1)*len(team)])(team) for i in range(3)];name=f'{part}{int(seed)*1000+r:04d}';np.savez_compressed(f'{folder}/sets/{name}.npz',**s)
         bend=','.join(str(q.get(k,0.)) for k in JOINTS);jobs.append(dict(name=name,set=f'sets/{name}.npz',only=only,elbow=q.get('elbow',0.),bend=bend,sweep=T[0],then=T[1]+';'+T[2],body={k:round(float(v),4) for k,v in w.items()},muscle=round(m,2),limbs=round(l,2),pose=q,nearer=shrink,**({'raise':q['lift']} if 'lift' in q else {})));print(name,q,{k:round(float(v),2) for k,v in w.items()},'muscle',round(m,2),round(l,2),'bent badly:',bad,'nearer' if shrink<1 else '',flush=True)
     json.dump(jobs,open(folder+'/jobs.json','w'),indent=1)
 if __name__=='__main__': main(*sys.argv[1:])
