@@ -7,6 +7,7 @@ src = (R / 'connectors/android/src/app/servings/WorkoutService.java').read_text(
 w('app.servings.WorkoutService', src.split('package app.servings;', 1)[1]); (T / 'src/app/servings/WorkoutService.java').write_text(src)
 w('app.servings.R', 'public class R { static class drawable { static int ic_train = 1; } static class raw { static int latch = 2; } }')
 w('app.servings.MainActivity', 'public class MainActivity extends android.content.Context { static MainActivity current; static volatile boolean inFront; int told; void logged() { told++; } }')
+w('app.servings.Home', 'public class Home extends MainActivity {}')
 w('app.servings.Widgets', 'class Widgets { static void refresh(android.content.Context c) {} }')
 w('app.servings.GlowActivity', 'class GlowActivity { static GlowActivity showing; void finish() {} }')
 w('android.net.Uri', 'public class Uri { public static Uri parse(String s) { return new Uri(); } }')
