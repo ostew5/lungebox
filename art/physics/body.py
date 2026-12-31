@@ -40,20 +40,26 @@ def pack(fit,folder,out):
     np.savez_compressed(out,**o);print(n,'muscles')
 def grads(X,T):
     q=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(q)/6;G=np.linalg.inv(q);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
+def apart(m,gap=.003):
+    """With the vertebrae moving one by one, a piece held to two of them at once is crushed as they turn. Let go of held spots within `gap` of a spot on another bone, or sharing a piece with one. A hold of under ten spots goes altogether; a bigger one keeps at least five or stays whole."""
+    from scipy.spatial import cKDTree
+    F=np.where(m.fix)[0];p=F[cKDTree(m.X[F]).query_pairs(gap,output_type='ndarray')].reshape(-1,2);k=np.where(m.fix,m.bone,-1);t=m.T;e=np.concatenate([t[:,[a,b]] for a in range(4) for b in range(a)]);p=np.concatenate([p,e]);p=p[(k[p]>=0).all(1)&(k[p[:,0]]!=k[p[:,1]])]
+    if len(p): go=np.unique(p);b=m.bone[go];n=np.bincount(m.bone[m.fix]);m.fix=m.fix.copy();m.fix[[i for i in go if n[m.bone[i]]-(b==m.bone[i]).sum()>=5 or n[m.bone[i]]<10]]=False;m.end=np.where(m.fix,m.end,0)
 def muscle(z,i,grp,near=None):
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
-    X=z[f'X{i}'].astype(float);T=z[f'T{i}'].astype(int);g,V=grads(X,T);N=len(X);end,on=z[f'end{i}'],z[f'on{i}'];fix=end>0;m=types.SimpleNamespace(N=N,M=len(T),X=X,T=T,g=g,vol=V,fix=fix,a=z[f'fib{i}'].astype(float),S0=1.,SL=1.)
+    X=z[f'X{i}'].astype(float);T=z[f'T{i}'].astype(int);g,V=grads(X,T);N=len(X);end,on=z[f'end{i}'],z[f'on{i}'];fix=end>0;m=types.SimpleNamespace(N=N,M=len(T),X=X,T=T,g=g,vol=V,fix=fix,end=end,a=z[f'fib{i}'].astype(float),S0=1.,SL=1.)
     m.bone=np.where(on>=0,grp[np.maximum(on,0)],4)
     if near is not None and (fix&(on==-1)).any(): m.bone[fix&(on==-1)]=near(X[fix&(on==-1)])   # held on the middle line: goes with the nearest vertebra
     soft=fix&(on==-2)   # ends in a sheet or skin: rides with whatever its nearest held neighbour rides on
     if soft.any() and (fix&~soft).any(): from scipy.spatial import cKDTree;m.bone[soft]=m.bone[fix&~soft][cKDTree(X[fix&~soft]).query(X[soft])[1]]
     if any(q in str(z['names'][i]) for q in ('head of gastrocnemius','Soleus','Calcaneal tendon')): m.bone[soft]=9   # they end in the heel's tendon
     if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=5   # its long sheet lies along the thigh, and the model stops at the hip: riding with the shin threw it forward
+    if near is not None: apart(m)
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
-    m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None;m.end=end
-    f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
-    s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~fix;return m
+    m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
+    f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
+    s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~m.fix;return m
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])
 def turn_axis():   # the elbow's hinge, signed so that bending brings the forearm forward
     k=np.cross(HAX,[0,0,1.]);k/=np.linalg.norm(k);C=cross(k);r=np.eye(3)+np.sin(.5)*C+(1-np.cos(.5))*C@C;return -C if (r@np.array([0,-.2,0]))[2]<0 else C
