@@ -62,7 +62,7 @@ async def main():
       for n in z.namelist(): o.writestr(n,z.read(n))
       o.writestr('photos/../../x.jpg',b'\xff\xd8'); o.writestr('photos/00000000-0000-4000-8000-000000000000.jpg',b'<script>'); o.writestr('photos/00000000-0000-4000-8000-000000000001.jpg',z.read(shots[0]))
     open('/tmp/e3.zip','wb').write(open(f,'rb').read()[:-3000])
-    c2=await b.new_context(service_workers='allow',viewport=dict(width=384,height=780)); 
+    c2=await b.new_context(service_workers='allow',timezone_id='Australia/Brisbane',viewport=dict(width=384,height=780)); 
     s2=http.server.ThreadingHTTPServer(('127.0.0.1',8766),functools.partial(H,directory=W)); threading.Thread(target=s2.serve_forever,daemon=True).start()
     q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=I understand'); await q.click('text=Skip'); await q.wait_for_selector('.dock'); await q.set_input_files('#fjson','/tmp/e3.zip'); await q.wait_for_selector("text=Couldn't read that file"); assert await q.evaluate('!have.size&&!allDays().length')
     await q.set_input_files('#fjson','/tmp/e2.zip'); await q.wait_for_selector('text=/Restored 2 entries and 1 check-in.*2 photos/'); assert await q.evaluate("tx('photos','readonly',s=>s.getAllKeys())")==sorted(n[7:-4] for n in shots),'only the photos something shows'
