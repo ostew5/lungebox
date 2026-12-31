@@ -229,8 +229,9 @@ function Home() {
     m.run = run; run.list[0].onfinish = () => { if (m.run === run) { m.run = null; place(m.pos); } };
     return run;
   };
-  /** The part under the first screen slides in once its page is there, or out while the old one still is. */
-  const lower = (r0, r1, secs) => { const x = root.current.querySelector('.below'), at = r => ({transform: `translateX(${(r * root.current.clientWidth * 0.4).toFixed(1)}px)`, opacity: Math.max(0, 1 - Math.min(1, Math.abs(r)) * 1.8)}), run = {from: r0, to: r1, v: 0}, steps = 20; x.style.visibility = 'visible'; const a = x.animate(Array.from({length: steps + 1}, (_, i) => at(r1 ? r0 + (r1 - r0) * i / steps : i === steps ? 0 : springAt(run, secs * i / steps))), {duration: secs * 1000, easing: 'linear', fill: r1 ? 'forwards' : 'none'}); if (move.current.run) move.current.run.list.push(a); return a; };
+  /** The part under the first screen slides in once its page is there, or out while the old one still is.
+   *  Sliding in, it's already in place underneath: this can end a frame or two before the swipe does, and it would blink out in between. */
+  const lower = (r0, r1, secs) => { const x = root.current.querySelector('.below'), at = r => ({transform: `translateX(${(r * root.current.clientWidth * 0.4).toFixed(1)}px)`, opacity: Math.max(0, 1 - Math.min(1, Math.abs(r)) * 1.8)}), run = {from: r0, to: r1, v: 0}, steps = 20; x.style.visibility = 'visible'; if (!r1) { x.style.transform = ''; x.style.opacity = '1'; } const a = x.animate(Array.from({length: steps + 1}, (_, i) => at(r1 ? r0 + (r1 - r0) * i / steps : i === steps ? 0 : springAt(run, secs * i / steps))), {duration: secs * 1000, easing: 'linear', fill: r1 ? 'forwards' : 'none'}); if (move.current.run) move.current.run.list.push(a); return a; };
   useLayoutEffect(() => { const m = move.current, was = m.page; m.page = n; m.due = null; if (m.x !== null) { place(m.pos); return; }
     if (was === undefined) return place(n);
     if (was === n) return;
