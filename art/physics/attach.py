@@ -11,6 +11,7 @@ NEAR=.0035
 SPINE=' vertebra';BY_HAND={   # where the marks cover only a small part of the muscle: which bones each end takes (parts of names)
  'Latissimus dorsi':((SPINE,'sacrum','hip bone','twelfth rib','eleventh rib','tenth rib','middle line'),('humerus',)),
  'part of trapezius':((SPINE,'occipital','middle line'),('scapula','clavicle')),'Sternocostal head of pectoralis':(('body of organ','manubrium'),('humerus',)),'Clavicular head of pectoralis':(('clavicle',),('humerus',)),
+ 'Gluteus maximus':(('hip bone','sacrum','coccyx'),('femur','outer band')),   # two patches of 22 and 13 points left it flopping: it also starts on the sacrum and tailbone, and most of it ends in the band down the outside of the thigh
  'Rectus abdominis':(('hip bone',),('costal cartilage','xiphoid','body of organ'))}
 RIDES={'Short head of biceps brachii':'right radius','Rhomboid minor':'seventh cervical vertebra'}   # where an end runs into another muscle's tendon or stops just short: what it moves with
 JOINS=(   # textbook ends of the arm and shoulder muscles (first, second), checked after everything else; None leaves an end as found
@@ -36,7 +37,7 @@ def one(p):
     bd,bi=BP.query(X);bi=BI[bi];touch=sf&(bd<NEAR);end=np.zeros(N,int);on=np.full(N,-2);how=[];moved=[]
     hand=next((v for q,v in BY_HAND.items() if q in name),None)
     for s,B in enumerate(hand or (),1):
-        for b in B: m=(end==0)&((sf&(np.abs(X[:,0])<.004)&(np.abs(X[:,1]-X[:,1].mean())>-1)) if b=='middle line' else touch&np.array([b in q for q in BN])[bi]);end[m]=s;on[m]=-1 if b=='middle line' else bi[m]
+        for b in B: m=(end==0)&((sf&(np.abs(X[:,0])<.004)&(np.abs(X[:,1]-X[:,1].mean())>-1)) if b=='middle line' else sf&(X[:,0]>np.quantile(X[:,0],.94)) if b=='outer band' else touch&np.array([b in q for q in BN])[bi]);end[m]=s;on[m]=-1 if b=='middle line' else -2 if b=='outer band' else bi[m]
     for patch,bone,side in [] if hand else MK.get(name,[]):
         q=cKDTree(PT[patch]).query(X)[0];m=sf&((q<max(.002,.45*h))|(touch&(bi==bone)&(q<.012)))&(end==0)
         if m.sum()<4: m=sf&(end==0)&(q<=np.partition(np.where(sf,q,9),4)[4])&(q<.012)

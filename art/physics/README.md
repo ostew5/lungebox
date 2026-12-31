@@ -156,3 +156,13 @@ A few stubs stick out of the finger and toe tendons at the wrist and ankle in th
 
 Speed: a stage now stops once 999 points in 1,000 move under 0.05 mm and none over 0.5 mm, twice running, and the inner solve is looser. On three thigh muscles that was
 about 1.2 times faster and within 0.06 mm of the strict answer (`STRICT=1` goes back). `farm.py` works through a list of poses unattended.
+
+Joints (`JOINTS` in `body.py`, the order `BEND` takes): hip, knee, ankle, wrist, back, neck, front, roll, palm, hipout, hipturn, lean, turn, necklean, neckturn, in degrees. Older pose files still load.
+Turning the palm splits the radius from the ulna, and leaning or twisting splits the spine as bending does; the thoracic spine stays stiff, so a trunk twist is only the lumbar part. Tried with a few muscles
+at a time: arm 60 degrees forward, palm turned 80, hip 30 out and 30 turned, back leaning 25 and turned 15. The arm behind the body, the neck, and any of these with all muscles are untried.
+
+Attachments: `apart` lets go of spots that tie one piece to two vertebrae (the back jammed at 15 degrees on them), `trim` holds only what lies within 4 mm of its bone (`NOTRIM=1` skips it), and the supinator
+is held only to the far side of the radius. The gluteus maximus was held by 22 and 13 points and settled into shapes up to 67 mm apart in two runs; `attach.py` now also starts it on the sacrum and tailbone
+and ends it in the band down the outside of the thigh (`leg-set-3.npz`). The full leg has not been rerun with it.
+
+The leg to 90 degrees takes 2,776 s on the RTX 4070, down from 5,484 s.
