@@ -96,7 +96,7 @@ async function runFigure(cv, want, opts = {}) {
   const sheets = window.document.getElementsByClassName('sheet');
   /** A sheet or menu lies over this figure. */
   const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
-  const s = {split: 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
+  const s = {split: opts.split ? 1 : 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
   let kind = bodyKind(), look = lookId(), lvl = '', waiting = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);
   let lifts = null;
@@ -116,7 +116,8 @@ async function runFigure(cv, want, opts = {}) {
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
       b.setGear(null); b.setMachine(null); b.setSwell(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
-      b.setPulse(w.lit ? [w.lit] : null, w.lit ? 0.45 : 0);
+      // a set just ticked: its muscles flash white, then settle into their new colour
+      const f = flashing(w); b.setPulse(f ? w.flash.of : w.lit ? [w.lit] : null, f ? 0.85 * Math.sin(Math.PI * f) ** 2 : w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
     b.setTime(calmly.matches ? 0 : now); b.draw();
@@ -154,10 +155,10 @@ async function runFigure(cv, want, opts = {}) {
   };
   const frame = t => {
     if (dead) return; id = requestAnimationFrame(frame);
-    const w = want(), busy = w.spec || s.act || s.held || (w.side ? s.turning : s.split < 1 || s.yaw);
+    const w = want(), busy = w.spec || flashing(w) || s.act || s.held || (w.side ? s.turning : s.split < 1 || s.yaw);
     if (w.side !== s.side) { s.side = w.side; s.act = null; s.turning = true; touched = t; if (w.onAct && s.drawn) w.onAct(null); }
     // On another page of the home screen it keeps its last picture, unless what it shows has changed.
-    if (w.still && !s.turning && s.drawn && look === lookId() && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
+    if (w.still && !flashing(w) && !s.flashed && !s.turning && s.drawn && look === lookId() && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
     if (!seen || document.hidden || covered(t)) { last = t; return; } // nothing is drawn where nobody can see it
     // 30 pictures a second is smooth for a lift, 60 only while a finger is turning it, and breathing needs no more than 20
     const every = s.held ? 14 : busy ? 30 : 48; if (t - last < every) return;
@@ -165,6 +166,7 @@ async function runFigure(cv, want, opts = {}) {
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
     if (busy) { slow = dt > (s.held ? 0.03 : 0.05) ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
     if (!w.spec && !s.greeted && !w.still) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
+    s.flashed = !!flashing(w); // one more picture after the last flash, so none of it is left behind
     step(w, dt);
     if (look !== lookId()) { look = lookId(); b.setPalette(paletteFor(LB, look, bg)); shown = ''; }
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
@@ -185,6 +187,8 @@ async function runFigure(cv, want, opts = {}) {
   id = requestAnimationFrame(frame);
   return {s, b, stop() { dead = true; cancelAnimationFrame(id); clearTimeout(timer); eye.disconnect(); b.destroy(); }};
 }
+/** How far through a flash it is, or 0. */
+const FLASH_MS = 1500, flashing = w => { const d = w.flash ? (Date.now() - w.flash.at) / FLASH_MS : 1; return d >= 0 && d < 1 ? Math.max(0.001, d) : 0; };
 /** Hooks a canvas up to runFigure for as long as it's on screen. Returns [ref, the running figure or null, whether it can't be drawn here]. */
 function useFigure(props, opts) {
   const at = useRef(null), p = useRef(props), run = useRef(null), [broken, setBroken] = useState(false); p.current = props;
@@ -200,8 +204,8 @@ function Figure({spec, name, bg = CARD}) {
 }
 /** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available.
  *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
-function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room}) {
-  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
+function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room, flash, split}) {
+  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, flash, onAct: setDoing}, {bg, split, tap: tap && (g => tap(g)), hold: null, swipes});
   if (broken) return html`<div class="guy">${fallback}${foot && foot(null)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }
