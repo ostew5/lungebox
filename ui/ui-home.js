@@ -69,12 +69,12 @@ function trainSays() {
 }
 const startTap = () => (active ? openLive() : openSheet('start'));
 function TrainTop({swipes, on}) {
-  const by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length, [side, turn] = useState('front'), t = dayTotals(loadDay(today())), goal = dayGoals(today()).energy_kcal, n = lastNight(), label = `${hit} of ${GROUPS.length} muscles trained this week`;
+  const by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length, [side, turn] = useState('front'), t = dayTotals(loadDay(today())), goal = dayGoals(today()).energy_kcal, n = lastNight(), label = `${hit} of ${GROUPS.length} muscle groups trained this week`;
   return {
-    hero: html`<${Guy} side=${side} still=${!on} swipes=${swipes} lively levels=${Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0]))} label=${`${label}. Your ${side}`} tap=${m => openSheet('muscles', {on: m})} onFace=${url => { if (url) { homeFace.url = url; redraw(); } }}
+    hero: html`<${Guy} side=${side} still=${!on} room=${[76, 80]} swipes=${swipes} lively levels=${Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0]))} label=${`${label}. Your ${side}`} tap=${m => openSheet('muscles', {on: m})} onFace=${url => { if (url) { homeFace.url = url; redraw(); } }}
         fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => doing && html`<p class="doing">${doing}</p>`}/>`,
-    over: html`<button class="hn tl" onClick=${() => openSheet('muscles')}><small>Trained</small><b>${hit} of ${GROUPS.length}</b><span>muscles this week</span></button>
-      <button class="hn tr" onClick=${() => homeTo('eat')}><small>Fed</small><b>${energy(t.energy_kcal)}</b><span>${goal ? `of ${energy(goal)}, ${Math.round(t.energy_kcal / goal * 100)}%` : energyUnit()}</span></button>
+    over: html`<button class="hn tl" onClick=${() => openSheet('muscles')}><small>Trained</small><b>${hit} of ${GROUPS.length}</b><span>muscle groups this week</span></button>
+      <button class="hn tr" onClick=${() => homeTo('eat')}><small>Ate</small><b>${energy(t.energy_kcal)}</b><span>${goal ? `of ${energy(goal)}, ${Math.round(t.energy_kcal / goal * 100)}%` : energyUnit()}</span></button>
       <button class="hn bl" onClick=${() => homeTo('sleep')}><small>Slept</small><b>${n ? shortHours(n) : '–'}</b><span>${n ? nightTimes(n).replace(/ ([ap]m) to (.*\1)$/, ' to $2') || nightFromText(n) : 'Nothing yet'}</span></button>
       <button class="hn br blue" onClick=${() => turn(side === 'front' ? 'back' : 'front')}><${Icon} n="flip" s=${18}/>${side === 'front' ? 'See back' : 'See front'}</button>`,
     act: html`<${Slot} page="train"><p>${trainSays()}</p><//><button class="btn main go" onClick=${startTap}><${Icon} n="lift" s=${22}/>${!active ? 'Start exercise' : active.editing ? 'Go back to your edit' : 'Resume workout'}</button>`,

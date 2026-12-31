@@ -46,13 +46,21 @@ const levelsOf = spec => Object.fromEntries(GROUPS.map(g => [g, spec.main.includ
 
 /** Where the camera stands so every moment of an exercise fits. Kept per exercise, view and shape of picture. */
 const framed = new Map();
-function frameFor(spec, [az, el], ratio) {
-  const key = JSON.stringify([spec, !!clipOf(spec), Math.round(az), Math.round(el), ratio.toFixed(2)]); if (framed.has(key)) return framed.get(key);
+function frameFor(spec, [az, el], ratio, whole) {
+  // whole: its machine as well, which can stand well over the body. Seven numbers a corner, one corner of each triangle is plenty
+  const M = whole && clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, 0, [0, 1, 0]) : null;
+  const key = JSON.stringify([spec, !!clipOf(spec), Math.round(az), Math.round(el), ratio.toFixed(2), !!M]); if (framed.has(key)) return framed.get(key);
   const a = az * Math.PI / 180, e = el * Math.PI / 180, F = [-Math.sin(a) * Math.cos(e), -Math.sin(e), -Math.cos(a) * Math.cos(e)], X = [Math.cos(a), 0, -Math.sin(a)], Y = [X[1] * F[2] - X[2] * F[1], X[2] * F[0] - X[0] * F[2], X[0] * F[1] - X[1] * F[0]], box = [9, -9, 9, -9, 9, -9];
   const see = (p, r) => [X, Y, F].forEach((ax, i) => { const v = VEC.dot(p, ax); box[i * 2] = Math.min(box[i * 2], v - r); box[i * 2 + 1] = Math.max(box[i * 2 + 1], v + r); });
   for (const t of clipOf(spec) ? [0, 0.25, 0.5, 0.75] : [0, 0.5, 1]) { const J = solvePose(spec, t); see(J.head, 0.15); see(J.mid, 0.17); see(J.p, 0.17); for (const s of J.side) { see(s.sh, 0.08); see(s.elbow, 0.07); see(s.hand, 0.1); see(s.knee, 0.08); see(s.foot, 0.08); see(s.toe, 0.05); } for (const g of gearShapes(spec, J, t)) { if (g.t === 'disc' && g.r > 0.05) see(g.a, Math.min(g.r, 0.2)); else if (g.t === 'box' && g.b[1] < 0.5) for (const y of [-1, 1]) for (const z of [-1, 1]) { const c = Math.cos(g.r), n = Math.sin(g.r), h = y * g.b[1], d = z * g.b[2]; see([g.a[0], Math.max(0.1, g.a[1] + c * h - n * d), g.a[2] + n * h + c * d], 0.03); } } }
+  if (M) { const d = M.still.data; for (let i = 0; i < d.length; i += 21) see([d[i], d[i + 1], d[i + 2]], 0); }
   const mid = [0, 2, 4].map(i => (box[i] + box[i + 1]) / 2), target = VEC.add(VEC.add(VEC.mul(X, mid[0]), Y, mid[1]), F, mid[2]), high = Math.max(box[3] - box[2], (box[1] - box[0]) / ratio) * 1.08;
   const out = {target, dist: high / 2 / Math.tan(10 * Math.PI / 180) + (box[5] - box[4]) / 4}; framed.set(key, out); if (framed.size > 400) framed.delete(framed.keys().next().value); return out;
+}
+/** The same view, kept clear of the words at the top and bottom of the picture. room = [top, bottom] in pixels, high = the picture's height. */
+function roomFor(frame, [top, bottom], high, [, el]) {
+  const part = Math.max(0.5, 1 - (top + bottom) / Math.max(1, high)), {target, dist} = frame(part), far = dist / part;
+  return {target: VEC.add(target, [0, 1, 0], (top - bottom) / 2 / Math.max(1, high) * 2 * far * Math.tan(10 * Math.PI / 180) / Math.cos(el * Math.PI / 180)), dist: far};
 }
 const standAt = ratio => ({target: [0, 0.93, 0], dist: 2.02 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.95 / ratio)});
 /** Both halves side by side need more width. */
@@ -67,8 +75,10 @@ function headOf(cv, ratio) {
     const d = a.getImageData(0, 0, w, h).data, seen = y => { for (let i = y * w * 4, end = i + w * 4; i < end; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) return true; return false; };
     let top = 0; while (top < h && !seen(top)) top++;
     if (top >= h) return '';
-    const size = 0.36 * px, c = document.createElement('canvas'); c.width = c.height = 96;
-    c.getContext('2d').drawImage(cv, (cv.width - size) / 2, top - 0.05 * px, size, size, 0, 0, 96, 96); return c.toDataURL();
+    // Breathing sways the body, so its sides are measured too, down to the chin.
+    let left = w, right = 0; for (let y = top, end = Math.min(h, top + Math.round(0.2 * px)); y < end; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) { left = Math.min(left, x); right = Math.max(right, x + 1); } }
+    const size = 0.36 * px, middle = (cv.width - w) / 2 + (left + right) / 2, c = document.createElement('canvas'); c.width = c.height = 96;
+    c.getContext('2d').drawImage(cv, middle - size / 2, top - 0.05 * px, size, size, 0, 0, 96, 96); return c.toDataURL();
   } catch (e) { return ''; }
 }
 
@@ -98,10 +108,11 @@ async function runFigure(cv, want, opts = {}) {
     if (spec) {
       // a rep as it's done under load (see repAt). The working muscles thicken as they shorten, a little more as the weight goes up (swellAt)
       const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : spec.made ? NewMove.at(spec, clock) : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
+      const frameOf = part => frameFor(spec, v, ratio / part, !!w.room);
       b.setSize(null); b.setSwell(w.spec ? swellAt(r) : swellAt(r) * glide(act.t / 0.45) * glide((act.secs - act.t) / 0.5)); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
-      b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
+      b.setCamera({az: v[0], el: v[1], fov: 20, ...(w.room ? roomFor(frameOf, w.room, cv.clientHeight, v) : frameOf(1))});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
       b.setGear(null); b.setMachine(null); b.setSwell(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
@@ -188,9 +199,9 @@ function Figure({spec, name, bg = CARD}) {
   return html`<div class="figure"><canvas ref=${at} tabindex="0" role="img" aria-label=${`A figure doing ${name}. Drag to turn it.`}/><button class="round" aria-label=${play ? 'Pause' : 'Play'} onClick=${() => { if (run.current) run.current.s.play = !play; setPlay(!play); }}><${Icon} n=${play ? 'pause' : 'play'} s=${20}/></button></div>`;
 }
 /** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available.
- *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. */
-function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace}) {
-  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
+ *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
+function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room}) {
+  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
   if (broken) return html`<div class="guy">${fallback}${foot && foot(null)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }
