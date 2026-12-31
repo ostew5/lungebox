@@ -203,13 +203,23 @@ The rectus buckles 3 cm outward there, with no obliques over it to hold it down.
 
 ### The small model: `learn.py`
 
-`python learn.py folder model.pt` reads the runs `farm.py` has finished. Each muscle first follows its bones, then a small network adds up to 16
-learned shapes per muscle from the pose, the person's measurements and every muscle's pull. Marked only on people held back from training.
-First try, 24 states from four made-up people, six elbow muscles: following the bones alone is typically 2.4 mm off
-(95% within 14), the model 1.4 mm (95% within 11), its shapes at best 0.2 mm (95% within 0.9). So what it lacks is people to learn from, not shapes. The biceps is
-worst. The target is 2 mm typically and 95% within 5 mm.
+`python learn.py folder model.npz` reads the runs `farm.py` has finished. Each muscle first follows its bones, then up to 24 learned shapes per muscle
+are added. How much of each comes from the learned positions most like this one (kernel ridge regression): where the muscle's ends have gone, the pose,
+the person's measurements and every muscle's pull. It learns in about a second and is marked only on people held back.
 
-Whole back to 45 degrees with the filling, 18 muscles, on the 4070 (4,009 s while sharing the card with another run). How far each layer sits behind a
-straight line from its top to its bottom at the deepest of nine heights (`dent.py`), hollow, with the push, and filled: external oblique 56, 39 and
-12 mm; rectus 69, 60 and 31 mm; transversus 91, 73 and 53 mm. At rest the filled wall is at most 7 mm behind it. It ended short of settled: leftover
-force 1.1 in the filling and 0.8 in the rectus, though the last settling step moved the wall by about 1 mm. A stiffer filling (`SOFT`) is still to try.
+First trial: 16 made-up people, one arm movement and three sets of tensions each, 28 muscles, 262 states, 5.6 hours on a 4070, a quarter of the people
+held back in turn. In mm, over the muscles' surfaces:
+
+| | typical | 95% within |
+|---|---|---|
+| bones only | 3.7 | 29.2 |
+| a small neural network given the raw angles | 1.9 | 13.4 |
+| the same data, given where each muscle's ends are | 1.3 | 8.9 |
+| target | 2 | 5 |
+
+The settings were chosen on these same 16 people, so the last figure is a little flattering until new people are run. More people help steadily: 95%
+within 12.5 mm from 4 people, 10.3 from 8, 7.4 to 8.6 from 12 to 15. It is worst with the arm high and far to one side, where one run is all it has seen, so later
+batches of `trial.py` go nearer the ends of each joint.
+
+The medial triceps' worst piece falls to a few per cent of its volume past 90 degrees of elbow. That is about 1% of the muscle below 0.4 of its
+volume and 0.05% below 0.1, at the edge of its hold on the ulna. Several runs end with a leftover force above 0.5; `MORE=1` checks whether that moves anything.

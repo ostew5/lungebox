@@ -240,6 +240,8 @@ if __name__=='__main__':
             e=levels(v)
             for q in (.5,1.): G,r,it=a.settle((lev[0]+q*(e-lev[0])).clamp(min=.03),tol=2e-3,maxit=100)
             lev[0]=e[0];eff[0]=f't{c}';now_[0]=r.amax().item();say('then',c,'steps',it,'left',round(now_[0],4),'worst',each(G),*squash());save()
+        if os.environ.get('MORE'):   # does what is left over matter? Carry on the slow way and see how far anything still moves
+            was=a.x.clone();a.still,a.cgtol,a.patience=None,1e-2,60;G,r,it=a.settle(lev[0].expand(len(P),-1),tol=1e-3,maxit=300);m_=(a.x-was).norm(dim=2)[0]*1e3;say('carried on',it,'left',round(r.amax().item(),4),'worst',each(G),'moved mm: typical %.3f, 95%% %.3f, most %.2f'%(m_.median().item(),m_.quantile(.95).item(),m_.max().item()),[(n,round(m_[a.mus==i].max().item(),2)) for i,n in enumerate(a.names) if m_[a.mus==i].max()>1])
         say('done');sys.exit()
     a.patience=25   # a hard pull can get worse for a dozen steps before it settles
     for q in (0,.1,.3,.6,1):
