@@ -1,14 +1,27 @@
-# One codebase, two apps. Pull requests are tested. Every push to main is tested, publishes the website, and builds the Android app.
-# The website needs: Settings > Pages > Source: GitHub Actions
+# One codebase, two apps. Pull requests are tested. Only a version tag such as v2.30.0 publishes: the website, and the Android app as a release.
+# Pushes to main, and dev- and beta- tags, run nothing here. Running this by hand on a branch only runs the tests.
+# The website needs: Settings > Pages > Source: GitHub Actions, and Settings > Environments > github-pages must let tags named v* deploy
 # The Android app needs a secret called ANDROID_KEYSTORE: the signing key as base64. Without it, that part is skipped.
 name: Publish
 on:
-  push: {branches: [main]}
+  push: {tags: ['v[0-9]*']}
   pull_request:
   workflow_dispatch:
 permissions: {contents: read}
 concurrency: {group: 'publish-${{ github.ref }}', cancel-in-progress: false}
 jobs:
+  # A version tag has to match version.json and be on main, or nothing is published.
+  tag:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - run: |
+          v="v$(python3 -c 'import json; print(json.load(open("version.json"))["name"])')"
+          [ "$GITHUB_REF_NAME" = "$v" ] || { echo "::error::The tag is $GITHUB_REF_NAME but version.json says $v."; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::$v is not on main."; exit 1; }
+
   test:
     runs-on: ubuntu-24.04
     steps:
@@ -46,8 +59,7 @@ jobs:
         with: {name: screens, path: screens/*.png, if-no-files-found: ignore}
 
   website:
-    needs: test
-    if: github.event_name != 'pull_request'
+    needs: [tag, test]
     runs-on: ubuntu-24.04
     permissions: {pages: write, id-token: write}
     environment: {name: github-pages, url: '${{ steps.deploy.outputs.page_url }}'}
@@ -62,8 +74,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   android:
-    needs: test
-    if: github.event_name != 'pull_request'
+    needs: [tag, test]
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     steps:
@@ -80,10 +91,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends aapt apksigner zipalign dalvik-exchange android-sdk-platform-23
           python3 build.py android
-      # A new version number in version.json makes a new release. Otherwise the APK is only checked.
       - if: steps.key.outputs.ok
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
-          v="v$(python3 -c 'import json; print(json.load(open("version.json"))["name"])')"
-          if gh release view "$v" >/dev/null 2>&1; then echo "::notice::$v is already released. Raise version.json to publish a new one."; exit 0; fi
-          gh release create "$v" dist/Lungebox.apk --target "$GITHUB_SHA" --title "Lungebox ${v#v}" --notes "Download Lungebox.apk and install it over your current version. Your diary stays."
+          v="$GITHUB_REF_NAME"
+          if gh release view "$v" >/dev/null 2>&1; then echo "::notice::$v is already released."; exit 0; fi
+          gh release create "$v" dist/Lungebox.apk --verify-tag --title "Lungebox ${v#v}" --notes "Download Lungebox.apk and install it over your current version. Your diary stays."
