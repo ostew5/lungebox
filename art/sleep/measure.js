@@ -1,0 +1,4 @@
+// Runs the app's own measuring (core/stages.js) over the nights sound.py made.   node measure.js DIR [part of]
+const fs=require('fs'),vm=require('vm'),D=process.argv[2],[k,m]=(process.argv[3]||'0/1').split('/').map(Number),g={Float32Array,Uint8Array,Int8Array,Math};vm.createContext(g);
+vm.runInContext(fs.readFileSync(__dirname+'/../../core/stages.js','utf8')+';globalThis.breathing=breathing',g);
+fs.readdirSync(D).filter(f=>f.endsWith('.f32')).sort().forEach((f,i)=>{if(i%m!==k)return;const b=fs.readFileSync(D+'/'+f),l=new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)),r=g.breathing(l);fs.writeFileSync(D+'/'+f.replace('.f32','.x'),Buffer.from(r.x.buffer));fs.writeFileSync(D+'/'+f.replace('.f32','.clear'),Buffer.from(r.clear.buffer));fs.writeFileSync(D+'/'+f.replace('.f32','.w'),Buffer.from(r.wave.buffer));fs.unlinkSync(D+'/'+f)});

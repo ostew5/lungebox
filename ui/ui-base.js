@@ -24,7 +24,6 @@ const standingText = (n, p) => (p.state === 'low' ? 'Goal is very low' : p.state
 const ofText = (n, have, goal) => (n.k === 'energy_kcal' ? `${energy(have)} of ${energy(goal)} ${energyUnit()}` : `${grams(have)} of ${grams(goal)} ${n.unit}`);
 const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0).replace('.0', '')} h`);
 const perfText = v => (Math.abs(v) < 0.005 ? 'same as usual' : `${Math.round(Math.abs(v) * 1000) / 10}% ${v > 0 ? 'stronger' : 'weaker'}`);
-const SHORT = {energy_kcal: 'Calories', saturated_fat_g: 'Sat fat'};
 const span = (from, n) => [...Array(n)].map((_, i) => shift(from, i - n + 1));
 const kilos = v => `${v.toFixed(1)} kg`;
 const when = t => `${dayName(dayKey(new Date(t)))}, ${clock(hhmm(new Date(t)))}`;
@@ -36,23 +35,25 @@ const liftUnit = () => (settings.lb ? 'lb' : 'kg');
 const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
 
 const PATHS = {trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8.500 20h7M10 17h4', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', close: 'M6 6l12 12M18 6L6 18',
-  fork: 'M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z', check: 'M5 12.5l4.5 4.5L19 7.5', mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5.5 11a6.5 6.5 0 0013 0M12 17.5V21', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 4h16v11H4zM4 19h16',
-  gear: 'M12 9a3 3 0 100 6 3 3 0 000-6M8.10 6.34Q8.55 6.02 9.05 5.80L9.25 5.70Q9.75 5.48 9.84 4.93L10.06 3.43Q10.15 2.89 10.70 2.89L13.30 2.89Q13.85 2.89 13.94 3.43L14.16 4.93Q14.25 5.48 14.75 5.70L14.95 5.80Q15.45 6.02 15.90 6.34L16.08 6.47Q16.53 6.79 17.04 6.59L18.45 6.04Q18.97 5.84 19.24 6.31L20.54 8.57Q20.82 9.05 20.39 9.39L19.20 10.34Q18.77 10.68 18.83 11.23L18.85 11.45Q18.90 12.00 18.85 12.55L18.83 12.77Q18.77 13.32 19.20 13.66L20.39 14.61Q20.82 14.95 20.54 15.43L19.24 17.69Q18.97 18.16 18.45 17.96L17.04 17.41Q16.53 17.21 16.08 17.53L15.90 17.66Q15.45 17.98 14.95 18.20L14.75 18.30Q14.25 18.52 14.16 19.07L13.94 20.57Q13.85 21.11 13.30 21.11L10.70 21.11Q10.15 21.11 10.06 20.57L9.84 19.07Q9.75 18.52 9.25 18.30L9.05 18.20Q8.55 17.98 8.10 17.66L7.92 17.53Q7.47 17.21 6.96 17.41L5.55 17.96Q5.03 18.16 4.76 17.69L3.46 15.43Q3.18 14.95 3.61 14.61L4.80 13.66Q5.23 13.32 5.17 12.77L5.15 12.55Q5.10 12.00 5.15 11.45L5.17 11.23Q5.23 10.68 4.80 10.34L3.61 9.39Q3.18 9.05 3.46 8.57L4.76 6.31Q5.03 5.84 5.55 6.04L6.96 6.59Q7.47 6.79 7.92 6.47z', more: 'M5 12h.01M12 12h.01M19 12h.01', plus: 'M12 5v14M5 12h14', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
+  fork: 'M7 3v7M4 3v4a3 3 0 006 0V3M7 10v11M17 21v-7M17 14c-2 0-3-2-3-5s1-6 3-6z', check: 'M5 12.5l4.5 4.5L19 7.5', mic: 'M12 3a3 3 0 013 3v5a3 3 0 01-6 0V6a3 3 0 013-3zM5.5 11a6.5 6.5 0 0013 0M12 17.5V21', grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z', list: 'M4 6h16M4 12h16M4 18h16', cal: 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5', up: 'M12 19V5M6 11l6-6 6 6',
+  person: 'M12 4a4 4 0 100 8 4 4 0 000-8M4.500 20.500c.6-4 3.700-6 7.500-6s6.900 2 7.500 6', info: 'M12 3a9 9 0 100 18 9 9 0 000-18M12 11v5M12 7.800v.01', gear: 'M12 9a3 3 0 100 6 3 3 0 000-6M8.10 6.34Q8.55 6.02 9.05 5.80L9.25 5.70Q9.75 5.48 9.84 4.93L10.06 3.43Q10.15 2.89 10.70 2.89L13.30 2.89Q13.85 2.89 13.94 3.43L14.16 4.93Q14.25 5.48 14.75 5.70L14.95 5.80Q15.45 6.02 15.90 6.34L16.08 6.47Q16.53 6.79 17.04 6.59L18.45 6.04Q18.97 5.84 19.24 6.31L20.54 8.57Q20.82 9.05 20.39 9.39L19.20 10.34Q18.77 10.68 18.83 11.23L18.85 11.45Q18.90 12.00 18.85 12.55L18.83 12.77Q18.77 13.32 19.20 13.66L20.39 14.61Q20.82 14.95 20.54 15.43L19.24 17.69Q18.97 18.16 18.45 17.96L17.04 17.41Q16.53 17.21 16.08 17.53L15.90 17.66Q15.45 17.98 14.95 18.20L14.75 18.30Q14.25 18.52 14.16 19.07L13.94 20.57Q13.85 21.11 13.30 21.11L10.70 21.11Q10.15 21.11 10.06 20.57L9.84 19.07Q9.75 18.52 9.25 18.30L9.05 18.20Q8.55 17.98 8.10 17.66L7.92 17.53Q7.47 17.21 6.96 17.41L5.55 17.96Q5.03 18.16 4.76 17.69L3.46 15.43Q3.18 14.95 3.61 14.61L4.80 13.66Q5.23 13.32 5.17 12.77L5.15 12.55Q5.10 12.00 5.15 11.45L5.17 11.23Q5.23 10.68 4.80 10.34L3.61 9.39Q3.18 9.05 3.46 8.57L4.76 6.31Q5.03 5.84 5.55 6.04L6.96 6.59Q7.47 6.79 7.92 6.47z', more: 'M5 12h.01M12 12h.01M19 12h.01', plus: 'M12 5v14M5 12h14', sun: 'M12 8a4 4 0 100 8 4 4 0 000-8M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
   lift: 'M3 9.500v5M6 6.500v11M18 6.500v11M21 9.500v5M6 12h12', timer: 'M12 6a7.500 7.500 0 100 15 7.500 7.500 0 000-15M12 10v3.500l2 1.500M9.500 2.500h5', spark: 'M12 4.500l1.900 5.600L19.500 12l-5.600 1.900L12 19.500l-1.900-5.600L4.500 12l5.600-1.900z', search: 'M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13M15.500 15.500L20 20', down: 'M6 9l6 6 6-6',
-  play: 'M7 4.5v15l12-7.500z', pause: 'M8 5v14M16 5v14',
+  moon: 'M19.500 14.500A8 8 0 019.500 4.500a8 8 0 1010 10z', play: 'M7 4.5v15l12-7.500z', pause: 'M8 5v14M16 5v14',
   flip: 'M4 12a8 8 0 0113.5-5.8L20 8.500M20 4v4.500h-4.500M20 12a8 8 0 01-13.500 5.800L4 15.500M4 20v-4.500h4.500', camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 10.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7'};
 const Icon = ({n, s = 24}) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[n]}/></svg>`;
 
 /* ---------- navigation: a tab, with sheets stacked on top ---------- */
-const ui = {tab: Native.tab(), sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
+const ui = {tab: '', sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
 let undoTimer = 0;
 /** Until the first screen is accepted it stays on top, whatever asks for another. */
 const mustAccept = () => settings.notice !== NOTICE;
 const go = p => {
+  if (p.tab) p = {...p, tab: pageOf(p.tab)};
   if (p.sheets && mustAccept()) p = {...p, sheets: [...p.sheets.filter(s => s.kind !== 'facts'), ui.sheets.find(s => s.kind === 'facts') || {kind: 'facts', key: uid()}]};
   // "Logged, Undo" lasts a few seconds, or until you go somewhere else.
   if (p.undo) { clearTimeout(undoTimer); undoTimer = setTimeout(() => go({undo: null}), 8000); }
   else if (ui.undo && ((p.sheets && p.sheets.length) || (p.tab && p.tab !== ui.tab))) p = {...p, undo: null};
+  for (const s of p.sheets || []) noteUse(s.kind);
   Object.assign(ui, p);
   redraw();
   // A screen opened from Eat keeps Eat lit, though it's drawn by the app.
@@ -86,7 +87,7 @@ const Working = ({text}) => html`<div class="card empty" style="margin-top:14px"
 /** Under anything AI wrote. */
 const ByAi = ({more}) => html`<p class="hint">Written by AI, so it can be wrong.${more ? ` ${more}` : ''}</p>`;
 /** dismiss: on Me it can be put away for good. Settings still offers it. */
-const NeedsAi = ({dismiss}) => (aiReady() || (dismiss && settings.aiCardOff) ? null : html`<div class="needbox"><button class=${'card need' + (dismiss ? ' shuts' : '')} onClick=${() => openSheet('settings')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>${dismiss && html`<button class="dismiss" aria-label="Don't show this again" onClick=${() => saveSettings({aiCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`);
+const NeedsAi = ({dismiss}) => (aiReady() || (dismiss && settings.aiCardOff) ? null : html`<div class="needbox"><button class=${'card need' + (dismiss ? ' shuts' : '')} onClick=${() => openSheet('ai')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>${dismiss && html`<button class="dismiss" aria-label="Don't show this again" onClick=${() => saveSettings({aiCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`);
 const Choice = ({on, name, about, pick}) => html`<button class=${'choice ' + (on ? 'on' : '')} aria-pressed=${on} onClick=${pick}><b>${name}</b>${about && html`<small>${about}</small>`}</button>`;
 function Num({id, name, unit, v, set, approx, step, start, lo, hi}) {
   const bad = v !== '' && !(v >= lo && v <= hi);

@@ -16,12 +16,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Reads workouts, weight, body fat and height from Health Connect, which is part of Android 14 and newer.
+ * Reads workouts, sleep, weight, body fat and height from Health Connect, which is part of Android 14 and newer.
  * Uses the public API by name because the build tools here predate it. Any mismatch becomes an error message, not a crash.
  */
 final class Health {
     static final String[] PERMISSIONS = {"android.permission.health.READ_EXERCISE", "android.permission.health.READ_WEIGHT",
-        "android.permission.health.READ_BODY_FAT", "android.permission.health.READ_HEIGHT"};
+        "android.permission.health.READ_BODY_FAT", "android.permission.health.READ_HEIGHT", "android.permission.health.READ_SLEEP"};
     private static final String P = "android.health.connect.";
     private final Context ctx;
 
@@ -38,11 +38,14 @@ final class Health {
         return "ask";
     }
 
+    /** How many kinds of data can be read. */
+    int allowed() { int n = 0; for (int i = 0; i < PERMISSIONS.length; i++) if (granted(i)) n++; return n; }
+
     /** Blocks. Call off the main thread. */
     JSONObject read(int days) throws Exception {
         long end = System.currentTimeMillis(), start = end - days * 86400000L;
         JSONArray workouts = new JSONArray(), weights = new JSONArray(), fat = new JSONArray();
-        JSONObject out = new JSONObject().put("workouts", workouts).put("weights", weights).put("fat", fat).put("allowed", granted(0));
+        JSONObject out = new JSONObject().put("workouts", workouts).put("weights", weights).put("fat", fat).put("allowed", granted(0)).put("sleepAllowed", granted(4));
         if (granted(0)) for (Object r : new Reader("ExerciseSessionRecord", start, end)) {
             Object title = get(r, "getTitle"), meta = get(r, "getMetadata");
             String app = String.valueOf(get(get(meta, "getDataOrigin"), "getPackageName"));
@@ -54,7 +57,26 @@ final class Health {
         if (granted(2)) for (Object r : new Reader("BodyFatRecord", start, end))
             fat.put(new JSONObject().put("t", ms(get(r, "getTime"))).put("pct", (Double) get(get(r, "getPercentage"), "getValue")));
         if (granted(3)) for (Object r : new Reader("HeightRecord", start, end)) out.put("height", ((Double) get(get(r, "getHeight"), "getInMeters")) * 100);
+        if (granted(4)) {
+            JSONArray sleep = new JSONArray();
+            for (Object r : new Reader("SleepSessionRecord", start, end)) {
+                long awake = 0;
+                for (Object s : (List<?>) get(r, "getStages")) if (awake((Integer) get(s, "getType"))) awake += ms(get(s, "getEndTime")) - ms(get(s, "getStartTime"));
+                sleep.put(new JSONObject().put("start", ms(get(r, "getStartTime"))).put("end", ms(get(r, "getEndTime"))).put("awake", awake)
+                    .put("app", String.valueOf(get(get(get(r, "getMetadata"), "getDataOrigin"), "getPackageName"))));
+            }
+            out.put("sleep", sleep);
+        }
         return out;
+    }
+
+    /** Is this stage of a night one of the awake ones? Its number is looked up by name. */
+    private static boolean awake(int type) {
+        try {
+            for (Field f : Class.forName(P + "datatypes.SleepSessionRecord$StageType").getFields())
+                if (f.getName().contains("AWAKE") && f.getType() == int.class && f.getInt(null) == type) return true;
+        } catch (Exception e) { /* then the whole session counts */ }
+        return false;
     }
 
     private static Object get(Object o, String method) throws Exception { return o.getClass().getMethod(method).invoke(o); }

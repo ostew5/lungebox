@@ -2,7 +2,7 @@
 if (typeof GROUPS === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {GROUPS: require('./strength.js').GROUPS});
 if (typeof todayLine === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {todayLine: require('./nutrition.js').todayLine});
 if (typeof LungeClips === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') require('./clips.js');
-if (typeof clipFor === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {clipFor: require('./clip-match.js').clipFor});
+if (typeof clipFor === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') { const {clipFor, oneLimb, plainSide} = require('./clip-match.js'); Object.assign(globalThis, {clipFor, oneLimb, plainSide}); }
 /** The imported movement a spec names, once its file is here. Until then, or without one, the movements below are used. */
 const clipOf = spec => (spec && spec.clip && LungeClips.has(spec.clip) ? spec.clip : null);
 /* Movements made for your own machines are in core/newmove.js: spec.made is one from scratch, spec.bare an imported one without its machine. */
@@ -263,6 +263,20 @@ const MOVE_CUES = {
   wall_sit: ['Back against a wall, feet forward about shoulder width.', 'Slide down until your knees are comfortably bent, and hold.', 'Knees caving in, or going lower than feels right.'],
   nordic_curl: ['Kneel on a pad with your ankles held firmly.', 'Lower forward as slowly as you can, catching yourself with your hands.', 'Folding at the hips. It is very hard, so start with small ranges.'],
 };
+/* The same for one side at a time, where the words above speak of a bar, both hands or both legs. */
+const ONE_CUES = {
+  pulldown: ['Set the thigh pad snug and take a single handle in one hand, other hand on your thigh.', 'Pull your elbow down to your side, then let it up slowly until your arm is straight.', 'Twisting or leaning to the side to move the weight. Do both sides.'],
+  cable_crossover: ['Stand side on to the cable, one foot forward, elbow slightly bent.', 'Bring your hand across to the middle of your chest, then return slowly.', 'Turning your body to pull it across. Do both sides.'],
+  seated_row: ['Take a single handle in one hand, arm straight, chest up.', 'Pull the handle to your side, elbow close, then return slowly.', 'Twisting your body to pull it in. Do both sides.'],
+  machine_row: ['Set the seat so the chest pad is at mid chest, and take one handle.', 'Drive your elbow back past your ribs, then return slowly.', 'Twisting your body to pull it in. Do both sides.'],
+  leg_extension: ['Set the back so your knee lines up with the pivot, pad above your ankle.', 'Straighten one leg, pause, and lower slowly.', 'Kicking the weight up or lifting off the seat. Do both sides.'],
+  lying_leg_curl: ['Lie face down, knees just off the bench, pad above one heel.', 'Curl that heel towards your backside, then lower slowly.', 'Hips lifting or twisting to help. Do both sides.'],
+  seated_leg_curl: ['Line your knee up with the pivot and clamp the thigh pad snug.', 'Pull one heel down and back, then let it return slowly.', 'Letting the weight crash, or sliding in the seat. Do both sides.'],
+  glute_bridge: ['Lie on your back, one foot flat near your backside, the other leg held out straight.', 'Push through the planted foot to lift your hips, then lower slowly.', 'One hip dropping, or arching your back. Do both sides.'],
+  hip_thrust: ['Upper back on a bench, one foot flat, the other leg held off the floor.', 'Drive your hips up until level with your chest, squeeze, and lower.', 'One hip dropping, or arching your back. Do both sides.'],
+};
+/** The words that go with a picture. */
+const cuesFor = spec => (spec.one && ONE_CUES[spec.movement]) || MOVE_CUES[spec.movement];
 const LOADS = {none: 'nothing in the hands: bodyweight, or a machine you sit or stand on', barbell: 'a bar with plates', dumbbells: 'one in each hand', dumbbell: 'one held with both hands', kettlebell: 'a kettlebell', cable_bar: 'a bar on a cable', cable_rope: 'a rope or handles on a cable', handles: 'machine handles (not drawn)', smith: 'a bar on rails'};
 const BENCHES = {default: 'whatever the movement normally uses', flat: '', incline: '', decline: '', seated: 'sit on a bench or chair with back support'};
 const GRIPS = {normal: 0, narrow: -0.12, wide: 0.14};
@@ -281,6 +295,29 @@ function bendTo(a, b, l1, l2, pole) {
   return {mid: VEC.add(VEC.add(a, ax, x), VEC.norm(q), y), end: VEC.add(a, ax, n)};
 }
 
+/* The movements that can be done one side at a time by leaving the other arm or leg out of it. Anything else with one arm or leg is a different
+   movement (a one-arm swing, a one-leg squat), so it's an imported one or no picture. */
+const ONE_SIDED = {arm: ['bench_press', 'machine_chest_press', 'chest_fly', 'seated_fly', 'cable_crossover', 'low_cable_fly', 'overhead_press', 'arnold_press', 'lateral_raise', 'front_raise', 'rear_delt_fly', 'machine_rear_fly', 'face_pull', 'upright_row', 'shrug', 'pulldown', 'straight_arm_pulldown', 'seated_row', 'machine_row', 'chest_supported_row', 'curl', 'reverse_curl', 'incline_curl', 'preacher_curl', 'pushdown', 'overhead_extension', 'skullcrusher', 'kickback'],
+  leg: ['leg_extension', 'lying_leg_curl', 'seated_leg_curl', 'calf_raise', 'glute_bridge', 'hip_thrust', 'leg_press']};
+/** The side that isn't working (the right), changed in place: its arm rests, or its leg keeps still. */
+function restSide(J, spec) {
+  const s = J.side[1], w = J.side[0], X = [-1, 0, 0], tilt = Math.atan2(J.up[2], J.up[1]) * 180 / Math.PI;
+  if (spec.one === 'arm') {
+    const at = (v, o, u, f) => VEC.add(VEC.add(VEC.add(v, X, o), J.up, u), J.front, f), drop = J.neck[1] - 0.045;
+    s.sh = VEC.add([X[0] * LIMB.sh + J.neck[0], J.neck[1], J.neck[2]], J.up, -0.045);
+    let hand, el;
+    if (tilt < -60 || tilt > 80) { hand = at(s.sh, 0.06, -0.55, 0.06); el = at([0, 0, 0], 0.6, -0.2, -0.8); } // lying: along the body
+    else if (tilt > 40 || s.knee[1] > J.p[1] - 0.12 && s.knee[2] > J.p[2] + 0.2) { hand = VEC.add(VEC.mix(s.hip, s.knee, 0.86), [0, tilt > 40 ? 0.04 : 0.09, tilt > 40 ? 0.07 : 0]); el = [-0.8, -0.3, -0.5]; } // on the thigh, sitting or bent over
+    else { hand = [s.sh[0] - 0.05, drop - 0.56, s.sh[2] + 0.05]; el = [-0.3, 0, -1]; } // hanging
+    const arm = bendTo(s.sh, hand, LIMB.arm, LIMB.fore, el); Object.assign(s, {elbow: arm.mid, hand: arm.end, el, rests: true});
+  } else if (/^(glute_bridge|hip_thrust)$/.test(spec.movement)) { // held out straight, in line with the working thigh
+    const d = VEC.norm(VEC.sub(w.knee, w.hip)), along = VEC.norm([0, d[1], d[2]]); s.knee = VEC.add(s.hip, along, LIMB.thigh); s.foot = VEC.add(s.knee, along, LIMB.shin - 0.004); s.toe = VEC.add(s.foot, VEC.norm(VEC.add([0, -along[2], along[1]], along, 0.35)), 0.142); if (s.toe[1] < s.foot[1]) s.toe = VEC.add(s.foot, VEC.norm(VEC.add([0, along[2], -along[1]], along, 0.35)), 0.142);
+  } else if (spec.movement === 'calf_raise') { // bent up behind
+    s.knee = VEC.add(s.hip, VEC.norm([-0.02, -1, 0.12]), LIMB.thigh); s.foot = VEC.add(s.knee, VEC.norm([0, -0.6, -0.8]), LIMB.shin); s.toe = VEC.add(s.foot, VEC.norm([0, -0.85, 0.3]), 0.142); s.k = [0, 0, 1];
+  } else { const o = solvePose({...spec, one: undefined}, 0).side[1]; Object.assign(s, {knee: o.knee, foot: o.foot, toe: o.toe, k: o.k}); }
+  return J;
+}
+
 /** Checks a description from anywhere, the AI included, and fills in what's missing. Unknown values fall back, never through. */
 function cleanSpec(x) {
   const made = x && x.made ? NewMove.clean(x.made) : null, bare = x && x.bare === true;
@@ -289,7 +326,8 @@ function cleanSpec(x) {
   const parts = l => [...new Set((Array.isArray(l) ? l : []).filter(m => GROUPS.includes(m)))];
   if (x.load === 'handles') x = {...x, movement: {seated_row: 'machine_row', curl: 'preacher_curl'}[x.movement] || x.movement}; // answers saved before machines had their own
   const main = parts(x.main).slice(0, 3);
-  return {...(typeof x.clip === 'string' && /^[a-z0-9-]{1,80}$/.test(x.clip) ? {clip: x.clip} : {}), ...(made ? {made} : {}), ...(bare ? {bare, support: pick(x.support, Object.fromEntries(NewMove.SUPPORTS.map(k => [k, 1])), 'none')} : {}), movement: x.movement, load: pick(x.load, LOADS, 'none'), bench: pick(x.bench, BENCHES, 'default'), grip: pick(x.grip, GRIPS, 'normal'), palms_in: x.palms_in === true, main, helping: parts(x.helping).filter(m => !main.includes(m)).slice(0, 5)};
+  const one = (x.one === 'arm' || x.one === 'leg') && ONE_SIDED[x.one].includes(x.movement) ? x.one : null;
+  return {...(one ? {one} : {}), ...(typeof x.clip === 'string' && /^[a-z0-9-]{1,80}$/.test(x.clip) ? {clip: x.clip} : {}), ...(made ? {made} : {}), ...(bare ? {bare, support: pick(x.support, Object.fromEntries(NewMove.SUPPORTS.map(k => [k, 1])), 'none')} : {}), movement: x.movement, load: pick(x.load, LOADS, 'none'), bench: pick(x.bench, BENCHES, 'default'), grip: pick(x.grip, GRIPS, 'normal'), palms_in: x.palms_in === true, main, helping: parts(x.helping).filter(m => !main.includes(m)).slice(0, 5)};
 }
 
 /** A direction part way between two, turning at an even rate. */
@@ -358,12 +396,13 @@ function solvePose(spec, t) {
     const leg = bendTo(hip, f, LIMB.thigh, LIMB.shin, k), td = two('td', undefined, true), toe = VEC.add(leg.end, flip(td ? VEC.mul(td, 0.142) : two('toe', [0.02, -0.045, 0.135])));
     J.side.push({x, sh, elbow: arm.mid, hand: arm.end, el, hip, knee: leg.mid, foot: leg.end, toe, k});
   }
-  return J;
+  return spec.one ? restSide(J, spec) : J;
 }
 
 /** How the hands sit for this exercise, beyond what the load says. Laid over LungeBody.hands(spec). With nothing drawn in them, for a machine or a
  *  cable, they're left lightly closed as if gripping. */
 function handOpts(spec, t = 0) {
+  if (spec.one === 'arm' && !spec.made && !clipOf(spec)) { const o = handOpts({...spec, one: undefined}, t); return {...o, right: {hands: 'rest', grip: 0.3, axis: undefined, reach: undefined, palm: undefined}}; }
   if (spec.made) return NewMove.hands(solvePose(spec, t));
   if (clipOf(spec)) { const J = solvePose(spec, t); return {left: J.grips[0], right: J.grips[1], look: J.look, lookUp: J.lookUp, hands: undefined, axis: undefined}; }
   const m = spec.movement, L = spec.load, o = {}, X = [1, 0, 0], Z = [0, 0, 1], curl = /curl$/.test(m) && !/leg|nordic|wrist/.test(m);
@@ -421,11 +460,23 @@ soft = 0.07; add(at(J.neck, 0, 0.13, 0.04), 0.056, at(J.neck, 0, 0.15, 0.042), 0
 }
 /** What's drawn besides the body: only real free weights, the bars you hang from or dip between, and a plain support wherever the body would
  *  otherwise float. No machines. {t: 'rod'|'disc'|'box', c: 0 steel, 1 pad, 2 dark, and 3 up for a plate that turns see through}. Boxes turn about the x axis only. */
+const holds = new Map();
+/** Which side holds an imported movement's single weight: 0 or 1, or -1 where both hands are on it. */
+function holding(clip) {
+  if (holds.has(clip)) return holds.get(clip);
+  const J = [0, 0.125, 0.25, 0.375, 0.5].map(t => solvePose({clip, movement: 'curl'}, t)), rel = (j, i) => VEC.sub(j.side[i].hand, j.side[i].sh);
+  const gap = Math.max(...J.map(j => VEC.len(VEC.sub(j.side[0].hand, j.side[1].hand)))), went = [0, 1].map(i => Math.max(...J.map(j => VEC.len(VEC.sub(rel(j, i), rel(J[0], i)))))), high = [0, 1].map(i => J[0].side[i].hand[1]);
+  // the hand that travels. Where neither does, or a bend moves both: the top one lying on your side, the low one standing
+  const side = gap < 0.35 ? -1 : Math.abs(went[0] - went[1]) > 0.15 ? (went[0] > went[1] ? 0 : 1) : (high[0] > high[1]) === (J[0].up[1] < 0.6) ? 0 : 1;
+  holds.set(clip, side); return side;
+}
 function clipGear(spec, J, t) {
   const {prop: [prop, hands]} = LungeClips.info(spec.clip), load = /^(bar|ez|cambered)/.test(prop) ? 'barbell' : /^dumbbell|goblet/.test(prop) ? (hands === 1 || /goblet/.test(prop) ? 'dumbbell' : 'dumbbells') : /^kettlebell/.test(prop) ? 'kettlebell' : null;
   // the lift's own name sizes its plates: full ones for a squat or a deadlift, small ones for a curl
   const lift = /^(squat|front_squat|deadlift|sumo_deadlift|rack_pull|hip_hinge|good_morning|bent_over_row|pendlay_row|bench_press|overhead_press)$/.test(spec.movement) ? spec.movement : 'curl';
-  const held = load ? gearShapes({movement: lift, load, bench: 'default', grip: 'normal'}, {...J, grips: undefined}).filter(g => g.t !== 'box') : [];
+  // one weight in one hand, the other hand away from it: it goes in the hand that works, not half way between the two
+  const alone = hands === 1 && load !== 'barbell' && !/goblet/.test(prop) ? holding(spec.clip) : -1;
+  const held = !load ? [] : gearShapes({movement: lift, load: alone < 0 || load === 'kettlebell' ? load : 'dumbbells', ...(alone < 0 ? {} : {one: 'arm'}), bench: 'default', grip: 'normal'}, {...J, grips: undefined, ...(alone === 1 ? {side: [J.side[1], J.side[0]]} : {})}).filter(g => g.t !== 'box');
   // a short, fat one is a plate or a roller pad, flat at the ends: drawn as a rod it would be a ball
   return [...held, ...LungeClips.gearAt(spec.clip, t).cables.map(c => (c.r > 0.04 ? {t: 'disc', a: VEC.mix(c.a, c.b, 0.5), b: VEC.norm(VEC.sub(c.b, c.a)), r: c.r, w: VEC.len(VEC.sub(c.b, c.a)) / 2, c: 2} : {t: 'rod', a: c.a, b: c.b, r: c.r, c: 2}))];
 }
@@ -434,7 +485,7 @@ function gearShapes(spec, J) {
   // an imported movement: the weight in its hands and its cables. Its bench, rack or machine are meshes (LungeClips.machine)
   if (J.grips) return clipGear(spec, J, arguments[2] || 0);
   const g = [], X = [1, 0, 0], [R, Lf] = J.side, mv = spec.movement, {m} = moveFor(spec), rod = (a, b, r, c = 0) => g.push({t: 'rod', a, b, r, c}), disc = (a, ax, r, w, c = 2) => g.push({t: 'disc', a, b: VEC.norm(ax), r, w, c}), box = (a, half, ang = 0, c = 1) => g.push({t: 'box', a, b: half, r: ang, c});
-  const both = VEC.mix(R.hand, Lf.hand, 0.5), load = spec.load;
+  const one = spec.one === 'arm', both = one ? R.hand : VEC.mix(R.hand, Lf.hand, 0.5), load = spec.load;
   if (mv === 'ab_wheel') { rod(VEC.add(R.hand, X, 0.04), VEC.add(Lf.hand, X, -0.04), 0.014); disc(both, X, 0.1, 0.03); }
   else if (load === 'barbell' || load === 'smith') {
     if (mv === 'trap_bar_deadlift') {
@@ -447,7 +498,7 @@ function gearShapes(spec, J) {
     }
   } else if (load === 'dumbbells') {
     for (const s of J.side) {
-      if (/one_arm_row|concentration_curl/.test(mv) && s.x < 0) continue;
+      if ((one || /one_arm_row|concentration_curl/.test(mv)) && s !== R) continue;
       const fa = VEC.norm(VEC.sub(s.hand, s.elbow)); let ax = spec.palms_in || /carry|shrug|lunge|squat|step|calf|lateral/.test(mv) ? [0, 0, 1] : X; ax = VEC.norm(VEC.off(ax, fa)); if (VEC.len(VEC.off(ax, fa)) < 0.2) ax = VEC.norm(VEC.off([0, 1, 0], fa));
       rod(VEC.add(s.hand, ax, -0.09), VEC.add(s.hand, ax, 0.09), 0.014); disc(VEC.add(s.hand, ax, -0.1), ax, 0.062, 0.032); disc(VEC.add(s.hand, ax, 0.1), ax, 0.062, 0.032);
     }
@@ -521,6 +572,7 @@ const MOVE_RULES = [
 function viewFor(spec) {
   if (spec.made) return spec.made.view;
   const main = (spec.main || [])[0];
+  if (clipOf(spec) === 'kettlebell-single-arm-row') return [-145, 12]; // from the working side: the body hides it from the other
   if (/^(Lats|Upper back|Traps|Lower back)$/.test(main)) return [145, 12];
   if (main === 'Calves') return [90, 8];
   // from their side the far handle of the hack squat lines up with the face
@@ -529,20 +581,27 @@ function viewFor(spec) {
 }
 /** name plus what the app already knows about the exercise. null: nothing here fits. */
 function matchSpec(x) {
-  const spec = drawnSpec(x), id = clipFor(x.name, x.equipment);
+  const id = clipFor(x.name, x.equipment), spec = drawnSpec(x, !!id);
   if (!id) return spec;
-  return spec ? {clip: id, ...spec} : cleanSpec({clip: id, movement: 'curl', load: 'none', main: [x.muscle], helping: x.others || []});
+  return spec ? {clip: id, ...spec} : cleanSpec({clip: id, movement: 'curl', one: oneLimb(x.name), load: 'none', main: [x.muscle], helping: x.others || []});
 }
-/** The description in our own movements, from the name alone. */
-function drawnSpec({name, equipment, muscle, others = []}) {
-  const hit = MOVE_RULES.find(([r]) => r.test(name)); if (!hit || !hit[1]) return null;
-  let m = hit[1];
+/** The movement a name goes with, or null. */
+const moveNamed = name => (MOVE_RULES.find(([r]) => r.test(name)) || [])[1] || null;
+/** The description in our own movements, from the name alone. clip: an imported movement is shown, and this only says what sort of lift it is. */
+function drawnSpec({name, equipment, muscle, others = []}, clip = false) {
+  name = plainSide(name); const hit = moveNamed(name), one = oneLimb(name); if (!hit) return null;
+  let m = hit; if (m === 'glute_kickback' && (one === 'arm' || muscle === 'Triceps' || /tricep/i.test(name))) m = 'kickback';
+  if (m === 'one_arm_row' && /^(Machine|Cable)$/.test(equipment)) m = 'seated_row'; // sitting at it, not leaning on a bench
   // a row or a curl on a machine is its own movement: chest on a pad, or upper arms resting forward
   if (equipment === 'Machine' && !/cable/i.test(name)) m = {seated_row: 'machine_row', bent_over_row: /smith|t bar/i.test(name) ? 'bent_over_row' : 'machine_row', curl: /hammer|smith/i.test(name) ? 'curl' : 'preacher_curl'}[m] || m;
   const cable = /pulldown|seated_row|pushdown/.test(m) ? (/rope/i.test(name) ? 'cable_rope' : 'cable_bar') : /curl/.test(m) && /hammer/i.test(name) ? 'cable_rope' : /^(curl|reverse_curl|preacher_curl|upright_row|hip_hinge)$/.test(m) ? 'cable_bar' : 'cable_rope';
   let load = {Barbell: 'barbell', Dumbbell: /goblet|pullover|overhead_ext/i.test(name + m) || /triceps extension/i.test(name) ? 'dumbbell' : 'dumbbells', Kettlebell: 'kettlebell', Cable: cable, Machine: /smith/i.test(name) ? 'smith' : /press|fly|row|pulldown|raise|curl|shrug/.test(m) && !/leg|calf|knee/.test(m) ? 'handles' : 'none'}[equipment] || 'none';
   if (/^(hack_squat|leg_press|calf_press|leg_extension|lying_leg_curl|seated_leg_curl|seated_calf_raise|hip_a|dip|seated_dip|push_up|pull_up|plank|captains)/.test(m)) load = 'none';
-  return cleanSpec({movement: m, load, bench: /incline/i.test(name) && !/curl|row/i.test(name) ? 'incline' : /decline/i.test(name) ? 'decline' : /seated|machine/i.test(name) && /^(overhead_press|curl|lateral_raise)$/.test(m) || m === 'overhead_press' && /shoulder press/i.test(name) || m === 'arnold_press' ? 'seated' : 'default',
+  if (one && !clip && !/^(one_arm_row|concentration_curl|single_leg_hinge|glute_kickback|lunge|rear_foot_split_squat|step_up)$/.test(m)) { // both sides working would be the wrong exercise
+    if (!ONE_SIDED[one].includes(m) || (one === 'arm' && load === 'barbell') || m === 'leg_press') return null;
+    if (one === 'arm' && load === 'dumbbell') load = 'dumbbells';
+  }
+  return cleanSpec({movement: m, load, ...(one ? {one} : {}), bench: /incline/i.test(name) && !/curl|row/i.test(name) ? 'incline' : /decline/i.test(name) ? 'decline' : /seated|machine/i.test(name) && /^(overhead_press|curl|lateral_raise)$/.test(m) || m === 'overhead_press' && /shoulder press/i.test(name) || m === 'arnold_press' ? 'seated' : 'default',
     grip: /close|v grip|\bchin|t bar/i.test(name) ? 'narrow' : /wide/i.test(name) ? 'wide' : 'normal', palms_in: /hammer|neutral|row|fly|kickback|v grip/i.test(name) && !/bar wide|upright|pendlay|bent over row \(barbell|t bar|inverted/i.test(name), // a row works the lats as much as the upper back, so both light up in full
     main: /row$/.test(m) && m !== 'upright_row' && muscle === 'Upper back' && others.includes('Lats') ? [muscle, 'Lats'] : [muscle], helping: others});
 }
@@ -568,4 +627,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, drawnSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement, viewFor, LIMB, bendTo, turnDir, POSE_SIT};
+if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, drawnSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement, viewFor, ONE_SIDED, moveNamed, cuesFor, LIMB, bendTo, turnDir, POSE_SIT};

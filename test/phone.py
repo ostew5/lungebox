@@ -53,11 +53,11 @@ sh('wm dismiss-keyguard'); time.sleep(1); sh(f'am force-stop {PKG}'); put('activ
 # widgets, added from Settings the way a person would
 sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8)
 def settings_open():
-    # A fresh start can take a few reads before the page lists anything. The gear stays listed behind the Settings page, so
-    # it is only tapped while that page is shut: tapping where it was would press whatever row is there now.
+    # A fresh start can take a few reads before the page lists anything. The face opens You, and
+    # widgets are in a group there. The group is looked for first, as the face stays listed behind it.
     sh('uiautomator dump /sdcard/u.xml')
     if 'Add the Workout' in sh('cat /sdcard/u.xml'): return True  # listed even while scrolled out of sight
-    gear = find('Settings')
+    gear = find('Units and widgets', 2400) or find('You and settings')
     if gear: sh(f'input tap {(gear[0] + gear[2]) // 2} {(gear[1] + gear[3]) // 2}'); time.sleep(2)
 until(settings_open, 'the Settings page', 60)
 for name in ("Today's food", 'Workout', 'Weight and creatine'):

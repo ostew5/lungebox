@@ -1,26 +1,6 @@
 'use strict';
-/* Me: today's numbers, a tile for each part of you, and one timeline of meals and workouts. Each number shows once here;
-   the detail behind it is one tap away. */
+/* Cards about the day, and one timeline of meals and workouts. The phone's home screen is in ui-home.js. */
 const entriesOn = k => [...loadDay(k).meals.map(m => ({k, m, t: minutes(m.time)})), ...training.list.filter(w => dayKey(new Date(w.start)) === k).map(w => { const d = new Date(w.start); return {k, w, t: d.getHours() * 60 + d.getMinutes()}; })].sort((a, b) => b.t - a.t);
-
-const Tile = ({to, name, big, small, tone, children}) => html`<button class="card tile" onClick=${() => openSheet(to)}><small>${name}</small>${children || html`<b>${big}</b><span class=${tone || 'grey'}>${small}</span>`}</button>`;
-function Tiles() {
-  const T = today(), week = fullDays(), goal = settings.goals.energy_kcal, avg = week.length ? week.reduce((s, k) => s + dayTotals(loadDay(k)).energy_kcal, 0) / week.length : null;
-  // Measured against what those days asked for, training included. Under isn't a problem for someone losing weight.
-  const mean = week.length ? meanGoals(week).energy_kcal : 0, z = goal && avg !== null && averageRange(goalRange('energy_kcal', mean), mean, settings.aim), off = avg === null || !z ? '' : z.low ? '' : avg > z.hi ? ', over' : avg < z.lo && !['lose', 'recomp'].includes(settings.aim) ? ', under' : '';
-  const n = training.list.filter(w => isDone(w) && w.start > Date.now() - 7 * 86400000).length;
-  const list = weighIns(weights()), kg = weekAverage(list, dayNo(T)) || (lastBody('kg') || {}).v, trend = kg ? weightStatus().trend : {}, d = body.days[T] || {};
-  return html`<div class="tiles">
-    <${Tile} to="food" name="Food" big=${avg === null ? 'No full days' : `${energy(avg)} ${energyUnit()}`} small=${avg === null ? 'Log a whole day to see an average' : `a day, ${plural(week.length, 'full day')} this week${off}`}/>
-    <${Tile} to="training" name="Training" big=${plural(n, 'workout')} small="in the last 7 days"/>
-    <${Tile} to="body" name="Body" big=${kg ? kilos(kg) : 'No weight yet'} small=${trend.ready ? `${signed(trend.perWeek)} a week` : d.at ? 'Checked in today' : 'Check in most mornings'}/></div>`;
-}
-
-/** The figure at the top of Me, coloured by the week's training. */
-function Hero() {
-  const by = muscleFacts(Date.now()).by, hit = GROUPS.filter(m => by[m].sets > 0).length, levels = Object.fromEntries(GROUPS.map(m => [m, setLevel(by[m]) || 0])), label = `${hit} of ${GROUPS.length} muscles trained this week`;
-  return html`<section class="hero-me"><${Guy} levels=${levels} lively label=${label} tap=${m => openSheet('muscles', {on: m})} fallback=${html`<${BodyMap} level=${m => setLevel(by[m])} label=${label}/>`} foot=${doing => html`<button class="more blue" onClick=${() => openSheet('muscles')}>${doing || label}</button>`}/></section>`;
-}
 
 /** A goal under the floor that nobody has said a doctor or dietitian set. */
 const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g < myFloor() && settings.lowOk !== g ? html`<button class="card need pending" onClick=${() => openSheet('settings', {at: 'goals'})}><b>Your calorie goal is very low</b><small>Tap to check it</small></button>` : null; };
@@ -28,13 +8,13 @@ const LowGoalNote = () => { const g = settings.goals.energy_kcal; return g && g 
 const Going = () => html`${goingWords(goingFacts()).map(x => html`<p style="margin-top:6px">${x}</p>`)}`;
 const GoingCard = () => (goingDue() ? html`<section class="card going" style="margin-bottom:14px"><b>How you're going</b><${Going}/><button class="blue tb" onClick=${() => saveSettings({goingSeen: today()})}>OK</button></section>` : null);
 const GoingSection = () => html`<h2 style="margin-top:0">How you're going</h2><div class="card going" style="margin-bottom:14px"><${Going}/></div>`;
-/** With nothing to read a photo, logging starts at the food list. */
-const logFood = () => (aiReady() ? Native.go('camera') : openSheet('find'));
+/** Always the camera with its note. With no AI service, photos wait on the entry until there is one, and Search foods is beside the note. */
+const logFood = () => Native.go('camera');
 /** Anything still being worked out, or that didn't work, at the top where you land after sending it. */
 function Pending() {
   const k = today(), meals = loadDay(k).meals.filter(x => x.status === 'working' || x.status === 'failed'), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status !== 'done' ? plan : null;
   const picked = (drafts().new || {}).items;
-  return html`${picked && html`<button class="card need pending" onClick=${() => openSheet('find', {photos: []})}><b>${plural(picked.length, 'food')} picked, not saved</b><small>${entryName(picked)}. Tap to save or clear</small></button>`}${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : x.offline ? x.error : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : !aiReady() ? '. Tap to pick it from the food list' : x.offline ? '. Tap to try now' : '. Tap to try again'}</small></button>`)}
+  return html`${picked && html`<button class="card need pending" onClick=${() => openSheet('find', {photos: []})}><b>${plural(picked.length, 'food')} picked, not saved</b><small>${entryName(picked)}. Tap to save or clear</small></button>`}${meals.map(x => html`<button class="card need pending" key=${x.id} onClick=${() => openMeal(k, x.id)}><b>${x.status === 'working' ? html`<span class="spin"/>Working it out` : x.offline ? x.error : x.wait ? 'Saved, not read yet' : "Couldn't work that one out"}</b><small>${title(x)}${x.status !== 'failed' ? '' : x.wait ? '. Tap to add an AI service or pick the foods' : !aiReady() ? '. Tap to pick it from the food list' : x.offline ? '. Tap to try now' : '. Tap to try again'}</small></button>`)}
     ${ideas && html`<button class="card need pending" onClick=${() => openSheet('plan')}><b>${ideas.status === 'working' ? html`<span class="spin"/>Finding ideas` : "Ideas didn't load"}</b><small>${ideas.status === 'working' ? 'They will show here' : `${ideas.error ? `${ideas.error.replace(/[.]$/, '')}. ` : ''}Open to try again`}</small></button>`}`;
 }
 
@@ -50,7 +30,7 @@ function Post({k, m}) {
   return html`<article class="post"><button class="posthead" onClick=${open}><strong>${title(m)}${m.status === 'working' && html`<span class="spin" role="status" aria-label="Working it out"/>`}</strong>
       <small>${clock(m.time)}${m.status === 'working' ? ', working it out' : from.length ? `, from ${from.join(' and ')}` : ''}</small>${m.items && m.items.length > 0 && html`<${MealStats} m=${m}/>`}
       ${(m.items || []).some(i => faults(i).length) && html`<p class="hint warn">A number here looks misread. Tap to check it.</p>`}
-      ${m.error && html`<p class="fail">${!m.items && !aiReady() ? 'Not read. Tap to pick it from the food list.' : `${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}`}</p>`}</button>
+      ${m.error && html`<p class="fail">${m.wait ? 'Not read yet. Tap to add an AI service or pick the foods.' : !m.items && !aiReady() ? 'Not read. Tap to pick it from the food list.' : `${m.error.replace(/[.]$/, '')}.${m.items ? '' : ' Tap to retry.'}`}</p>`}</button>
     ${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}<${Swipe} ps=${ps} name=${title(m)} open=${open}/>
     ${m.items && summaryOf(m) && summaryOf(m) !== title(m) && html`<p class="cap">${summaryOf(m)}</p>`}</article>`;
 }
@@ -96,14 +76,4 @@ function Timeline() {
       : show === 'photos' ? html`<div class="grid">${posts.map(({k, m, w}) => html`<button key=${(m || w).id} aria-label=${`${m ? title(m) : workoutName(w)}, ${dayName(k)}`} onClick=${() => (m ? openMeal(k, m.id) : openSheet('workout', {id: w.id}))}><img loading="lazy" src=${`thumb/${m ? shots(m)[0] : w.photos[0]}`} alt=""/></button>`)}</div>`
       : posts.map((p, i) => html`${(!i || posts[i - 1].k !== p.k) && html`<${DayHead} key=${p.k} k=${p.k}/>`}${p.m ? html`<${Post} key=${p.m.id} k=${p.k} m=${p.m}/>` : html`<${WorkoutPost} key=${p.w.id} w=${p.w}/>`}`)}
     ${more && html`<div id="more" style="height:1px"/>`}`;
-}
-
-function Me() {
-  const now = new Date(), day = loadDay(today()), fresh = plan && dayKey(new Date(plan.at)) === today(), did = (body.days[today()] || {}).at;
-  return html`<main><div class="top"><h1>Me<small>${now.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'})}</small></h1>
-      <button class="round" aria-label="Ask about your data" onClick=${() => openSheet('ask')}><${Icon} n="spark"/></button><button class="round" aria-label="Settings" onClick=${() => openSheet('settings')}><${Icon} n="gear"/></button></div>
-    <${Pending}/><${Undo}/><${LowFuel}/><${DidYou}/><${LowGoalNote}/><${GoingCard}/><${CarbNote}/>${settings.weight && !did && html`<${Morning}/>`}
-    <${Hero}/><${Summary} t=${dayTotals(day)}/><${NeedsAi} dismiss/>
-    ${fresh && plan.status === 'done' && html`<button class="more blue" onClick=${() => openSheet('plan')}>See your last ${plan.result.ideas.length} ideas</button>`}
-    <${Tiles}/><${Timeline}/></main>`;
 }

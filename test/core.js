@@ -2,10 +2,10 @@
 const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/',W=require('../core/weight.js'),N=require('../core/nutrition.js');
 const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 function app(files={}){
-  const F={...files},calls=[],g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise};g.window=g;
+  const F={...files},calls=[],g={console,URL,TextEncoder,TextDecoder,btoa,atob,Intl,Date,Math,JSON,setTimeout,Promise};g.window=g;
   g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>true,setKey:()=>true,api:(i,j)=>calls.push([i,JSON.parse(j)]),takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},dictate(){},export:(n,j)=>{g.out=j},restore(){},locate:()=>{g.located=(g.located||0)+1},country:()=>'AU',assist(){},matches:j=>{g.matched=j},used:()=>{g.used=(g.used||0)+1},crash:()=>null,compose:(...a)=>{g.composed=a},exportFile:(n,t,b)=>{g.file=b},workout:j=>{g.wo=j},};
   g.NativeReminders={takeLogged:()=>{const q=JSON.stringify(g.logs||[]);g.logs=[];return q}};g.NativeHealth={name:()=>'Health Connect',status:()=>'none',ask(){},read(){}};
-  vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','sport','gym','place','next','glance','data'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
+  vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','glance','data'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
   return {F,calls,g,run:c=>vm.runInContext(c,g)};
 }
 const tick=()=>new Promise(r=>setTimeout(r,5));
@@ -22,6 +22,18 @@ const ans=(fat,it=raw())=>JSON.stringify({stop_reason:'end_turn',content:[{type:
  a.run(`work('${T}','${meal().id}')`);await tick();a.g.r=ans(false,raw({fat_g:30,energy:640}));a.run(`onApi('${a.calls[2][0]}',200,r)`);await tick();A.equal(meal().items.length,1);A.equal(meal().fat,'');
  A.deepEqual(N.faults(N.fatItem(N.FATS[1])),[]);
  for(const [b,re] of [['offline',/No internet/],['nokey',/AI service in Settings/],['timeout',/timed out/]]){a.run(`work('${T}','${meal().id}')`);await tick();a.run(`onApi('${a.calls.at(-1)[0]}',0,'${b}')`);await tick();A.match(meal().error,re)}
+ // photos taken with no AI service wait on an entry, and are read once each when there is one. Words alone go to the food list
+ {const o=app();o.run('var ok=false;Native.hasKey=()=>ok;var seen=[];showWaiting=(k,id)=>seen.push(id);showFind=x=>seen.push(x.q)');o.g.q=[{photos:['p1','p2'],note:'Coles pasta',at:Date.now()},{photos:['p3'],note:'',at:Date.now()},{photos:[],note:'toast',at:Date.now()}];o.run('onQueue()');await tick();
+  const ms=()=>JSON.parse(o.F[key(0)]).meals;A.equal(ms().length,2);A(ms().every(m=>m.wait&&m.status==='failed'));A.deepEqual(ms()[0].photos,['p1','p2']);A.equal(ms()[0].note,'Coles pasta');A.equal(o.run('seen.length'),2);A.equal(o.run('seen[1]'),'toast');A.equal(o.calls.length,0);
+  o.run('readWaiting()');await tick();A.equal(o.calls.length,0);
+  o.run(`editMeal('${key(0)}','${ms()[1].id}',m=>{m.items=[];m.status='done'})`);
+  o.run('ok=true;readWaiting()');await tick();o.run('readWaiting()');await tick();A.equal(o.calls.length,1);A(!ms()[0].wait&&ms()[0].status==='working');}
+ // an emoji whose bytes were read as Chinese text is put back, in saved names and new ones. Real Chinese is left alone
+ {const F={workouts:JSON.stringify({list:[{id:'w1',start:Date.now()-9e7,end:Date.now()-8e7,title:'Evening workout \u9983\u5f38\u9514\ufffd',type:'strength',from:'hevy',sets:[{ex:'Leg Press',kg:50,reps:8}]}]})},o=app(F);
+  A.equal(JSON.parse(o.F.workouts).list[0].title,'Evening workout \u{1f3cb}\ufe0f');
+  const u=s=>{o.g.s=s;return o.run('unscramble(s)')},bad=s=>new TextDecoder('gbk').decode(new TextEncoder().encode(s));
+  for(const s of ['Leg day \u{1f4aa}','\u{1f525} Push \u{1f4aa} heavy','Morning workout \u2600\ufe0f \u{1f3cb}\ufe0f'])A.equal(u(bad(s)),s);
+  for(const s of ['\u80f8\u90e8\u8bad\u7ec3','\u9983','Push \u{1f4aa}','Caf\u00e9 \u9983','']) A.equal(u(s),s);}
  // calmer pace
  const P=(k,h,g,f)=>{const p=N.pace(k,h,g,f);return p.state+' '+p.tone};
  A.equal(P('reach',40,160,.5),'behind grey');A.equal(P('reach',40,160,.8),'behind warn');A.equal(P('flex',100,360,.9),'togo grey');A.equal(P('flex',420,360,.9),'over grey');A.equal(P('flex',340,360,null),'hit good');A.equal(P('limit',70,90,.5),'under grey');A.equal(P('limit',95,90,.5),'over warn');A.equal(P('target',1800,2800,.5),'ahead grey');

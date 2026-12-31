@@ -46,17 +46,41 @@ const levelsOf = spec => Object.fromEntries(GROUPS.map(g => [g, spec.main.includ
 
 /** Where the camera stands so every moment of an exercise fits. Kept per exercise, view and shape of picture. */
 const framed = new Map();
-function frameFor(spec, [az, el], ratio) {
-  const key = JSON.stringify([spec, !!clipOf(spec), Math.round(az), Math.round(el), ratio.toFixed(2)]); if (framed.has(key)) return framed.get(key);
+function frameFor(spec, [az, el], ratio, whole) {
+  // whole: its machine as well, which can stand well over the body. Seven numbers a corner, one corner of each triangle is plenty
+  const M = whole && clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, 0, [0, 1, 0]) : null;
+  const key = JSON.stringify([spec, !!clipOf(spec), Math.round(az), Math.round(el), ratio.toFixed(2), !!M]); if (framed.has(key)) return framed.get(key);
   const a = az * Math.PI / 180, e = el * Math.PI / 180, F = [-Math.sin(a) * Math.cos(e), -Math.sin(e), -Math.cos(a) * Math.cos(e)], X = [Math.cos(a), 0, -Math.sin(a)], Y = [X[1] * F[2] - X[2] * F[1], X[2] * F[0] - X[0] * F[2], X[0] * F[1] - X[1] * F[0]], box = [9, -9, 9, -9, 9, -9];
   const see = (p, r) => [X, Y, F].forEach((ax, i) => { const v = VEC.dot(p, ax); box[i * 2] = Math.min(box[i * 2], v - r); box[i * 2 + 1] = Math.max(box[i * 2 + 1], v + r); });
   for (const t of clipOf(spec) ? [0, 0.25, 0.5, 0.75] : [0, 0.5, 1]) { const J = solvePose(spec, t); see(J.head, 0.15); see(J.mid, 0.17); see(J.p, 0.17); for (const s of J.side) { see(s.sh, 0.08); see(s.elbow, 0.07); see(s.hand, 0.1); see(s.knee, 0.08); see(s.foot, 0.08); see(s.toe, 0.05); } for (const g of gearShapes(spec, J, t)) { if (g.t === 'disc' && g.r > 0.05) see(g.a, Math.min(g.r, 0.2)); else if (g.t === 'box' && g.b[1] < 0.5) for (const y of [-1, 1]) for (const z of [-1, 1]) { const c = Math.cos(g.r), n = Math.sin(g.r), h = y * g.b[1], d = z * g.b[2]; see([g.a[0], Math.max(0.1, g.a[1] + c * h - n * d), g.a[2] + n * h + c * d], 0.03); } } }
+  if (M) { const d = M.still.data; for (let i = 0; i < d.length; i += 21) see([d[i], d[i + 1], d[i + 2]], 0); }
   const mid = [0, 2, 4].map(i => (box[i] + box[i + 1]) / 2), target = VEC.add(VEC.add(VEC.mul(X, mid[0]), Y, mid[1]), F, mid[2]), high = Math.max(box[3] - box[2], (box[1] - box[0]) / ratio) * 1.08;
   const out = {target, dist: high / 2 / Math.tan(10 * Math.PI / 180) + (box[5] - box[4]) / 4}; framed.set(key, out); if (framed.size > 400) framed.delete(framed.keys().next().value); return out;
+}
+/** The same view, kept clear of the words at the top and bottom of the picture. room = [top, bottom] in pixels, high = the picture's height. */
+function roomFor(frame, [top, bottom], high, [, el]) {
+  const part = Math.max(0.5, 1 - (top + bottom) / Math.max(1, high)), {target, dist} = frame(part), far = dist / part;
+  return {target: VEC.add(target, [0, 1, 0], (top - bottom) / 2 / Math.max(1, high) * 2 * far * Math.tan(10 * Math.PI / 180) / Math.cos(el * Math.PI / 180)), dist: far};
 }
 const standAt = ratio => ({target: [0, 0.93, 0], dist: 2.02 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.95 / ratio)});
 /** Both halves side by side need more width. */
 const splitAt = ratio => ({target: [0, 0.93, 0], dist: 2.02 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 1.9 / 2.02 / ratio)});
+
+/** The head and shoulders of a body standing at rest, cut from the canvas it was just drawn on. */
+function headOf(cv, ratio) {
+  try {
+    const px = cv.height / (2.02 * Math.max(1, 0.95 / ratio)), all = document.createElement('canvas'), w = all.width = Math.round(0.4 * px), h = all.height = Math.round(cv.height / 2), a = all.getContext('2d', {willReadFrequently: true});
+    a.drawImage(cv, (cv.width - w) / 2, 0, w, h, 0, 0, w, h);
+    // The top of the head is the first row with something solid in it, wherever the body stands and however it's drawn.
+    const d = a.getImageData(0, 0, w, h).data, seen = y => { for (let i = y * w * 4, end = i + w * 4; i < end; i += 4) if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) return true; return false; };
+    let top = 0; while (top < h && !seen(top)) top++;
+    if (top >= h) return '';
+    // Breathing sways the body, so its sides are measured too, down to the chin.
+    let left = w, right = 0; for (let y = top, end = Math.min(h, top + Math.round(0.2 * px)); y < end; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if ((d[i] + d[i + 1] + d[i + 2]) * d[i + 3] > 60 * 255) { left = Math.min(left, x); right = Math.max(right, x + 1); } }
+    const size = 0.36 * px, middle = (cv.width - w) / 2 + (left + right) / 2, c = document.createElement('canvas'); c.width = c.height = 96;
+    c.getContext('2d').drawImage(cv, middle - size / 2, top - 0.05 * px, size, size, 0, 0, 96, 96); return c.toDataURL();
+  } catch (e) { return ''; }
+}
 
 /** The lifts from your last few workouts that can be shown, newest first. */
 function recentLifts() { const seen = new Set(), out = []; for (const w of tracked().slice(-4).reverse()) for (const b of blocksOf(w)) { if (seen.has(b.ex)) continue; seen.add(b.ex); const {spec} = pictureOf(b.ex); if (spec) out.push({name: b.ex, spec}); if (out.length > 7) return out; } return out; }
@@ -65,7 +89,8 @@ function recentLifts() { const seen = new Set(), out = []; for (const w of track
      {spec}                         do this exercise, over and over
      {levels, lit, lively, onAct}   stand split into front and back. lit = a muscle to pick out. lively = greet, pose and train now and then
    Press and hold to join the halves and turn the body. Let go and it splits again. */
-async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
+async function runFigure(cv, want, opts = {}) {
+  const {bg = PAGE, tap, hold} = opts;
   const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
   let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
   const sheets = window.document.getElementsByClassName('sheet');
@@ -83,10 +108,11 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (spec) {
       // a rep as it's done under load (see repAt). The working muscles thicken as they shorten, a little more as the weight goes up (swellAt)
       const still = calmly.matches && !s.play, clock = (LungeClips.body(kind), w.spec ? s.clock : act.t), r = still ? null : spec.made ? NewMove.at(spec, clock) : clipOf(spec) ? LungeClips.at(spec.clip, clock) : repAt(spec.movement, clock), J = solvePose(spec, r ? r.t : 1), v = s.yaw === null ? viewOf(spec) : [s.yaw, s.tilt];
+      const frameOf = part => frameFor(spec, v, ratio / part, !!w.room);
       b.setSize(null); b.setSwell(w.spec ? swellAt(r) : swellAt(r) * glide(act.t / 0.45) * glide((act.secs - act.t) / 0.5)); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
       b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
-      b.setCamera({az: v[0], el: v[1], fov: 20, ...frameFor(spec, v, ratio)});
+      b.setCamera({az: v[0], el: v[1], fov: 20, ...(w.room ? roomFor(frameOf, w.room, cv.clientHeight, v) : frameOf(1))});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
       b.setGear(null); b.setMachine(null); b.setSwell(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
@@ -100,14 +126,24 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
     if (w.spec) return true;
     const near = (a, to, rate) => { const d = to - a; return Math.abs(d) < rate * dt ? to : a + Math.sign(d) * rate * dt; };
     if (s.held) { s.act = null; s.split = near(s.split, 0, 3.2); return true; }
+    if (w.side) { // one full-size body that faces you or turns its back
+      s.split = 0;
+      if (!s.act) {
+        const to = w.side === 'back' ? 180 : 0, d = ((to - (s.yaw || 0) + 540) % 360) - 180;
+        s.turning = Math.abs(d) > 0.5;
+        if (s.turning) { s.yaw = calmly.matches ? to : (s.yaw || 0) + Math.sign(d) * Math.min(Math.abs(d), 330 * dt); s.tilt *= Math.exp(-dt * 7); return true; }
+        s.yaw = to || null; s.tilt = 0;
+        if (to) { s.wait = 0; return false; }
+      }
+    }
     if (s.yaw) { s.yaw = ((s.yaw + 540) % 360) - 180; s.yaw = Math.abs(s.yaw) < 1 ? null : s.yaw * Math.exp(-dt * 7); s.tilt = s.yaw === null ? 0 : s.tilt * Math.exp(-dt * 7); return true; }
     if (s.act) {
-      if (s.split > 0) { s.split = near(s.split, 0, 1.9); return true; }
+      if (s.split > 0 && !w.side) { s.split = near(s.split, 0, 1.9); return true; }
       s.act.t += dt;
       if (s.act.t >= s.act.secs) { s.act = null; s.wait = 0; if (w.onAct) w.onAct(null); }
       return true;
     }
-    if (s.split < 1) { s.split = near(s.split, 1, 1.6); return true; }
+    if (s.split < 1 && !w.side) { s.split = near(s.split, 1, 1.6); return true; }
     s.wait += dt;
     if (w.lively && !calmly.matches && s.wait > 9) {
       if (!lifts) lifts = recentLifts();
@@ -118,26 +154,31 @@ async function runFigure(cv, want, {bg = PAGE, tap, hold} = {}) {
   };
   const frame = t => {
     if (dead) return; id = requestAnimationFrame(frame);
-    const w = want(), busy = w.spec || s.act || s.held || s.split < 1 || s.yaw;
+    const w = want(), busy = w.spec || s.act || s.held || (w.side ? s.turning : s.split < 1 || s.yaw);
+    if (w.side !== s.side) { s.side = w.side; s.act = null; s.turning = true; touched = t; if (w.onAct && s.drawn) w.onAct(null); }
+    // On another page of the home screen it keeps its last picture, unless what it shows has changed.
+    if (w.still && !s.turning && s.drawn && look === lookId() && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
     if (!seen || document.hidden || covered(t)) { last = t; return; } // nothing is drawn where nobody can see it
     // 30 pictures a second is smooth for a lift, 60 only while a finger is turning it, and breathing needs no more than 20
     const every = s.held ? 14 : busy ? 30 : 48; if (t - last < every) return;
     if (!w.spec && !s.act && t - touched > 90000) return; // nobody has touched the phone for a while: hold still and save the battery
     const dt = Math.min(0.1, (t - last) / 1000); last = t;
     if (busy) { slow = dt > (s.held ? 0.03 : 0.05) ? slow + 1 : Math.max(0, slow - 0.5); if (slow > 14 && scale > 0.5) { scale *= 0.8; slow = 0; } }
-    if (!w.spec && !s.greeted) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
+    if (!w.spec && !s.greeted && !w.still) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
     step(w, dt);
     if (look !== lookId()) { look = lookId(); b.setPalette(paletteFor(LB, look, bg)); shown = ''; }
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
     b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
-    if (key && key === shown) return; shown = key; paint(w, ratio);
+    if (key && key === shown) return; shown = key; paint(w, ratio); s.drawn = cv.clientWidth + cv.clientHeight / 1e4;
+    // A picture of the head, for the button that opens You.
+    if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > 0.3 && s.faced !== look + kind) { const face = headOf(cv, ratio); if (face) { s.faced = look + kind; w.onFace(face); } }
   };
   /* touch: a tap picks a muscle, holding or dragging sideways turns the body, and a vertical drag still scrolls the page */
   let from = null, timer = 0;
-  const grab = e => { if (s.held) return; s.held = true; touched = window.document.timeline.currentTime; const w = want(); if (s.yaw === null || !w.spec) s.yaw = s.yaw || 0; if (w.spec && !s.turned) { [s.yaw, s.tilt] = viewOf(w.spec); s.turned = true; } if (w.onAct) w.onAct(null); if (hold) hold(true); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } };
-  const drop = e => { clearTimeout(timer); if (from && !s.held && e.type === 'pointerup' && tap) { const r = cv.getBoundingClientRect(); tap(b.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); shown = ''; } from = null; if (s.held && hold) hold(false); s.held = false; touched = window.document.timeline.currentTime; };
-  cv.onpointerdown = e => { from = [e.clientX, e.clientY]; touched = window.document.timeline.currentTime; clearTimeout(timer); timer = setTimeout(() => from && grab(e), 220); };
-  cv.onpointermove = e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (!s.held) { if (Math.abs(x) < 8) return; clearTimeout(timer); grab(e); } s.yaw = (s.yaw || 0) - x * 0.6; s.tilt = Math.max(-5, Math.min(50, s.tilt + y * 0.2)); from = [e.clientX, e.clientY]; };
+  const grab = e => { if (s.held) return; if (opts.swipes) opts.swipes.held = true; s.held = true; touched = window.document.timeline.currentTime; const w = want(); if (s.yaw === null || !w.spec) s.yaw = s.yaw || 0; if (w.spec && !s.turned) { [s.yaw, s.tilt] = viewOf(w.spec); s.turned = true; } if (w.onAct) w.onAct(null); if (hold) hold(true); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } };
+  const drop = e => { clearTimeout(timer); if (from && !s.held && e.type === 'pointerup' && tap) { const r = cv.getBoundingClientRect(); tap(b.pick((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height)); shown = ''; } from = null; if (s.held && hold) hold(false); if (opts.swipes) opts.swipes.held = false; s.held = false; touched = window.document.timeline.currentTime; };
+  cv.onpointerdown = e => { from = [e.clientX, e.clientY]; touched = window.document.timeline.currentTime; clearTimeout(timer); timer = setTimeout(() => from && grab(e), opts.swipes ? 380 : 220); };
+  cv.onpointermove = e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (!s.held) { if (Math.abs(x) < 8) return; clearTimeout(timer); if (opts.swipes) { from = null; return; } grab(e); } s.yaw = (s.yaw || 0) - x * 0.6; s.tilt = Math.max(-5, Math.min(50, s.tilt + y * 0.2)); from = [e.clientX, e.clientY]; };
   cv.onpointerup = drop; cv.onpointercancel = drop; cv.oncontextmenu = e => e.preventDefault();
   cv.onkeydown = e => { const k = {ArrowLeft: 15, ArrowRight: -15}[e.key]; if (!k) return; e.preventDefault(); const w = want(); if (w.spec && !s.turned) { [s.yaw, s.tilt] = viewOf(w.spec); s.turned = true; } if (w.spec) s.yaw -= k; };
   if (calmly.matches) { s.play = false; s.clock = 2.2; }
@@ -152,15 +193,16 @@ function useFigure(props, opts) {
 }
 
 /** An exercise, moving. Drag to turn it. */
-function Figure({spec, name}) {
-  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec}, {bg: CARD});
+function Figure({spec, name, bg = CARD}) {
+  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec}, {bg});
   if (broken) return null;
   return html`<div class="figure"><canvas ref=${at} tabindex="0" role="img" aria-label=${`A figure doing ${name}. Drag to turn it.`}/><button class="round" aria-label=${play ? 'Pause' : 'Play'} onClick=${() => { if (run.current) run.current.s.play = !play; setPlay(!play); }}><${Icon} n=${play ? 'pause' : 'play'} s=${20}/></button></div>`;
 }
-/** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available. */
-function Guy({levels, lit, lively, label, tap, bg, fallback, foot}) {
-  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null});
-  if (broken) return html`<div class="guy">${fallback}${foot && foot(null)}</div>`;
+/** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available, and foot is told so.
+ *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
+function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room}) {
+  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, onAct: setDoing}, {bg, tap: tap && (g => tap(g)), hold: null, swipes});
+  if (broken) return html`<div class="guy">${fallback}${foot && foot(null, true)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }
 

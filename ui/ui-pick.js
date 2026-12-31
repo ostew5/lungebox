@@ -72,7 +72,7 @@ function Find({s}) {
   };
   return html`<${Sheet} title=${s.id ? 'Add to this entry' : 'Log food'} back=${s.eat ? backOut : undefined} foot=${basket.length > 0 && html`<button class="btn main save" onClick=${save}>Save, ${energy(total.energy_kcal)} ${energyUnit()}</button>`}>
     ${s.ask && html`<p class="hint">Food ideas need an AI service. You can still add what you eat here.</p>`}
-    ${!aiReady() && html`<p class="hint">With an AI service added, a photo or a sentence is read for you. <button class="blue inline" onClick=${() => openSheet('settings')}>Add one</button></p>`}
+    ${!aiReady() && html`<p class="hint" style="margin:0 0 12px">With an AI service added, a photo or a sentence is read for you. <button class="blue inline" onClick=${() => openSheet('ai')}>Add one</button></p>`}
     ${photos.length > 0 && html`<div class="photos small">${photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
     ${!s.id && html`<div class="card tight" style="margin-bottom:10px"><div class="f"><label for="fd">Day eaten</label><input id="fd" class="when" type="date" max=${today()} value=${day} onChange=${e => e.target.value && e.target.value <= today() && setDay(e.target.value)}/></div></div>`}
     <input ref=${box} class="text find" type="search" aria-label="Search foods" placeholder=${basket.length ? 'Add another food' : 'Search foods, e.g. spaghetti'} value=${q} onInput=${e => { setQ(e.target.value); setOpen(null); }}/>

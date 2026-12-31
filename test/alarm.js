@@ -1,0 +1,9 @@
+// The easy wake-up runs in Java with the app closed. It has to hear a night the way the app does.
+const A=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),vm=require('vm'),{execFileSync:run}=require('child_process'),R=__dirname+'/../',T=fs.mkdtempSync(path.join(os.tmpdir(),'alarm-'));
+const g={Float32Array,Uint8Array,Int8Array,Math,atob};vm.createContext(g);vm.runInContext(['stages','stages-net'].map(f=>fs.readFileSync(R+'core/'+f+'.js','utf8')).join('\n')+';globalThis.go=b=>{const l=Float32Array.from(b,v=>v<2?NaN:(v-2)/2),r=breathing(l),p=stageChances(STAGE_NET,r),o=[0,0,0,0,0];for(let e=r.n-4;e<r.n;e++)for(let j=0;j<4;j++)o[j]+=p[e*4+j]/4;for(let e=r.n-120;e<r.n;e++)if(r.clear[e]>.27)o[4]+=1/120;return o}',g);
+const env={...process.env};delete env.JAVA_TOOL_OPTIONS;run('javac',['-nowarn','-d',T,R+'connectors/android/src/app/servings/Stages.java',R+'test/android/StagesTest.java'],{env,stdio:'pipe'});
+let seed=5;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const night=(hours,swing)=>{let ph=0;return Uint8Array.from({length:hours*36000+137},(_,i)=>{const w=Math.floor(i/27000)%3;ph+=.1/(3.8+(rnd()-.5)*[.2,1,2.5][w]);return i>50000&&i<52000?0:i>70000&&i<70300?1:Math.round((30+swing*Math.max(0,Math.sin(ph*6.283))+rnd()*2+(rnd()<.0004*w?18:0))*2)+2})};
+for(const[h,s]of[[7,5],[4,1.5],[3,0]]){const b=night(h,s);fs.writeFileSync(T+'/n.bin',b);const j=JSON.parse(run('java',['-cp',T,'app.servings.StagesTest',R+'core/stages-net.js',T+'/n.bin'],{env,stdio:['ignore','pipe','pipe']}).toString()),k=[...g.go(b)];j.forEach((v,i)=>A(Math.abs(v-k[i])<.004,['Java',j,'the app',k]))}
+fs.writeFileSync(T+'/n.bin',night(1,5));A.equal(run('java',['-cp',T,'app.servings.StagesTest',R+'core/stages-net.js',T+'/n.bin'],{env,stdio:['ignore','pipe','pipe']}).toString().trim(),'null','too short to say');
+fs.rmSync(T,{recursive:true});console.log('alarm ok');
