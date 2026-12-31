@@ -41,6 +41,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       sleep.js            your nights, from a recording, the screen log the phone keeps, or a watch
       diary.js            saved data, settings, the live workout, jobs, backup
       glance.js           the short summary that home screen widgets draw from
+      tips.js             the feature you haven't tried yet, one a day at most, from what you've logged
       data.js xlsx.js     every table in one place, and the Excel file made from it
     ui/                   the shared screens and styles. On a phone: Train, Eat and Sleep pages (ui-home.js), with each platform's own camera screen for logging food. A laptop has its own layout (ui-wide.js)
       body-art.js         the body drawing, from react-native-body-highlighter (MIT, licence in the file)

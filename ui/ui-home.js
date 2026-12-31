@@ -45,9 +45,27 @@ function Note({s: {id, title: t}}) {
   useEffect(() => { if (!shown) closeSheet(); }, [!shown]); // answered, so there's nothing left to read
   return html`<${Menu} title=${t}><${card}/><//>`;
 }
+/* ---------- one thing you haven't tried, once a day at most (core/tips.js) ---------- */
+/** Tips that open something other than a screen. */
+const TIP_ACTS = {ask: () => Native.ask(), machine: () => snapMachine(), health: () => EXTRA.health.ask(), rpe: () => { saveSettings({rpe: true, rpeSaid: true}); notice('RPE is on. Turn it off any time in Training settings'); }, review: () => { const k = today(); if (!loadDay(k).review) review(k); openSheet('review', {k}); }};
+/** Counts as today's only once it's really on the screen. */
+function TipLine({t, on}) {
+  useEffect(() => { if (on) tipSeen(t.id); }, [t.id, on]);
+  const [b, s] = t.say, open = () => { const [kind, o] = t.open; tipDone(t.id, true); if (TIP_ACTS[kind]) { TIP_ACTS[kind](); redraw(); } else openSheet(kind, o); };
+  return html`<div class="slot"><div class="slotrow tip"><button onClick=${open}><span><b>${b}</b><small>${s}</small></span><${Icon} n="next" s=${18}/></button><button class="x" aria-label="Don't suggest this again" onClick=${() => { tipDone(t.id); redraw(); }}><${Icon} n="close" s=${18}/></button></div></div>`;
+}
+/** How to get to something that's used inside a workout, or the workouts that could be routines. */
+function TipCard({s: {id}}) {
+  const again = id === 'routine' ? toRepeat(training.list) : [], [title, text] = TIP_HOW[id] || ['Save as a routine', 'A routine starts a workout with your usual exercises and sets.'];
+  const save = r => { saveRoutines([...routines.list, {id: uid(), name: r.name, blocks: r.blocks}]); notice(`Saved ${r.name}. Start it from Start exercise`); };
+  useEffect(() => { if (id === 'routine' && !again.length) closeSheet(); }, [!again.length]);
+  return html`<${Menu} title=${title}><p class="grey" style="margin-bottom:12px">${text}</p>${again.map(r => html`<div class="card routine" key=${r.name}><span class="l"><b>${r.name}</b><small>Done ${r.times} times. ${upFirst(r.blocks.map(b => shortEx(b.ex)).join(', '))}</small></span><button class="pill on" aria-label=${`Save ${r.name}`} onClick=${() => save(r)}>Save</button></div>`)}<//>`;
+}
 /** The first notice, or what the page has to say when there is none. */
 function Slot({page, children}) {
-  const x = noticesFor(page)[0]; if (!x) return html`<div class="slot">${children}</div>`;
+  const x = noticesFor(page)[0], t = !x && !(page === 'train' && shortNight()) && todayTip();
+  if (t && t.page === page) return html`<${TipLine} t=${t} on=${pageOf(ui.tab) === page && !sheetOpen()}/>`;
+  if (!x) return html`<div class="slot">${children}</div>`;
   return html`<div class="slot"><div class="slotrow" role="status"><button onClick=${x.go}>${x.spin && html`<span class="spin"/>`}<span><b>${x.b}</b>${x.s && html`<small>${x.s}</small>`}</span>${x.act ? html`<em>${x.act}</em>` : !x.shut && html`<${Icon} n="next" s=${18}/>`}</button>${x.shut && html`<button class="x" aria-label="Don't show this again" onClick=${x.shut}><${Icon} n="close" s=${18}/></button>`}</div></div>`;
 }
 
@@ -221,6 +239,8 @@ function Home() {
     if (!m.run || calmly.matches) return;
     root.current.querySelector('.below').getAnimations().forEach(a => a.cancel()); const left = n - springAt(m.run, (clockNow() - m.run.t0) / 1000); lower(Math.sign(n - was) * Math.max(0.3, Math.min(0.55, Math.abs(left))), 0, 0.42);
   }, [n]);
+  // A tip for a page that isn't open starts waiting, so it can move here if that page is never opened.
+  const next = todayTip(); useEffect(() => { if (next) tipWaits(next.id); }, [next && next.id]);
   // The numbers at the body's feet sit just above whatever the bottom of the page is saying.
   useLayoutEffect(() => { root.current.style.setProperty('--act', `${root.current.querySelector('.p0 .act').offsetHeight + 10}px`); });
   useEffect(() => { const f = () => { const m = move.current; if (m.x === null && !m.run) place(m.pos); }; f(); window.addEventListener('scroll', f, {passive: true}); window.addEventListener('resize', f); return () => { window.removeEventListener('scroll', f); window.removeEventListener('resize', f); }; }, []);
