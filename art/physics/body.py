@@ -2,7 +2,7 @@
 ONLY names the muscles by parts of their names (| between), WORK the ones that tense, OUT the file to save, BEND the hip, knee, ankle and wrist angles (as 90,90,0,0). FROM an earlier result (same set) to start from. set.npz comes from pack() below:
     python body.py pack fitted.npz folder set.npz"""
 import os,sys,time,types,json,glob,numpy as np,torch
-if __name__=='__main__' and sys.argv[1]!='pack': sys.argv[1]=os.path.abspath(sys.argv[1]);os.environ['OUT']=os.path.abspath(os.environ.get('OUT','body.npz'));os.chdir(os.path.dirname(os.path.abspath(__file__)))
+if __name__=='__main__' and sys.argv[1]!='pack': sys.argv[1]=os.path.abspath(sys.argv[1]);os.environ.update({k:os.path.abspath(os.environ.get(k,"body.npz")) for k in ("OUT","EACH","FROM") if k=="OUT" or k in os.environ});os.chdir(os.path.dirname(os.path.abspath(__file__)))
 from gpu import Batch,D,S
 import whole
 from whole import Whole,HOLD
@@ -155,7 +155,12 @@ if __name__=='__main__':
     if sys.argv[1]=='pack': pack(*sys.argv[2:5]);sys.exit()
     z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));legs=[float(q) for q in os.environ.get('BEND','0,0,0,0').split(',')];legs+=[0.]*(6-len(legs));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P),back=any(legs[4:]));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)
     to,want,up=(a.t([p[i] for p in P]) for i in range(3));to=torch.cat([to[:,None],a.t([legs]*len(P))],1);work=os.environ.get('WORK','deltoid').split('|');out=os.environ['OUT'];on=a.t([any(q in n for q in work) for n in a.names])
-    def save(): np.savez_compressed(out,poses=np.array(P),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
+    def write(p,**k): np.savez_compressed(p+'.part.npz',**k);os.replace(p+'.part.npz',p)   # never leaves half a file behind
+    each_=os.environ.get('EACH');eff=[0.]   # a folder that keeps every stage, not just the last
+    def save():
+        if each_: write(os.path.join(each_,f"up{a.E.max().item():.1f}_"+'_'.join(f'{v:.1f}' for v in a.th.amax(0).tolist())+f'_e{eff[0]:g}.npz'),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],effort=eff[0],left=now_[0],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)})
+        write(out,poses=np.array(P),names=np.array(a.names),now=np.c_[a.E.cpu().numpy(),a.th.cpu().numpy()],**{f'x{i}':a.x[:,a.at0[i]:a.at0[i+1]].cpu().numpy().astype(np.float32) for i in range(a.nm)},**{f'{k}{i}':getattr(m,k) for i,m in enumerate(a.ms) for k in ('X','T','SF','ten')})
+    now_=[-1.]
     def squash():   # the most crushed piece of each muscle, as a share of its own volume
         J=torch.linalg.det(torch.einsum('Zeia,eib->Zeab',a.x[:,a.T],a.g)).amin(0);w=torch.full((a.nm,),9.,dtype=D,device=a.dev).scatter_reduce_(0,a.el,J,'amin');k=w.argsort()[:3].tolist();return 'most squashed',[(a.names[i],round(w[i].item(),2)) for i in k]
     def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);f=q(~a.fixed);r=f/q(a.fixed).clamp(min=5);w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]
@@ -166,5 +171,5 @@ if __name__=='__main__':
     a.patience=25   # a hard pull can get worse for a dozen steps before it settles
     for q in (0,.1,.3,.6,1):
         if q and not want.any(): break
-        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),tol=1e-3,maxit=150);say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G),*squash());save()
+        G,r,it=a.settle(torch.maximum(torch.minimum(want,a.t(q))[:,None]*on,a.t(.03)),tol=1e-3,maxit=150);now_[0]=r.amax().item();eff[0]=q;say('effort',q,'steps',it,'left',[round(v,4) for v in r.tolist()],'worst',each(G),*squash());save()
     say('done, seconds each',round((time.time()-t0)/len(P),1))

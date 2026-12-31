@@ -149,5 +149,5 @@ did not settle (40% left) and the vastus lateralis is crushed to 12% in places n
 until muscle, fat and skin reach the person's girth at every height. The meshes are bent, not rebuilt. John's limbs land within about 1 cm of girth (upper arm 18 to 31 cm).
 Growing side by side to match the surface exactly was tried: it starved some muscles to feed others, so growth is even all the way round.
 Not yet: the trunk, bone size and limb lengths (Jane's forearm and ankle need smaller bones), and the outer thigh swells too much. The fat thicknesses are guesses.
-`girth.py` measures the upper arm as a tape would: 28.2 cm hanging, 30.9 bent and tensed, against 30 and 33 cm for the median man (PMC10975034).
+`girth.py` measures the upper arm as a tape would: 28.2 cm hanging, 30.9 bent and tensed, against means of 30.8 and 33.3 cm in 188 men of the general population (PMC10975034, Table 1). The tape has no skin or fat, and those arms come from the older take-turns solver with overlapping muscles.
 A few stubs stick out of the finger and toe tendons at the wrist and ankle in the source set; they are not yet trimmed.
