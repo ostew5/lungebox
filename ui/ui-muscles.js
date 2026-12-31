@@ -104,7 +104,7 @@ async function runRise(cv, {m, levels}, landed) {
     if (after <= 0) l[m] = charge * (0.45 + 0.35 * Math.abs(Math.sin(t * t * 3.2)));
     b.setLevels(l); b.setPulse([m], after > 0 ? Math.exp(-after * 2.4) : 0);
     b.setSwell(after > 0 ? 1 : charge * 0.5); b.setPose(LB.poses.flex(calm ? 0 : Math.max(0, after), glide((t - HIT + 0.4) / 0.42)));
-    const ratio = cv.clientWidth / (cv.clientHeight || 1), full = 2.02 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.92 / ratio), near = full * (low ? 0.55 : 0.42), kick = after > 0 ? Math.exp(-after * 7) * 0.05 : 0;
+    const ratio = cv.clientWidth / (cv.clientHeight || 1), full = 2.14 / 2 / Math.tan(10 * Math.PI / 180) * Math.max(1, 0.92 / ratio), near = full * (low ? 0.55 : 0.42), kick = after > 0 ? Math.exp(-after * 7) * 0.05 : 0;
     b.setCamera({az: home - 150 * (1 - come) + (after > 1 && !calm ? 9 * Math.sin((after - 1) * 0.7) : 0), el: 3 + 9 * (1 - come), fov: 20, target: [0, (low ? 0.62 : 1.32) + ((low ? 0.9 : 1.02) - (low ? 0.62 : 1.32)) * glide((t - HIT + 0.35) / 0.9), 0], dist: (near + (full - near) * glide((t - HIT + 0.35) / 0.9)) * (1 - kick)});
     b.resize(Math.min(2, devicePixelRatio || 1)); b.setTime(calm ? 0 : t); b.draw();
     if (after > 0 && !hit) { hit = true; landed(); }
