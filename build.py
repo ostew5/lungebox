@@ -1,4 +1,4 @@
-"""Builds both apps from one codebase.   python3 build.py [web] [android] [beta]
+"""Builds both apps from one codebase.   python3 build.py [web] [android] [dev] [beta]
    core/ logic · ui/ screens · connectors/ what each platform adds · version.json one version for both"""
 import hashlib, json, os, pathlib, shutil, struct, subprocess, sys, time, zipfile
 root = pathlib.Path(__file__).resolve().parent; dist = root / 'dist'
@@ -48,19 +48,21 @@ def newer_attributes(data):
         struct.pack_into('<I', b, at[0], real)
     return bytes(b)
 
-def android(beta=False):
+def android(stage=None):
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
     src, tmp, jar = root / 'connectors/android', dist / 'android', '/usr/lib/android-sdk/platforms/android-23/android.jar'
-    # The beta is an app of its own (app.servings.beta) beside the real one, with its own data and its own key, so it can never be taken for a release
-    key, apk = (pathlib.Path(os.environ.get('BETA_KEY', root / 'beta.keystore')), dist / 'Lungebox-Beta.apk') if beta else (root / 'servings.keystore', dist / 'Lungebox.apk')
-    if beta and not key.exists(): sys.exit('The beta key is missing. Set BETA_KEY to where it is kept: a new one means removing the beta app before the next can go on.')
+    # Three stages: dev (rough daily builds), beta (carried and used), release. Dev and beta are apps of their own (app.servings.dev, app.servings.beta) beside the real one, each with
+    # its own data, signed with the beta key so neither can be taken for a release. Stage.java puts a pill saying which above every screen
+    key, apk = (pathlib.Path(os.environ.get('BETA_KEY', root / 'beta.keystore')), dist / f'Lungebox-{stage.title()}.apk') if stage else (root / 'servings.keystore', dist / 'Lungebox.apk')
+    if stage and not key.exists(): sys.exit('The beta key is missing. Set BETA_KEY to where it is kept: a new one means removing the dev and beta apps before the next can go on.')
     if not key.exists(): sys.exit('servings.keystore is missing. Never make a new one: phones refuse an update signed with a different key.')
-    name = VERSION['name'] + (time.strftime(' beta %d %b %H:%M') if beta else ''); shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
-    if beta: p = tmp / 'assets/connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{name}';\n")
+    name = VERSION['name'] + (time.strftime(f' {stage} %d %b %H:%M') if stage else ''); shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
+    if stage: p = tmp / 'assets/connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{name}';\n")
     res = src / 'res'
-    if beta:   # an orange icon tells the two apart
+    if stage:   # orange for the beta and purple for dev tell them apart
+        tint = {'beta': 'E8590C', 'dev': '7B3FE4'}[stage]
         res = shutil.copytree(res, tmp / 'res')
-        for f, was, now in (('values/styles.xml', '"icon">#0088FF', '"icon">#E8590C'), ('drawable/ic_fg.xml', '#FF0088FF', '#FFE8590C')): t = (res / f).read_text(); assert was in t, f; (res / f).write_text(t.replace(was, now))
+        for f, was, now in (('values/styles.xml', '"icon">#0088FF', f'"icon">#{tint}'), ('drawable/ic_fg.xml', '#FF0088FF', f'#FF{tint}')): t = (res / f).read_text(); assert was in t, f; (res / f).write_text(t.replace(was, now))
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -69,15 +71,15 @@ def android(beta=False):
 ''' + ''.join(f'<script src="{s}"></script>\n' for s in SCRIPTS) + '</body></html>\n')
     (tmp / 'classes').mkdir(); (tmp / 'gen').mkdir()
     man = tmp / 'AndroidManifest.xml'
-    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(int(time.time()) // 60 if beta else VERSION['code'])).replace('__NAME__', name))
-    if beta: man.write_text(man.read_text().replace('<application android:label="Lungebox"', '<application android:label="Lungebox Beta"'))
+    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(int(time.time()) // 60 if stage else VERSION['code'])).replace('__NAME__', name))
+    if stage: man.write_text(man.read_text().replace('<application android:label="Lungebox"', f'<application android:label="Lungebox {stage.title()}"'))
     env = {k: v for k, v in os.environ.items() if k != 'JAVA_TOOL_OPTIONS'}
     run = lambda *a, cwd=root: subprocess.run([str(x) for x in a], check=True, cwd=cwd, env=env, stdout=subprocess.DEVNULL)
     pack = ['aapt', 'package', '-f', '-M', man, '-S', res, '-I', jar]
     run(*pack, '-m', '-J', tmp / 'gen')
     run('javac', '-nowarn', '-Xlint:-options', '-source', '8', '-target', '8', '-bootclasspath', jar, '-d', tmp / 'classes', *src.glob('src/app/servings/*.java'), tmp / 'gen/app/servings/R.java')
     run('dalvik-exchange', '--dex', '--min-sdk-version=26', f"--output={tmp / 'classes.dex'}", tmp / 'classes')
-    run(*pack, *(['--rename-manifest-package', 'app.servings.beta'] if beta else []), '-A', tmp / 'assets', '-F', tmp / 'raw.apk')
+    run(*pack, *(['--rename-manifest-package', f'app.servings.{stage}'] if stage else []), '-A', tmp / 'assets', '-F', tmp / 'raw.apk')
     with zipfile.ZipFile(tmp / 'raw.apk') as old, zipfile.ZipFile(tmp / 'new.apk', 'w') as new:
         for f in old.infolist():
             out = zipfile.ZipInfo(f.filename, (2009, 1, 1, 0, 0, 0)); out.compress_type = f.compress_type
@@ -86,6 +88,6 @@ def android(beta=False):
     run('zipalign', '-f', '-p', '4', tmp / 'new.apk', tmp / 'aligned.apk')
     run('apksigner', 'sign', '--ks', key, '--ks-pass', 'pass:servings', '--v4-signing-enabled', 'false', '--out', apk, tmp / 'aligned.apk')
     run('apksigner', 'verify', '--min-sdk-version', '26', apk)
-    print('beta' if beta else 'android', name, apk.stat().st_size // 1024, 'KB')
+    print(stage or 'android', name, apk.stat().st_size // 1024, 'KB')
 
-for t in sys.argv[1:] or ['web', 'android']: {'web': web, 'android': android, 'beta': lambda: android(True)}[t]()
+for t in sys.argv[1:] or ['web', 'android']: {'web': web, 'android': android, 'dev': lambda: android('dev'), 'beta': lambda: android('beta')}[t]()

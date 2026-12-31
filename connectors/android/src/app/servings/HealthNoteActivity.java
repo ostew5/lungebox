@@ -19,6 +19,6 @@ public class HealthNoteActivity extends Activity {
             + "It only reads. It never changes anything in Health Connect.\n\nThe data stays on this phone. When you ask what to eat or ask for a day review, the name and time of that day's workouts and how long you slept are sent to your AI service with your food diary.\n\nYou can turn access off in Health Connect at any time.");
         ScrollView s = new ScrollView(this);
         s.addView(t);
-        setContentView(s);
+        Stage.show(this, s);
     }
 }

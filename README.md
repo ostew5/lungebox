@@ -105,6 +105,6 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 
 ## Changes
 
-Work collects on a branch with no pull request, which runs nothing on GitHub: run `test/run.sh` on your own machine instead. Try it on a phone with `python3 build.py beta`, which makes Lungebox Beta, an app of its own beside the real one with its own data and an orange icon. It's signed with a separate key, kept out of the repository (`BETA_KEY` says where).
+Work collects on a branch with no pull request, which runs nothing on GitHub: run `test/run.sh` on your own machine instead. Try it on a phone with `python3 build.py beta`, which makes Lungebox Beta, an app of its own beside the real one with its own data and an orange icon. `python3 build.py dev` makes Lungebox Dev the same way, purple, for rough daily builds. Both say which they are in a small pill above every screen; the release has none. They're signed with a separate key, kept out of the repository (`BETA_KEY` says where).
 
 When there's enough for a big release, raise `version.json` and open one pull request, which runs the tests. Merging to `main` publishes the website and makes the Android release.
