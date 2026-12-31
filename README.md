@@ -32,6 +32,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       gear.js             what a machine or typed exercise is, which muscles it starts on, and a first session
       readout.js          what the strength model has learned, in words
       report.js           "Your training": how hard you train, whether your ratings match your growth, and the verdict
+      history.js          every PR and the workout it came from, and fixing a saved set
       place.js            which gym you're at, from a one-off location check
       import.js           workouts from any app's CSV or JSON
       gym.js              your equipment, joined to the model and your workouts

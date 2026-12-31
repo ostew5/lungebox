@@ -328,3 +328,9 @@ body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .no
 @media(prefers-reduced-motion:reduce){.rise *,.rise .says>*{animation:none!important;transition:none!important}}
 /* how older sets were logged */
 .addup{margin:10px 0 4px}.addup small{display:block;font-size:14px;margin:0 0 6px 2px}.ds .when{width:78px;flex:none;font-size:14px;line-height:22px}.ds .from{width:auto;flex:1;text-align:left;text-decoration:line-through}.sumup{margin-top:10px}
+/* History and PRs (ui-history.js) */
+.prt{display:inline-block;background:rgba(52,199,89,.18);color:#4cd964;border-radius:6px;padding:0 6px;margin-left:8px;font-size:12px;line-height:20px;font-weight:700!important;vertical-align:1px}
+.hl{display:block;margin-top:8px;font-size:15px}.hl .hr{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.hr>span:first-child{min-width:0;overflow-wrap:anywhere}.hr>span:last-child{flex:none;max-width:60%;text-align:right}
+.hj{margin-top:0}.hm{align-items:center;scroll-margin-top:60px}.hm h2{margin:18px 0 10px}.hm .grey{font-size:14px;padding-top:8px}.prh{margin:18px 0 6px}.prh .exl{color:inherit}
+button.ds{width:100%;min-height:44px;align-items:center;text-align:left}.ds .prt{margin-left:0}.ds.here{background:rgba(10,140,255,.22);border-radius:10px;box-shadow:0 0 0 6px rgba(10,140,255,.22)}
+.rkset{width:100%;text-align:left;margin:12px 0 -8px}.fixs .f label{padding-right:8px}

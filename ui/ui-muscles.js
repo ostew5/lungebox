@@ -48,11 +48,11 @@ const feelSaid = l => { const by = Math.round((Math.exp(l.feel) - 1) * 100), as 
 /** A muscle's rank: what set it, and what gets the next step. */
 function RankCard({r}) {
   if (!r) return html`<div class="card rkcard"><p class="grey">No rank yet. One working set with a weight, or of a bodyweight move, gives it one.</p></div>`;
-  const nx = nextRank(r), part = r.p * 3 - stepAt(r.p), l = r.lift, name = l.g.name.replace(/ \(.*\)$/, '');
+  const nx = nextRank(r), part = r.p * 3 - stepAt(r.p), l = r.lift, name = l.g.name.replace(/ \(.*\)$/, ''), spot = whereSet(l.g.name, l.t, l.ask || l.s);
   return html`<div class="card rkcard"><div class="rkhead"><span><b>${rankName(r.p)}</b><small>${name}, ${liftSaid(l)}${r.helps ? '. It only helps in this lift' : ''}</small></span></div>
     ${nx && html`<div class="rkbar" role="img" aria-label=${`${Math.round(part * 100)}% of the way to ${nx.to}`}><i style=${`width:${Math.max(3, part * 100)}%`}/></div>
     <p><b class="sb">${nx.to}</b> at ${l.g.kind === 'b' ? `${nx.reps} reps${l.s.kg ? ` with ${kgText(l.s.kg)}` : ''}` : `${kgText(nx.kg)} × ${l.s.reps}`}${l.g.kind !== 'b' && nx.reps ? ` or ${kgText(l.s.kg)} × ${nx.reps}` : ''}</p>`}
-    ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}</div>`;
+    ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}${spot && html`<button class="f lk rkset" onClick=${() => openSetAt(spot.id, spot.at)}><span class="l">See this set<small>${when(l.t)}. Fix or delete it if it's wrong</small></span><${Icon} n="next" s=${18}/></button>`}</div>`;
 }
 const upLine = ups => `${andList(ups.map(u => u.m))} ${ups.length > 1 ? 'are' : 'is'} now ${[...new Set(ups.map(u => rankName(u.to)))].join(' and ')}`;
 /** The six materials, on your own figure. One hidden canvas draws them all. */

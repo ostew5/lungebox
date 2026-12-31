@@ -102,12 +102,11 @@ function TrainTop({swipes, on}) {
 }
 const shortHours = n => sleepText(guessed(n) ? near5(n.h * 60) / 60 : n.h).replace(/ min$/, '');
 function TrainMore() {
-  const past = training.list.slice(-3).reverse(), start = r => { startWorkout(r); openLive(); };
-  return html`<${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}
+  const start = r => { startWorkout(r); openLive(); };
+  return html`<${HistoryRows}/><${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}
     <h2>Muscles</h2><${Later} high=${640}><${MuscleView}/><//>
     <${WeightCard}/><div class="two" style="margin-top:10px"><button class="btn" onClick=${() => openSheet('checkin', {k: today()})}>${(body.days[today()] || {}).at ? 'Edit check-in' : 'Check in'}</button><button class="btn" onClick=${() => openSheet('body')}>All body stats</button></div>
     <${FoodTraining}/>
-    <h2>Past workouts</h2>${past.map(w => html`<button class="card rec" key=${w.id} onClick=${() => openSheet('workout', {id: w.id})}><b>${workoutName(w)}</b><small>${when(w.start)}, ${workoutLine(w)}</small></button>`)}${past.length ? html`<button class="more blue" onClick=${() => openSheet('past')}>All ${plural(training.list.length, 'workout')}</button>` : html`<p class="grey">None yet.</p>`}
     <div class="h2row"><h2>Routines</h2><button class="blue tb" onClick=${() => openSheet('routine')}>New</button></div><${RoutineList} start=${start}/>
     <h2>Set up</h2><div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
       <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/><${Row} icon="down" name="Import from Hevy or another app" go=${() => openSheet('import')}/><${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;

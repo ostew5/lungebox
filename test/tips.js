@@ -1,6 +1,6 @@
 // The feature tips: one a day at most, true, never about something already used, and slower when they're ignored.
 const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','ranks','readout','report','place','next','glance','tips','data', 'backup'];
+const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','ranks','history','readout','report','place','next','glance','tips','data', 'backup'];
 const DAY=86400000,T0=new Date(2026,11,1,12).getTime();
 function app(files={},at=T0,o={}){
   const F={...files},clock={now:at};class D extends Date{constructor(...a){a.length?super(...a):super(clock.now)}static now(){return clock.now}}
