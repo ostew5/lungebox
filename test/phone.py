@@ -77,7 +77,7 @@ shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 
 # the icon: picked in the app, it changes once the app is out of sight, there is only ever one, and it opens the app
 ways = lambda: re.findall(rf'{PKG}/[\w.]+', sh(f'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}'))
 way = lambda n: [f'{PKG}/{PKG}.{n}']; full = lambda: [w.replace('/.', f'/{PKG}.') for w in ways()]
-assert full() == way('MainActivity'), ways(); sh(f'am force-stop {PKG}')
+assert full() == way('MainActivity'), ways(); sh(f'am force-stop {PKG}'); put('active', None) # it doesn't change during a workout
 put('settings', dict(notice=1, goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain', look='lava', icon='look')); sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8)
 until(lambda: find('App icon', 2300) or (tap('You and settings') if find('You and settings') else None), 'the icon in You', 60); tap('App icon', low=2300); time.sleep(2); shot('9-icon'); assert full() == way('MainActivity'), 'it waits until the app is out of sight'
 was = sh(f'pidof {PKG}').strip(); sh('input keyevent 3'); until(lambda: full() == way('Icon_lava_3'), 'the lava icon', 20); time.sleep(3); assert sh(f'pidof {PKG}').strip() == was, 'the app is left running'
