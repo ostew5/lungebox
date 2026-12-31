@@ -77,6 +77,11 @@ def android(stage=None):
         tint = {'beta': 'E8590C', 'dev': '7B3FE4'}[stage]
         res = shutil.copytree(res, tmp / 'res')
         for f, was, now in (('values/styles.xml', '"icon">#0088FF', f'"icon">#{tint}'), ('drawable/ic_fg.xml', '#FF0088FF', f'#FF{tint}')): t = (res / f).read_text(); assert was in t, f; (res / f).write_text(t.replace(was, now))
+        # the logo a little smaller, and the same pill as in the app under it, all inside the circle some phones crop to
+        f = res / 'drawable/ic_fg.xml'; head, logo = re.fullmatch(r'(.*?<vector[^>]*>\n)(.*)</vector>\s*', f.read_text(), re.S).groups()
+        word = json.loads((src / 'icon-words.json').read_text())[stage]   # Dev and Beta in Figtree, as shapes
+        pill = lambda color, x, y, w, h: f'  <path android:fillColor="{color}" android:pathData="M{x + h / 2},{y}h{w - h}a{h / 2},{h / 2} 0 0 1 0,{h}h{h - w}a{h / 2},{h / 2} 0 0 1 0,-{h}z"/>\n'
+        f.write_text(f'{head}<group android:pivotX="54" android:pivotY="27" android:scaleX=".8" android:scaleY=".8" android:translateY="-2">\n{logo}</group>\n{pill("#FF" + tint, 31.5, 61.5, 45, 22)}{pill("#FF000000", 34, 64, 40, 17)}  <path android:fillColor="#FFFFFFFF" android:pathData="{word}"/>\n</vector>\n')
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
