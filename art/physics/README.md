@@ -208,3 +208,8 @@ learned shapes per muscle from the pose, the person's measurements and every mus
 First try, 24 states from four made-up people, six elbow muscles: following the bones alone is typically 2.4 mm off
 (95% within 14), the model 1.4 mm (95% within 11), its shapes at best 0.2 mm (95% within 0.9). So what it lacks is people to learn from, not shapes. The biceps is
 worst. The target is 2 mm typically and 95% within 5 mm.
+
+Whole back to 45 degrees with the filling, 18 muscles, on the 4070 (4,009 s while sharing the card with another run). How far each layer sits behind a
+straight line from its top to its bottom at the deepest of nine heights (`dent.py`), hollow, with the push, and filled: external oblique 56, 39 and
+12 mm; rectus 69, 60 and 31 mm; transversus 91, 73 and 53 mm. At rest the filled wall is at most 7 mm behind it. It ended short of settled: leftover
+force 1.1 in the filling and 0.8 in the rectus, though the last settling step moved the wall by about 1 mm. A stiffer filling (`SOFT`) is still to try.
