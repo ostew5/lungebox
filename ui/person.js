@@ -433,7 +433,7 @@ function swellFor(name, R) {
 }
 
 async function create(canvas, opt = {}) {
-  const gl = canvas.getContext('webgl', {antialias: true, alpha: false, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
+  const gl = canvas.getContext('webgl', {antialias: true, alpha: !!opt.clear, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
   const U = unpack(), prog = (v, f, attrs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const c = {}; return {p, u: n => (n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)))}; };
   const ATT = ['aP', 'aN', 'aT', 'aU', 'aB', 'aW', 'aC'], CUT = '#define SPLIT\n', main = prog(VERT, FRAG, ATT), pickP = prog(VERT, PICK, ATT), lazy = {}, join = prog(QUAD, JOIN, ['p']), level = prog(QUAD, LEVEL, ['p']), shadowP = prog(SH_V, SH_F, ['p']), gearP = prog(GEAR_V, GEAR_F, ['aP', 'aN']);
   /** The program for one look (see setPalette), made the first time it's drawn. */
@@ -502,7 +502,7 @@ async function create(canvas, opt = {}) {
   function frame(w, h, pick, ox = 0, oy = 0) {
     const P = st.pal, V = view(w, h), cut = st.split > 0.0005, key = pick ? 'pick' : 'main', look = !pick && P.look, p = look ? styled(look, cut) : cut ? lazy[key] || (lazy[key] = prog(CUT + VERT, CUT + (pick ? PICK : FRAG), ATT)) : pick ? pickP : main, L = unit(add(add(mul(V.X, -0.5), V.Y, 0.62), V.F, -0.72)), r = rigs[st.body], at = b => mul(st.pose.H[r.id(b)], st.k);
     if (!pick && st.dirty) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, valT); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, 16, 1, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, vals); quad(level, lev, [['ids', ids], ['val', valT]]); st.dirty = false; }
-    gl.viewport(ox, oy, w, h); if (pick) gl.clearColor(0, 0, 0, 0); else gl.clearColor(...P.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.viewport(ox, oy, w, h); if (pick || opt.clear) gl.clearColor(0, 0, 0, 0); else gl.clearColor(...P.bg, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // one part, or two halves: how far each has turned and moved
     const hip = at('hips'), far = SPLIT * ease(0, 0.8, st.split), turn = Math.PI * ease(0.42, 1, st.split), parts = cut ? [{s: 1, c: 1, n: 0, d: mul(V.X, -far)}, {s: -1, c: Math.cos(turn), n: Math.sin(turn), d: mul(V.X, far)}] : [{s: 0, c: 1, n: 0, d: [0, 0, 0]}];
     if (!pick && st.shadow && st.cam.el > 0.5) { // soft contact shadow on the floor
@@ -523,9 +523,9 @@ async function create(canvas, opt = {}) {
     if (look) {
       gl.uniform1f(p.u('time'), st.time || 0); gl.uniform1f(p.u('cell'), clamp(h / 100, 3, 9));
       if (look.halo) { // the body again, a little bigger and inside out, before the body itself. A glow keeps the brightest, so where limbs overlap it doesn't pile up
-        const soft = !look.halo.solid; if (soft) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (most) gl.blendEquation(most.MAX_EXT); gl.depthMask(false); }
+        const soft = !look.halo.solid; if (soft) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); if (opt.clear) gl.colorMask(true, true, true, false); if (most) gl.blendEquation(most.MAX_EXT); gl.depthMask(false); }
         gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform1f(p.u('shell'), look.halo.size); parts.forEach(half); gl.cullFace(gl.BACK); if (cut) gl.disable(gl.CULL_FACE);
-        if (soft) { gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.depthMask(true); }
+        if (soft) { gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true); }
       }
       gl.uniform1f(p.u('shell'), 0);
     }
