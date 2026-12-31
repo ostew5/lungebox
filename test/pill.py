@@ -22,15 +22,23 @@ adb('root'); time.sleep(3); adb('wait-for-device'); print(adb('install', '-r', '
 (out / 'put.json').write_text(json.dumps(dict(notice=1, setupDone=True, goals=dict(energy_kcal=2800)))); adb('push', str(out / 'put.json'), '/data/local/tmp/put.json')
 for pkg in ('app.servings', 'app.servings.beta'):
     sh(f'pm clear {pkg}'); home = f'/data/data/{pkg}'; sh(f'mkdir -p {home}/files/data && cp /data/local/tmp/put.json {home}/files/data/settings.json && chown -R $(stat -c %U:%G {home}) {home}/files'); sh(f'restorecon -R {home}')
+seen = {}
+def cuts(want):
+    # The emulated phone has a camera of its own, set the same way, so that goes off first
+    for o in re.findall(r'\[x\] (com\.android\.internal\.(?:display\.cutout\.)?emulation\.\S+)', sh('cmd overlay list')): sh(f'cmd overlay disable --user 0 {o}')
+    if want: print(sh(f'cmd overlay enable --user 0 {CUT}{want}'))
+    time.sleep(6); print(want, re.findall(r'\[x\] (\S*emulation\S*)', sh('cmd overlay list')), flush=True)
 try:
-    for cut in (None, 'hole', 'corner', 'tall'):
-        if cut: sh(f'cmd overlay enable-exclusive --category {CUT}{cut}'); time.sleep(5)
+    for cut in ('own', None, 'hole', 'corner', 'tall'):
+        if cut != 'own': cuts(cut)
         plain, beta = opened('app.servings', f'pill-{cut}-release'), opened('app.servings.beta', f'pill-{cut}-beta'); at = beta.pop('Beta', None)
         same = [k for k in plain if k in beta]; print(cut, 'pill', at, 'shared words', len(same), flush=True)
         assert at and 'Beta' not in plain and len(same) >= 6
         assert all(plain[k] == beta[k] for k in same), ('something moved', [(k, plain[k], beta[k]) for k in same if plain[k] != beta[k]])
         assert at[1] >= 0 and at[2] <= 1080
+        seen[cut] = at
         if cut != 'tall': assert not any(a < at[2] and c > at[0] and b < at[3] and d > at[1] for k, (a, b, c, d) in beta.items()), 'it covers a word'
-finally: sh(f'cmd overlay disable {CUT}hole'); [sh(f'cmd overlay disable {CUT}{c}') for c in ('corner', 'tall')]
+finally: cuts(None)
+assert abs(seen[None][0] + seen[None][2] - 1080) < 60, ('in the middle when nothing is there', seen); assert seen['own'][0] > 540 and len(set(seen.values())) >= 3, ('it makes way for a camera', seen)
 log = adb('logcat', '-d', '-s', 'AndroidRuntime:E'); assert 'app.servings.beta' not in log, log[-3000:]
 print('pill ok')
