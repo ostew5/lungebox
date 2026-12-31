@@ -5,7 +5,7 @@ A food diary, workout tracker and check-in that share one set of data. It reads 
 - **Website:** https://ostew5.github.io/lungebox/
 - **Android app:** download `Lungebox.apk` from [Releases](https://github.com/ostew5/lungebox/releases)
 
-There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings.
+There is no server. Everything stays on your device, and photos go straight to your AI service when an entry is read. The website and the Android app keep separate data. Move it with a backup, in Settings: one file with every entry, photo and saved chat, which keeps the newer version of anything both have.
 
 **Two models:** a rapid one for photos and small jobs, and a review one for reviews, plans and questions. Each can come from any service.
 
@@ -40,7 +40,8 @@ There is no server. Everything stays on your device, and photos go straight to y
       stages.js           light, deep and REM sleep, estimated from how loud the room was (stages-net.js is the trained part)
       record.js           a night recorded with the microphone, from Start sleep to the morning
       sleep.js            your nights, from a recording, the screen log the phone keeps, or a watch
-      diary.js            saved data, settings, the live workout, jobs, backup
+      diary.js            saved data, settings, the live workout, jobs
+      backup.js           backing up, and bringing a backup in
       glance.js           the short summary that home screen widgets draw from
       tips.js             the feature you haven't tried yet, one a day at most, from what you've logged
       data.js xlsx.js     every table in one place, and the Excel file made from it
@@ -118,5 +119,8 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 | `python3 ship.py beta` | `v2.30.0-beta.1` | Steady enough to train with, from `main`, after every test |
 | `python3 ship.py release --publish` | `v2.30.0` | The latest beta, released. The only tag that publishes anything |
 | `python3 ship.py next` | none | After a release, raises `version.json` |
+| `python3 ship.py tidy` | none | Deletes branches whose work is all in `main` |
+
+GitHub adds the dev and beta tags when `ship.py` asks (`builds.yml`). It works the number out again itself, and refuses to make a release tag.
 
 Dev and beta are built on your own machine, not on GitHub. Each is an app of its own beside the real one, with its own data: Lungebox Dev is purple and Lungebox Beta is orange. Both say which they are in a small pill above every screen and on the icon; the release has none. They're signed with a separate key, kept out of the repository (`BETA_KEY` says where).

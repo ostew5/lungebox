@@ -1,11 +1,11 @@
 // The feature tips: one a day at most, true, never about something already used, and slower when they're ignored.
 const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','glance','tips','data'];
+const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','glance','tips','data', 'backup'];
 const DAY=86400000,T0=new Date(2026,11,1,12).getTime();
 function app(files={},at=T0,o={}){
   const F={...files},clock={now:at};class D extends Date{constructor(...a){a.length?super(...a):super(clock.now)}static now(){return clock.now}}
   const g={console,URL,TextEncoder,TextDecoder,btoa,atob,Intl,Date:D,Math,JSON,setTimeout,Promise};g.window=g;
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>!!o.ai,setKey:()=>true,api(){},takeQueue:()=>'[]',hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},dictate(){},export(){},exportFile(){},restore(){},locate(){},compose(){},country:()=>'AU',crash:()=>null,workout(){},assist(){},matches(){},used(){}};
+  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>!!o.ai,setKey:()=>true,api(){},takeQueue:()=>'[]',hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},dictate(){},backup(){},exportFile(){},restore(){},locate(){},compose(){},country:()=>'AU',crash:()=>null,wipe(){},workout(){},assist(){},matches(){},used(){}};
   if(o.phone){g.NativeRecorder={status:()=>'on',state:()=>JSON.stringify({running:!!g.night}),...Object.fromEntries(['ask','start','stop','drop','read','all','awake','log','free','askFree','listen','level'].map(k=>[k,()=>''])),};g.NativeHealth={name:()=>'Health Connect',status:()=>g.hs||'ask',ask(){},read(){}};g.NativeWidgets={show(){},canAdd:()=>true,add(){}};}
   vm.createContext(g);for(const f of FILES)vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace(/^if \(typeof module !== 'undefined'\) module.exports = [^\n]*(\n(?:else ))?/gm,''),g);
   const run=c=>vm.runInContext(c,g),day=n=>{clock.now=at+n*DAY};

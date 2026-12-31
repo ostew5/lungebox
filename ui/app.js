@@ -1,7 +1,7 @@
 'use strict';
 /* Puts the screens together and answers the platform's calls. */
 const WIDE_TABS = {me: WideMe, train: WideTrain, export: ExportPage};
-const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, start: Start, note: Note, tip: TipCard, diary: Diary, setgroup: SetGroup, restored: Restored, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, sleeprec: RecordSetup, sleeping: Sleeping, sleepfree: SleepFree, bedtime: Bedtime, nightview: NightView, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, newplan: NewPlan, export: Export, model: ModelPick, facts: GoodToKnow};
+const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: Review, week: Week, checkin: CheckIn, setup: Setup, start: Start, note: Note, tip: TipCard, diary: Diary, setgroup: SetGroup, restored: Restored, wipe: Wipe, you: You, settings: Settings, looks: Looks, ai: Ai, service: Service, ask: Ask, live: Live, settype: SetType, block: BlockMenu, plates: Plates, wsettings: WSettings, finish: Finish, workout: Workout, past: Past, sport: Sport, logpast: LogPast, times: Times, exercises: Exercises, exercise: Exercise, newgear: NewGear, import: Import, muscles: Muscles, food: Food, training: Training, body: Body, sleep: Sleep, night: Night, sleepsetup: SleepSetup, sleeprec: RecordSetup, sleeping: Sleeping, sleepfree: SleepFree, bedtime: Bedtime, nightview: NightView, again: Again, gyms: Gyms, traingoal: TrainGoal, reps: Reps, wmenu: WorkoutMenu, next: Next, starter: Starter, gym: Gym, find: Find, editgear: EditGear, routine: Routine, coach: Coach, newplan: NewPlan, export: Export, model: ModelPick, facts: GoodToKnow};
 
 function App() {
   const [, tick] = useState(0), Tab = WIDE.matches ? WIDE_TABS[pageOf(ui.tab)] : Home;
@@ -37,7 +37,7 @@ window.onResumeApp = () => { syncHealth(); syncRecorder(); syncSleep(); if (reco
 // The phone app says so itself (MainActivity). A browser raises this.
 window.addEventListener('online', () => onOnline());
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
-window.onImport = t => { if (!startImport(t)) restored(t); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
+window.onImport = (t, photos) => { if (!startImport(t)) restored(t, JSON.parse(photos || '[]')); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
 showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
 added = k => notice(`Added to ${dayWord(k)}`);
