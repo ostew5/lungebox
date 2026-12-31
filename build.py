@@ -8,7 +8,7 @@ def commit():
     git = lambda *a: subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
     try: return git('rev-parse', '--short=7', 'HEAD') + ('+' if git('status', '--porcelain') else '')
     except OSError: return ''
-SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'stages.js', 'stages-net.js', 'record.js', 'sleep.js', 'sport.js', 'gym.js', 'place.js', 'next.js', 'glance.js', 'tips.js', 'data.js', 'backup.js', 'pick.js',
+SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'stages.js', 'stages-net.js', 'record.js', 'sleep.js', 'sport.js', 'gym.js', 'ranks.js', 'place.js', 'next.js', 'glance.js', 'tips.js', 'data.js', 'backup.js', 'pick.js',
            'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'looks.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-goals.js', 'ui-body.js', 'ui-sleep.js', 'ui-record.js', 'ui-progress.js', 'ui-me.js', 'ui-home.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['person.js', 'app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 

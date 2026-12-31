@@ -114,7 +114,7 @@ assert not traces(), traces(); assert 'Bench Press' not in sh('dumpsys notificat
 assert full() == way('MainActivity'), 'the icon it came with is back'
 sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity', True); until(lambda: find('I have a backup', 2400), 'the first screen after a restart', 60); assert not traces(), traces(); alive('still empty after a restart')
 # and the backup brings it all back, photo included
-if find('I understand', 2400): tap('I understand', low=2400)
+tap('I understand', low=2400) # always first after a wipe, and it can take a few reads to be listed
 tap('I have a backup', low=2400); until(lambda: 'documentsui' in sh('dumpsys activity activities | grep -E "ResumedActivity"'), "the phone's open screen"); time.sleep(3); shot('12-open')
 def named_file():  # the name under the picture: the button to preview it says the name too
     sh('uiautomator dump /sdcard/u.xml'); m = re.search(r'text="Lungebox backup[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/u.xml')); return m and [int(v) for v in m.groups()]
