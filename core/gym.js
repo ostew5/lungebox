@@ -42,6 +42,11 @@ function addGear(d) {
   if (gym && !(training1() && active.gymPicked)) pickGym(gym);
   return name;
 }
+/** Typed as done on a machine you have here ("calf raise on leg press"): the same sled, so it takes that machine's gym and weight jumps. */
+function onMine(d) {
+  const here = gymNow(), mine = d.on ? gear.list.filter(g => g.type === d.on && (!g.gym || !here || g.gym === here)).sort((a, b) => (b.gym === here) - (a.gym === here) || b.added - a.added)[0] : null;
+  return mine ? {...d, mine: mine.name, step: stepOf(mine), ...(mine.gym ? {gym: gymName(mine.gym)} : {})} : d;
+}
 /** Carries an exercise's new name through your workouts, routines and what has been learned about it. */
 function renameEverywhere(was, name, asIs) {
   const swap = l => l.map(b => (b.ex === was ? {...b, ex: name} : b));
@@ -70,7 +75,7 @@ function likeness(of, name) {
 }
 /** A first session from a few common machines. Adds what it uses to your equipment and starts it, or joins the workout in progress. */
 function startStarter(picked) {
-  const names = starterPlan(picked).map(n => { const have = gear.list.find(x => x.type === n); return have ? have.name : addGear({...fromLibrary(LIBRARY.find(e => e.name === n)), by: 'starter'}); });
+  const names = starterPlan(picked).map(n => { const have = gear.list.find(x => x.type === n && sameSides(x.name, n)); return have ? have.name : addGear({...fromLibrary(LIBRARY.find(e => e.name === n)), by: 'starter'}); });
   if (!active) { startWorkout(null); saveActive({...active, title: 'First full-body session'}); }
   saveActive({...active, blocks: [...active.blocks, ...names.filter(n => !active.blocks.some(b => b.ex === n)).map(n => newBlock(n, {...(findExercise(n).kind === 't' ? {} : {lo: 8, hi: 12}), starter: true, sets: [newSet(), newSet()]}))]});
 }
@@ -108,7 +113,7 @@ const aboutMove = e => ({name: e.gear && e.gear.type ? e.gear.type : e.gear && !
 function nameSpec(e) {
   const x = aboutMove(e), g = e.gear, limb = oneLimb(e.name);
   if (!g || !g.type || !limb) return matchSpec(x);
-  const own = /\(/.test(e.name) ? e.name : `${e.name} (${e.equip})`;
+  const kit = e.name.match(/ \(([^)]*)\)$/), own = !kit || movement(kit[1]) ? `${plainName(e.name)} (${e.equip})` : e.name; // "(Leg Press)" is where it's done, not how it moves
   if (clipFor(own, e.equip) || moveNamed(plainSide(own))) return matchSpec({...x, name: own});
   return matchSpec(oneLimb(g.type) ? x : {...x, name: `Single ${limb === 'arm' ? 'Arm' : 'Leg'} ${g.type}`});
 }
@@ -159,7 +164,7 @@ async function identify(id) {
   if (!p || running.has(id)) return;
   running.add(id);
   setPending(id, {status: 'working', error: ''});
-  try { const r = await readGear({photos: p.photos, text: p.note}, rapid().model, sendTo(rapid())); setPending(id, r.clear ? {status: 'read', read: r} : {status: 'typed', error: "Couldn't tell what this is. Type it below, or take a closer photo of the sticker."}); }
+  try { const r = await readGear({photos: p.photos, text: p.note}, rapid().model, sendTo(rapid())); setPending(id, r.clear ? {status: 'read', read: onMine(r)} : {status: 'typed', error: "Couldn't tell what this is. Type it below, or take a closer photo of the sticker."}); }
   catch (e) { setPending(id, {status: 'typed', error: e.message}); }
   running.delete(id);
 }
