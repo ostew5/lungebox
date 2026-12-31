@@ -101,4 +101,36 @@ function learnReps({sessions, traits, start, picks = {}}) {
   const get = ex => { const p = picks[ex], x = by[ex]; return p && (!x || x.t !== p.t) ? picked(p) : x ? covering(x) : begin2(ex); };
   return {styles, get, settled: ex => { const x = get(ex); return x.n >= 4 && !x.wake; }, style: ex => styles.findIndex(s => s.names.includes(ex))};
 }
-if (typeof module !== 'undefined') module.exports = {TRAIN_GOALS, goalById, goalPick, leftFor, rangeWarning, findStyles, learnReps, around, centreOf};
+
+/* ---------- how close to failure you like to train ---------- */
+/* Learned the same way, from the reps left you log (RPE 9 is one left). Two numbers, one for big lifts and one for small, because their usual
+   advice differs. They're tied together, so what you do on one mostly teaches the other. Every set counts, so a change is followed within a workout. */
+const ET = { // CHOICE: practical settings, in reps left
+  start: 0.9, tie: 0.85, stay: 0.97, drift: 0.15, own: 0.7, followed: 1.4, // own: you went past the suggestion, stopped short of it, or picked your own weight. Doing just what was suggested says less
+  odd: 1.3, wake: 0.9, most: 5, aim: 4,
+  down: 0.4, up: 0.75, // how far it moves before the whole number the suggestions use changes. Half a rep left (RPE 9.5) counts as failure
+};
+/** sets = [{t (its workout's start), big, left, own}] in order. start = [big, small], the usual reps left for the goal.
+ *  Returns {n, wake (still following a change), off (the last set was a surprise), big, small}, each group {left, sd, n, start, aim}. aim = the whole number to plan with. */
+function learnEffort(sets, start) {
+  const x = [...start], V = ET.start ** 2, P = [[V, V * ET.tie], [V * ET.tie, V]], aim = [...start], seen = [0, 0];
+  let off = 0, wake = 0, n = 0, at = null;
+  const widen = q => { for (const i of [0, 1]) for (const j of [0, 1]) P[i][j] += i === j ? q : q * ET.stay; }; // when you change how hard you train, you mostly change it everywhere
+  for (const s of sets) {
+    if (at !== null && s.t !== at) widen(ET.drift ** 2);
+    at = s.t;
+    const i = s.big ? 0 : 1;
+    let R = (s.own ? ET.own : ET.followed) ** 2;
+    const v = Math.min(ET.most, s.left) - x[i], side = Math.abs(v) > ET.odd * Math.sqrt(P[i][i] + R) ? Math.sign(v) : 0;
+    // One odd set barely counts. Two in a row the same way mean you've changed.
+    if (side && side === off) { widen(ET.wake ** 2); wake = 6; } else if (side && n >= 3) R *= 6;
+    off = side; if (wake) wake--;
+    const S = P[i][i] + R, K = [P[0][i] / S, P[1][i] / S], row = [...P[i]];
+    for (const a of [0, 1]) { x[a] = Math.max(0, x[a] + K[a] * v); for (const b of [0, 1]) P[a][b] -= K[a] * row[b]; }
+    n++; seen[i]++;
+    for (const a of [0, 1]) if (x[a] < aim[a] - ET.down || x[a] > aim[a] + ET.up) aim[a] = Math.max(0, Math.min(ET.aim, Math.round(x[a] - 0.15)));
+  }
+  const of = i => ({left: x[i], sd: Math.sqrt(P[i][i]), n: seen[i], start: start[i], aim: aim[i]});
+  return {n, wake, off, big: of(0), small: of(1)};
+}
+if (typeof module !== 'undefined') module.exports = {learnEffort, TRAIN_GOALS, goalById, goalPick, leftFor, rangeWarning, findStyles, learnReps, around, centreOf};
