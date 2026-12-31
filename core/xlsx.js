@@ -34,20 +34,24 @@ function makeXlsx(sheets) {
   sheets.forEach((s, i) => { files[`xl/worksheets/sheet${i + 1}.xml`] = sheetXml(s); });
   return zipFiles(files);
 }
+/** The bytes a zip needs around one file that is stored as it is: before it, and in the list at the end. at: where it starts. */
+function zipEntry(name, crc, size, at) {
+  const nb = new TextEncoder().encode(name), head = (sig, n, fill) => { const b = new Uint8Array(n + nb.length), v = new DataView(b.buffer); v.setUint32(0, sig, true); fill(v); b.set(nb, n); return b; };
+  return {before: head(0x04034b50, 30, v => { v.setUint16(4, 20, true); v.setUint16(6, 0x800, true); v.setUint16(12, 0x21, true); v.setUint32(14, crc, true); v.setUint32(18, size, true); v.setUint32(22, size, true); v.setUint16(26, nb.length, true); }),
+    listed: head(0x02014b50, 46, v => { v.setUint16(4, 20, true); v.setUint16(6, 20, true); v.setUint16(8, 0x800, true); v.setUint16(14, 0x21, true); v.setUint32(16, crc, true); v.setUint32(20, size, true); v.setUint32(24, size, true); v.setUint16(28, nb.length, true); v.setUint32(42, at, true); })};
+}
+/** n files, whose list is size bytes long and starts at. */
+function zipEnd(n, size, at) { const b = new Uint8Array(22), v = new DataView(b.buffer); v.setUint32(0, 0x06054b50, true); v.setUint16(8, n, true); v.setUint16(10, n, true); v.setUint32(12, size, true); v.setUint32(16, at, true); return b; }
 /** {name: text} as a zip, not compressed. */
 function zipFiles(files) {
-  const enc = new TextEncoder(), parts = [], dir = [];
+  const parts = [], dir = [];
   let at = 0;
-  const head = (sig, n, fill) => { const b = new Uint8Array(n), v = new DataView(b.buffer); v.setUint32(0, sig, true); fill(v); return b; };
   for (const [name, text] of Object.entries(files)) {
-    const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data), start = at;
-    const h = head(0x04034b50, 30, v => { v.setUint16(4, 20, true); v.setUint16(6, 0x800, true); v.setUint16(12, 0x21, true); v.setUint32(14, crc, true); v.setUint32(18, data.length, true); v.setUint32(22, data.length, true); v.setUint16(26, nb.length, true); });
-    parts.push(h, nb, data); at += 30 + nb.length + data.length;
-    dir.push(head(0x02014b50, 46, v => { v.setUint16(4, 20, true); v.setUint16(6, 20, true); v.setUint16(8, 0x800, true); v.setUint16(14, 0x21, true); v.setUint32(16, crc, true); v.setUint32(20, data.length, true); v.setUint32(24, data.length, true); v.setUint16(28, nb.length, true); v.setUint32(42, start, true); }), nb);
+    const data = new TextEncoder().encode(text), z = zipEntry(name, crc32(data), data.length, at);
+    parts.push(z.before, data); at += z.before.length + data.length;
+    dir.push(z.listed);
   }
-  const size = dir.reduce((s, b) => s + b.length, 0), n = Object.keys(files).length;
-  dir.push(head(0x06054b50, 22, v => { v.setUint16(8, n, true); v.setUint16(10, n, true); v.setUint32(12, size, true); v.setUint32(16, at, true); }));
-  const all = [...parts, ...dir], out = new Uint8Array(all.reduce((s, b) => s + b.length, 0));
+  const all = [...parts, ...dir, zipEnd(dir.length, dir.reduce((s, b) => s + b.length, 0), at)], out = new Uint8Array(all.reduce((s, b) => s + b.length, 0));
   let o = 0;
   for (const b of all) { out.set(b, o); o += b.length; }
   return out;

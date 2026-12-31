@@ -37,7 +37,7 @@ window.onResumeApp = () => { syncHealth(); syncRecorder(); syncSleep(); if (reco
 // The phone app says so itself (MainActivity). A browser raises this.
 window.addEventListener('online', () => onOnline());
 window.onWorkoutOpen = () => { if (active) go({tab: 'train', sheets: [{kind: 'live', key: uid()}]}); };
-window.onImport = t => { if (!startImport(t)) restored(t); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
+window.onImport = (t, photos) => { if (!startImport(t)) restored(t, JSON.parse(photos || '[]')); else if (!ui.sheets.some(s => s.kind === 'import')) openSheet('import'); };
 
 showWorkout = id => go({sheets: [{kind: 'workout', id, fresh: true, key: uid()}]});
 added = k => notice(`Added to ${dayWord(k)}`);

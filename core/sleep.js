@@ -70,7 +70,7 @@ function nightsFromHealth(sessions) {
 const okNight = n => isObj(n) && typeof n.h === 'number' && n.h >= 0 && n.h <= 24;
 function tidyNight(n) {
   const timed = storedNum(n.from) !== null && storedNum(n.to) !== null && n.to > n.from && n.to - n.from <= 30 * HOUR;
-  return {h: n.h, ...(timed ? {from: n.from, to: n.to} : {}), ...(timed && storedNum(n.woke) > 0 ? {woke: n.woke} : {}), by: ['phone', 'sound', 'health'].includes(n.by) ? n.by : 'you', ...(tidySound(n.sound) ? {sound: tidySound(n.sound)} : {})};
+  return {h: n.h, ...(timed ? {from: n.from, to: n.to} : {}), ...(timed && storedNum(n.woke) > 0 ? {woke: n.woke} : {}), by: ['phone', 'sound', 'health'].includes(n.by) ? n.by : 'you', ...(storedNum(n.edited) > 0 ? {edited: n.edited} : {}), ...(tidySound(n.sound) ? {sound: tidySound(n.sound)} : {})};
 }
 const tidyNights = o => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, n]) => isDay(k) && okNight(n)).map(([k, n]) => [k, tidyNight(n)]));
 let sleepLog = (s => ({nights: tidyNights(s.nights), auto: tidyNights(s.auto), skip: isObj(s.skip) ? s.skip : {}, at: storedNum(s.at) || 0}))(readJson('sleep', {}));
@@ -97,13 +97,13 @@ function addNights(more) {
 /** Your own times for a night, or null to remove it. Either way what was there can come back. */
 function editNight(k, n) {
   const old = sleepLog.nights[k], auto = old && (old.by !== 'you' || (!n && !sleepLog.auto[k])) ? {...sleepLog.auto, [k]: old} : sleepLog.auto;
-  saveSleep(n ? {auto, nights: {...sleepLog.nights, [k]: {...n, by: 'you', ...(old && old.sound ? {sound: old.sound} : {})}}, skip: without(sleepLog.skip, k)} : {auto, nights: without(sleepLog.nights, k), skip: {...sleepLog.skip, [k]: 1}});
+  saveSleep(n ? {auto, nights: {...sleepLog.nights, [k]: {...n, by: 'you', edited: Date.now(), ...(old && old.sound ? {sound: old.sound} : {})}}, skip: without(sleepLog.skip, k)} : {auto, nights: without(sleepLog.nights, k), skip: {...sleepLog.skip, [k]: 1}});
   redraw();
 }
 /** Back to what was there before it was corrected or removed. */
 function bringBack(k) {
   if (!sleepLog.auto[k]) return;
-  saveSleep({nights: {...sleepLog.nights, [k]: sleepLog.auto[k]}, auto: without(sleepLog.auto, k), skip: without(sleepLog.skip, k)});
+  saveSleep({nights: {...sleepLog.nights, [k]: {...sleepLog.auto[k], edited: Date.now()}}, auto: without(sleepLog.auto, k), skip: without(sleepLog.skip, k)});
   redraw();
 }
 /** Before 2.30 sleep was typed into the check-in. Those hours move here, and are saved here before they leave there. */
@@ -113,7 +113,7 @@ function moveTypedSleep() {
   const nights = {...sleepLog.nights};
   for (const [k, d] of typed) if (!nights[k] && d.sleep <= 24) nights[k] = {h: d.sleep, by: 'you'};
   if (!saveSleep({nights})) return;
-  for (const [k] of typed) editBody(k, {sleep: null});
+  for (const [k] of typed) editBody(k, {sleep: null}, true);
 }
 moveTypedSleep();
 

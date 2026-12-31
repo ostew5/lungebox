@@ -1,6 +1,6 @@
 """Runs the real app on an Android emulator: it opens, the rest timer lights a locked phone, a tap clears it, and widgets draw. Used by the phone job on GitHub.
    python3 test/phone.py OUTDIR   needs a booted emulator that allows adb root, and dist/Lungebox.apk"""
-import base64, html, io, json, pathlib, re, subprocess, sys, time
+import base64, html, io, json, pathlib, re, subprocess, sys, time, zipfile
 out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); PKG = 'app.servings'; DATA = f'/data/data/{PKG}/files/data'
 def adb(*a, ok=True):
     r = subprocess.run(['adb', *a], capture_output=True); s = r.stdout.decode(errors='replace')
@@ -77,7 +77,9 @@ shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 
 # Delete everything, from Settings, in the middle of a workout: nothing of the person's is left in the app's folders, and it opens on the first screen, now and after a restart
 HOME = f'/data/data/{PKG}'; SAFE = f'/data/user_de/0/{PKG}'
 sh(f'am force-stop {PKG}'); put('active', None); put('profile', dict(age=24, height=178, sex='m'))
-sh(f'mkdir -p {HOME}/files/photos {HOME}/cache/small && echo SEEDED > {HOME}/files/photos/old.jpg && echo SEEDED > {HOME}/files/night.bin && echo SEEDED > {HOME}/cache/small/old.jpg && echo "<map><string name=\\"anthropic:data\\">SEEDED</string></map>" > {HOME}/shared_prefs/vault.xml'
+PIC = '00000000-0000-4000-8000-000000000001'; meal = food('Weet-Bix with Milk', 420, 24); meal['photos'] = [PIC]; put(day, dict(date=day, meals=[meal, food('Chicken Wrap', 1200, 60)]))
+pic = (pathlib.Path(__file__).parent / 'a.jpg').read_bytes(); adb('push', str(pathlib.Path(__file__).parent / 'a.jpg'), '/data/local/tmp/pic.jpg')
+sh(f'mkdir -p {HOME}/files/photos {HOME}/cache/small && cp /data/local/tmp/pic.jpg {HOME}/files/photos/{PIC}.jpg && echo SEEDED > {HOME}/files/photos/old.jpg && echo SEEDED > {HOME}/files/night.bin && echo SEEDED > {HOME}/cache/small/old.jpg && echo "<map><string name=\\"anthropic:data\\">SEEDED</string></map>" > {HOME}/shared_prefs/vault.xml'
    f' && chown -R $(stat -c %U:%G {HOME}) {HOME}/files {HOME}/cache {HOME}/shared_prefs', True)
 traces = lambda: sh(f'grep -rlE "SEEDED|Weet-Bix|Chicken Wrap|Bench Press|energy_kcal.:2800" {HOME}/files {HOME}/cache {HOME}/shared_prefs {HOME}/app_webview {SAFE} 2>/dev/null').split()
 assert len(traces()) >= 6, ('there is something to delete', traces())
@@ -87,6 +89,13 @@ def data_open():
     at = find('Your data', 2300) or find('You and settings')
     if at: sh(f'input tap {(at[0] + at[2]) // 2} {(at[1] + at[3]) // 2}'); time.sleep(2)
     if not find('Delete everything', 2400): sh('input swipe 300 1700 300 1000 900'); time.sleep(1)
+until(data_open, 'Delete everything in Settings', 90)
+# first a backup, through the phone's own file screen: every entry and the photo, in one file that opens
+if not find('Back up everything', 2400): sh('input swipe 300 1000 300 1500 900'); time.sleep(1)
+tap('Back up everything', low=2400); until(lambda: 'documentsui' in sh('dumpsys activity activities | grep -E "ResumedActivity"'), "the phone's save screen"); time.sleep(3); shot('9-save')
+tap('SAVE', low=2500); saved = until(lambda: [f for f in sh('ls /sdcard/Download').split('\n') if f.startswith('Lungebox backup')], 'the backup in Downloads'); time.sleep(3)
+adb('pull', f'/sdcard/Download/{saved[0].strip()}', str(out / 'backup.zip')); z = zipfile.ZipFile(out / 'backup.zip'); assert z.testzip() is None and z.namelist() == ['data.json', f'photos/{PIC}.jpg'], z.namelist()
+assert z.read(f'photos/{PIC}.jpg') == pic and 'SEEDED' not in z.read('data.json').decode() and json.loads(z.read('data.json'))['days'][0]['meals']; alive('backs up everything')
 until(data_open, 'Delete everything in Settings', 90); tap('Delete everything', low=2400); shot('10-wipe')
 a, b, c, d = until(lambda: find('Hold for two seconds', 2400), 'the button to hold'); x, y = (a + c) // 2, b - 90
 sh(f'input tap {x} {y}'); time.sleep(3); assert traces(), 'a tap is not enough'; assert sh(f'pidof {PKG}').strip() == was
@@ -94,4 +103,11 @@ sh(f'input swipe {x} {y} {x} {y} 3000')
 until(lambda: (sh(f'pidof {PKG}').strip() or was) != was, 'the app starting again', 30); until(lambda: find('I have a backup', 2400), 'the first screen', 60); shot('11-first-screen'); alive('deletes everything and starts again')
 assert not traces(), traces(); assert 'Bench Press' not in sh('dumpsys notification --noredact')
 sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity', True); until(lambda: find('I have a backup', 2400), 'the first screen after a restart', 60); assert not traces(), traces(); alive('still empty after a restart')
+# and the backup brings it all back, photo included
+if find('I understand', 2400): tap('I understand', low=2400)
+tap('I have a backup', low=2400); until(lambda: 'documentsui' in sh('dumpsys activity activities | grep -E "ResumedActivity"'), "the phone's open screen"); time.sleep(3); shot('12-open')
+def named_file():  # the name under the picture: the button to preview it says the name too
+    sh('uiautomator dump /sdcard/u.xml'); m = re.search(r'text="Lungebox backup[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/u.xml')); return m and [int(v) for v in m.groups()]
+a, b, c, d = until(named_file, 'the backup in the list'); sh(f'input tap {(a + c) // 2} {(b + d) // 2}'); there = f'{HOME}/files/photos/{PIC}.jpg'; until(lambda: PIC in sh(f'ls {HOME}/files/photos'), 'the photo coming back'); time.sleep(3); shot('13-back'); alive('brings a backup in')
+adb('pull', there, str(out / 'back.jpg')); assert (out / 'back.jpg').read_bytes() == pic; assert 'Weet-Bix' in sh(f'cat {DATA}/{day}.json') and '178' in sh(f'cat {DATA}/profile.json')
 print('phone ok')
