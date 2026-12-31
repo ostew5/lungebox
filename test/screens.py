@@ -297,7 +297,7 @@ async def main():
     await o.click('text=Fix it'); await o.wait_for_timeout(80); assert await o.input_value('[aria-label="Weight, set 1"]')=='' and not await o.locator('.slip').count()
     await o.fill('[aria-label="Weight, set 1"]','600'); await o.press('[aria-label="Weight, set 1"]','Tab'); await o.wait_for_timeout(80); await o.click('text=It\'s right'); await o.wait_for_timeout(80); assert not await o.locator('.slip').count() and (await J(o,'active'))['blocks'][0]['sets'][1]['sure']
     # ---- the feed puts "Record" beside the set that made it, not just the biggest one
-    rw=await page({**F,'workouts':json.dumps(dict(list=[dict(id='r',start=1798430000000,end=1798433000000,title='Record day',type='strength',**{'from':'forkcast'},blocks=[dict(id='b',ex='Bench Press (Barbell)',sets=[dict(type='normal',kg=87.5,reps=8),dict(type='normal',kg=90,reps=5)])],records=[dict(ex='Bench Press (Barbell)',kind='weight',value=90,old=85)])]))},'me')
+    rw=await page({**F,'workouts':json.dumps(dict(list=[dict(id='q',start=1798230000000,end=1798233000000,title='Before',type='strength',**{'from':'forkcast'},blocks=[dict(id='b',ex='Bench Press (Barbell)',sets=[dict(type='normal',kg=85,reps=5)])]),dict(id='r',start=1798430000000,end=1798433000000,title='Record day',type='strength',**{'from':'forkcast'},blocks=[dict(id='b',ex='Bench Press (Barbell)',sets=[dict(type='normal',kg=87.5,reps=8),dict(type='normal',kg=90,reps=5)])],records=[dict(ex='Bench Press (Barbell)',kind='weight',value=90,old=85)])]))},'me')
     await rw.click('text=Earlier days'); t=await rw.locator('.post >> text=Record day').locator('xpath=ancestor::article').locator('.lifts p').first.inner_text(); assert 'Record' in t and '90 kg' in t,t
     await rw.context.close()
 
