@@ -499,7 +499,7 @@ const ready = (h, kind) => (h.l ? [h.l, h.r].every(x => complete({...h, ...x}, k
 function logSet(bi, si, at = Date.now()) {
   const b = active.blocks[bi], h = hintFor(b, si), kind = findExercise(b.ex).kind;
   if (!ready(h, kind)) return false;
-  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high, rest: h.advice.rest}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
+  const keep = {...(kind === 'w' || kind === 'b' ? {kg: h.kg, reps: h.reps} : {secs: h.secs, km: h.km}), ...(twoSides(b, b.sets[si]) ? {l: h.l, r: h.r} : {}), ...(h.advice && !h.advice.open ? {sug: {kg: h.advice.kg, reps: h.advice.reps, low: h.advice.low, high: h.advice.high, rest: h.advice.rest, fresh: h.advice.fresh}} : {}), ...((h.advice && h.advice.fast) || loadOf(b) < 1 ? {fast: true} : {})};
   const blocks = active.blocks.map((x, i) => (i !== bi ? x : {...x, sets: x.sets.map((s, j) => (j !== si ? s : {...s, ...keep, done: at}))}));
   // In a superset, rest comes after the last exercise of the round.
   const group = b.ss ? blocks.filter(x => x.ss === b.ss) : [], round = !b.ss || group.every(x => x.sets.length <= si || x.sets[si].done), rest = active.editing || active.past || !round ? 0 : restAfter(b, b.sets[si]);
