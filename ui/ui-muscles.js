@@ -22,6 +22,7 @@ const setLevel = x => (x.sets ? 0.12 + 0.88 * x.sets / 10 : null);
 const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`), upText = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, setsText = v => plural(+v.toFixed(1), 'set');
 function MuscleView({first, start}) {
   const [view, setView] = useState(start || 'sets'), [on, setOn] = useState(first || null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), ranks = ranksNow().saved, ranked = GROUPS.filter(m => ranks[m]);
+  useEffect(() => { if (view === 'rank') noteUse('ranks'); }, [view]);
   const level = m => { const x = by[m]; return view === 'sets' ? setLevel(x) : view === 'last' ? (x.days === null || x.days > 13 ? null : 1 - x.days / 14) : ranks[m] ? rankLevel(ranks[m].p) : null; };
   const text = m => { const x = by[m]; return view === 'sets' ? `${setsText(x.sets)}${x.usual ? `, usually ${+x.usual.toFixed(1)}` : ''}` : view === 'last' ? agoText(x.days) : ranks[m] ? rankName(ranks[m].p) : 'No rank yet'; };
   const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : ranks[m] ? ranks[m].p : -1; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];

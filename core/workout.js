@@ -274,6 +274,12 @@ function fromRoutine(routine, blocks) {
 }
 /** The blocks that count towards the routine: its own, and anything added that was actually done. */
 const forRoutine = (routine, blocks) => fromRoutine(routine, blocks).filter(b => routine.blocks.some(r => r.id === b.from) || b.sets.some(s => s.done));
+/** What the routine asked for against what was ticked, by exercise: [{ex, sets, did}], warm-ups left out. Unticked sets aren't saved with a workout, so this is
+ *  the only trace of what was skipped. A swapped exercise counts for the one it stood in for, and sets beyond the plan aren't extra credit. */
+function planKept(routine, blocks) {
+  const now = fromRoutine(routine, blocks);
+  return routine.blocks.map(r => { const b = now.find(x => x.from === r.id), sets = working(r.sets); return {ex: r.ex, sets, did: Math.min(sets, b ? working(b.sets.filter(s => s.done)) : 0)}; }).filter(x => x.sets);
+}
 /** What a workout changed about how its routine is put together, in plain words. Weights and reps don't count. */
 function routineChanges(routine, blocks) {
   const now = forRoutine(routine, blocks), mine = r => now.find(b => b.from === r.id), kept = routine.blocks.filter(mine), out = [], kinds = l => l.sets.map(s => s.type).join(), sets = n => `${n} ${n === 1 ? 'set' : 'sets'}`;
@@ -321,4 +327,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {planKept, SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

@@ -1,6 +1,6 @@
 // The feature tips: one a day at most, true, never about something already used, and slower when they're ignored.
 const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','place','next','glance','tips','data', 'backup'];
+const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','ranks','readout','report','place','next','glance','tips','data', 'backup'];
 const DAY=86400000,T0=new Date(2026,11,1,12).getTime();
 function app(files={},at=T0,o={}){
   const F={...files},clock={now:at};class D extends Date{constructor(...a){a.length?super(...a):super(clock.now)}static now(){return clock.now}}
@@ -38,6 +38,10 @@ const many=(n,o,s)=>Array.from({length:n},(_,i)=>workout(i,(n-i)*2,o,s));
 { // screens that leave no trace: two weeks of watching first for someone who was here before, none for someone new
   const a=app(files(many(12)));for(const n of[0,13]){a.day(n);A.equal(a.run("tipOpen(tipById('plates'))"),false)}a.day(14);A.equal(a.run("tipOpen(tipById('plates'))"),true);a.run("noteUse('plates')");A.equal(a.run("tipOpen(tipById('plates'))"),false);
   const b=app(files([]));b.day(2);b.run(`saveTraining(${JSON.stringify([workout(1,-1)])})`);A.equal(b.run("tipOpen(tipById('plates'))"),true)}
+{ // the report and ranks came with the tips, so nobody can have seen them before: no two weeks of watching. The report's line is its own nearest lock
+  const a=app(files(many(12))),say=()=>JSON.parse(a.run("JSON.stringify(tipById('report').say())")),n=JSON.parse(a.run('JSON.stringify(reportState().next)'));for(const id of['report','ranks'])A.equal(a.run(`tipOpen(tipById('${id}'))`),true,id);
+  A.equal(n.unit,'sets');A.deepEqual(say(),[n.q,`It needs effort logged on ${n.need-n.have} more sets`]);a.run("reportState=()=>({next:{q:'Q?',have:2,need:3,unit:'sets'}})");A.equal(say()[1],'It needs effort logged on 1 more set');a.run('reportState=()=>({next:null})');A.match(say()[0],/verdict/);
+  for(const id of['report','ranks']){a.run(`noteUse('${id}')`);A.equal(a.run(`tipOpen(tipById('${id}'))`),false)}}
 /** Plays n days. act(id, day) does something with what's shown. */
 const play=(a,n,act)=>{const out=[];for(let d=0;d<n;d++){a.day(d);const t=a.tip();if(!t)continue;a.run(`tipWaits('${t.id}')`);a.see(t.id);A.equal(a.tip().id,t.id);out.push([d,t.id]);act&&act(t.id,d)}return out};
 { // left alone every time: further and further apart, never more than weekly in the end, and nothing more than twice
