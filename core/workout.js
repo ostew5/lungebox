@@ -3,8 +3,37 @@
    block = {id, ex, note, rest (seconds, 0 = off), ss (superset letter or ''), lo, hi (rep range), sets: [set]}
    set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent} */
 const SET_TYPES = [['normal', 'Normal'], ['warmup', 'Warm-up'], ['drop', 'Drop set'], ['failure', 'To failure']];
+/** Emoji whose bytes were read as Chinese text (GBK) somewhere before they got here, put back: "\u9983\u5f38\u9514\ufffd" is a weightlifter. Text that isn't that is returned as it was. */
+let gbkBytes = null;
+function unscramble(s) {
+  if (typeof s !== 'string' || !/[\u9983\u9514]/.test(s) || typeof TextDecoder === 'undefined') return s;
+  try {
+    if (!gbkBytes) {
+      gbkBytes = new Map();
+      const d = new TextDecoder('gbk');
+      for (let a = 0x81; a < 0xff; a++) for (let b = 0x40; b < 0xff; b++) { const c = b === 0x7f ? '' : d.decode(new Uint8Array([a, b])); if (c.length === 1 && c !== '\ufffd') gbkBytes.set(c, [a, b]); }
+      gbkBytes.set('\u20ac', [0x80]); // a lone 80 is read as the euro sign
+    }
+    const bytes = [];
+    for (const c of s) { if (c < '\x80') bytes.push(c.charCodeAt(0)); else if (c === '\ufffd') bytes.push(-1); else if (gbkBytes.has(c)) bytes.push(...gbkBytes.get(c)); else return s; }
+    let out = '';
+    for (let i = 0; i < bytes.length;) {
+      const b = bytes[i];
+      if (b < 0) { i++; continue; }
+      const n = b < 0x80 ? 1 : b >= 0xf0 && b < 0xf5 ? 4 : b >= 0xe0 && b < 0xf0 ? 3 : b >= 0xc2 && b < 0xe0 ? 2 : 0, part = bytes.slice(i, i + n);
+      if (!n) return s;
+      let whole = 1; while (whole < n && part[whole] >= 0x80 && part[whole] < 0xc0) whole++;
+      // The odd byte at the end was lost. After EF B8 it can only have been the one that asks for a colour emoji.
+      if (whole === n) out += new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(part));
+      else if (i + whole < bytes.length && bytes[i + whole] >= 0) return s;
+      else if (n === 3 && whole === 2 && b === 0xef && part[1] === 0xb8) out += '\ufe0f';
+      i += whole;
+    }
+    return /\p{Extended_Pictographic}/u.test(out) ? out.trim() : s;
+  } catch (e) { return s; }
+}
 /** A name as safe text: control characters from a damaged file are dropped. Empty when there is no real name. */
-const named = v => { const n = typeof v === 'string' || typeof v === 'number' ? String(v).replace(/[\u0000-\u001f\u007f-\u009f\ufffd]+/g, ' ').trim() : ''; return n === 'undefined' || n === 'null' ? '' : n; };
+const named = v => { const n = typeof v === 'string' || typeof v === 'number' ? unscramble(String(v)).replace(/[\u0000-\u001f\u007f-\u009f\ufffd]+/g, ' ').trim() : ''; return n === 'undefined' || n === 'null' ? '' : n; };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 /** A stored number, or null if it is anything but a number from 0 up. */
 const storedNum = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
@@ -17,7 +46,7 @@ function tidySet(s) {
 /** A saved workout or routine with nothing in it that can break a screen. Sets and blocks without an exercise name go. */
 function tidyShape(w) {
   const out = {...w};
-  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined && typeof out[k] !== 'string') out[k] = named(out[k]);
+  for (const k of ['title', 'type', 'name', 'note']) if (out[k] !== undefined) out[k] = typeof out[k] === 'string' ? unscramble(out[k]) : named(out[k]);
   if (w.sets !== undefined) out.sets = (Array.isArray(w.sets) ? w.sets : []).filter(s => isObj(s) && named(s.ex)).map(s => ({...tidySet(s), ex: named(s.ex)}));
   if (w.blocks !== undefined) out.blocks = (Array.isArray(w.blocks) ? w.blocks : []).filter(b => isObj(b) && named(b.ex)).map(b => ({...b, ex: named(b.ex), sets: (Array.isArray(b.sets) ? b.sets : []).filter(isObj).map(tidySet)}));
   return out;
@@ -253,4 +282,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

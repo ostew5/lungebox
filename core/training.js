@@ -82,7 +82,7 @@ const overlap = (a, b) => Math.abs(a.start - b.start) < HOUR / 2 || (a.start < b
  *  and a row with only a date has no time to compare. */
 const sameSession = (a, b) => !a.untimed && !b.untimed && (a.from !== b.from || a.from === 'phone') && overlap(a, b) && !(a.sport && hasSets(b)) && !(b.sport && hasSets(a));
 /** Imports of bare dates used to be known by the date alone. */
-const sameImport = (old, w) => old.id === w.id || (!!w.untimed && old.id === `import-${w.start}` && old.title === w.title);
+const sameImport = (old, w) => old.id === w.id || unscramble(old.id) === w.id || (!!w.untimed && old.id === `import-${w.start}` && old.title === w.title);
 /** Adds workouts without doubling up. A Hevy export has the weights, so it replaces the phone's copy of the same session. */
 function mergeWorkouts(old, more) {
   const out = [...old];

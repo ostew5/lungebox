@@ -94,9 +94,19 @@ async def main():
         assert (await g.locator('.total.big').bounding_box())['y']<200; await look(g,'finish'); await g.click('.foot >> text=Done'); await tick(g); assert not await g.locator('.sheet').count()
     # ---- Train: one button, and a new person is offered a first workout behind it
     g=await page({},'train'); await g.evaluate('go({sheets:[]})'); await tick(g,100); await look(g,'train_new'); await g.click('.go >> text=Start exercise'); await tick(g,100); await look(g,'start_new')
-    for t in('A first workout','Empty workout','Sport, run or class','Past workout','Make me a plan'): assert await g.is_visible(f'.sheet >> text="{t}"'),t
+    for t in('A first workout','Start an empty workout','Log a sport, run or class','Add a past workout','Create a plan'): assert await g.is_visible(f'.sheet >> text="{t}"'),t
+    # a plan can be built by hand
+    await g.click('.sheet >> text="Create a plan"'); await tick(g,100); await look(g,'plan_new')
+    await g.evaluate("onBack()"); await tick(g)
+    # with no AI service a photo waits on its entry, with its note and both ways on
+    e=await page({'settings':json.dumps(dict(goals=dict(energy_kcal=2000)))},'me',key='false'); await e.evaluate("go({sheets:[]});queue=[{photos:['a'],note:'Coles pasta',at:Date.now()}];onQueue()"); await tick(e,150); await look(e,'waiting'); assert await e.is_visible('text="Add an AI service"') and await e.is_visible('text="Pick from the food list"') and await e.input_value('[aria-label=Note]')=='Coles pasta'
+    await e.evaluate("go({sheets:[]})"); await tick(e,900); await e.wait_for_timeout(500); assert await e.is_visible('text="Saved, not read yet"'); await look(e,'waiting_eat'); await e.context.close()
     await g.click('text="A first workout"'); assert await g.is_visible('text=Start session')
-    g=await page(F,'train'); await look(g,'train'); await g.click('.go >> text=Start exercise'); await tick(g,100); assert await g.is_visible('[aria-label^="Start Push"]') and await g.is_visible('.sheet >> text="Sport, run or class"') and await g.is_visible('.sheet >> text="Past workout"') and not await g.is_visible('text="A first workout"'); await look(g,'start'); await g.evaluate('onBack()')
+    g=await page(F,'train'); await look(g,'train'); await g.click('.go >> text=Start exercise'); await tick(g,100); assert await g.is_visible('[aria-label^="Start Push"]') and await g.is_visible('.sheet >> text="Log a sport, run or class"') and await g.is_visible('.sheet >> text="Add a past workout"') and not await g.is_visible('text="A first workout"'); await look(g,'start')
+    await g.click('.sheet >> text="Create a plan"'); await tick(g,100); had=[r['name'] for r in (await J(g,'routines'))['list']]
+    await g.click('text=Add another workout'); await g.fill('[aria-label="Routine name"]','Arms'); await g.click('text="Add exercises"'); await tick(g); await g.click('.sheet >> nth=-1 >> .ex >> nth=0'); await g.click('text=Add 1 exercise'); await tick(g); await g.click('.sheet >> nth=-1 >> text="Save"'); await tick(g); await look(g,'plan_made')
+    assert await g.is_visible('text=Make it with AI') and await g.is_visible(f'text="{len(had)+1}. Arms"'); await g.click('[aria-label="Move Arms up"]'); await tick(g); assert [r['name'] for r in (await J(g,'routines'))['list']]==had[:-1]+['Arms',had[-1]]
+    await g.evaluate("saveRoutines(routines.list.filter(r=>r.name!=='Arms'));onBack();onBack()")
     # ---- the three pages: everything above the bar on the first screen, nothing on top of anything else, and the same bar on each
     for w,h in((390,844),(360,640),(320,568)):
       g=await page(F,'train',w,h,key='false'); await tick(g,1500)

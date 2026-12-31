@@ -152,6 +152,7 @@ function saveFoods(items, {k = today(), id = null, photos = [], from = null} = {
       const had = m.items || [];
       m.items = [...had, ...copy];
       Object.assign(m, {status: 'done', error: '', description: entryWords(m.items)});
+      delete m.wait;
       if (!m.named && !had.length) m.name = entryName(m.items);
     });
     return id;
