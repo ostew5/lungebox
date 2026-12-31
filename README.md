@@ -53,6 +53,7 @@ There is no server. Everything stays on your device, and photos go straight to y
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, the next-set glow, widgets, files, dictation (Java)
     connectors/web/       browser camera, storage, offline support
     build.py              builds dist/web/ and dist/Lungebox.apk
+    ship.py               makes a dev, beta or release build and its tag
     test/run.sh           runs every test
 
 Change something in `core/` or `ui/` and both apps get it. A new platform only needs a new connector. Things only some platforms can do (the glow, widgets, reminders, health data) are optional extras, listed under `EXTRAS` in `core/connector.js`: leave one out and the app hides that feature. On Android they are in `Extras.java`.
@@ -78,7 +79,7 @@ The 10% range, four days and 10% cap are practical choices that fit those findin
 
 ## Publishing
 
-Every push to `main` runs the tests and publishes the website. To release a new Android version, raise both numbers in `version.json`.
+Only a plain version tag such as `v2.30.0` publishes: it runs the tests, then publishes the website and makes the Android release. `ship.py` makes the tag. Nothing else that lands on `main` is published.
 
 The Android signing key is kept in a repository secret called `ANDROID_KEYSTORE` and must never be committed. Phones refuse an update signed with a different key.
 
@@ -106,6 +107,15 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 
 ## Changes
 
-Work collects on a branch with no pull request, which runs nothing on GitHub: run `test/run.sh` on your own machine instead. Try it on a phone with `BUILD_VERSION=2.30.0-beta.2 python3 build.py beta`, which makes Lungebox Beta, an app of its own beside the real one with its own data and an orange icon. `python3 build.py dev` makes Lungebox Dev the same way, purple, for rough daily builds. Both say which they are in a small pill above every screen; the release has none. They're signed with a separate key, kept out of the repository (`BETA_KEY` says where).
+`main` holds everything that's finished and tested. Each piece of work gets its own short-lived branch from `main`, and is merged back and deleted when it passes `test/run.sh`. A pull request also runs the tests on GitHub. Half-finished features stay on their branch.
 
-When there's enough for a big release, raise `version.json` and open one pull request, which runs the tests. Merging to `main` publishes the website and makes the Android release.
+`version.json` holds the version being worked towards, and `ship.py` makes every build and its tag. It counts up from the tags on GitHub, tests, builds, checks what the finished app says it is, and only then tags. Never make a tag by hand.
+
+| Command | Tag | What it is |
+| --- | --- | --- |
+| `python3 ship.py dev` | `v2.30.0-dev.1` | A rough build, from any branch, after the logic tests |
+| `python3 ship.py beta` | `v2.30.0-beta.1` | Steady enough to train with, from `main`, after every test |
+| `python3 ship.py release --publish` | `v2.30.0` | The latest beta, released. The only tag that publishes anything |
+| `python3 ship.py next` | none | After a release, raises `version.json` |
+
+Dev and beta are built on your own machine, not on GitHub. Each is an app of its own beside the real one, with its own data: Lungebox Dev is purple and Lungebox Beta is orange. Both say which they are in a small pill above every screen; the release has none. They're signed with a separate key, kept out of the repository (`BETA_KEY` says where).
