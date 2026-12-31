@@ -76,6 +76,7 @@ public class GlowActivity extends Activity implements SensorEventListener {
         FrameLayout.LayoutParams low = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         low.bottomMargin = dp(56);
         root.addView(how, low);
+        Stage.over(this, root);
         setContentView(root);
         root.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v, int l, int t, int r, int bt, int a1, int a2, int a3, int a4) {

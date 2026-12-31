@@ -53,6 +53,7 @@ const go = p => {
   // "Logged, Undo" lasts a few seconds, or until you go somewhere else.
   if (p.undo) { clearTimeout(undoTimer); undoTimer = setTimeout(() => go({undo: null}), 8000); }
   else if (ui.undo && ((p.sheets && p.sheets.length) || (p.tab && p.tab !== ui.tab))) p = {...p, undo: null};
+  for (const s of p.sheets || []) noteUse(s.kind);
   Object.assign(ui, p);
   redraw();
   // A screen opened from Eat keeps Eat lit, though it's drawn by the app.

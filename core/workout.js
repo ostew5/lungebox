@@ -174,13 +174,14 @@ const loadable = (w, lb) => { const step = lb ? 5 : 2.5, bar = lb ? 45 : 20; ret
 /** The best and the latest estimated max for 1 rep from exerciseHistory(), so every screen shows the same two numbers. */
 function maxes(history) { const h = history.filter(x => x.e1rm > 0); return h.length ? {best: Math.max(...h.map(x => x.e1rm)), latest: h[h.length - 1].e1rm} : null; }
 
-/** Double progression: reach the top of the rep range on every set, then add weight. */
+/** Double progression: reach the top of the rep range on every set, then add weight. ex.fail: you train to failure, where later sets always fall short,
+ *  so the first set decides and RPE 10 is no reason to hold back. */
 function suggest1(last, block, ex) {
   if (last && assisted(ex.name)) {
     // Step the help down once every set reaches the top of the range.
     const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.reps >= 0 && s.reps !== null), hi = block.hi || 12;
     if (!work.length) return null;
-    const least = Math.min(...work.map(s => s.kg || 0)), low = Math.min(...work.filter(s => (s.kg || 0) === least).map(s => s.reps)), up = least > 0 && low >= hi && !work.some(s => s.rpe >= 10);
+    const least = Math.min(...work.map(s => s.kg || 0)), at = work.filter(s => (s.kg || 0) === least).map(s => s.reps), low = ex.fail ? at[0] : Math.min(...at), up = least > 0 && low >= hi && (ex.fail || !work.some(s => s.rpe >= 10));
     // Missed altogether: take more help.
     if (!low) return {kg: least + (ex.step || 5), reps: block.lo || Math.max(5, hi - 4), up: false};
     return up ? {kg: Math.max(0, Math.round((least - (ex.step || 5)) * 1000) / 1000), reps: block.lo || Math.max(5, hi - 4), up} : {kg: least, reps: Math.min(hi, low + 1), up};
@@ -189,7 +190,7 @@ function suggest1(last, block, ex) {
   const work = last.block.sets.filter(s => s.type !== 'warmup' && s.type !== 'drop' && s.kg > 0 && s.reps >= 0 && s.reps !== null);
   if (!work.length) return null;
   const top = Math.max(...work.map(s => s.kg)), at = work.filter(s => s.kg === top), hi = block.hi || 12, step = ex.step || (['Quads', 'Hamstrings', 'Glutes', 'Lower back'].includes(ex.muscle) && ex.equip === 'Barbell' ? 5 : 2.5);
-  const low = Math.min(...at.map(s => s.reps)), hard = at.some(s => s.rpe >= 10);
+  const low = ex.fail ? at[0].reps : Math.min(...at.map(s => s.reps)), hard = !ex.fail && at.some(s => s.rpe >= 10);
   if (!low) return {kg: Math.max(0, top - step), reps: block.lo || Math.max(5, hi - 4), up: false};
   return low >= hi && !hard ? {kg: top + step, reps: block.lo || Math.max(5, hi - 4), up: true} : {kg: top, reps: Math.min(hi, low + 1), up: false};
 }
