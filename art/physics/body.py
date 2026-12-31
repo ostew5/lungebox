@@ -66,6 +66,7 @@ def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
         if (j-i>1).all(): o[tuple(slice(p,q) for p,q in zip(i,j))]|=fill(a,b,lo+i*r,j-i,r)!=0
     return gaussian_filter((e(~o)-e(o)).astype(np.float32)*r,1.)
 class Body(Whole):
+    still,cgtol,look_in=(5e-5,5e-4),.1,10   # stop once nothing moves: polishing the leftover force further took most of the time and moved muscles by hundredths of a millimetre
     reach,near=.05,.015   # muscles further apart than this at rest never touch; near is for two that both stay with the chest, spine, head or legs
     def __init__(s,z,want,B,dev=None,back=False):
         names=[str(q) for q in z['names']];ks=[i for i,n in enumerate(names) if any(q in n for q in want.split('|'))];s.names=[names[i] for i in ks];grp=np.array([(spine if back else group)(str(b)) for b in z['bones']]);s.back=back;s.joints(z,grp);near=s.nearest(z,grp) if back else None;s.ms=ms=[muscle(z,i,grp,near) for i in ks];at=np.cumsum([0]+[m.N for m in ms]);cat=lambda k:np.concatenate([np.asarray(getattr(m,k)) for m in ms])
@@ -154,6 +155,7 @@ class Body(Whole):
 if __name__=='__main__':
     if sys.argv[1]=='pack': pack(*sys.argv[2:5]);sys.exit()
     z=np.load(sys.argv[1]);degs,effs,ups=([float(q) for q in a.split(',')] for a in (*sys.argv[2:4],sys.argv[4] if len(sys.argv)>4 else str(REST)));legs=[float(q) for q in os.environ.get('BEND','0,0,0,0').split(',')];legs+=[0.]*(6-len(legs));P=[(d,e,u) for u in ups for d in degs for e in effs];t0=time.time();say=lambda *q:print(*q,f'{time.time()-t0:.0f} s',flush=True);a=Body(z,os.environ.get('ONLY',SHOULDER),len(P),back=any(legs[4:]));say(a.nm,'muscles,',a.N,'points,',a.M,'tets,',len(a.pt),'pairs on',a.dev)
+    if os.environ.get('STRICT'): a.still,a.cgtol,a.look_in=None,1e-2,25   # the slow way, to compare with
     to,want,up=(a.t([p[i] for p in P]) for i in range(3));to=torch.cat([to[:,None],a.t([legs]*len(P))],1);work=os.environ.get('WORK','deltoid').split('|');out=os.environ['OUT'];on=a.t([any(q in n for q in work) for n in a.names])
     def write(p,**k): np.savez_compressed(p+'.part.npz',**k);os.replace(p+'.part.npz',p)   # never leaves half a file behind
     each_=os.environ.get('EACH');eff=[0.]   # a folder that keeps every stage, not just the last

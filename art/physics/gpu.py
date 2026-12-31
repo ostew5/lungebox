@@ -7,6 +7,8 @@ D=torch.float64;S=torch.float32   # equations in double; the inner solve in sing
 SLICE=30000
 STOP=.4   # a piece squeezed below this share of its volume pushes back hard. Only the points' volumes are kept otherwise, and a pinched spot could collapse
 class Batch:
+    look_in=25
+    still=None   # metres: (almost every point, the furthest point) moving less than this in a full step counts as settled
     leap=.01   # metres: furthest any point goes in one step
     def __init__(s,m,B,sdfs=None,dev=None):
         s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
@@ -98,13 +100,13 @@ class Batch:
         dot=lambda p,q:(p.double()*q).sum((1,2),keepdim=True).to(S);s.factor();big=b.abs().amax((1,2),keepdim=True).clamp(min=1e-30);b=(b/big).to(S);x=torch.zeros_like(b);r=b.clone();z=s.pre(r);p=z.clone();rz=dot(r,z);b0=rz.clone()
         for i in range(maxit):
             Ap=s.mul(p);al=rz/dot(p,Ap).clamp(min=1e-37);x=x+al*p;r=r-al*Ap;z=s.pre(r);n=dot(r,z)
-            if i%25==0 and bool((n<=tol*tol*b0).all()): break
+            if i%s.look_in==0 and bool((n<=tol*tol*b0).all()): break
             p=z+n/rz.clamp(min=1e-37)*p;rz=n
         s.its=i+1;return x.double()*big
     def newton(s,x,act,tol=3e-4,maxit=60,cgtol=1e-3,cgmax=4000,verb=False):
-        x=x.clone();done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist,rs=[],[]
+        x=x.clone();calm=torch.zeros(s.B,dtype=torch.long,device=s.dev);done=torch.zeros(s.B,dtype=torch.bool,device=s.dev);fx=s.free[0,:,0]==0;hist,rs=[],[]
         for it in range(maxit):
-            E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=s.left(n,fx);hist.append(E0);done=r<tol
+            E0,G=s.pieces(x,act,True);n=G.norm(dim=2);r=s.left(n,fx);hist.append(E0);done=(r<tol)|(calm>1)
             rs.append(r);done=done|s.stuck(hist,rs)
             if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
             if bool(done.all()): break
@@ -114,4 +116,5 @@ class Batch:
                 if not bool(bad.any()): break
                 t=torch.where(bad,t/2,t)
             x=x+t.view(-1,1,1)*dx
+            if s.still: m=dx.norm(dim=2);q=(t==1)&(m.kthvalue(max(1,int(.999*m.shape[1])),dim=1)[0]<s.still[0])&(m.amax(1)<s.still[1]);calm=torch.where(q,calm+1,0)
         return x,G,r,it
