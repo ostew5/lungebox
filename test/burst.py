@@ -19,6 +19,10 @@ async def main():
     g=await page(scale=2); assert not await g.locator('.burst').count()
     await tick(g,0); await lit(g); await g.wait_for_timeout(250); await g.screenshot(path='test/b1.png'); await g.wait_for_timeout(2500); await g.screenshot(path='test/b2.png')
     assert 'Chest' in await g.locator('.burst').get_attribute('aria-label') and not await g.locator('.burst .words').count()
+    # the set being rated is there too and can be fixed. While you're typing in it, it stays
+    row=g.locator('.burst .bq .set.done'); assert await row.locator('input').evaluate_all('l=>l.map(x=>x.value)')==['40','8']; await row.locator('[aria-label^="Reps"]').fill('9')
+    assert await g.evaluate('active.blocks[0].sets[0].reps')==9 and await g.evaluate('!!active.blocks[0].sets[0].done'); u=await g.evaluate('active.restUntil'); await g.evaluate('saveActive({...active,restUntil:Date.now()-1})'); await g.wait_for_timeout(1300); assert await g.locator('.burst').count()
+    await g.evaluate('u=>saveActive({...active,restUntil:u})',u); await row.locator('input').first.evaluate('()=>document.activeElement.blur()')
     # the rest timer is running and works on top of it, and rating the set there saves it and puts it away
     assert await g.evaluate('restLeft()')>60; a=await g.evaluate('active.restUntil'); await g.click('.restbar >> text=+15'); assert await g.evaluate('active.restUntil')-a==15000 and await g.locator('.burst').count()
     await g.click('.burst [aria-label="RPE 8"]'); assert await g.evaluate('active.blocks[0].sets[0].rpe')==8; await g.wait_for_selector('.burst',state='detached',timeout=4000)
@@ -31,6 +35,10 @@ async def main():
     t=[x for x in w if x[0]=='Triceps'][0]; assert t[2]!='100%',w; assert await g.is_visible('.logbar >> text=Next: '+T); await g.screenshot(path='test/b4.png')
     for q in ('.burst .words','.burst .bq','.burst .hide'):
       b=await g.locator(q).bounding_box(); bar=await g.locator('.logbar').bounding_box(); assert b['y']+b['height']<=bar['y']+1,(q,b,bar)
+    # moving on puts it away. The unrated set keeps its row and its RPE on the page until it's rated or the next one is ticked
+    await g.click('.logbar >> text=Next: '+T); await g.wait_for_selector('.burst',state='detached',timeout=4000); old=g.locator('.block.small'); assert await old.locator('.set.done').count()==1 and await old.locator('.left.rate').count()==1
+    await old.locator('[aria-label="RPE 9"]').click(); assert await g.evaluate('active.blocks[0].sets[2].rpe')==9 and 'RPE 9' in await old.locator('.left.rate p').inner_text()
+    await tick(g,1); await lit(g); assert not await old.locator('.set').count() and await old.locator('.did').count()==3
     await g.click('.restbar >> text=Skip'); await g.wait_for_selector('.burst',state='detached',timeout=4000); await g.context.close()
     # small phone: nothing runs off, and the body keeps some room
     g=await page(w=320,h=568,blocks=((B,1),)); await tick(g); await lit(g); await g.wait_for_timeout(2500); await g.screenshot(path='test/b5.png'); assert (await g.locator('.burst canvas').bounding_box())['height']>100; assert await g.evaluate('document.documentElement.scrollWidth')<=320; await g.context.close()
