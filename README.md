@@ -74,7 +74,7 @@ The 10% range, four days and 10% cap are practical choices that fit those findin
 
 ## Publishing
 
-Every push to `main` runs the tests and publishes the website. To release a new Android version, raise both numbers in `version.json`.
+Only a version tag publishes. To release, raise both numbers in `version.json` on `main`, then tag that commit to match, such as `v2.30.0`. That runs the tests, publishes the website and makes the Android release. Nothing else that lands on `main` is published.
 
 The Android signing key is kept in a repository secret called `ANDROID_KEYSTORE` and must never be committed. Phones refuse an update signed with a different key.
 
@@ -102,4 +102,12 @@ Settings marked `CHOICE` are judgement, not measurements. `test/strength.js` sim
 
 ## Changes
 
-Work goes on a branch and a pull request, which runs the tests. Merging to `main` publishes the website, and a new version in `version.json` also makes an Android release.
+`main` holds everything that's finished and tested. Each piece of work gets its own short-lived branch from `main`, and is merged back and deleted when it passes `test/run.sh`. A pull request also runs the tests on GitHub. Half-finished features stay on their branch.
+
+Tags say which commit a build came from. They count up towards the next release:
+
+- `v2.30.0-dev.1`: a rough build, from any branch.
+- `v2.30.0-beta.1`: a build steady enough to train with, from `main`.
+- `v2.30.0`: the release, from `main`. This is the only kind that publishes anything.
+
+Dev and beta builds are made on your own machine, not on GitHub, and their files are named after the tag.
