@@ -49,6 +49,9 @@ function SetBox({value, show, read, wrong, hold, label, w, typed}) {
 function Rate({s, name, reps, pick}) {
   return html`<div class="left rate"><p role="status">${s.rpe ? html`<b>RPE ${s.rpe}.</b> ${reps ? rpeTip(s.rpe) : ''}` : `How hard was ${name}?`}</p><div>${[6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10].map(v => html`<button aria-label=${`RPE ${v}`} aria-pressed=${s.rpe === v} onClick=${() => pick(s.rpe === v ? null : v)}>${v}</button>`)}</div></div>`;
 }
+const AskLeft = ({pick}) => html`<div class="left"><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => pick(n)}>${n === 12 ? '12+' : n}</button>`)}</div></div>`;
+/** Whether a set can be rated: a working set that was lifted for reps, with no reps left already said. */
+const canRate = (kind, s) => (kind === 'w' || kind === 'b') && s.type === 'normal' && s.reps > 0 && (s.left ?? null) === null;
 function SetRow({b, bi, s, si, kind, best, up, rating, rate, ups}) {
   const h = hintFor(b, si), set = c => setSet(bi, si, c), n = b.sets.slice(0, si + 1).filter(x => x.type === 'normal' || x.type === 'failure').length;
   const help = assisted(b.ex), two = kind !== 'd' && twoSides(b, s), heavy = s.l && (s.l.kg || 0) > (s.r.kg || 0) ? s.l : s.r || s, tag = setName(b.sets, si).name, Tag = tag[0].toUpperCase() + tag.slice(1), min = inMinutes(findExercise(b.ex)), readSecs = v => readTime(v, min);
@@ -136,7 +139,7 @@ function Block({b, bi, big}) {
   const rose = active.editing || active.past ? [] : rankUps(ranksNow().saved, ranksNow().live).filter(u => ranksNow().live[u.m].lift.g.name === b.ex), latest = b.sets.filter(x => x.done).pop();
   const newest = b.sets.reduce((m, x, i) => (x.done && (m < 0 || x.done >= b.sets[m].done) ? i : m), -1), [rated, setRated] = useState(null);
   // The set you just ticked asks for its RPE. Any other opens from its box, until the next tick.
-  const rateAt = !settings.rpe ? -1 : rated && rated.newest === newest ? rated.si : newest >= 0 && !active.editing && !active.past && (ex.kind === 'w' || ex.kind === 'b') && b.sets[newest].type === 'normal' && b.sets[newest].reps > 0 && !b.sets[newest].rpe && (b.sets[newest].left ?? null) === null ? newest : -1, rateSet = si => setRated({si, newest});
+  const rateAt = !settings.rpe ? -1 : rated && rated.newest === newest ? rated.si : newest >= 0 && !active.editing && !active.past && canRate(ex.kind, b.sets[newest]) && !b.sets[newest].rpe ? newest : -1, rateSet = si => setRated({si, newest});
   const spec = big && pictureOf(b.ex).spec, on = nextSet(active.blocks, active.at), waiting = b.sets.some(s => s.type === 'warmup' && !s.done);
   return html`<section class=${'block open' + (big ? ' cur' : '')} data-block=${bi}>${spec && html`<${Figure} key=${JSON.stringify(spec)} spec=${spec} name=${b.ex} bg=${PAGE}/>`}<header><button class="l" onClick=${() => openSheet('exercise', {name: b.ex})}>${!spec && html`<${Mini} e=${ex}/>`}<span>${b.ex}</span></button><button class="round" style="background:none" aria-label=${`Options for ${b.ex}`} onClick=${() => openSheet('block', {bi})}><${Icon} n="more"/></button></header>
     ${(b.ss || b.pin || b.note || (b.side && !b.split) || (b.hi && !modelled(ex.gear))) && html`<p class="bn">${[b.ss && `Superset ${b.ss}`, b.hi && !modelled(ex.gear) ? repText(b, ex.kind) : b.side && !b.split && 'One side at a time', b.pin, b.note].filter(Boolean).join('. ')}</p>`}
@@ -150,7 +153,7 @@ function Block({b, bi, big}) {
     ${ramp.length > 0 && html`<button class="add ramp" onClick=${warm}>Add warm-up: ${ramp.map(w => `${w.kg} × ${w.reps}`).join(', ')} ${liftUnit()}</button>`}
     ${waiting && !active.editing && html`<button class="add ramp" onClick=${() => change({sets: b.sets.filter(s => s.done || s.type !== 'warmup')})}>Skip warm-ups</button>`}
     <div class=${`set head k${ex.kind} ${settings.rpe ? 'rpe' : ''}`}><span>Set</span><span>Last time</span>${HEADS[ex.kind](b, ex).map((h, i) => html`<span class=${ex.kind === 't' ? 'wide2' : ''}>${help && !i && (ex.kind === 'w' || ex.kind === 'b') ? `Help ${liftUnit()}` : h}</span>`)}${settings.rpe && html`<span>RPE</span>`}${b.side && ex.kind !== 'd' ? html`<button class="lr" aria-pressed=${!!b.split} aria-label="Log left and right separately" onClick=${() => change(splitBlock(b, !b.split))}>L/R</button>` : html`<span/>`}</div>
-    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si} rating=${rateAt === si} rate=${() => rateSet(rateAt === si ? -1 : si)} ups=${s === latest && rose.length ? rose : null}/>${rateAt === si && html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${ex.kind === 'w' || ex.kind === 'b'} pick=${rpe => { rateSet(si); setSet(bi, si, {rpe}); }}/>`}${asksLeft(b, si) && html`<div class="left" key=${b.id + 'l'}><p>How many more could you have done?</p><div>${[0, 1, 2, 3, 5, 8, 12].map(n => html`<button onClick=${() => setSet(bi, si, {left: n})}>${n === 12 ? '12+' : n}</button>`)}</div></div>`}`)}
+    ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si} rating=${rateAt === si} rate=${() => rateSet(rateAt === si ? -1 : si)} ups=${s === latest && rose.length ? rose : null}/>${rateAt === si && html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${ex.kind === 'w' || ex.kind === 'b'} pick=${rpe => { rateSet(si); setSet(bi, si, {rpe}); }}/>`}${asksLeft(b, si) && html`<${AskLeft} key=${b.id + 'l'} pick=${left => setSet(bi, si, {left})}/>`}`)}
     <button class="add" onClick=${() => change(withSet(b))}>Add set</button></section>`;
 }
 function Live() {
@@ -167,7 +170,7 @@ function Live() {
     ${a.blocks.length > 0 && !a.editing && !a.past && !sets.some(s => s.done) && (newToLifting() || a.blocks.some(b => b.starter)) && html`<p class="card start">Start with 5 minutes easy, such as walking or a bike, then a light set of ${a.blocks[0].ex.replace(/ \(.*\)$/, '')}.</p>`}
     ${a.blocks.map((b, bi) => (open(b) ? html`<${Block} key=${b.id} b=${b} bi=${bi} big=${!form && bi === main}/>` : html`<${Small} key=${b.id} b=${b} bi=${bi}/>`))}
     ${!a.blocks.length && html`<p class="grey" style="margin:8px 0 16px">Add your first exercise. The app suggests a weight, and learns from every set.</p>`}
-    <button class=${a.blocks.length ? 'btn' : 'btn main'} onClick=${() => openSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button></main><${LiveFoot}/></div>`;
+    <button class=${a.blocks.length ? 'btn' : 'btn main'} onClick=${() => openSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button></main>${!form && settings.burst !== false && html`<${AfterSet}/>`}<${LiveFoot}/></div>`;
 }
 /** Everything about the workout that isn't logging it. */
 function WorkoutMenu() {
@@ -229,6 +232,7 @@ const WorkoutSettings = ({units = true}) => html`<div class="card tight">
   <button class="f lk" onClick=${() => openSheet('traingoal')}><span class="l">Training goal<small>Sets your rep ranges</small></span><span class="grey">${trainGoal().name}</span><${Icon} n="next" s=${18}/></button>
   <${Check} id="rpe" name="Track effort (RPE)" about="Effort out of 10, with half steps. 8 means you had 2 reps left" on=${settings.rpe} set=${rpe => saveSettings({rpe})}/>
   <${Check} id="al" name="Ask how many more you could have done" about=${settings.rpe ? "Not asked while RPE is on, as RPE says the same thing" : "On every set at first, then only on the last. It teaches the app how hard you train"} on=${settings.askLeft !== false} set=${askLeft => saveSettings({askLeft})}/>
+  <${Check} id="bu" name="Show your muscles after each set" about="What the set changed, then everything you trained once an exercise is done. Tap to hide it" on=${settings.burst !== false} set=${burst => saveSettings({burst})}/>
   <${Check} id="ar" name="Start a rest timer after each set" on=${settings.autoRest} set=${autoRest => { saveSettings({autoRest}); if (active) saveActive({...active, blocks: active.blocks.map(b => ({...b, off: undefined, ...(autoRest ? {} : {rest: 0})}))}); }}/>
   ${settings.autoRest && html`<div class="f"><span class="l">Usual rest</span><${RestPick} v=${settings.rest} set=${rest => saveSettings({rest})}/></div>`}
   ${units && html`<${Check} id="lb" name="Show lifting weights in pounds" on=${settings.lb} set=${lb => saveSettings({lb})}/>`}

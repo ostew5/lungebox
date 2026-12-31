@@ -95,7 +95,7 @@ async function runFigure(cv, want, opts = {}) {
   let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
   const sheets = window.document.getElementsByClassName('sheet');
   /** A sheet or menu lies over this figure. */
-  const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
+  const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = (!!top && !top.contains(cv)) || !!window.document.querySelector('.burst'); } return under; };
   const s = {split: opts.split ? 1 : 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
   let kind = bodyKind(), look = dressed(want()), lvl = '', waiting = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);

@@ -20,7 +20,7 @@ def reply(items,n,cover=None): return json.dumps(dict(stop_reason='end_turn',usa
 def sample():
     """Six weeks of a made-up person."""
     import random; random.seed(4)
-    F={'settings':json.dumps(dict(notice=1,goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,fibre_g=30,sodium_mg=2300),start='07:00',end='21:00',kj=False,search=True,model='claude-haiku-5-5'))}
+    F={'settings':json.dumps(dict(notice=1,burst=False,goals=dict(energy_kcal=2800,protein_g=150,carbs_g=330,fat_g=85,fibre_g=30,sodium_mg=2300),start='07:00',end='21:00',kj=False,search=True,model='claude-haiku-5-5'))}
     import datetime
     foods=[('Weet-Bix with milk','08:00',420,18,60,9,7),('Chicken wrap','12:30',610,42,58,20,5),('Protein shake','16:00',240,32,14,5,1),('Beef stir fry with rice','19:00',820,48,95,24,6)]
     for i in range(1,45):
