@@ -286,6 +286,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         js("window.onResumeApp&&onResumeApp()");
     }
 
+    /** Once the app is out of sight, so a home screen that redraws isn't seen doing it. Not while something is being recorded, in case a phone closes the app over it. */
+    @Override protected void onStop() {
+        super.onStop();
+        if (!wiped && !training() && !SleepRecorder.running()) Icons.settle(this);
+    }
+
     @Override protected void onPause() {
         super.onPause();
         resumed = inFront = false;

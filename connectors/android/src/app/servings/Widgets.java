@@ -88,7 +88,7 @@ public final class Widgets {
     // ---- drawing ----
 
     private static PendingIntent open(Context c, int n, String tab, String start) {
-        Intent i = new Intent(c, MainActivity.class).setAction("widget" + n).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent i = new Intent(c, Home.class).setAction("widget" + n).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (start != null) i.putExtra("start", start);
         return PendingIntent.getActivity(c, n, i, PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
     }

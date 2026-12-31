@@ -74,6 +74,15 @@ before = sh('dumpsys notification --noredact'); assert 'Set 3 of 4' in before
 sh('input swipe 100 1200 900 1200 200'); time.sleep(3)
 sh('input tap 250 1338'); time.sleep(3) # Did it. The countdown never sits still long enough for the screen to be read
 shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
+# the icon: picked in the app, it changes once the app is out of sight, there is only ever one, and it opens the app
+ways = lambda: re.findall(rf'{PKG}/[\w.]+', sh(f'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}'))
+way = lambda n: [f'{PKG}/{PKG}.{n}']; full = lambda: [w.replace('/.', f'/{PKG}.') for w in ways()]
+assert full() == way('MainActivity'), ways(); sh(f'am force-stop {PKG}')
+put('settings', dict(notice=1, goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain', look='lava', icon='look')); sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8)
+until(lambda: find('App icon', 2300) or (tap('You and settings') if find('You and settings') else None), 'the icon in You', 60); tap('App icon', low=2300); time.sleep(2); shot('9-icon'); assert full() == way('MainActivity'), 'it waits until the app is out of sight'
+was = sh(f'pidof {PKG}').strip(); sh('input keyevent 3'); until(lambda: full() == way('Icon_lava_3'), 'the lava icon', 20); time.sleep(3); assert sh(f'pidof {PKG}').strip() == was, 'the app is left running'
+sh('input swipe 540 1900 540 500 300'); time.sleep(3); shot('9-icons'); sh('input keyevent 3')
+sh(f'am start -n {PKG}/.Icon_lava_3', True); time.sleep(4); assert PKG in sh('dumpsys activity activities | grep -E "ResumedActivity"'); alive('changes its icon'); sh(f'am force-stop {PKG}')
 # Delete everything, from Settings, in the middle of a workout: nothing of the person's is left in the app's folders, and it opens on the first screen, now and after a restart
 HOME = f'/data/data/{PKG}'; SAFE = f'/data/user_de/0/{PKG}'
 sh(f'am force-stop {PKG}'); put('active', None); put('profile', dict(age=24, height=178, sex='m'))
@@ -81,7 +90,7 @@ sh(f'mkdir -p {HOME}/files/photos {HOME}/cache/small && echo SEEDED > {HOME}/fil
    f' && chown -R $(stat -c %U:%G {HOME}) {HOME}/files {HOME}/cache {HOME}/shared_prefs', True)
 traces = lambda: sh(f'grep -rlE "SEEDED|Weet-Bix|Chicken Wrap|Bench Press|energy_kcal.:2800" {HOME}/files {HOME}/cache {HOME}/shared_prefs {HOME}/app_webview {SAFE} 2>/dev/null').split()
 assert len(traces()) >= 6, ('there is something to delete', traces())
-sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); was = sh(f'pidof {PKG}').strip()
+sh(f'am start -n {PKG}/.Icon_lava_3 --es tab me', True); time.sleep(8); was = sh(f'pidof {PKG}').strip()
 def data_open():
     if find('Delete everything', 2400): return True
     at = find('Your data', 2300) or find('You and settings')
@@ -93,5 +102,6 @@ sh(f'input tap {x} {y}'); time.sleep(3); assert traces(), 'a tap is not enough';
 sh(f'input swipe {x} {y} {x} {y} 3000')
 until(lambda: (sh(f'pidof {PKG}').strip() or was) != was, 'the app starting again', 30); until(lambda: find('I have a backup', 2400), 'the first screen', 60); shot('11-first-screen'); alive('deletes everything and starts again')
 assert not traces(), traces(); assert 'Bench Press' not in sh('dumpsys notification --noredact')
+assert full() == way('MainActivity'), 'the icon it came with is back'
 sh(f'am force-stop {PKG}'); sh(f'am start -n {PKG}/.MainActivity', True); until(lambda: find('I have a backup', 2400), 'the first screen after a restart', 60); assert not traces(), traces(); alive('still empty after a restart')
 print('phone ok')

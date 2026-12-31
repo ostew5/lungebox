@@ -47,9 +47,10 @@ public class WipeActivity extends Activity {
             for (String k : java.util.Collections.list(ks.aliases())) ks.deleteEntry(k);
         } catch (Exception e) { /* the saved keys go with the files below, so what's left opens nothing */ }
         empty(getFilesDir().getParentFile());
+        Icons.use(this, Icons.DEFAULT);
         // What the alarm keeps where it can be read before the phone is unlocked.
         try { empty(((Context) Context.class.getMethod("createDeviceProtectedStorageContext").invoke(this)).getFilesDir().getParentFile()); } catch (Exception e) { /* cleared by Alarm.clear already */ }
-        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        startActivity(new Intent(this, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         finish();
         new Handler().postDelayed(new Runnable() { @Override public void run() { Runtime.getRuntime().exit(0); } }, 1500);
     }

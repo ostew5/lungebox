@@ -24,6 +24,7 @@ final class Extras {
         web.addJavascriptInterface(new RecorderBridge(), "NativeRecorder");
         web.addJavascriptInterface(new AlarmBridge(), "NativeAlarm");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
+        web.addJavascriptInterface(new IconBridge(), "NativeIcon");
     }
 
     final class Reminders {
@@ -40,6 +41,11 @@ final class Extras {
         @JavascriptInterface public void preview() {
             app.runOnUiThread(new Runnable() { @Override public void run() { app.startActivity(new Intent(app, GlowActivity.class).putExtra("demo", true).putExtra("plan", "77.5 kg \u00d7 8")); } });
         }
+    }
+
+    final class IconBridge {
+        @JavascriptInterface public void want(String name) { Icons.want(app, name); }
+        @JavascriptInterface public String picture(String name) { return Icons.picture(app, name); }
     }
 
     final class WidgetBridge {

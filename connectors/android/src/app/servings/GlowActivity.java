@@ -143,7 +143,7 @@ public class GlowActivity extends Activity implements SensorEventListener {
         // The drawing leaves the wide margin that launchers want, so it is made larger than its box here.
         FrameLayout icon = new FrameLayout(this);
         ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_fg);
+        logo.setImageResource(R.drawable.logo);
         icon.addView(logo, new FrameLayout.LayoutParams(dp(146), dp(146), Gravity.CENTER));
         GradientDrawable g = new GradientDrawable();
         g.setColor(BLUE);

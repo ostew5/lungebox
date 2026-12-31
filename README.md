@@ -53,6 +53,7 @@ There is no server. Everything stays on your device, and photos go straight to y
     connectors/android/   native camera, encrypted keys, Health Connect, workout reminders, the next-set glow, widgets, files, dictation (Java)
     connectors/web/       browser camera, storage, offline support
     build.py              builds dist/web/ and dist/Lungebox.apk
+    art/icon/             draws the app icon, in every look and rank
     ship.py               makes a dev, beta or release build and its tag
     test/run.sh           runs every test
 

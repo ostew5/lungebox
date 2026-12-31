@@ -66,6 +66,10 @@ const EXTRAS = {
     canAdd: 0,      // -> true if the home screen lets an app offer one
     add: 1,         // ('food', 'workout' or 'morning'): offer it
   },
+  Icon: {         // the app's own icon, from the ones that ship with it. Named what the bar is made of (a look, or 'rank') and how many plates it has less one: 'lava_3'
+    want: 1,        // (name): the one to have. It changes once the app is out of sight, and not during a workout or a recorded night
+    picture: 1,     // (name) -> what it looks like on this phone, as a data: address, or ''
+  },
   Sleep: {        // when the screen was on, from the log the phone keeps anyway. Nothing may run or wake the phone for this. Calls onSleep(json) after read, null if it failed
     status: 0,      // -> 'none' if there is no such log, 'ask' if not allowed yet, 'on'
     ask: 0,         // open the phone's setting for it

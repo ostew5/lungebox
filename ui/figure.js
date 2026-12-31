@@ -273,6 +273,14 @@ function AvatarPick({on, pick}) {
   useEffect(() => { if (ready) play(on); }, [ready, on]);
   return html`<p style="margin:18px 0 10px">Who should show your workouts?</p><div class="who">${Object.entries(AVATARS).map(([id, name]) => html`<button key=${id} class=${'choice ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => { if (on === id && ready) play(id); else pick(id); }}><canvas width="360" height="600" ref=${el => { refs.current[id] = el; }} aria-hidden="true"/><b>${name}</b></button>`)}</div>`;
 }
+/** The app's icon: a loaded bar, made of your look or your rank's metal. The plates are always your rank, so the one it came with is only offered until you have one. */
+function AppIcon() {
+  const ranked = plateRank() !== null, [pics] = useState(() => Object.fromEntries(['look', ranked ? 'rank' : ''].map(p => [p, EXTRA.icon.picture(iconFor(p, settings.look))])));
+  const about = {look: ['Your look', LOOKS[lookId()].name], rank: ['Your rank', "Your rank's own metal"], '': ['Lungebox', 'The one it came with']};
+  return html`<${Sheet} title="App icon"><p class="grey" style="margin:4px 0 12px">${ranked ? 'The plates show your overall rank, and more go on as it goes up.' : 'It changes whenever you change your look.'}</p>
+    <div class="who icons">${Object.entries(pics).map(([p, src]) => html`<button key=${p} class=${'choice ' + (settings.icon === p ? 'on' : '')} aria-pressed=${settings.icon === p} onClick=${() => saveSettings({icon: p})}>${src && html`<img src=${src} alt=""/>`}<b>${about[p][0]}</b><small>${about[p][1]}</small></button>`)}</div>
+    <p class="grey">It changes after you leave the app. Your phone may take a moment, or move the icon on your home screen.</p><//>`;
+}
 /** Every look, on your own figure, flexing. One hidden canvas draws them all, once each. */
 function Looks() {
   const refs = useRef({}), kind = bodyKind(), who = AVATARS[kind], on = lookId(), [broken, setBroken] = useState(false);

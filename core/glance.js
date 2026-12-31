@@ -22,10 +22,18 @@ function glance() {
     kcalLo: g.energy_kcal ? goalRange('energy_kcal', g.energy_kcal).lo : 0, kcalHi: g.energy_kcal ? goalRange('energy_kcal', g.energy_kcal).hi : 0, proteinLo: g.protein_g ? Math.round(goalRange('protein_g', g.protein_g).lo) : 0, kj: !!settings.kj, from: minutes(settings.start), to: minutes(settings.end),
     next: r ? r.name : '', nextId: r ? r.id : '', weight: last ? `${last.v.toFixed(1)} kg` : '', checked: !!b.at, takesCreatine: settings.creatine > 0, creatine: creatineOf(d) > 0};
 }
+/** Overall rank, 0 for Iron to 5 for Diamond, or null without one. */
+const plateRank = () => (typeof overallRank === 'function' ? overallRank() : null);
+/** The app icon for what they picked: 'look' is made of the body's look, 'rank' of the rank's metal, and '' is the one the app comes with. The plates always show the rank, and are the usual four until there is one. */
+function iconFor(pick, look) {
+  const r = plateRank();
+  if (!pick) return 'classic_3';
+  return `${pick === 'rank' && r !== null ? 'rank' : ['classic', 'pop', 'lava', 'thermal', 'holo'].includes(look) ? look : 'classic'}_${r ?? 3}`;
+}
 let glanced = '', glanceTimer = 0;
 /** Called after every redraw, so it waits for a quiet moment and only speaks up if something changed. */
 function tellGlance() {
-  if (!EXTRA.widgets) return;
+  if (!EXTRA.widgets && !EXTRA.icon) return;
   clearTimeout(glanceTimer);
-  glanceTimer = setTimeout(() => { const s = JSON.stringify(glance()); if (s !== glanced) { glanced = s; EXTRA.widgets.show(s); } }, 300);
+  glanceTimer = setTimeout(() => { if (EXTRA.icon) EXTRA.icon.want(iconFor(settings.icon, settings.look)); if (!EXTRA.widgets) return; const s = JSON.stringify(glance()); if (s !== glanced) { glanced = s; EXTRA.widgets.show(s); } }, 300);
 }

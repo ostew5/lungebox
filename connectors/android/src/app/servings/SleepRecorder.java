@@ -58,7 +58,7 @@ public class SleepRecorder extends Service {
     static boolean allowed(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
     static String status(Context c) { return !c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ? "none" : allowed(c) ? "on" : "ask"; }
 
-    private static boolean running() { SleepRecorder s = live; return s != null && s.ear != null && s.ear.on; }
+    static boolean running() { SleepRecorder s = live; return s != null && s.ear != null && s.ear.on; }
     /** Starts a night, or picks up one that Android cut short. The app has to be on screen: Android doesn't let the microphone be switched on from behind. */
     static boolean start(Context c) {
         if (running()) return true;
@@ -255,7 +255,7 @@ public class SleepRecorder extends Service {
                 .setContentIntent(open(1, "sleeping")).addAction(new Notification.Action.Builder(null, "I'm awake", open(2, "awake")).build()).build();
     }
     private PendingIntent open(int code, String what) {
-        return PendingIntent.getActivity(this, code, new Intent(this, MainActivity.class).setAction("sleep" + code).putExtra("tab", "sleep").putExtra("start", what)
+        return PendingIntent.getActivity(this, code, new Intent(this, Home.class).setAction("sleep" + code).putExtra("tab", "sleep").putExtra("start", what)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
     }
 

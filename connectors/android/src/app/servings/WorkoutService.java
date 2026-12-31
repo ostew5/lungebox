@@ -305,7 +305,7 @@ public class WorkoutService extends Service {
     private Notification.Builder builder(String channel) {
         Notification.Builder b;
         try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, channel); } catch (Exception e) { throw new IllegalStateException(e); }
-        Intent open = new Intent(this, MainActivity.class).putExtra("workout", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(this, Home.class).putExtra("workout", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return b.setSmallIcon(R.drawable.ic_train).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE));
     }

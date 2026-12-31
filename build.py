@@ -19,20 +19,15 @@ def shared(out):
     p = out / 'connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{VERSION['name']}'; window.APP_COMMIT = '{commit()}';\n")
 
 def web():
-    from PIL import Image, ImageDraw
+    from PIL import Image
     src, out = root / 'connectors/web', dist / 'web'
     shared(out)
     for f in ('index.html', 'web.css', 'manifest.webmanifest', 'latch.mp3'): shutil.copy(src / f, out)
     (out / 'web.js').write_text((src / 'web.js').read_text().replace('__SCRIPTS__', json.dumps(SCRIPTS)))
     (out / '.nojekyll').write_text('')
-    def icon(name, size, inset):
-        """The logo: a lunchbox with a dumbbell for a handle. Same shape as connectors/android/res/drawable/ic_fg.xml, on a 108 grid."""
-        S = 1024; blue = '#0088FF'; im = Image.new('RGB', (S, S), blue); d = ImageDraw.Draw(im); u = S / 108 * inset; o = S / 2 - 54 * u
-        box = lambda x0, y0, x1, y1, r, fill='white': d.rounded_rectangle((o + x0 * u, o + y0 * u, o + x1 * u, o + y1 * u), r * u, fill=fill)
-        for b in ((29, 31.5, 34, 42.5, 2.5), (36, 27, 41.5, 47, 2.75), (66.5, 27, 72, 47, 2.75), (74, 31.5, 79, 42.5, 2.5), (38, 34.75, 70, 39.25, 1), (45, 37, 49.5, 52, 0), (58.5, 37, 63, 52, 0), (30, 50, 78, 78, 6)): box(*b)
-        for b in ((30, 59, 78, 62, 0), (50, 57, 58, 67, 2)): box(*b, blue)
-        im.resize((size, size), Image.LANCZOS).save(out / name)
-    for n, s, i in (('icon-180.png', 180, 1.35), ('icon-192.png', 192, 1.35), ('icon-512.png', 512, 1.35), ('icon-maskable.png', 512, 1.1)): icon(n, s, i)
+    art = Image.open(src / 'icon.webp').convert('RGB')   # the loaded bar in Classic, made by art/icon
+    for n, s, i in (('icon-180.png', 180, .92), ('icon-192.png', 192, .92), ('icon-512.png', 512, .92), ('icon-maskable.png', 512, .8)):   # i leaves room for a cut to a circle
+        im = Image.new('RGB', (s, s)); w = round(s * i); im.paste(art.resize((w, w), Image.LANCZOS), ((s - w) // 2, (s - w) // 2)); im.save(out / n)
     files = ['./'] + sorted(f.name for f in out.iterdir() if f.suffix in ('.js', '.css', '.woff2', '.webmanifest', '.png', '.mp3'))
     sw, h = (src / 'sw.src.js').read_text(), hashlib.sha256()
     files += sorted(f.relative_to(out).as_posix() for f in (out / 'motion').rglob('*.js'))
@@ -62,6 +57,42 @@ def staged(stage):
     if not (major <= 20 and minor < 100 and patch < 100 and build < 10000): sys.exit(f'{name} has a number too big for an Android version code.')
     return name, major * 100000000 + minor * 1000000 + patch * 10000 + build
 
+DEFAULT_ICON = 'classic_3'   # what the app has until someone picks. Icons.java has it too
+def icons(src, res, stage):
+    """Every icon someone can have: each look and the rank's own metal, with a plate a side for each rank (art/icon draws them). A dev or beta build has its pill in all of them, purple or orange.
+    Android can only switch between icons that are ways in to the app listed in the manifest, so each gets one. The one called MainActivity is the default, as home screens know the app by that
+    name. NEVER rename or drop one of these: someone using it would have no icon left to open the app with."""
+    art = src / 'icons' / ('pill' if stage else 'full'); out = []
+    for f in art.glob('*.webp'): shutil.copy(f, res / 'drawable-nodpi')
+    shutil.copy(src / 'icons/full/mono_3.webp', res / 'drawable-nodpi/logo.webp')   # for the glow (GlowActivity.java)
+    item = lambda name: f'<item android:drawable="@drawable/{name}"/>'
+    if stage:
+        tint = {'beta': 'E8590C', 'dev': '7B3FE4'}[stage]; word = json.loads((src / 'icon-words.json').read_text())[stage]   # Dev and Beta in Figtree, as shapes
+        pill = lambda color, x, y, w, h: f'  <path android:fillColor="{color}" android:pathData="M{x + h / 2},{y}h{w - h}a{h / 2},{h / 2} 0 0 1 0,{h}h{h - w}a{h / 2},{h / 2} 0 0 1 0,-{h}z"/>\n'
+        head = '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
+        text = f'  <path android:fillColor="#FFFFFFFF" android:pathData="{word}"/>\n</vector>\n'
+        (res / 'drawable/pill.xml').write_text(head + pill('#FF000000', 31.5, 61.5, 45, 22) + pill('#FF' + tint, 34, 64, 40, 17) + text)
+        (res / 'drawable/pill_mono.xml').write_text(head + pill('#50FFFFFF', 34, 64, 40, 17) + text)
+    def layers(name, over):
+        """The art alone, or with the pill over it."""
+        if not stage: return name
+        (res / f'drawable/{name}_on.xml').write_text(f'<layer-list xmlns:android="http://schemas.android.com/apk/res/android">{item(name)}{item(over)}</layer-list>\n'); return f'{name}_on'
+    for f in sorted(art.glob('bar_*.webp')):
+        name = f.stem[4:]; default = name == DEFAULT_ICON; file = 'ic_launcher' if default else f'icon_{name}'
+        (res / f'mipmap-anydpi-v26/{file}.xml').write_text(f'''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/{'icon_paper' if name.startswith('pop_') else 'icon'}"/>
+  <foreground android:drawable="@drawable/{layers(f.stem, 'pill')}"/>
+  <monochrome android:drawable="@drawable/{layers('mono_' + name[-1], 'pill_mono')}"/>
+</adaptive-icon>
+''')
+        out.append(f'''<activity-alias android:name=".{'MainActivity' if default else 'Icon_' + name}" android:targetActivity=".Home" android:exported="true" android:enabled="{str(default).lower()}" android:icon="@mipmap/{file}">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>''')
+    return '\n    '.join(out)
+
 def android(stage=None):
     """Needs Ubuntu packages aapt apksigner zipalign dalvik-exchange android-sdk-platform-23, and a JDK."""
     src, tmp, jar = root / 'connectors/android', dist / 'android', '/usr/lib/android-sdk/platforms/android-23/android.jar'
@@ -72,16 +103,7 @@ def android(stage=None):
     if not key.exists(): sys.exit('servings.keystore is missing. Never make a new one: phones refuse an update signed with a different key.')
     name, code = staged(stage) if stage else (VERSION['name'], VERSION['code']); shutil.rmtree(tmp, ignore_errors=True); shared(tmp / 'assets')
     if stage: p = tmp / 'assets/connector.js'; p.write_text(p.read_text() + f"window.APP_VERSION = '{name}';\n")
-    res = src / 'res'
-    if stage:   # orange for the beta and purple for dev tell them apart
-        tint = {'beta': 'E8590C', 'dev': '7B3FE4'}[stage]
-        res = shutil.copytree(res, tmp / 'res')
-        for f, was, now in (('values/styles.xml', '"icon">#0088FF', f'"icon">#{tint}'), ('drawable/ic_fg.xml', '#FF0088FF', f'#FF{tint}')): t = (res / f).read_text(); assert was in t, f; (res / f).write_text(t.replace(was, now))
-        # the logo a little smaller, and the same pill as in the app under it, all inside the circle some phones crop to
-        f = res / 'drawable/ic_fg.xml'; head, logo = re.fullmatch(r'(.*?<vector[^>]*>\n)(.*)</vector>\s*', f.read_text(), re.S).groups()
-        word = json.loads((src / 'icon-words.json').read_text())[stage]   # Dev and Beta in Figtree, as shapes
-        pill = lambda color, x, y, w, h: f'  <path android:fillColor="{color}" android:pathData="M{x + h / 2},{y}h{w - h}a{h / 2},{h / 2} 0 0 1 0,{h}h{h - w}a{h / 2},{h / 2} 0 0 1 0,-{h}z"/>\n'
-        f.write_text(f'{head}<group android:pivotX="54" android:pivotY="27" android:scaleX=".8" android:scaleY=".8" android:translateY="-2">\n{logo}</group>\n{pill("#FF" + tint, 31.5, 61.5, 45, 22)}{pill("#FF000000", 34, 64, 40, 17)}  <path android:fillColor="#FFFFFFFF" android:pathData="{word}"/>\n</vector>\n')
+    res = shutil.copytree(src / 'res', tmp / 'res'); aliases = icons(src, res, stage)
     for f in (src / 'fonts').iterdir(): shutil.copy(f, tmp / 'assets')
     (tmp / 'assets/index.html').write_text('''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -90,7 +112,7 @@ def android(stage=None):
 ''' + ''.join(f'<script src="{s}"></script>\n' for s in SCRIPTS) + '</body></html>\n')
     (tmp / 'classes').mkdir(); (tmp / 'gen').mkdir()
     man = tmp / 'AndroidManifest.xml'
-    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(code)).replace('__NAME__', name))
+    man.write_text((src / 'AndroidManifest.xml').read_text().replace('__CODE__', str(code)).replace('__NAME__', name).replace('<!-- __ICONS__ -->', aliases))
     if stage: man.write_text(man.read_text().replace('<application android:label="Lungebox"', f'<application android:label="Lungebox {stage.title()}"'))
     env = {k: v for k, v in os.environ.items() if k != 'JAVA_TOOL_OPTIONS'}
     run = lambda *a, cwd=root: subprocess.run([str(x) for x in a], check=True, cwd=cwd, env=env, stdout=subprocess.DEVNULL)

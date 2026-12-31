@@ -60,7 +60,7 @@ final class Alarm {
     private static PendingIntent fire(Context c) { return PendingIntent.getBroadcast(c, 0, new Intent(c, Receiver.class).setAction(FIRE), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE); }
     private static void schedule(Context c, long at) {
         prefs(c).edit().putLong("next", at).commit();
-        PendingIntent show = PendingIntent.getActivity(c, 9, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
+        PendingIntent show = PendingIntent.getActivity(c, 9, new Intent(c, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
         ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), fire(c));
     }
     /** When an easy wake-up has to have rung by, or 0 if there is none to look out for. */
