@@ -6,6 +6,7 @@ if __name__=='__main__' and sys.argv[1]!='pack': sys.argv[1]=os.path.abspath(sys
 from gpu import Batch,D,S
 import whole
 from whole import Whole,HOLD
+import shoulder
 from shoulder import pose,REST
 SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
@@ -78,6 +79,11 @@ def muscle(z,i,grp,near=None,fine=False):
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])
 def turn_axis():   # the elbow's hinge, signed so that bending brings the forearm forward
     k=np.cross(HAX,[0,0,1.]);k/=np.linalg.norm(k);C=cross(k);r=np.eye(3)+np.sin(.5)*C+(1-np.cos(.5))*C@C;return -C if (r@np.array([0,-.2,0]))[2]<0 else C
+def marks(z):
+    """The elbow's middle for this set, after telling the shoulder where its joints are: they move with the size of the bones (size.py)."""
+    if 'marks_ELB' not in z: return ELB
+    for k in ('GH','AC','SC'): setattr(shoulder,k,np.array(z[f'marks_{k}'],float))
+    return np.array(z['marks_ELB'],float)
 def distance(v,f,lo,n,r):   # signed distance to a solid on a grid
     from scipy.ndimage import distance_transform_edt as e,gaussian_filter
     from fill import fill
@@ -95,7 +101,7 @@ class Body(Whole):
         m=types.SimpleNamespace(N=at[-1],M=sum(q.M for q in ms),T=np.concatenate([q.T+o for q,o in zip(ms,at)]),S0=np.concatenate([np.full(q.M,q.S0) for q in ms]),SL=np.concatenate([np.full(q.M,q.SL) for q in ms]),**{k:cat(k) for k in ('X','g','vol','a','ten','mu','Vn','kc','fix','bone')},off=np.zeros(at[-1]),KAP=KAP,SIG=SIG,ET=ET,HAX=HAX,R=.001)
         s.at0=at;s.nm=len(ms);s.who=np.concatenate([np.full(q.N,i) for i,q in enumerate(ms)]);s.loc=np.arange(m.N)-at[s.who];Batch.__init__(s,m,B,None,dev);t=s.t=lambda a,d=D:torch.as_tensor(np.array(a),dtype=d,device=s.dev);L=torch.long
         s.X=t(m.X);s.fixed=t(m.fix,torch.bool);s.bone=t(m.bone,L);s.mus=t(s.who,L);s.el=s.mus[s.T[:,0]];w=np.concatenate([q.vol*q.mus/max((q.vol*q.mus).sum(),1e-12) for q in ms]);s.w=t(w);s.S0m=t([q.S0 for q in ms]);s.kh=None
-        s.Ax=t(turn_axis());s.ELB=t(ELB);s.J={k:t(v) for k,v in s.J.items()};s.Lx=t(cross(np.array([1.,0,0])))
+        s.Ax=t(turn_axis());s.ELB=t(marks(z));s.J={k:t(v) for k,v in s.J.items()};s.Lx=t(cross(np.array([1.,0,0])))
         s.solid=[]
         for b in sorted(set(grp.tolist())):
             j=[i for i in range(len(grp)) if grp[i]==b];v=[z[f'bv{i}'] for i in j];f=[z[f'bf{i}'] for i in j]

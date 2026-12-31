@@ -3,8 +3,8 @@ import sys,numpy as np,colorsys
 from PIL import Image
 d=np.load(sys.argv[1]);z=np.load(sys.argv[2]);rng=np.random.default_rng(0);P=[];N=[];K=[]
 import torch
-from body import Body,split,turn_axis,ELB,NJ
-j=int(sys.argv[4]) if len(sys.argv)>4 else 0;s=Body.__new__(Body);D=torch.float64;s.dev='cpu';s.t=lambda a:torch.as_tensor(np.array(a),dtype=D);s.I=torch.eye(3,dtype=D);q=d['now'][j];q=np.r_[q,np.zeros(NJ)][:1+NJ];s.B=1;s.back=bool(q[[6,7,13,14,15,16]].any());s.palm=bool(q[10]);G=np.array([split(str(b),s.back,s.palm) for b in z['bones']]);s.joints(z,G);s.J={k:s.t(v) for k,v in s.J.items()};s.ELB=s.t(ELB);s.Ax=s.t(turn_axis());s.Lx=s.t([[0,0,0],[0,0,-1],[0,1,0.]])
+from body import Body,split,turn_axis,marks,NJ
+j=int(sys.argv[4]) if len(sys.argv)>4 else 0;s=Body.__new__(Body);D=torch.float64;s.dev='cpu';s.t=lambda a:torch.as_tensor(np.array(a),dtype=D);s.I=torch.eye(3,dtype=D);q=d['now'][j];q=np.r_[q,np.zeros(NJ)][:1+NJ];s.B=1;s.back=bool(q[[6,7,13,14,15,16]].any());s.palm=bool(q[10]);G=np.array([split(str(b),s.back,s.palm) for b in z['bones']]);s.joints(z,G);s.J={k:s.t(v) for k,v in s.J.items()};s.ELB=s.t(marks(z));s.Ax=s.t(turn_axis());s.Lx=s.t([[0,0,0],[0,0,-1],[0,1,0.]])
 f=s.frames(s.t([q[0]]),s.t([q[1:]]));f={k:(a[0].numpy(),b[0].numpy()) for k,(a,b) in f.items()};home=lambda v:(v-f[4][1])@f[4][0]   # seen from the chest
 MV=[home(d[f'x{i}'][j].astype(float)) for i in range(len(d['names']))];BV=[home(z[f'bv{i}'].astype(float)@f[g][0].T+f[g][1]) for i,g in enumerate(G)];bb=np.concatenate(MV+BV);lo,hi=bb.min(0),bb.max(0);S=2300/(hi[1]-lo[1]);H=2400
 def add(v,f,c):

@@ -1,10 +1,10 @@
 """Gives the muscles of a packed set the build of a given person: python build.py set.npz bodies.json male|female out.npz [millimetres of fat, default by sex]
 bodies.json is what art/bodies/src/s11_dump.js writes. The solid meshes are bent smoothly, not remeshed, so any number of builds come from one set.
 Limbs only so far: along each limb and all the way round it, muscle is thickened or thinned about its bone until muscle, fat and skin reach the person's surface.
-Bones, limb lengths and the trunk stay as they are."""
+The trunk's muscles stay as they are; bones and limb lengths come from size.py, run first."""
 import sys,os,json,numpy as np
 from scipy.ndimage import gaussian_filter,gaussian_filter1d
-from body import Body,ELB,group
+from body import Body,marks,group
 SEG={'uarm':('uarmL','foreL',.30,1.),'fore':('foreL','handL',0.,1.),'thigh':('thighL','shinL',.25,1.),'shin':('shinL','footL',0.,1.)}   # the person's joints, and the stretch of the limb whose girth can be read clear of the trunk
 FAT={'male':dict(uarm=4.,fore=3.,thigh=6.,shin=4.),'female':dict(uarm=8.,fore=4.5,thigh=12.,shin=7.)}   # skin and fat in mm for a trained person: rough figures, to be replaced by measured ones
 NT,NA=25,48
@@ -31,7 +31,7 @@ def patch(R,lo,hi):   # fill what couldn't be read from its neighbours, and smoo
     return a/np.maximum(b,1e-9)
 def main(src,bodies,who,out,fat=None):
     z=np.load(src);D=json.load(open(bodies));bi={b:i for i,b in enumerate(D['bones'])};P=np.array(D['bodies'][who]['P']).reshape(-1,3);J=np.array(D['bodies'][who]['J']).reshape(-1,3);F=np.array(D['index']).reshape(-1,3)
-    BN=[str(b) for b in z['bones']];G=np.array([group(b) for b in BN]);bv=[z[f'bv{i}'].astype(float) for i in range(len(BN))];B=Body.__new__(Body);B.joints(z,G);j=B.J;h=bv[BN.index('right humerus')];sh=h[h[:,1]>h[:,1].max()-.04].mean(0)
+    BN=[str(b) for b in z['bones']];G=np.array([group(b) for b in BN]);bv=[z[f'bv{i}'].astype(float) for i in range(len(BN))];B=Body.__new__(Body);B.joints(z,G);j=B.J;ELB=marks(z);h=bv[BN.index('right humerus')];sh=h[h[:,1]>h[:,1].max()-.04].mean(0)
     ours={'uarm':(sh,ELB),'fore':(ELB,j['wrist']),'thigh':(j['hip'],j['knee']),'shin':(j['knee'],j['ankle'])};on={'uarm':{0,1,2},'fore':{0,1,8},'thigh':{4,5,6},'shin':{5,6,7,9}};own={'uarm':{0},'fore':{1},'thigh':{5},'shin':{6}}
     tall=np.ptp(np.concatenate(bv)[:,1])/(np.ptp(P[:,1])-.012);N=len(z['names']);X=[z[f'X{i}'].astype(float) for i in range(N)];new=[x.copy() for x in X];move=[np.zeros_like(x) for x in X];print('our skeleton against the person',round(tall,3))
     holds=[set(G[z[f'on{i}'][(z[f'end{i}']>0)&(z[f'on{i}']>=0)]].tolist()) for i in range(N)];fz=np.array([0,0,1.]);trunk=lambda s,i:s=='uarm' and (4 in holds[i] or any(k in str(z['names'][i]) for k in ('Teres','spinatus','Subscap')))   # muscles of the chest, back and shoulder blade only reach the arm with their tendons
@@ -42,7 +42,7 @@ def main(src,bodies,who,out,fat=None):
             mine=[i for i in range(N) if holds[i]&own[s] and holds[i]<=on[s] and not trunk(s,i)];cloud=np.concatenate([X[i] for i in mine]+[bv[q] for q in range(len(BN)) if G[q] in own[s]]);skin=patch(rays(P,F,A,C,f2,.17),lo,hi)*tall
             bone=patch(shell(np.concatenate([bv[q] for q in range(len(BN)) if G[q] in own[s]]),U,V,front,.08,False),0,1);flesh=patch(shell(cloud,U,V,front,.13),lo,hi);f=(FAT[who][s] if fat is None else float(fat))/1e3
             a_=np.linspace(0,2*np.pi,NA,endpoint=False);girth=lambda R:(lambda q:np.linalg.norm(q-np.roll(q,-1,1),axis=2).sum(1)*100)(np.stack([R*np.cos(a_),R*np.sin(a_)],2))
-            S=np.clip((girth(skin)-2*np.pi*f*100-girth(bone))/np.maximum(girth(flesh)-girth(bone),1),.75,2.1);S=np.tile(gaussian_filter1d(S,2.,mode='nearest')[:,None],(1,NA))   # the same all the way round: following the surface side by side starved some muscles to feed others
+            S=np.clip((girth(skin)-2*np.pi*f*100-girth(bone))/np.maximum(girth(flesh)-girth(bone),1),.85,2.1);S=np.tile(gaussian_filter1d(S,2.,mode='nearest')[:,None],(1,NA))   # the same all the way round: following the surface side by side starved some muscles to feed others
             k=slice(2,NT,4);go or print(s,len(mine),'muscles; girth at',(np.linspace(0,1,NT)[k]*100).round().astype(int).tolist(),'% person',girth(skin)[k].round(1).tolist(),'muscle was',girth(flesh)[k].round(1).tolist(),'scale',S.mean(1)[k].round(2).tolist())
             for i in range(N):
                 if not (holds[i]&own[s]) or trunk(s,i): continue

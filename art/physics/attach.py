@@ -20,6 +20,7 @@ JOINS=(   # textbook ends of the arm and shoulder muscles (first, second), check
  ('Teres m','right scapula','right humerus'),('spinatus','right scapula','right humerus'),('Subscapularis','right scapula','right humerus'),('part of deltoid',None,'right humerus'),('Transverse part of trap',None,'right scapula'),
  ('Short head of biceps femoris','right femur','right fibula'),('Extensor carpi radialis longus','right humerus','right second metacarpal bone'),('Extensor carpi radialis brevis','right humerus','right third metacarpal bone'),
  ('Ulnar head of flexor carpi ulnaris','right ulna','right pisiform bone'),('Humeral head of extensor carpi ulnaris','right humerus','right fifth metacarpal bone'),('Fibularis brevis','right fibula','right fifth metatarsal bone'),('Extensor digitorum longus','right fibula','right lateral cuneiform bone'),('Posterior belly of digastric','right temporal bone','hyoid bone'))
+NOT={'Iliocostalis':((0,2),),'Sternothyroid':((0,3),),'Palmaris longus':((1,8),),'Flexor carpi radialis':((2,1),),'Extensor digiti minimi':((2,1),),'Extensor indicis':((1,8),)}   # ends found where that muscle only passes by: (which end, 0 for both; moving piece the bone belongs to)
 def grads(X,T):
     D=np.stack([X[T[:,i]]-X[T[:,0]] for i in (1,2,3)],2);V=np.linalg.det(D)/6;G=np.linalg.inv(D);return np.concatenate([-G.sum(1,keepdims=True),G],1),V
 def start(a,marks):
@@ -84,6 +85,8 @@ def one(p):
             db=cKDTree(BP.data[BI==BN.index(b)]).query(X)[0];E=end==t;good=E&(db<.015)
             if good.sum()<3: good=sf&(end!=3-t)&(db<=np.partition(np.where(sf&(end!=3-t),db,9),12)[12]);moved.append([t,round(float(db[good].max()*1e3),1)])
             end[E]=0;on[E]=-2;end[good]=t;on[good]=BN.index(b)
+    gr=np.array([group(b) for b in BN]);bans=next((v for q,v in NOT.items() if q in name),())
+    for t,b_ in bans: w=(end>0 if not t else end==t)&(on>=0)&(gr[on]==b_);end[w]=0;on[w]=-2
     if k==1 and (end==1).any() and (end==2).any():   # ends far too close together for the muscle's length: one mark is off, so that end goes to where its bone is touched further away
         short=dijkstra(W,False,np.where(end==2)[0],min_only=True);span=short.max();moved.append(['apart',round(float(np.median(short[end==1])/span),2)])
         if 'Short head of biceps femoris' in name: b=on[end==1][0];db=cKDTree(BP.data[BI==b]).query(X)[0];good=sf&(short>.4*span)&(db<.008)&(end==0);end[end==1]=0;end[good]=1;on[good]=b
@@ -113,6 +116,7 @@ def one(p):
     gr=np.array([group(b) for b in BN]);side=np.zeros(N,int)
     for t in (1,2): w=end==t;side[np.isin(gr[bi],np.unique(np.where(on[w]>=0,gr[on[w]],4)))]=t   # only on a bone that moves with one of its ends, or it would tie down a muscle that must slide past
     m&=side>0
+    for t,b_ in bans: m&=~(((side==t)|(not t))&(gr[bi]==b_))
     for t in (1,2):   # and well away from the other end, or the muscle between them is crushed when the joint bends
         w=np.where(end==3-t)[0]
         if len(w) and len(set(gr[on[on>=0]]))>1: m&=~((side==t)&(dijkstra(W,False,w,min_only=True)<max(.07,.45*np.ptp(X,0).max())))
