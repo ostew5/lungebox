@@ -92,7 +92,7 @@ function WorkedMap({w, fresh}) {
 /* ---------- after a set ----------
    Tick a set and the workout blurs behind your body, which goes from how it was before the set to how it is now. After the last set of an exercise it's
    everything that exercise did, and the names of its muscles fill towards what today's plan gives them. A tap anywhere hides it. The rest timer stays on
-   top, and the question about the set moves in here, so nothing waits for it. */
+   top, and the question about the set moves in here with the set itself, so you can see and fix what you're rating. */
 const BURST_HIT = 0.55, BURST_SECS = 4.2, BURST_TURN = 9; // seconds: when the change lands, when the picture comes to rest, and the slow turn after a whole exercise
 /** of: the muscles that changed, most first. before and after: levels. whole: turn all the way round, so nothing's hidden. It stops drawing once at rest. */
 async function runBurst(cv, {of, before, after, whole}, lit) {
@@ -136,19 +136,23 @@ function AfterSet() {
   }, [key]);
   return show && html`<${Burst} key=${show.at} show=${show} close=${() => setShow(null)}/>`;
 }
+/** Still fixing the weight or reps in it, so it stays. */
+const typing = () => { const el = document.activeElement; return !!el && el.tagName === 'INPUT' && !!el.closest('.burst'); };
 function Burst({show, close}) {
   const {id, si, whole, of, before, after, plan} = show, cv = useRef(null), [, tick] = useState(0), [land, setLand] = useState(false), [broken, setBroken] = useState(false), [asked, setAsked] = useState(null), bi = active.blocks.findIndex(b => b.id === id), b = active.blocks[bi], s = b && b.sets[si];
   useEffect(() => { burstHide = close; const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }; window.addEventListener('keydown', key, true); return () => { burstHide = null; window.removeEventListener('keydown', key, true); }; }, []);
   useEffect(() => { let stop = null, gone = false; const flat = () => { if (!gone) { setBroken(true); setLand(true); } }; runBurst(cv.current, {of, before: workLevels(before), after: workLevels(after), whole}, () => setLand(true)).then(x => { if (gone) { if (x) x(); } else if (x) stop = x; else flat(); }, flat); return () => { gone = true; if (stop) stop(); }; }, []);
   // It goes by itself when the rest is over or skipped, or after a few seconds if there's no rest.
-  useEffect(() => { const i = setInterval(() => { if (show.rest ? restLeft() <= 0 : Date.now() - show.at > (whole ? 9000 : 6000)) close(); else tick(n => n + 1); }, 500); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = setInterval(() => { if (typing()) return; if (show.rest ? restLeft() <= 0 : Date.now() - show.at > (whole ? 9000 : 6000)) close(); else tick(n => n + 1); }, 500); return () => clearInterval(i); }, []);
+  // Going on to another exercise puts it away too.
+  const at = active.at && active.at.id, from = useRef(at); useEffect(() => { if (at !== from.current) close(); }, [at]);
   if (!s) return null;
-  const kind = findExercise(b.ex).kind, answered = () => { setAsked(true); if (!whole) setTimeout(close, 1100); }, rate = settings.rpe && canRate(kind, s) && (asked || !s.rpe), words = whole ? of.slice(0, 3) : [], [, , , c1, c2] = LOOKS[lookId()].key.split(' ');
+  const kind = findExercise(b.ex).kind, answered = () => { setAsked(true); if (!whole) setTimeout(() => { if (!typing()) close(); }, 1100); }, rate = settings.rpe && canRate(kind, s) && (asked || !s.rpe), words = whole ? of.slice(0, 3) : [], [, , , c1, c2] = LOOKS[lookId()].key.split(' ');
   const said = `${whole ? 'Muscles trained' : 'Muscles worked'}: ${andList(of)}`;
   return html`<div class=${'burst' + (whole ? ' whole' : '') + (land ? ' land' : '')} role="dialog" aria-label=${said} onClick=${close}>
     ${broken ? html`<div class="flat"><${BodyMap} level=${g => workLevel(after[g] || 0)} label=${said}/></div>` : html`<canvas ref=${cv} role="img" aria-label=${said}/>`}
     ${words.length > 0 && html`<div class="words">${words.map((g, i) => { const n = plan[g] || after[g], part = v => `${Math.round(100 * Math.min(1, (v || 0) / n))}%`; return html`<p key=${g}><b style=${`--k:${part(land ? after[g] : before[g])};--a:${c1};--b:${c2};transition-delay:${i * 0.14}s`}>${g}</b><small>${plain(+(after[g]).toFixed(1))}/${plural(+n.toFixed(1), 'set')}</small></p>`; })}</div>`}
-    ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
+    ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}><${SetRow} b=${b} bi=${bi} s=${s} si=${si} kind=${kind}/>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
     <button class="hide" onClick=${close}>Tap anywhere to hide</button></div>`;
 }
 
