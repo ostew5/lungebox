@@ -91,19 +91,19 @@ function recentLifts() { const seen = new Set(), out = []; for (const w of track
    Press and hold to join the halves and turn the body. Let go and it splits again. */
 async function runFigure(cv, want, opts = {}) {
   const {bg = PAGE, tap, hold} = opts;
-  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
+  const LB = await loadPerson(), b = await LB.create(cv, {body: bodyKind(), palette: want().ranked ? rankPalette(LB, bg) : paletteFor(LB, lookId(), bg), both: false}); if (!b) return null;
   let dead = false, id = 0, last = 0, seen = true, shown = '', scale = 1, slow = 0, now = 0, under = false, looked = 0, touched = window.document.timeline.currentTime;
   const sheets = window.document.getElementsByClassName('sheet');
   /** A sheet or menu lies over this figure. */
   const covered = t => { if (t - looked > 200) { looked = t; const top = sheets[sheets.length - 1]; under = !!top && !top.contains(cv); } return under; };
   const s = {split: opts.split ? 1 : 0, to: 0, yaw: null, tilt: 0, act: null, wait: 0, fade: 1, held: false, clock: 0, play: true, greeted: false, turn: 0};
-  let kind = bodyKind(), look = lookId(), lvl = '', waiting = '';
+  let kind = bodyKind(), look = dressed(want()), lvl = '', waiting = '';
   const eye = new IntersectionObserver(es => { seen = es.some(e => e.isIntersecting); touched = window.document.timeline.currentTime; }); eye.observe(cv);
   let lifts = null;
   const begin = (name, secs, lift) => { s.act = {name, secs, t: 0, lift}; };
   const paint = (w, ratio) => {
     const act = s.act, spec = w.spec || (act && act.lift && act.lift.spec);
-    const levels = JSON.stringify(w.spec ? levelsOf(w.spec) : w.levels); if (levels !== lvl) { lvl = levels; b.setLevels(JSON.parse(levels)); }
+    const levels = JSON.stringify(w.spec && !w.worked ? levelsOf(w.spec) : w.levels); if (levels !== lvl) { lvl = levels; b.setLevels(JSON.parse(levels)); }
     if (spec && spec.clip && !clipOf(spec) && waiting !== spec.clip) { waiting = spec.clip; loadClip(spec).then(() => { if (clipOf(spec)) waiting = ''; shown = ''; }); }
     if (spec) {
       // a rep as it's done under load (see repAt). The working muscles thicken as they shorten, a little more as the weight goes up (swellAt)
@@ -111,13 +111,16 @@ async function runFigure(cv, want, opts = {}) {
       const frameOf = part => frameFor(spec, v, ratio / part, !!w.room);
       b.setSize(null); b.setSwell(w.spec ? swellAt(r) : swellAt(r) * glide(act.t / 0.45) * glide((act.secs - act.t) / 0.5)); b.setPose(J, {...LB.hands(spec), ...handOpts(spec, r ? r.t : 1), rom: JOINT_LIMITS[kind]}); b.setGear(gearShapes(spec, J, r ? r.t : 1)); b.setMachine(clipOf(spec) && !spec.bare ? LungeClips.machine(spec.clip, r ? r.t : 1, J.mid) : null); b.setSplit(0);
       // on Me the muscles being trained pulse white over your week's colours. On an exercise's own page they're simply lit
-      b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5)));
+      // in a workout the muscles of this lift keep their full colour, and the effect only adds to it
+      const f = flashing(w), push = r ? r.lifted : 0.6;
+      if (w.worked) { b.setPulse(workingOf(spec), f ? 0.95 * Math.sin(Math.PI * f) ** 2 : w.effect === 'pulse' ? 0.5 * push : 0); b.setWork(f ? 0 : w.effect === 'line' ? 1 : w.effect === 'run' ? 2 : 0, w.effect === 'line' ? 0.45 + 0.55 * push : still ? 0.3 : now * 0.55); }
+      else { b.setWork(0); b.setPulse(w.spec ? null : [...spec.main, ...spec.helping], w.spec ? 0 : 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(act.t * 5))); }
       b.setCamera({az: v[0], el: v[1], fov: 20, ...(w.room ? roomFor(frameOf, w.room, cv.clientHeight, v) : frameOf(1))});
     } else {
       const own = act && act.name === 'routine' ? routinePose(kind, act.t, LB.poses.relaxed(now)) : null, p = act && !act.lift && !own ? LB.poses[act.name] : null, amount = act ? Math.min(glide(act.t / 0.45), glide((act.secs - act.t) / 0.5)) : 0, A = standAt(ratio), B = splitAt(ratio), k = glide(s.split);
       b.setGear(null); b.setMachine(null); b.setSwell(0); b.setSize(1); b.setPose(own ? own.J : p ? p(act.t, amount) : LB.poses.relaxed(calmly.matches ? 0 : now), own ? own.opts : undefined); b.setSplit(k);
       // a set just ticked: its muscles flash white, then settle into their new colour
-      const f = flashing(w); b.setPulse(f ? w.flash.of : w.lit ? [w.lit] : null, f ? 0.85 * Math.sin(Math.PI * f) ** 2 : w.lit ? 0.45 : 0);
+      const f = flashing(w); b.setWork(0); b.setPulse(f ? w.flash.of : w.lit ? [w.lit] : null, f ? 0.85 * Math.sin(Math.PI * f) ** 2 : w.lit ? 0.45 : 0);
       b.setCamera({az: s.yaw || 0, el: s.tilt * (1 - k) + 3 * (1 - k) + 1 * k, fov: 20, target: VEC.mix(A.target, B.target, k), dist: A.dist + (B.dist - A.dist) * k});
     }
     b.setTime(calmly.matches ? 0 : now); b.draw();
@@ -158,7 +161,7 @@ async function runFigure(cv, want, opts = {}) {
     const w = want(), busy = w.spec || flashing(w) || s.act || s.held || (w.side ? s.turning : s.split < 1 || s.yaw);
     if (w.side !== s.side) { s.side = w.side; s.act = null; s.turning = true; touched = t; if (w.onAct && s.drawn) w.onAct(null); }
     // On another page of the home screen it keeps its last picture, unless what it shows has changed.
-    if (w.still && !flashing(w) && !s.flashed && !s.turning && s.drawn && look === lookId() && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
+    if (w.still && !flashing(w) && !s.flashed && !s.turning && s.drawn && look === dressed(w) && kind === bodyKind() && JSON.stringify(w.levels) === lvl && s.drawn === cv.clientWidth + cv.clientHeight / 1e4) { last = t; return; }
     if (!seen || document.hidden || covered(t)) { last = t; return; } // nothing is drawn where nobody can see it
     // 30 pictures a second is smooth for a lift, 60 only while a finger is turning it, and breathing needs no more than 20
     const every = s.held ? 14 : busy ? 30 : 48; if (t - last < every) return;
@@ -168,9 +171,9 @@ async function runFigure(cv, want, opts = {}) {
     if (!w.spec && !s.greeted && !w.still) { s.greeted = true; if (w.lively && !calmly.matches) begin('point', 2.2); else s.split = calmly.matches ? 1 : 0.0; }
     s.flashed = !!flashing(w); // one more picture after the last flash, so none of it is left behind
     step(w, dt);
-    if (look !== lookId()) { look = lookId(); b.setPalette(paletteFor(LB, look, bg)); shown = ''; }
+    if (look !== dressed(w)) { look = dressed(w); b.setPalette(w.ranked ? rankPalette(LB, bg) : paletteFor(LB, look, bg)); shown = ''; }
     if (kind !== bodyKind()) { kind = bodyKind(); b.setBody(kind).then(() => { shown = ''; }); return; }
-    b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec)]) : '';
+    b.resize(Math.min(2, devicePixelRatio || 1) * scale); const ratio = cv.width / (cv.height || 1), key = w.spec ? JSON.stringify([s.clock, s.yaw, s.tilt, cv.width, w.spec, !!clipOf(w.spec), w.worked && [w.levels, w.effect, flashing(w)]]) : '';
     if (key && key === shown) return; shown = key; paint(w, ratio); s.drawn = cv.clientWidth + cv.clientHeight / 1e4;
     // A picture of the head, for the button that opens You.
     if (w.onFace && !w.spec && !s.act && !s.held && !s.yaw && now > 0.3 && s.faced !== look + kind) { const face = headOf(cv, ratio); if (face) { s.faced = look + kind; w.onFace(face); } }
@@ -187,6 +190,12 @@ async function runFigure(cv, want, opts = {}) {
   id = requestAnimationFrame(frame);
   return {s, b, stop() { dead = true; cancelAnimationFrame(id); clearTimeout(timer); eye.disconnect(); b.destroy(); }};
 }
+/** The muscles an exercise works, the main ones most. */
+const workingOf = spec => ({...Object.fromEntries(spec.helping.map(g => [g, 0.45])), ...Object.fromEntries(spec.main.map(g => [g, 1]))});
+/** What the figure is drawn in: your look, or the materials of ranks. */
+/** The muscles of this lift just as on its own page, and those already worked today as a faint trace of the same colour: under 0.12 a level only tints. */
+const liftLevels = (spec, sets, look = lookId()) => { const l = levelsOf(spec); for (const g of GROUPS) if (!l[g] && sets[g]) l[g] = LOOKS[look].trace || 0.042; return l; };
+const dressed = w => (w.ranked ? 'ranks' : lookId());
 /** How far through a flash it is, or 0. */
 const FLASH_MS = 1500, flashing = w => { const d = w.flash ? (Date.now() - w.flash.at) / FLASH_MS : 1; return d >= 0 && d < 1 ? Math.max(0.001, d) : 0; };
 /** Hooks a canvas up to runFigure for as long as it's on screen. Returns [ref, the running figure or null, whether it can't be drawn here]. */
@@ -197,15 +206,15 @@ function useFigure(props, opts) {
 }
 
 /** An exercise, moving. Drag to turn it. */
-function Figure({spec, name, bg = CARD}) {
-  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec}, {bg});
+function Figure({spec, name, bg = CARD, worked, levels, effect, flash}) {
+  const [play, setPlay] = useState(!calmly.matches), [at, run, broken] = useFigure({spec, worked, levels, effect, flash}, {bg});
   if (broken) return null;
   return html`<div class="figure"><canvas ref=${at} tabindex="0" role="img" aria-label=${`A figure doing ${name}. Drag to turn it.`}/><button class="round" aria-label=${play ? 'Pause' : 'Play'} onClick=${() => { if (run.current) run.current.s.play = !play; setPlay(!play); }}><${Icon} n=${play ? 'pause' : 'play'} s=${20}/></button></div>`;
 }
 /** Your body, split into front and back, coloured by muscle. fallback is drawn where 3D isn't available.
  *  side ('front' or 'back') shows one full-size body instead. still keeps the last picture. swipes = {} leaves sideways drags to the page around it, and only holding turns the body. room = [top, bottom] keeps a lift clear of words laid over the picture. */
-function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room, flash, split}) {
-  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, flash, onAct: setDoing}, {bg, split, tap: tap && (g => tap(g)), hold: null, swipes});
+function Guy({levels, lit, lively, label, tap, bg, fallback, foot, side, still, swipes, onFace, room, flash, split, ranked}) {
+  const [doing, setDoing] = useState(null), [at, , broken] = useFigure({levels, lit, lively, side, still, onFace, room, flash, ranked, onAct: setDoing}, {bg, split, tap: tap && (g => tap(g)), hold: null, swipes});
   if (broken) return html`<div class="guy">${fallback}${foot && foot(null)}</div>`;
   return html`<div class="guy"><canvas ref=${at} role="img" aria-label=${`${label}. Hold to turn the body.`}/>${foot && foot(doing)}</div>`;
 }

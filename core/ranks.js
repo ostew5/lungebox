@@ -25,6 +25,12 @@ function levelsFor(g, sex) {
   const l = LEVELS[t], by = l[sex] || l.m.map((v, i) => Math.sqrt(v * l.f[i]));
   return g.kind === 'b' && t === 'weight' ? by.map(v => v * 1.2) : by;
 }
+/** Where a lift's own table puts a beginner, as a share of bodyweight for a man, for lifts whose first-weight guess (RATIO in gear.js) is well below it, which
+ *  made them rank too easily. Each is the lift's intermediate weight at 80 kg on strengthlevel.com (read 2026-12), over 80 kg and the 1.83 above. The ones
+ *  marked ~ have no table read for them and follow their nearest relation. Dumbbells are per hand. */
+const RANK_FROM = {'Overhead Press (Dumbbell)': 0.21, 'Shoulder Press (Dumbbell)': 0.21, 'Arnold Press (Dumbbell)': 0.19 /* ~ */, 'Lateral Raise (Dumbbell)': 0.11, 'Bench Press (Dumbbell)': 0.27, 'Incline Bench Press (Dumbbell)': 0.25 /* ~ */,
+  'Bicep Curl (Dumbbell)': 0.15, 'Hammer Curl (Dumbbell)': 0.16 /* ~ */, 'Triceps Pushdown': 0.38, 'Triceps Rope Pushdown': 0.34 /* ~ */, 'Bulgarian Split Squat': 0.225, 'Lunge (Dumbbell)': 0.225 /* ~ */, 'Walking Lunge (Dumbbell)': 0.225 /* ~ */, 'Reverse Lunge (Dumbbell)': 0.225 /* ~ */};
+const rankBase = (g, kg, sex) => Math.exp(baseOf(g, kg, sex)) * (RANK_FROM[g.type] ? RANK_FROM[g.type] / (RATIO[g.type] || RATIO_BY[byShare(g.start)[0][0]][g.equip === 'Dumbbell' ? 2 : 0]) : 1);
 const RANK_FLOOR = 0.6, RANK_TOP = 1.3, MOST_REPS = 30;
 /** How far up the ranks a multiple is, 0 to 6. Whole numbers are where a rank begins. */
 function rankAt(x, levels) {
@@ -49,7 +55,7 @@ function rankedLifts(list, now) {
   for (const w of list) if (w.start > now - RANK_DAYS * 86400000) for (const s of flatSets(w)) {
     const g = kit[s.ex] === undefined ? (kit[s.ex] = gearOf(s.ex) || null) : kit[s.ex];
     if (!modelled(g) || s.warm || s.type === 'drop' || !(s.reps > 0) || (g.kind === 'w' && !(s.kg > 0))) continue;
-    const kg = kgOn(w.start), own = g.kind === 'b' ? kg * bodyPart(g) : Math.exp(baseOf(g, kg, sex)), left = Math.min(3, leftOf(s).rir || 0), n = s.reps + left;
+    const kg = kgOn(w.start), own = g.kind === 'b' ? kg * bodyPart(g) : rankBase(g, kg, sex), left = Math.min(3, leftOf(s).rir || 0), n = s.reps + left;
     const load = (s.kg || 0) + (g.kind === 'b' ? own : 0), x = load * (1 + (g.kind === 'b' ? n : Math.min(MOST_REPS, n)) / 30) / own, levels = levelsFor(g, sex);
     if (!out[s.ex] || x > out[s.ex].x) out[s.ex] = {g, s, t: w.start, x, left, levels, own, p: rankAt(x, levels)};
   }

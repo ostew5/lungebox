@@ -6,7 +6,7 @@
    b.setBody('female')                    'male' or 'female'
    b.setPalette('natural')                'app', 'natural', or an object with any of the keys in LungeBody.PALETTES
    b.setLevels({Chest: 1, Triceps: 0.4})  0 to 1 per group, anything left out is 0. An array of 15 in GROUPS order works too
-   b.setPulse(['Chest'], 0.6)             mixes those groups towards white by 0 to 1, separate from their level. Cheap to call every frame
+   b.setPulse(['Chest'], 0.6)             mixes those groups towards white by 0 to 1, separate from their level. {Chest: 1, Triceps: 0.4} gives each its share
    b.setPose(J, opts)                     J is what solvePose(spec, t) in core/moves.js returns. Give LungeBody.hands(spec) as opts so the hands
                                           hold the equipment. All opts are listed at solve() below
    b.setGear(gearShapes(spec, J))         draws that equipment in the same scene; null removes it. Call it after setPose with the same J. One draw call
@@ -252,12 +252,13 @@ void main(){
   vR=aP;vP+=normalize(vN)*shell;
 #endif
   gl_Position=VP*vec4(vP,1.);}`;
-const FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+const FRAG = `#extension GL_OES_standard_derivatives : enable
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap;uniform vec3 cut;varying float vC;
+varying vec3 vN,vT,vB,vP;varying vec2 vU;uniform sampler2D map,lev;uniform vec3 eye,L,cD,cL,cT,cA,cB,cR,cS,cG;uniform vec2 kn;uniform float pulse,side,lap;uniform vec3 cut,mark;uniform vec2 work;varying float vC;
 #ifdef LOOK
 varying vec3 vR;uniform highp float shell;uniform float time,cell;
 /*TOOLS*/
@@ -292,12 +293,19 @@ void main(){
   /*PAINT*/
   q=mix(q,vec3(1.),pulse*lp.g*meat*(.35+.65*body)*.6);
 #endif
+  // the muscle working right now, told apart by a line round it (1) or light running along it (2), so its colour still says what it said
+  if(work.x>1.5){float b=fract(vP.y*2.4-work.y)-.5;q=mix(q,mark,exp(-b*b*46.)*lp.g*meat*(.3+.7*body)*.85);}
+  else if(work.x>.5){
+#ifdef GL_OES_standard_derivatives
+    float g=lp.g,k=1.-smoothstep(.5,1.5,abs(g-.2)/max(fwidth(g),.004));q=mix(q,mark,k*work.y);
+#endif
+  }
   gl_FragColor=vec4(q,1.);}`;
 const QUAD = 'attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}';
 const JOIN = 'precision mediump float;varying vec2 u;uniform sampler2D a,b,c,d;void main(){gl_FragColor=vec4(texture2D(a,u).r,texture2D(b,u).r,texture2D(c,u).r,texture2D(d,u).r);}';
 // group ids to levels, softened over a 3x3 neighbourhood
-const LEVEL = `precision highp float;varying vec2 u;uniform sampler2D ids,val;vec2 g(float x,float y){float i=floor(texture2D(ids,u+vec2(x,y)/1024.).r*255./16.+.5);return texture2D(val,vec2((i+.5)/16.,.5)).ra;}
-void main(){vec2 s=g(0.,0.)*.25+(g(1.,0.)+g(-1.,0.)+g(0.,1.)+g(0.,-1.))*.125+(g(1.,1.)+g(-1.,1.)+g(1.,-1.)+g(-1.,-1.))*.0625;gl_FragColor=vec4(s,0.,1.);}`;
+const LEVEL = `precision highp float;varying vec2 u;uniform sampler2D ids,val;vec3 g(float x,float y){float i=floor(texture2D(ids,u+vec2(x,y)/1024.).r*255./16.+.5);vec2 t=texture2D(val,vec2((i+.5)/16.,.5)).ra;return vec3(t,step(.002,t.x));}
+void main(){vec3 s=g(0.,0.)*.25+(g(1.,0.)+g(-1.,0.)+g(0.,1.)+g(0.,-1.))*.125+(g(1.,1.)+g(-1.,1.)+g(1.,-1.)+g(-1.,-1.))*.0625;gl_FragColor=vec4(s,1.);}`;
 const PICK = 'precision highp float;varying vec2 vU;varying float vC;uniform float side,lap;uniform sampler2D ids,map;void main(){\n#ifdef SPLIT\nif(vC*side<-lap)discard;\n#endif\ngl_FragColor=vec4(texture2D(ids,vU).r,texture2D(map,vU).a,1.,1.);}';
 const SH_V = 'attribute vec2 p;uniform mat4 VP;uniform vec4 box;varying vec2 g;void main(){g=box.xy+p*box.zw;gl_Position=VP*vec4(g.x,0.,g.y,1.);}';
 const SH_F = 'precision highp float;varying vec2 g;uniform vec4 f1,f2,bd;uniform float s;float b(vec4 f){vec2 d=(g-f.xy)/f.zw;return exp(-dot(d,d));}void main(){float k=max(b(f1),b(f2))*.75+b(bd)*.55;gl_FragColor=vec4(0.,0.,0.,min(k*s,.8));}';
@@ -434,6 +442,7 @@ function swellFor(name, R) {
 
 async function create(canvas, opt = {}) {
   const gl = canvas.getContext('webgl', {antialias: true, alpha: false, preserveDrawingBuffer: !!opt.preserve, powerPreference: 'low-power'}); if (!gl) return null;
+  gl.getExtension('OES_standard_derivatives');
   const U = unpack(), prog = (v, f, attrs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const c = {}; return {p, u: n => (n in c ? c[n] : (c[n] = gl.getUniformLocation(p, n)))}; };
   const ATT = ['aP', 'aN', 'aT', 'aU', 'aB', 'aW', 'aC'], CUT = '#define SPLIT\n', main = prog(VERT, FRAG, ATT), pickP = prog(VERT, PICK, ATT), lazy = {}, join = prog(QUAD, JOIN, ['p']), level = prog(QUAD, LEVEL, ['p']), shadowP = prog(SH_V, SH_F, ['p']), gearP = prog(GEAR_V, GEAR_F, ['aP', 'aN']);
   /** The program for one look (see setPalette), made the first time it's drawn. */
@@ -460,7 +469,9 @@ async function create(canvas, opt = {}) {
      *  tools is GLSL to go before it. halo {size, colour, solid} is drawn round the outline: a glow, or a line of ink if solid. */
     setPalette(p) { const q = typeof p === 'string' ? PALETTES[p] : {...PALETTES.app, ...p}; st.pal = {}; for (const k in q) st.pal[k] = typeof q[k] === 'string' ? hex(q[k]) : q[k]; return api; },
     setLevels(l) { GROUPS.forEach((g, i) => { vals[(i + 1) * 2] = 255 * clamp(+(Array.isArray(l) ? l[i] : l[g]) || 0, 0, 1); }); st.dirty = true; return api; },
-    setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = groups && groups.includes(g) ? 255 : 0; if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
+    setPulse(groups, amount) { GROUPS.forEach((g, i) => { const v = !groups ? 0 : Array.isArray(groups) ? (groups.includes(g) ? 255 : 0) : Math.round(255 * clamp(groups[g] || 0, 0, 1)); if (vals[(i + 1) * 2 + 1] !== v) { vals[(i + 1) * 2 + 1] = v; st.dirty = true; } }); st.pulse = clamp(amount || 0, 0, 1); return api; },
+    /** How the groups given to setPulse stand out: 0 not at all, 1 a line round them, amount strong, 2 light running along them, amount its place. */
+    setWork(mode, amount) { st.work = [mode || 0, amount || 0]; return api; },
     setPose(J, opts) { if (J.J) { opts = J.opts; J = J.J; } st.last = [J, opts]; const p = solve(rigs[st.body], J, opts); st.pose = p; st.k = st.size || p.k; pack(rigs[st.body], p, st.dq); return api; },
     /** 0 to 1: how much of the working muscles' swell shows. 0, the default, is the body at rest. The muscles are those given to setLevels. */
     setSwell(v) { st.swell = clamp(+v || 0, 0, 1); return api; },
@@ -517,7 +528,7 @@ async function create(canvas, opt = {}) {
     [[g.P, 3, gl.FLOAT, false], [g.N, 3, gl.FLOAT, false], [g.T, 4, gl.FLOAT, false], [B.uv, 2, gl.UNSIGNED_SHORT, true], [B.bone, 4, gl.UNSIGNED_BYTE, false], [B.weight, 4, gl.UNSIGNED_BYTE, true], [g.C, 2, gl.FLOAT, false]].forEach(([b, n, t, z], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.vertexAttribPointer(i, n, t, z, 0, 0); });
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.index); gl.uniform4fv(p.u('dq'), st.dq); gl.uniformMatrix4fv(p.u('VP'), false, V.M); gl.uniform1f(p.u('K'), st.k);
     if (pick) bind(p, [['ids', ids], ['map', maps[st.body].t]]);
-    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
+    else { bind(p, [['map', maps[st.body].t], ['lev', lev.t]]); const m3 = lights(p); m3('cD', P.dark); m3('cL', P.light); m3('cT', P.tendon); m3('cA', P.dim); m3('cB', P.lit); gl.uniform2f(p.u('kn'), P.rimPower, P.gloss); gl.uniform1f(p.u('pulse'), st.pulse); gl.uniform2fv(p.u('work'), st.work || [0, 0]); gl.uniform3fv(p.u('mark'), P.mark || [1, 1, 1]); if (cut) gl.uniform3fv(p.u('cut'), P.cut); }
     const half = m => { if (cut) { gl.uniform1f(p.u('side'), m.s); gl.uniform1f(p.u('lap'), 0.08 * ease(0.35, 0.9, st.split)); // each half keeps a little more than its share as they part, so both outlines end up complete
       gl.uniform4f(p.u('spin'), m.c, m.n, hip[0], hip[2]); gl.uniform3fv(p.u('slide'), m.d); } gl.drawElements(gl.TRIANGLES, U.index.length, gl.UNSIGNED_SHORT, 0); };
     if (look) {
