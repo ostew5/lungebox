@@ -35,7 +35,7 @@ const asExercise = g => ({name: g.name, muscle: mainOf(g), more: byShare(g.start
 function addGear(d) {
   const at = (d.gym || '').trim(), gym = !isFree(d) && at ? gymNamed(at) : null;
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
-  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, ...(d.whole ? {whole: d.whole} : {}), brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
+  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, ...(d.whole ? {whole: d.whole} : {}), brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), ...(typeof d.side === 'boolean' ? {side: d.side} : {}), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
   if (needsMove(item)) askPose(item.id); // not in the library and no name match, so ask how it moves
   // Adding a machine mid-workout says which gym this is, unless you've already said.
@@ -60,13 +60,22 @@ function renameEverywhere(was, name, asIs) {
 function editGear(id, c) {
   const old = gear.list.find(g => g.id === id);
   if (!old) return;
+  const before = sideFor(old.name);
   if (c.name && c.name !== old.name) {
     c = {...c, name: uniqueName(c.name, gear.list.filter(g => g.id !== id).map(g => g.name))};
     renameEverywhere(old.name, c.name);
   }
   if (c.start) { const {[c.name || old.name]: gone, ...rest} = learned.shares || {}; saveLearned({...learned, shares: rest}); }
   saveGear({list: gear.list.map(g => (g.id === id ? {...g, ...c} : g))});
+  const name = c.name || old.name, side = sideFor(name);
+  if (side !== before) sideChanged(name, side);
   if (c.start) relearn();
+}
+/** One side at a time was turned on or off, so the workout under way and your routines follow. Sets already done stay as they were. */
+function sideChanged(ex, side) {
+  const off = b => b.ex === ex && !!b.side !== side;
+  if (active && !active.editing && active.blocks.some(off)) saveActive({...active, blocks: active.blocks.map(b => (off(b) ? {...splitBlock(b, side), side} : b))});
+  if (routines.list.some(r => r.blocks.some(b => off(b) && b.side !== undefined))) saveRoutines(routines.list.map(r => (r.blocks.some(off) ? {...r, blocks: r.blocks.map(b => (off(b) && b.side !== undefined ? {...b, side} : b))} : r)));
 }
 /** How close one exercise is to another, for replacing: 0 same main muscle and kind of movement, 1 same muscle, 2 anything else. */
 function likeness(of, name) {

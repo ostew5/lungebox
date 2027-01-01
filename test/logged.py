@@ -34,5 +34,8 @@ async def main():
     await r.click(); await shot('8-change'); await g.click('text=Undo and put back the first numbers'); assert await kg('Single Arm Row (Cable)')==[30,21]
     await g.wait_for_selector('text=Were these for one arm or both?')
     await g.evaluate("go({sheets:[]})"); await g.click('[aria-label="Don\'t show this again"]'); await g.wait_for_timeout(200); assert not await g.locator('text=Check how').count()
+    # one side at a time, from the Edit page
+    await g.evaluate("openSheet('exercise',{name:'Bench Press (Barbell)'});openSheet('editgear',{id:gearOf('Bench Press (Barbell)').id})"); assert not await g.is_checked('#g1'); await g.check('#g1'); await shot('9-edit'); await g.click('text=/^Save$/'); await g.wait_for_timeout(200); assert await g.evaluate("sideFor('Bench Press (Barbell)')")
+    await g.click('text=Were these for one arm or both?'); await g.wait_for_selector('text=I used both arms at once, or not sure')
     print('errors',E); assert not E; await b.close()
 asyncio.run(main())

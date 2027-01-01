@@ -41,4 +41,10 @@ again.run("saveTraining(training.list.map(w=>({...w,blocks:w.blocks.map(b=>({...
 // how far apart they are
 const h=[1,2,3].map(()=>wk([two(side(20,8),side(20,11))],{split:true})),bal=W.balance(h,ex,'w');A.equal(bal.weak,'left');A.equal(bal.pct,7);A.equal(bal.r.reps,11);A.equal(W.balance(h.slice(1),ex,'w'),null);
 A.equal(W.balance([1,2,3].map(()=>wk([{type:'normal',kg:20,reps:8,done:1}],{split:true})),ex,'w').weak,'');A.equal(W.balance([1,2,3].map(()=>wk([{type:'normal',kg:20,reps:8,done:1}])),ex,'w'),null,'older workouts say nothing about sides');
+// the switch on the Edit page reaches the workout under way and the routines, and a name that says one arm turns it on
+{const e=app({settings:'{"rest":90}'}),side=()=>e.run('[active.blocks[0].side,active.blocks[0].split,routines.list[0].blocks[0].side].join()');
+e.run("gear.since=0;addGear({name:'Bicep Curl (Machine)',equip:'Machine',kind:'w',main:['Biceps'],help:[]});saveRoutines([{id:'r',name:'R',blocks:[{id:'b',ex:'Bicep Curl (Machine)',note:'',rest:0,ss:'',side:false,sets:[{type:'normal',kg:20,reps:8}]}]}]);startWorkout(routines.list[0])");
+A.match(side(),/^false,(false)?,false$/);e.run('editGear(gear.list[0].id,{side:true})');A.equal(side(),'true,true,true');e.run('editGear(gear.list[0].id,{side:false})');A.match(side(),/^false,(false)?,false$/);
+e.run("editGear(gear.list[0].id,{side:undefined});editGear(gear.list[0].id,{name:'Single Arm Bicep Curl (Machine)'})");A.equal(side(),'true,true,true');
+e.run("addGear({name:'Chest Press (Machine)',equip:'Machine',kind:'w',main:['Chest'],help:[],side:true})");A.equal(e.run("sideFor('Chest Press (Machine)')"),true);}
 console.log('sides ok');
