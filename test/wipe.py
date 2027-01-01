@@ -1,11 +1,8 @@
 # Delete everything, in the real web app: a slip doesn't do it, holding does, nothing comes back after a restart or from another tab, and it opens on the first screen.
-import asyncio,json,zipfile,http.server,threading,functools,tempfile,shutil,os
-from playwright.async_api import async_playwright
-R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); W=tempfile.mkdtemp(); shutil.copytree(R+'/dist/web',W+'/servings')
-class H(http.server.SimpleHTTPRequestHandler):
-  def log_message(s,*a): pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=W)); threading.Thread(target=srv.serve_forever,daemon=True).start()
-U=f'http://127.0.0.1:{srv.server_port}/servings/'
+import zipfile,tempfile,shutil
+from helpers import *
+W=tempfile.mkdtemp(); shutil.copytree(R+'/dist/web',W+'/servings')
+U=served(W).url+'servings/'
 PIC='00000000-0000-4000-8000-000000000001'
 SEED="""async()=>{
   saveSettings({setupDone:true,notice:NOTICE,goals:{energy_kcal:2500}});saveProfile({age:24,height:178,sex:'m'});editBody(today(),{kg:80});
@@ -13,16 +10,9 @@ SEED="""async()=>{
   await tx('photos','readwrite',s=>s.put(new Blob([new Uint8Array([255,216,255,217])]),'PIC'));await storeKey('anthropic','sk-not-a-real-key','https://api.anthropic.com');localStorage.setItem('servings.queue','[]');localStorage.setItem('someone.else','stays');
   const d=await stillStore();await new Promise(ok=>{const t=d.transaction('p','readwrite');t.objectStore('p').put({at:1,png:new Blob(['x'])},'k');t.oncomplete=ok});await new Promise(r=>setTimeout(r,400))}""".replace('PIC',PIC)
 LEFT="""async()=>{const n={};for(const s of['data','photos','vault'])n[s]=await tx(s,'readonly',x=>x.getAllKeys());const d=await stillStore();n.stills=await new Promise(ok=>{const r=d.transaction('p').objectStore('p').count();r.onsuccess=()=>ok(r.result)});n.local=Object.keys(localStorage);return n}"""
-async def until(g,js):
-  for _ in range(200):
-    try:
-      if await g.evaluate(js): return
-    except Exception: pass  # it's between pages
-    await asyncio.sleep(.1)
-  raise AssertionError('never: '+js)
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch(); E=[]
+    b=await browser(p); E=[]
     async def fresh():
       c=await b.new_context(viewport=dict(width=390,height=820),accept_downloads=True); g=await c.new_page(); g.on('pageerror',lambda e:E.append(str(e))); await g.goto(U); await until(g,"window.Native&&document.querySelector('.sheet')"); return c,g
     async def full(g): await g.evaluate(SEED); n=await g.evaluate(LEFT); assert len(n['data'])>=5 and n['photos']==[PIC] and n['vault'] and n['stills']==1,n; return n

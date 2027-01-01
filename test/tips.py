@@ -1,19 +1,11 @@
 # The feature tips on the real screens: where they sit, what a tap and the cross do, and where they never show.
-import asyncio,json
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(files,tab='train',w=390,h=844,key='false',at='2026-12-28T15:30:00+10:00'):
-      c=await BR.new_context(viewport=dict(width=w,height=h),device_scale_factor=2,timezone_id='Australia/Brisbane',locale='en-AU'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]
-        if u[:6] in('photo/','thumb/'): return await r.fulfill(path=f"{R}/test/{u[6:]}.jpg")
-        await r.fulfill(path=f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.clock.install(time=at)
-      await g.add_init_script(MOCK%(json.dumps(files),key,tab)); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(500); return g
+      g=await opened(BR,files,tab,ERR,key,w,h,2,at); await g.wait_for_timeout(500); return g
     J=lambda g,k: g.evaluate(f"JSON.parse(F['{k}'])")
     async def tick(g,ms=700): await g.clock.run_for(ms); await g.wait_for_timeout(150)
     async def tomorrow(g): await g.clock.run_for(1000); await g.evaluate("()=>{tips={...tips,day:{...tips.day,k:shift(today(),-1)}};redraw()}"); await tick(g)
