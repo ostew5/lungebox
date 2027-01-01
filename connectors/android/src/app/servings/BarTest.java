@@ -10,10 +10,6 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
-import android.media.AudioFormat;
-import android.media.AudioManager;
-import android.media.AudioRecord;
-import android.media.AudioTrack;
 import android.media.Image;
 import android.media.ImageReader;
 import android.media.MediaRecorder;
@@ -39,14 +35,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** An experiment, in dev builds only: records a set with the camera and with echoes of a tone, both on one clock. core/bar.js reads them.
- *  Each recording is a folder: video.mp4 (no sound), echo.iq, motion.bin and info.json.
- *  echo.iq is only what the microphone heard within 2.4 kHz of 19.8 kHz, so no speech: 4,800 pairs of 16-bit numbers a second, the real and imaginary part after
- *  shifting 19.8 kHz down to 0, times 4. All times are milliseconds since the recording began. */
+/** An experiment, in dev builds only: films a set and keeps how the phone itself moves, on one clock. core/bar.js reads the pictures.
+ *  It never opens the microphone, plays anything or asks for the speaker, so music carries on, on Bluetooth too. Keep it that way.
+ *  Each recording is a folder: video.mp4 (no sound), motion.bin and info.json. All times are milliseconds since the recording began. */
 final class BarTest {
-    static final int W = 96, H = 128, RATE = 48000, DOWN = 10, MIDDLE = 19800;
-    private static final int[] TONES = {19000, 19400, 19800, 20200, 20600};
-    private static final double[] PHASE = {0, 2.5, 3.8, 0.6, 5.0}; // spread, so the five don't peak together
+    static final int W = 96, H = 128;
     private static final int LONGEST = 5 * 60;
     private static BarTest now;
 
@@ -59,27 +52,25 @@ final class BarTest {
     private final HandlerThread thread = new HandlerThread("bar");
     private Handler h;
     private volatile boolean running = true;
-    private volatile String cameraWrong = "", soundWrong = "";
-    private volatile double tone = -1;
-    private volatile long soundAt = -1, videoAt = -1;
+    private volatile String cameraWrong = "";
+    private volatile long videoAt = -1;
     private CameraDevice device;
     private ImageReader reader;
     private MediaRecorder video;
     private boolean filming;
     private int turn;
     private long firstStamp = -1, firstSeen;
-    private Thread ears;
 
     private BarTest(Activity a, File d, boolean f) { act = a; dir = d; front = f; }
 
     private static File home(Context c) { return new File(c.getFilesDir(), "bar"); }
     private static File one(Context c, String id) { if (!id.matches("\\d{1,16}")) throw new IllegalArgumentException(id); return new File(home(c), id); }
     static boolean allowed(Context c) {
-        return c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        return c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Starts, and answers with its id, or '' if it can't. Without the tone it only films: the microphone is never opened. */
-    static synchronized String start(Activity a, boolean front, boolean sound) {
+    /** Starts, and answers with its id, or '' if it can't. */
+    static synchronized String start(Activity a, boolean front) {
         if (now != null) halt();
         if (!allowed(a)) return "";
         String id = String.valueOf(System.currentTimeMillis());
@@ -91,20 +82,18 @@ final class BarTest {
         b.h = new Handler(b.thread.getLooper());
         b.h.post(new Runnable() { @Override public void run() { b.openCamera(); } });
         b.h.post(new Runnable() { @Override public void run() { b.feel(); } });
-        if (sound) { b.ears = new Thread("echo") { @Override public void run() { b.listen(); } }; b.ears.start(); }
         b.h.postDelayed(new Runnable() { @Override public void run() { end(b); } }, LONGEST * 1000L);
         return id;
     }
     private static synchronized void end(BarTest b) { if (now == b) halt(); }
 
-    /** Stops, and waits until both files are whole. */
+    /** Stops, and waits until the files are whole. */
     static synchronized void halt() {
         final BarTest b = now;
         if (b == null) return;
         now = null;
         final double secs = b.ms() / 1000.0;
         b.running = false;
-        if (b.ears != null) try { b.ears.join(3000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         final Object done = new Object();
         final boolean[] closed = {false};
         b.h.removeCallbacksAndMessages(null);
@@ -114,21 +103,19 @@ final class BarTest {
         try {
             JSONObject o = new JSONObject();
             o.put("made", Long.parseLong(b.dir.getName())).put("secs", secs).put("front", b.front).put("turn", b.turn).put("phone", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.SDK_INT)
-                .put("videoAt", b.videoAt).put("soundAt", b.soundAt).put("frames", b.frames).put("tones", new JSONArray(TONES)).put("middle", MIDDLE).put("iqRate", RATE / DOWN).put("toneLevel", b.tone).put("toneOn", b.ears != null)
-                .put("volume", volume(b.act)).put("cameraWrong", b.cameraWrong).put("soundWrong", b.soundWrong);
+                .put("videoAt", b.videoAt).put("frames", b.frames)
+                .put("cameraWrong", b.cameraWrong);
             put(new File(b.dir, "info.json"), o.toString().getBytes("UTF-8"));
-        } catch (Exception e) { /* the video and sound are still there */ }
+        } catch (Exception e) { /* the video is still there */ }
     }
     private static android.os.Looper Looper() { return android.os.Looper.myLooper(); }
-
-    static double volume(Context c) { AudioManager m = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); return (double) m.getStreamVolume(AudioManager.STREAM_MUSIC) / Math.max(1, m.getStreamMaxVolume(AudioManager.STREAM_MUSIC)); }
 
     static String state(Context c) {
         BarTest b; synchronized (BarTest.class) { b = now; }
         JSONObject o = new JSONObject();
         try {
-            o.put("on", b != null).put("volume", volume(c)).put("free", home(c).getParentFile().getUsableSpace() / 1048576);
-            if (b != null) o.put("secs", b.ms() / 1000.0).put("tone", b.tone).put("cameraWrong", b.cameraWrong).put("soundWrong", b.soundWrong).put("filming", b.videoAt >= 0);
+            o.put("on", b != null).put("free", home(c).getParentFile().getUsableSpace() / 1048576);
+            if (b != null) o.put("secs", b.ms() / 1000.0).put("cameraWrong", b.cameraWrong).put("filming", b.videoAt >= 0);
         } catch (JSONException e) { /* plain numbers */ }
         return o.toString();
     }
@@ -238,7 +225,7 @@ final class BarTest {
                 out[4 + v * W + u] = (byte) (sum / 9);
             }
             frames.put(at);
-            synchronized (waiting) { waiting.add(out); while (waiting.size() > 90) waiting.poll(); }
+            synchronized (waiting) { waiting.add(out); while (waiting.size() > 300) waiting.poll(); }
         } catch (RuntimeException e) { cameraWrong = "Couldn't read a picture: " + e; } finally { i.close(); }
     }
     private void dropVideo() { if (video != null) { video.release(); video = null; } new File(dir, "video.mp4").delete(); }
@@ -255,112 +242,22 @@ final class BarTest {
         private final ByteBuffer one = ByteBuffer.allocate(20);
         @Override public void onSensorChanged(android.hardware.SensorEvent e) {
             if (motion == null) return;
-            one.clear(); one.putInt((int) ms()).putInt(e.sensor.getType()).putFloat(e.values[0]).putFloat(e.values[1]).putFloat(e.values[2]);
+            one.clear(); one.putInt((int) ms()).putInt(e.sensor.getType()).putFloat(e.values[0]).putFloat(e.values.length > 1 ? e.values[1] : 0).putFloat(e.values.length > 2 ? e.values[2] : 0);
             try { motion.write(one.array()); } catch (IOException x) { stopFeeling(); }
         }
         @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
     };
-    /** motion.bin: 20 bytes a reading, biggest first: milliseconds, which sensor (Android's number: 1 acceleration, 4 turning), then three floats. Saved to be looked at later, used by nothing yet. */
+    /** motion.bin: 20 bytes a reading, biggest first: milliseconds, which sensor (Android's number: 1 acceleration, 4 turning, 6 air pressure, which falls about 0.12 a metre), then three floats. Saved to be looked at later, used by nothing yet. */
     private void feel() {
         try {
             motion = new BufferedOutputStream(new FileOutputStream(new File(dir, "motion.bin")), 16384);
             android.hardware.SensorManager m = (android.hardware.SensorManager) act.getSystemService(Context.SENSOR_SERVICE);
-            for (int type : new int[] {android.hardware.Sensor.TYPE_ACCELEROMETER, android.hardware.Sensor.TYPE_GYROSCOPE}) { android.hardware.Sensor s = m.getDefaultSensor(type); if (s != null) m.registerListener(sway, s, 10000, h); }
+            for (int type : new int[] {android.hardware.Sensor.TYPE_ACCELEROMETER, android.hardware.Sensor.TYPE_GYROSCOPE, android.hardware.Sensor.TYPE_PRESSURE}) { android.hardware.Sensor s = m.getDefaultSensor(type); if (s != null) m.registerListener(sway, s, 10000, h); }
         } catch (IOException | RuntimeException e) { motion = null; }
     }
     private void stopFeeling() {
         ((android.hardware.SensorManager) act.getSystemService(Context.SENSOR_SERVICE)).unregisterListener(sway);
         if (motion != null) { try { motion.close(); } catch (IOException e) { /* what was written stays */ } motion = null; }
-    }
-
-    // ---- sound, on a thread of its own ----
-
-    @SuppressWarnings("deprecation")
-    private AudioTrack player() {
-        short[] s = new short[RATE / 200 * 20]; // every tone fits a whole number of times, so it loops without a click
-        for (int i = 0; i < s.length; i++) { double v = 0; for (int k = 0; k < TONES.length; k++) v += Math.cos(2 * Math.PI * TONES[k] * (double) i / RATE + PHASE[k]); s[i] = (short) (v * 0.15 * 32767); }
-        AudioTrack t = new AudioTrack(AudioManager.STREAM_MUSIC, RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, s.length * 2, AudioTrack.MODE_STATIC);
-        t.write(s, 0, s.length);
-        t.setLoopPoints(0, s.length, -1);
-        // Out of the phone itself, even with headphones in.
-        for (android.media.AudioDeviceInfo d : ((AudioManager) act.getSystemService(Context.AUDIO_SERVICE)).getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) t.setPreferredDevice(d);
-        t.play();
-        return t;
-    }
-    private AudioRecord mic() {
-        for (int source : new int[] {9, MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC}) try { // 9 is UNPROCESSED, newer than the SDK this is built with
-            AudioRecord r = new AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT) * 2, RATE * 2));
-            if (r.getState() != AudioRecord.STATE_INITIALIZED) { r.release(); continue; }
-            r.startRecording();
-            if (r.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) return r;
-            r.release();
-        } catch (RuntimeException e) { /* the next one */ }
-        return null;
-    }
-    private void listen() {
-        AudioTrack out = null; AudioRecord in = null; OutputStream file = null;
-        try {
-            in = mic();
-            if (in == null) { soundWrong = "The microphone is busy"; return; }
-            try { out = player(); } catch (RuntimeException e) { soundWrong = "The tone wouldn't play"; }
-            file = new BufferedOutputStream(new FileOutputStream(new File(dir, "echo.iq")), 65536);
-            Shift s = new Shift();
-            short[] raw = new short[2400];
-            while (running) {
-                int n = in.read(raw, 0, raw.length);
-                if (n < 0) { soundWrong = "The microphone stopped (" + n + ")"; break; }
-                if (n == 0) continue;
-                if (soundAt < 0) soundAt = Math.max(0, ms() - n * 1000L / RATE);
-                s.take(raw, n, file);
-                if (s.ready()) tone = s.level();
-            }
-        } catch (IOException e) { soundWrong = "No room to save the sound"; } catch (RuntimeException e) { soundWrong = "The sound stopped: " + e; } finally {
-            if (in != null) { try { in.stop(); } catch (RuntimeException e) { /* already stopped */ } in.release(); }
-            if (out != null) out.release();
-            if (file != null) try { file.close(); } catch (IOException e) { soundWrong = "No room to save the sound"; }
-        }
-    }
-
-    /** Shifts 19.8 kHz down to 0 and keeps 2.4 kHz each side. Plain maths, so test/android/BarShiftTest.java can run it. */
-    static final class Shift {
-        private static final int TAPS = 121;
-        private final double[] low = new double[TAPS], cos = new double[80], sin = new double[80]; // 19,800 goes evenly into 80 samples at 48,000
-        private final double[] re = new double[TAPS], im = new double[TAPS];
-        private int at, next = DOWN, turn;
-        private final double[] now = new double[960]; private int kept; private double level = -1; private boolean fresh;
-        Shift() {
-            double sum = 0;
-            for (int i = 0; i < TAPS; i++) { double x = i - (TAPS - 1) / 2.0, c = 1700.0 / RATE, a = 2 * Math.PI * i / (TAPS - 1); low[i] = (x == 0 ? 2 * c : Math.sin(2 * Math.PI * c * x) / (Math.PI * x)) * (0.42 - 0.5 * Math.cos(a) + 0.08 * Math.cos(2 * a)); sum += low[i]; }
-            for (int i = 0; i < TAPS; i++) low[i] /= sum;
-            for (int i = 0; i < 80; i++) { cos[i] = Math.cos(2 * Math.PI * MIDDLE * i / RATE); sin[i] = -Math.sin(2 * Math.PI * MIDDLE * i / RATE); }
-        }
-        void take(short[] raw, int n, OutputStream to) throws IOException {
-            for (int i = 0; i < n; i++) {
-                re[at] = raw[i] * cos[turn]; im[at] = raw[i] * sin[turn];
-                turn = (turn + 1) % 80; at = (at + 1) % TAPS;
-                if (--next > 0) continue;
-                next = DOWN;
-                double a = 0, b = 0;
-                for (int k = 0, j = at; k < TAPS; k++) { a += low[k] * re[j]; b += low[k] * im[j]; if (++j == TAPS) j = 0; }
-                pair(to, a * 4); pair(to, b * 4);
-                now[kept++] = a; now[kept++] = b;
-                if (kept == now.length) { measure(); kept = 0; }
-            }
-        }
-        private static void pair(OutputStream to, double v) throws IOException { int s = (int) Math.round(Math.max(-32767, Math.min(32767, v))); to.write(s & 255); to.write(s >> 8 & 255); }
-        boolean ready() { boolean f = fresh; fresh = false; return f; }
-        /** How far the tones stand above the sound between them, in decibels. */
-        double level() { return level; }
-        private void measure() {
-            double in = 0, between = 0; int n = now.length / 2;
-            for (int f = -1000; f <= 1000; f += 200) { // 100 ms, so these don't leak into each other
-                double a = 0, b = 0;
-                for (int i = 0; i < n; i++) { double p = -2 * Math.PI * f * i / (RATE / DOWN), c = Math.cos(p), s = Math.sin(p); a += now[2 * i] * c - now[2 * i + 1] * s; b += now[2 * i] * s + now[2 * i + 1] * c; }
-                if (f % 400 == 0) in += (a * a + b * b) / 5; else between += (a * a + b * b) / 6;
-            }
-            level = Math.max(0, 10 * Math.log10((in + 1) / (between + 1)));
-            fresh = true;
-        }
     }
 
     // ---- what has been kept ----
@@ -373,11 +270,10 @@ final class BarTest {
         if (all != null) { Arrays.sort(all); for (String id : all) try {
             File d = one(c, id), l = new File(d, "label.json"), i = new File(d, "info.json");
             long size = 0; File[] in = d.listFiles(); if (in != null) for (File f : in) size += f.length();
-            out.put(new JSONObject().put("id", id).put("mb", size / 1048576.0).put("video", new File(d, "video.mp4").length() > 0).put("echo", new File(d, "echo.iq").length() > 0).put("whole", i.exists()).put("label", l.exists() ? new JSONObject(new String(get(l), "UTF-8")) : JSONObject.NULL));
+            out.put(new JSONObject().put("id", id).put("mb", size / 1048576.0).put("video", new File(d, "video.mp4").length() > 0).put("motion", new File(d, "motion.bin").length() > 0).put("whole", i.exists()).put("label", l.exists() ? new JSONObject(new String(get(l), "UTF-8")) : JSONObject.NULL));
         } catch (Exception e) { /* not one of ours, or half written */ } }
         return out.toString();
     }
-    static String sound(Context c, String id) { try { return Base64.encodeToString(get(new File(one(c, id), "echo.iq")), Base64.NO_WRAP); } catch (IOException e) { return ""; } }
     static String info(Context c, String id) { try { return new String(get(new File(one(c, id), "info.json")), "UTF-8"); } catch (IOException e) { return "{}"; } }
     static void drop(Context c, String id) { File d = one(c, id); File[] in = d.listFiles(); if (in != null) for (File f : in) f.delete(); d.delete(); }
     /** Every recording in one file. Videos don't shrink, so they're packed as they are. */

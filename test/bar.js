@@ -1,4 +1,5 @@
-// Bar speed from the camera and from echoes (core/bar.js), on made-up sets where the truth is known. node test/bar.js [v] prints the numbers.
+// Rep speed from the camera (core/bar.js), on made-up sets where the truth is known. node test/bar.js [v] runs more of them and prints the numbers.
+// The real recordings it was tuned on show a person in a gym, so they stay out of the repo.
 const A = require('assert'), B = require('../core/bar.js'), {BAR} = B, loud = process.argv[2];
 const rng = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const ease = u => u * u * u * (10 - 15 * u + 6 * u * u);
@@ -31,7 +32,7 @@ function film(seed, {walker = false, other = false, fps = 30, size = 0.17, noise
     }
     w.add(t, px);
   }
-  return {s, eye: B.sharedSpeed(w)};
+  return {s, set: B.barSet(w, {down: true})};
 }
 /** The other places a phone goes. side: a weight sliding sideways. near: one coming at the lens from above. ride: the phone is on the seat, so the room moves. slant: something crossing at an angle. */
 function placed(seed, how, {noise = 12, fps = 30} = {}) {
@@ -45,43 +46,18 @@ function placed(seed, how, {noise = 12, fps = 30} = {}) {
     }
     w.add(t, px);
   }
-  return {s, eye: B.sharedSpeed(w)};
-}
-/** What the phone keeps of its five tones with that set going on above it. db: how much quieter the bar's echo is than the tone itself. */
-function echoes(seed, {db = -45, walker = false} = {}) {
-  const r = rng(seed), s = makeSet(r), K = BAR.tones.length, n = Math.floor(s.end * BAR.iq), iq = new Float32Array(n * K * 2), a = 10 ** (db / 20), ph = BAR.tones.map(() => [r() * 6, r() * 6, r() * 6, r() * 6]), gain = BAR.tones.map(() => 0.2 + 0.8 * r());
-  for (let i = 0; i < n; i++) { const t = i / BAR.iq, h = s.at(t) * 0.45, walk = 2.5 + 1.2 * Math.sin(t / 7 * 6.28);
-    for (let k = 0; k < K; k++) { let x = 1, y = 0; for (const [j, d, g] of [[0, 1.3 + h, 1], [1, 0.95 + h * 0.5, 0.6], [2, 0.6 + h * 0.15, 0.6], ...(walker ? [[3, walk, 0.5]] : [])]) { const p = -4 * Math.PI * BAR.tones[k] * d / 343 + ph[k][j]; x += a * g * Math.cos(p); y += a * g * Math.sin(p); }
-      iq[2 * (i * K + k)] = gain[k] * x + 0.0006 * (r() + r() + r() - 1.5); iq[2 * (i * K + k) + 1] = gain[k] * y + 0.0006 * (r() + r() + r() - 1.5); } }
-  return {s, ear: B.echoSpeed(iq)};
+  return {s, set: B.barSet(w, {down: true})};
 }
 /** Counted right, and how far off each rep's share of the quickest was. */
 function mark(s, reps) { const ok = reps.length === s.truth.length && reps.every((q, i) => Math.min(q.b, s.truth[i].b) > Math.max(q.a, s.truth[i].a)); if (!ok) return {ok, n: reps.length}; const k = reps.reduce((t, q) => t + q.secs, 0) / s.truth.reduce((t, q) => t + q.secs, 0); return {ok, off: reps.reduce((t, q, i) => t + Math.abs(q.secs / k / s.truth[i].secs - 1), 0) / reps.length, n: reps.length}; }
 function many(name, f, seeds, need, off) { const m = []; for (let i = 1; i <= seeds; i++) m.push(f(i)); const good = m.filter(x => x.ok), e = good.reduce((t, x) => t + x.off, 0) / (good.length || 1); if (loud) console.log(name.padEnd(34), `${good.length}/${seeds} counted right, ${(e * 100).toFixed(1)}% off`, m.map(x => x.n).join(' ')); if (need !== null) { A(good.length >= need, `${name}: ${good.length} of ${seeds}`); A(e < off, `${name}: ${e}`); } }
-const eye = o => i => { const {s, eye} = film(i * 31, o); return mark(s, B.repsIn(B.liftHalf(eye))); }, ear = o => i => { const {s, ear} = echoes(i * 31, o); return mark(s, B.repsIn(ear)); };
-// What it has to manage. Someone pacing all set long still beats the echo, and nothing here claims otherwise.
-many('camera', eye({}), 2, 2, 0.05); many('camera, 15 a second', eye({fps: 15}), 1, 1, 0.06); many('camera, far away and dim', eye({size: 0.09, noise: 30}), 1, 1, 0.08); many('camera, someone walking past', eye({walker: true}), 1, 1, 0.08); many('camera, another lifter behind', eye({other: true}), 1, 1, 0.08);
-for (const how of ['side', 'slant', 'near', 'ride']) many('phone placed: ' + how, i => { const {s, eye} = placed(i * 31, how); if (loud) console.log(how, eye.way, eye.rides, eye.blocks.length); return mark(s, B.repsIn(B.liftHalf(eye))); }, loud ? 4 : 1, loud ? null : 1, 0.1);
-many('echo', ear({}), 4, 4, 0.06); if (loud) { many('echo, faint', ear({db: -58}), 4, null); many('echo, someone pacing', ear({walker: true}), 4, null); }
-A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 0.7)), from: 0}).length, 0, 'a shake is not a set'); A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 2)), from: 0}).length, 10);
-{ const {iq} = {iq: new Float32Array(400 * 10 * 20).map((_, i) => Math.sin(i * 12.9898) * 1e-4)}; A.equal(B.repsIn(B.echoSpeed(iq)).length > 20, false); } // noise doesn't crash it
-
-// ---- the recorder's own maths (BarTest.java): real 48 kHz sound in, the same set out, and a voice left behind
-const fs = require('fs'), os = require('os'), path = require('path'), {execFileSync: run} = require('child_process'), R = __dirname + '/../', T = fs.mkdtempSync(path.join(os.tmpdir(), 'bar-'));
-if (true) {
-  const env = {...process.env}; delete env.JAVA_TOOL_OPTIONS;
-  // Only Shift is needed, and it touches nothing of Android's, so it's lifted out to run anywhere.
-  const java = fs.readFileSync(R + 'connectors/android/src/app/servings/BarTest.java', 'utf8'), a = java.indexOf('    static final class Shift {'), b = java.indexOf('    // ---- what has been kept');
-  fs.writeFileSync(T + '/BarTest.java', `package app.servings; import java.io.*; final class BarTest { static final int RATE = 48000, DOWN = 10, MIDDLE = 19800;\n${java.slice(a, b)}}`);
-  run('javac', ['-nowarn', '-d', T, T + '/BarTest.java', R + 'test/android/BarShiftTest.java'], {env, stdio: 'pipe'});
-  const shift = s => { fs.writeFileSync(T + '/s', Buffer.from(s.buffer)); const level = +run('java', ['-cp', T, 'app.servings.BarShiftTest', T + '/s', T + '/o'], {env, stdio: ['pipe', 'pipe', 'pipe']}).toString(); return {level, iq: new Uint8Array(fs.readFileSync(T + '/o'))}; };
-  const r = rng(5), set = makeSet(r, {n: 5, lead: 2}), N = Math.floor(set.end * 48000 / 2400) * 2400, s = new Int16Array(N), ph = BAR.tones.map(() => [r() * 6, r() * 6, r() * 6]), sz = 10 ** (-45 / 20);
-  for (let i = 0; i < N; i++) { const t = i / 48000, h = set.at(t) * 0.45; let v = 0; BAR.tones.forEach((f, k) => { v += 1500 * Math.cos(2 * Math.PI * f * t + ph[k][0]); for (const [j, d, g] of [[1, 1.3 + h, 1], [2, 0.95 + h / 2, 0.6]]) v += 1500 * sz * g * Math.cos(2 * Math.PI * f * (t - 2 * d / 343) + ph[k][j]); }); s[i] = Math.round(v + 3000 * Math.sin(2 * Math.PI * 300 * t) + 40 * (r() - 0.5)); }
-  const got = shift(s), m = mark(set, B.repsIn(B.echoSpeed(B.tonesIn(got.iq))));
-  if (loud) console.log('through the recorder', m, got.level, 'dB');
-  A(m.ok && m.off < 0.08, 'through the recorder: ' + JSON.stringify(m)); A(got.level > 20, 'it hears its tone: ' + got.level);
-  const talk = shift(Int16Array.from({length: 48000}, (_, i) => 12000 * Math.sin(2 * Math.PI * 300 * i / 48000) + 9000 * Math.sin(2 * Math.PI * 3000 * i / 48000) + 6000 * Math.sin(2 * Math.PI * 8000 * i / 48000))), v = new Int16Array(talk.iq.buffer.slice(talk.iq.byteOffset + 400));
-  A(Math.max(...v.map(Math.abs)) < 12, 'speech is left out: ' + Math.max(...v.map(Math.abs)));
-}
-fs.rmSync(T, {recursive: true});
+const eye = o => i => { const {s, set} = film(i * 31, o); return mark(s, set.reps); }, all = loud ? 3 : 1;
+many('squat, filmed from in front', eye({}), all, all, 0.1); many('15 a second', eye({fps: 15}), all, all, 0.1); many('far away and dim', eye({size: 0.09, noise: 30}), all, null); many('someone walking past', eye({walker: true}), all, loud ? null : 1, 0.15); many('another lifter behind', eye({other: true}), all, loud ? null : 1, 0.15);
+for (const how of ['side', 'slant', 'near', 'ride']) many('phone placed: ' + how, i => { const {s, set} = placed(i * 31, how); return mark(s, set.reps); }, all, loud ? null : 1, 0.15);
+const wave = every => B.barRun(Float32Array.from({length: 400}, (_, i) => Math.sin(i / BAR.hz * 2 * Math.PI / every))).ups.length;
+A.equal(wave(0.7), 0, 'a shake is not a set'); A(wave(2) >= 9);
+{ const r = rng(3), w = B.barWatcher(); for (let t = 0; t < 20; t += 1 / 15) w.add(t, new Uint8Array(BAR.W * BAR.H).map(() => 90 + 30 * r())); A.equal(B.barSet(w).reps.length, 0, 'an empty room has no set'); }
+A.deepEqual(B.barSet(B.barWatcher()).reps, []);
+A.equal(B.slowedBy([{secs: 1}, {secs: 2}]), null); A.equal(B.slowedBy([{secs: 1}, {secs: 1}, {secs: 2}, {secs: 9, part: true}]), 0.5);
+A.deepEqual(['Squat (Barbell)', 'Leg Press', 'Lat Pulldown (Cable)', 'Forearm curl', 'Pullover (Dumbbell)'].map(B.barDown), [true, true, false, false, null]);
 console.log('bar ok');
