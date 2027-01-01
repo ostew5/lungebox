@@ -12,6 +12,7 @@ SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upr
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
 WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
+LOOSE=float(os.environ.get('LOOSE',MU_M))   # Pa: how firmly the belly's own wall keeps its shape when slack
 PRESS=float(os.environ.get('PRESS',2700))   # Pa: how hard the belly's contents press outwards, about 20 mmHg, as when standing
 YIELD=float(os.environ.get('YIELD',50000))   # Pa: how much harder they press as they are squeezed smaller. A guess: gas gives way, and so do the pelvic floor and the chest
 SOFT=float(os.environ.get('SOFT',5000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
@@ -81,6 +82,7 @@ def muscle(z,i,grp,near=None,fine=False):
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
     f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
+    if any(q in str(z['names'][i]) for q in WALL): m.mu=(1-m.ten)*LOOSE+m.ten*MU_T
     if str(z['names'][i])==FILLING: m.ten=np.zeros(len(T));m.mu=np.full(len(T),SOFT);m.mus=np.ones(len(T),bool);m.SL=99.   # no pull and no fibres
     s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~m.fix;return m
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])
