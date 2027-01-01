@@ -189,13 +189,16 @@ function startImport(text) {
   const redo = dayFirst => setIncoming({status: 'ready', app: 'Hevy', ...parseHevy(text, dayFirst), dayFirst, redo});
   if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy, dayFirst: !!hevy.order && hevy.order.dayFirst, redo});
   else if (hevy && hevy.unread) setIncoming({status: 'failed', error: `None of the rows could be read: each needs an exercise name, a date and a number. ${hevy.unread} left out.`});
-  else readOther(text);
+  else {
+    const known = knownFile(text);
+    if (!known) readOther(text); else if (needsUnit(known.table, known.map)) setIncoming({status: 'unit', ...known}); else finishRead(known.table, known.map, 'kg');
+  }
   return true;
 }
 async function readOther(text) {
   const table = readTable(text), fail = error => setIncoming({status: 'failed', error});
   if (!table) return fail("This file can't be read as a table. Export your workouts as CSV or JSON.");
-  if (!aiReady()) return fail('Reading files from other apps needs an AI service, to work out what each column means. Hevy files work without one.');
+  if (!aiReady()) return fail(`The headings in this file aren't ones Lungebox knows, so it needs an AI service to work out what each column means. Files from ${IMPORT_APPS.map(a => a.app).join(', ').replace(/, (?=[^,]*$)/, ' and ')} work without one.`);
   setIncoming({status: 'working'});
   try { const map = await mapColumns(table, rapid().model, sendTo(rapid())); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
 }

@@ -21,7 +21,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       carry.js            how one day affects the next, and what counts as on target (cheat days are worked out in weight.js)
       body.js             starting goals and body fat
       exercises.js        the exercise library
-      workout.js training.js   sets, records, supersets, Hevy import, food against performance
+      workout.js training.js   sets, records, supersets, reading a Hevy file, food against performance
       strength.js         the strength model: suggests weights, learns each machine and its muscles
       reps.js             training goals with their research, and a model that learns your rep ranges
       next.js             what to do next in a session
@@ -34,7 +34,7 @@ There is no server. Everything stays on your device, and photos go straight to y
       report.js           "Your training": how hard you train, whether your ratings match your growth, and the verdict
       history.js          every PR and the workout it came from, and fixing a saved set
       place.js            which gym you're at, from a one-off location check
-      import.js           workouts from any app's CSV or JSON
+      import.js           workouts from other apps: Strong, FitNotes, Fitbod, Jefit, StrongLifts, LiftTrack and plain CSVs by their headings, anything else with AI
       gym.js              your equipment, joined to the model and your workouts
       coach.js            routines, workout reviews and questions
       foods.js            the built-in food list, made by art/foods from USDA SR28 (public domain)

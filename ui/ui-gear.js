@@ -122,7 +122,7 @@ const WaitingGear = () => gear.pending.map(p => html`<button class="card need" k
 
 /** Bringing in workouts from another app, and choosing whether the model learns from them. */
 function Import() {
-  const i = incoming, [all, setAll] = useState(false), [offer, setOffer] = useState(null), here = feedOnly().length;
+  const i = incoming, [all, setAll] = useState(false), [app, setApp] = useState(null), [offer, setOffer] = useState(null), here = feedOnly().length;
   // Workouts that come round again can become routines straight away.
   const shut = msg => { const again = toRepeat(training.list); if (again.length) setOffer({msg, again}); else { closeSheet(); notice(msg); } };
   const make = () => { saveRoutines([...routines.list, ...offer.again.map(r => ({id: uid(), name: r.name, blocks: r.blocks}))]); closeSheet(); notice(`Saved ${plural(offer.again.length, 'routine')}. They're on the Train tab.`); };
@@ -132,11 +132,12 @@ function Import() {
     ${offer.again.map(r => html`<div class="card item"><b class="sb">${r.name}</b><p class="why">Done ${r.times} times. ${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</p></div>`)}
     <button class="btn main" style="margin-top:14px" onClick=${make}>Make ${plural(offer.again.length, 'routine')}</button><button class="btn" onClick=${() => { closeSheet(); notice(offer.msg); }}>Not now</button><//>`;
   return html`<${Sheet} title="Bring in workouts">
-    ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Works with a CSV or JSON file from any app that exports your sets.</p>
+    ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Export your history from the app you used before, then choose that file here.</p>
         <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${plural(here, 'workout')} already in my feed</button>`}
-        <p class="hint">${HEVY}</p><p class="hint">For other apps, the headings and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
+        <h2>How to export it</h2><div class="card tight">${IMPORT_APPS.map(a => html`<button class="f lk" key=${a.app} aria-expanded=${app === a.app} onClick=${() => setApp(app === a.app ? null : a.app)}><span class="l">${a.app}${app === a.app && html`<small>${a.how}</small>`}</span><span style=${app === a.app ? 'display:flex;transform:rotate(180deg)' : 'display:flex'}><${Icon} n="down" s=${18}/></span></button>`)}</div>
+        <p class="hint">Using something else? A CSV or JSON file with one row per set works too. If its headings aren't clear, they and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
       : i.status === 'working' ? html`<${Working} text="Working out what each column means"/>`
-      : i.status === 'unit' ? html`<p class="lead">The file doesn't say which unit its weights are in.</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
+      : i.status === 'unit' ? html`<p class="lead">${i.map.app ? `This ${i.map.app} file` : 'This file'} doesn't say which unit its weights are in. Which did you use?</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
       : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
         ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
         ${i.order && i.order.ambiguous && html`<p class="hint" role="status">Dates read as ${i.dayFirst ? 'day/month/year' : 'month/day/year'}.</p><button class="btn" onClick=${() => i.redo(!i.dayFirst)}>Read as ${i.dayFirst ? 'month/day/year' : 'day/month/year'}</button>`}

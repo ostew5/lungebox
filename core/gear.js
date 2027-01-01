@@ -49,6 +49,8 @@ const keepSide = (name, text) => { const {side} = sideTyped(text), limb = side =
 /** Two names for the same machine are only the same exercise when both, or neither, are done one side at a time. */
 const sameSides = (a, b) => oneLimb(a) === oneLimb(b);
 
+/* Names other apps and lifters use that share too few words with the library's. */
+const KNOWN_AS = [[/\bham(?:my|string)?s? curl/i, 'leg curl'], [/^(?:barbell|bb) rows?$|^rows? \(barbell\)$/i, 'bent over row barbell'], [/\bback squat/i, 'squat'], [/\bpush[ -]downs?\b/i, 'pushdown'], [/^(?:machine )?pec deck(?: machine| fly)?$/i, 'chest fly machine'], [/\bparallel bar\b/i, ''], [/^(?:v[ -]bar|straight bar) pushdown$/i, 'triceps pushdown'], [/(pushdown.*) - (?:straight|v|angled) ?bar\b/i, '$1']];
 /** Library exercises that fit what was typed, best first. Empty if nothing does. */
 function matchText(text, list = LIBRARY) {
   const {side, rest} = sideTyped(text), m = machineTyped(rest, list);
@@ -61,7 +63,7 @@ function matchText(text, list = LIBRARY) {
   return matchWords(side ? rest : text, list, side);
 }
 function matchWords(text, list, side) {
-  const q = [...new Set(wordsOf(text.replace(/\bham(?:my|string)?s? curl/i, 'leg curl')))];
+  const q = [...new Set(wordsOf(KNOWN_AS.reduce((t, [from, to]) => t.replace(from, to), text)))];
   if (!q.length) return [];
   const weight = w => (TOOLS.includes(w) ? 0.6 : 1), all = q.reduce((t, w) => t + weight(w), 0);
   return list.filter(e => side !== 'leg' || !/^(Chest|Shoulders|Triceps|Lats|Upper back|Traps|Biceps|Forearms)$/.test(e.muscle)).map((e, i) => {

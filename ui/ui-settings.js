@@ -54,7 +54,7 @@ const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} n
     <h2>Back up or move</h2><div class="card tight"><${Row} name="Back up everything" about="Every entry, photo and saved chat, in one file" go=${() => { noteUse('backup'); exportAll(); }}/><${Row} name="Bring in a backup" about="Adds what's missing and keeps the newest version of the rest" go=${() => Native.restore()}/></div>
     <p class="hint">To move to another copy of Lungebox, back up here, then bring the file in there. AI keys aren't in it, so add yours again.${active ? " The workout you're in isn't in it until you finish." : ''}</p>
     <p class="hint">${WEB ? "Everything lives in this browser only. Clearing this site's data deletes it, so back up now and then." : 'App updates keep everything. Uninstalling deletes it, so back up first.'}</p>
-    <h2>Bring in</h2><div class="card tight"><${Row} name="Import from Hevy or another app" go=${() => openSheet('import')}/></div>
+    <h2>Bring in</h2><div class="card tight"><${Row} name="Import from another app" go=${() => openSheet('import')}/></div>
     <h2>Start again</h2><div class="card tight"><${Row} name="Delete everything" about="Empties this app and goes back to the first screen" go=${() => openSheet('wipe')}/></div>
     <p class="hint">Photos and notes go to the AI service you choose when an entry is read. Reviews and questions also send the numbers they need. Nothing else leaves this device.</p>`;
 /** Dev is there to be emptied, so one tap does it. Beta and the release hold real workouts: a backup is offered, and the button has to be held. */

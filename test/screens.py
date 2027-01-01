@@ -150,8 +150,8 @@ async def main():
     w=(await J(v,'workouts'))['list'][-1]; assert w['sport']=={'kind':'field','effort':'moderate','name':'Netball'} and w['title']=='Netball training',w; assert not (await J(v,'gear'))['pending']
     await v.context.close()
     # importing from another app: the unit is asked for, then you choose
-    i=await page({'settings':F['settings']},'me'); await i.click('.pill3 >> text=Train'); await i.click('text=Import from Hevy or another app'); await i.evaluate("onImport('date;exercise;load;reps\\n01/12/2026;Bench Press;60;8\\n03/12/2026;Lat Pulldown;50;10')"); await i.wait_for_timeout(50); assert await i.is_visible('text=Working out what each column means')
-    await answer(i,dict(has_sets=True,app='GymX',date='date',time=None,end=None,workout=None,exercise='exercise',weight='load',weight_unit_column=None,weight_unit='unknown',reps='reps',sets=None,rpe=None,reps_left=None,seconds=None,distance=None,distance_unit='unknown',set_type=None,day_first=True)); await i.click('text=Kilograms'); await i.wait_for_timeout(50); await shot(i,'g8',1100); await i.click('text=Learn from these'); await i.wait_for_timeout(150); assert len((await J(i,'gear'))['list'])==2; assert (await J(i,'workouts'))['list'][0]['learn']; await shot(i,'g9',1800)
+    i=await page({'settings':F['settings']},'me'); await i.click('.pill3 >> text=Train'); await i.click('text=Import from another app'); await i.click('.sheet button:has-text("StrongLifts")'); assert await i.is_visible('text=/then Export Data/') and not await i.is_visible('text=/tap the gear/'); await i.evaluate("onImport('when;what;load;times\\n01/12/2026;Bench Press;60;8\\n03/12/2026;Lat Pulldown;50;10')"); await i.wait_for_timeout(50); assert await i.is_visible('text=Working out what each column means')
+    await answer(i,dict(has_sets=True,app='GymX',date='when',time=None,end=None,workout=None,exercise='what',weight='load',weight_unit_column=None,weight_unit='unknown',reps='times',sets=None,rpe=None,reps_left=None,seconds=None,distance=None,distance_unit='unknown',set_type=None,day_first=True)); await i.click('text=Kilograms'); await i.wait_for_timeout(50); await shot(i,'g8',1100); await i.click('text=Learn from these'); await i.wait_for_timeout(150); assert len((await J(i,'gear'))['list'])==2; assert (await J(i,'workouts'))['list'][0]['learn']; await shot(i,'g9',1800)
     for z in(x,): await z.set_viewport_size(dict(width=320,height=640))
     async def fit2(x,n):
       r=await x.evaluate("()=>{const s=[...document.querySelectorAll('.sheet')].pop()||document.documentElement;return [s.scrollWidth,s.clientWidth]}"); assert r[0]<=r[1],(n,r)
@@ -519,7 +519,7 @@ async def main():
     # ---- the tick logs what the boxes say, without leaving the box
     B='Overhead Press (Barbell)'; DB='Lateral Raise (Dumbbell)'
     m=await page({'settings':json.dumps(dict(notice=1,rpe=True,autoRest=False)),'profile':F['profile']},'train')
-    assert await m.is_visible('text=Import from Hevy or another app')
+    assert await m.is_visible('text=Import from another app')
     await m.evaluate("([B,D])=>{for(const n of [B,D])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));startWorkout(null);saveActive({...active,blocks:[newBlock(B),newBlock(D)]});openSheet('live')}",[B,DB]); await m.wait_for_timeout(150)
     assert await m.is_visible('text=/Start with 5 minutes easy/')
     tk=m.locator('[data-block="0"] [aria-label="Log set 1"]'); kg=m.locator('[data-block="0"] [aria-label="Weight, set 1"]'); reps=m.locator('[data-block="0"] [aria-label="Reps, set 1"]')
