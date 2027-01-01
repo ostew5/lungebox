@@ -201,6 +201,18 @@ space between them, the spine and the pelvis (3.2 litres on the modelled side), 
 38 to 25 mm. On the processor with the diaphragm, transversus and rectus only, the wall doesn't fold in up to 30 degrees, where the test was read.
 The rectus buckles 3 cm outward there, with no obliques over it to hold it down.
 
+Whole back to 45 degrees with the filling, 18 muscles, on the 4070. How far each layer sits behind a straight line from its top to its bottom, at the
+deepest of nine heights (`dent.py`), in mm:
+
+| | external oblique | rectus | transversus |
+|---|---|---|---|
+| hollow | 56 | 69 | 91 |
+| push on the wall | 39 | 60 | 73 |
+| filled, 1 kPa | 12 | 31 | 53 |
+| filled, 5 kPa | 6 | 23 | 42 |
+
+At 1 kPa it ended well short of settled (leftover force 1.1 in the filling). At 5 kPa it settles (0.06) and takes 1,628 s with the card to itself.
+
 ### The small model: `learn.py`
 
 `python learn.py folder model.npz` reads the runs `farm.py` has finished. Each muscle first follows its bones, then up to 24 learned shapes per muscle
