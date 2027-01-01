@@ -21,7 +21,7 @@ async def main():
       u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f"{R}/test/{u[6:]}.jpg" if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
     await g.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(sample()),'true','train')+PHONE); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(600)
     await g.click('text=Bar speed test'); await g.click('text=Allow camera and microphone'); await g.fill('#bk','60'); await g.wait_for_timeout(300); await g.screenshot(path='test/bar1.png')
-    await g.click('text=Start recording'); await g.wait_for_timeout(3000); await g.screenshot(path='test/bar2.png'); await g.wait_for_function('window.played',timeout=60000); await g.wait_for_timeout(3500)
+    await g.click('text=Start recording'); await g.wait_for_timeout(3000); await g.screenshot(path='test/bar2.png'); [await g.wait_for_timeout(500) for _ in range(80) if not await g.evaluate('!!window.played')]; await g.wait_for_timeout(3500)
     live=await g.inner_text('.barlive'); assert '8 reps seen' in live,live
     await g.click('text="Stop"'); await g.wait_for_selector('.bart',timeout=30000); t=await g.inner_text('.sheet:last-of-type'); assert t.count('8 reps')==2,t
     await g.fill('#br','8'); await g.click('.pill:text-is("1")'); await g.wait_for_timeout(200); await g.screenshot(path='test/bar3.png',full_page=True); l=await g.evaluate('recs[0].label'); assert l['reps']==8 and l['left']=='1' and l['ex']=='Squat (Barbell)' and l['kg']==60 and len(l['read']['seen'])==8 and len(l['read']['heard'])==8,l

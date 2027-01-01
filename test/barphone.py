@@ -8,10 +8,10 @@ adb('logcat', '-c'); sh('media volume --stream 3 --set 11')
 sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(10); shot('b1-train'); alive('opens')
 def record(name, secs=14):
     time.sleep(secs); shot(name); alive('records'); tap('Stop'); time.sleep(6); shot(name + '-after'); alive('stops')
-tap('Bar speed test'); shot('b2-setup'); tap('Start recording'); record('b3-front')
-tap('Done'); tap('Back camera'); tap('Start recording'); record('b4-back')
+tap('Bar speed test'); shot('b2-setup'); tap('Start recording', low=2330); record('b3-front')
+tap('Done'); tap('Back camera'); tap('Start recording', low=2330); record('b4-back')
 tap('Done'); shot('b5-list')
-tap('Start recording'); time.sleep(6); sh('input keyevent 3'); time.sleep(3); alive('left while recording')
+tap('Start recording', low=2330); time.sleep(6); sh('input keyevent 3'); time.sleep(3); alive('left while recording')
 home = f'/data/data/{PKG}/files/bar'; ids = sh(f'ls {home}', True).split(); print(sh(f'ls -l {home}/*')); assert len(ids) == 3, ids
 for k, i in enumerate(ids):
     o = json.loads(sh(f'cat {home}/{i}/info.json', True)); f = o.pop('frames'); print(o, len(f), f[:4], f[-3:])
