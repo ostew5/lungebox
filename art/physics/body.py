@@ -66,6 +66,13 @@ def trim(z,i,end,on,gap=.004,least=8):
             if len(k)>least: d=t.query(X[k])[0];end[k[d>max(gap,np.sort(d)[least-1])]]=0
     return end
 def split(b,back,palm): return 24 if palm and b=='right radius' else (spine if back else group)(b)   # 24: the radius, when the palm turns
+def sheet(m,near,deep=.008,step=.005):
+    """Between the last rib and the hip bone the belly's deepest muscle starts from the strong sheet that comes off the lumbar spine, which isn't modelled. Left loose there, the wall is a flap and not a ring: whatever presses outwards slips round behind it, and the front folds in. So its back edge goes with the nearest vertebra."""
+    X=m.X;back=X[:,2]<.03;y=X[m.fix&back][:,1];y=np.sort(y);g=np.diff(y).argmax();lo,hi=y[g],y[g+1];k=np.zeros(len(X),bool)   # the widest stretch of the back edge that nothing holds
+    for q in np.arange(lo,hi,step):
+        i=np.where(back&(X[:,1]>=q)&(X[:,1]<q+step)&~m.fix)[0]
+        if len(i): k[i[X[i,2]<X[i,2].min()+deep]]=True
+    m.fix[k]=True;m.end[k]=1;m.bone[k]=near(X[k])
 def muscle(z,i,grp,near=None,fine=False):
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
@@ -78,6 +85,7 @@ def muscle(z,i,grp,near=None,fine=False):
     if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=5   # its long sheet lies along the thigh, and the model stops at the hip: riding with the shin threw it forward
     if 'Supinator' in str(z['names'][i]) and 24 in grp:   # held right up to its other end, 8 mm of belly had to take all of the palm's turn. It winds round to the far side of the radius, so hold it there
         from scipy.spatial import cKDTree;k=np.where(m.fix&(m.bone==24))[0];k=k[cKDTree(X[m.fix&(m.bone!=24)]).query(X[k])[0]<.014];m.fix[k]=False;m.end[k]=0
+    if near is not None and 'Transversus abdominis' in str(z['names'][i]): sheet(m,near)
     if near is not None or fine: apart(m)
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
