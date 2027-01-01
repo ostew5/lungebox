@@ -1,6 +1,6 @@
 // History: every workout's records in one pass match the slow way, standing PRs point at the right set, and fixing or deleting a set updates everything.
-const A=require('assert'),fs=require('fs'),vm=require('vm'),D=864e5,now=Date.now();
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),{app}=eval('(()=>{const R=__dirname+"/../core/";'+src.slice(src.indexOf('const key='),src.indexOf('const tick'))+';return{app}})()');
+const A=require('assert'),D=864e5,now=Date.now();
+const {app}=require('./app.js');
 const J=x=>JSON.parse(JSON.stringify(x)),set=(kg,reps,o={})=>({type:'normal',kg,reps,secs:null,km:null,rpe:null,done:1,...o}),wk=(id,ago,lifts,o={})=>({id,start:now-ago*D,end:now-ago*D+36e5,from:'forkcast',title:id,blocks:lifts.map(([ex,...sets],n)=>({id:'b'+n,ex,ss:'',sets})),...o});
 const load=l=>{const a=app();a.g.L=l;a.run('gear.since=0;training={...training,list:L}');return a};
 const B='Bench Press (Barbell)',P='Pull Up',H='Assisted Pull Up (Machine)',K='Plank';

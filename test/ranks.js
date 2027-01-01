@@ -1,7 +1,7 @@
 // Ranks: where a set lands, light weights and bodyweight moves are fair, and the overall rank only ever goes up with training.
-const A=require('assert'),fs=require('fs'),R=require('../core/ranks.js');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick'),W=require('../core/weight.js'),N=require('../core/nutrition.js'),vm=require('vm'),D=864e5,now=Date.now();
-const {app}=eval('(()=>{const R=__dirname+"/../core/";'+src.slice(i,j)+';return{app}})()');
+const A=require('assert'),R=require('../core/ranks.js');
+const D=864e5,now=Date.now();
+const {app}=require('./app.js');
 // a place and the lift it needs undo each other, and more is never worse
 {const l=R.LEVELS.weight?R.levelsFor({kind:'w',main:[],start:{}},'m'):null;const levels=Array.isArray(l)?l:[1,1.4,1.9,2.5,3.1];let last=-1;for(let x=.3;x<6;x+=.1){const p=R.rankAt(x,levels);A(p>=last&&p<6);last=p;}for(let p=1;p<5;p+=.3)A(Math.abs(R.rankAt(R.rankNeeds(p,levels),levels)-p)<1e-6);}
 A.equal(R.rankName(2.4),'Silver 2');A.equal(R.rankName(5.999),'Diamond 3');A.equal(R.rankName(0),'Iron 1');

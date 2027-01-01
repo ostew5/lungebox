@@ -10,13 +10,13 @@ const setSecs = b => ((b && restOf(b)) || settings.rest || 90) + 40;
 function usualMinutes() { const m = tracked().filter(w => w.from === 'forkcast' && !w.sport).slice(-10).map(w => (w.end - w.start) / 60000).filter(x => x >= 15 && x <= 240).sort((a, b) => a - b); return m.length >= 3 ? Math.round(m[Math.floor(m.length / 2)] / 5) * 5 : 60; }
 /** Returns {finish, items: [{name, sets, why, mins}], gaps, focus, minutes, mins}. minutes = time left, or null to work it out. */
 function planNext(minutes = null) {
-  const now = Date.now(), D = 86400000, blocks = active ? active.blocks : [], here = gymNow(), list = tracked();
+  const now = Date.now(), blocks = active ? active.blocks : [], here = gymNow(), list = tracked();
   const finish = blocks.map(b => ({name: b.ex, sets: b.sets.filter(s => !s.done && s.type !== 'warmup').length, b})).filter(x => x.sets), todo = finish.reduce((t, x) => t + x.sets * setSecs(x.b), 0) / 60;
   const time = minutes === null ? Math.max(0, usualMinutes() - (active ? (now - active.start) / 60000 : 0)) : minutes;
-  const count = muscleSets([...list, {start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], now - 7 * D, now + 1, findExercise);
-  const todaySets = muscleSets([{start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], 0, now + 1, findExercise), before = dayKey(new Date(now)), last = {};
+  const count = muscleSets([...list, {start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], now - 7 * DAY, now + 1, findExercise);
+  const todaySets = muscleSets([{start: now, end: now, from: 'forkcast', blocks: blocks.map(b => ({...b, sets: b.sets.map(s => ({...s, reps: s.reps ?? 1}))}))}], 0, now + 1, findExercise), before = dayAt(now), last = {};
   for (const w of list) for (const b of blocksOf(w)) { const m = findExercise(b.ex).muscle; last[m] = Math.max(last[m] || 0, w.start); }
-  const daysOff = m => (last[m] ? Math.round((keyDate(before) - keyDate(dayKey(new Date(last[m])))) / D) : 99), need = m => Math.max(0, WEEK_SETS - (count[m] || 0)) / WEEK_SETS;
+  const daysOff = m => (last[m] ? Math.round((keyDate(before) - keyDate(dayAt(last[m]))) / DAY) : 99), need = m => Math.max(0, WEEK_SETS - (count[m] || 0)) / WEEK_SETS;
   const cand = allExercises().filter(e => FAMILY[e.muscle] && (e.kind === 'w' || e.kind === 'b' || e.kind === 't') && (!e.gear.gym || !here || e.gear.gym === here) && !blocks.some(b => b.ex === e.name || (e.gear.type && gearOf(b.ex) && gearOf(b.ex).type === e.gear.type)));
   const fam = {}; blocks.forEach(b => { const f = FAMILY[findExercise(b.ex).muscle]; if (f && f !== 'core') fam[f] = (fam[f] || 0) + 1; });
   // With nothing logged yet, the session goes to whichever group has waited longest and is furthest behind.
@@ -67,12 +67,12 @@ async function addWithAi(after, said = '', instead = null) {
   const old = instead && active.blocks.find(b => b.id === instead), no = old ? [...((aiPick && aiPick.id === instead && aiPick.no) || []), old.ex] : [];
   const me = aiPick = {w: active.id, after, id: old ? old.id : null, why: '', status: 'working', said, no}; redraw();
   try {
-    const now = Date.now(), D = 86400000, blocks = active.blocks.filter(b => b !== old), here = gymNow(), log = tracked(), used = e => blocks.some(b => b.ex === e.name || (e.gear && e.gear.type && (gearOf(b.ex) || {}).type === e.gear.type));
+    const now = Date.now(), blocks = active.blocks.filter(b => b !== old), here = gymNow(), log = tracked(), used = e => blocks.some(b => b.ex === e.name || (e.gear && e.gear.type && (gearOf(b.ex) || {}).type === e.gear.type));
     const mine = allExercises().filter(e => (!e.gear.gym || !here || e.gear.gym === here) && !used(e) && !no.includes(e.name));
     const others = said || mine.length < 4 ? LIBRARY.filter(e => !used(e) && !no.includes(e.name) && !allExercises().some(x => x.name === e.name || x.gear.type === e.name)).map(e => e.name) : [];
     const line = b => { const e = findExercise(b.ex), n = working(b.sets), d = working(b.sets.filter(s => s.done)); return `${b.ex} (${[e.muscle, ...(e.more || [])].join(', ')}): ${d} of ${n} sets done${b.note || b.pin ? `. Note: ${[b.pin, b.note].filter(Boolean).join('. ')}` : ''}`; };
     const at = blocks.findIndex(b => b.id === after), plan = blocks.map(line); plan.splice(at < 0 ? plan.length : at + 1, 0, 'PUT IT HERE');
-    const sets = muscleSets(log, now - 7 * D, now + 1, findExercise), past = log.filter(w => w.id !== active.id && hasSets(w)).slice(-4).map(w => `${namedDay(new Date(w.start))}: ${blocksOf(w).map(b => b.ex).join(', ')}`);
+    const sets = muscleSets(log, now - 7 * DAY, now + 1, findExercise), past = log.filter(w => w.id !== active.id && hasSets(w)).slice(-4).map(w => `${namedDay(new Date(w.start))}: ${blocksOf(w).map(b => b.ex).join(', ')}`);
     const r = await pickExercise(said, mine.map(e => e.name), others, {workout: active.title, workout_in_order: plan, minutes_so_far: Math.round((now - active.start) / 60000), usual_minutes: usualMinutes(), sets_last_7_days_before_today: Object.fromEntries(Object.entries(sets).map(([m, n]) => [m, Math.round(n * 10) / 10])), last_workouts: past, training_goal: trainGoal().name, morning_check_in: checkInBrief(today()), ...(no.length ? {turned_down: no} : {})}, rapid().model, sendTo(rapid()));
     // The workout may have ended, or been changed, while it was choosing.
     if (aiPick !== me) return;

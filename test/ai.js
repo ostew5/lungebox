@@ -1,7 +1,6 @@
 // Builds every request the app sends to an AI service from sample data, and checks what must and mustn't be in each.
-const A=require('assert'),fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';
-const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=(n=5)=>new Promise(r=>setTimeout(r,n)),J=x=>JSON.parse(JSON.stringify(x));
+const A=require('assert');
+const {app,key}=require('./app.js'),tick=(n=5)=>new Promise(r=>setTimeout(r,n)),J=x=>JSON.parse(JSON.stringify(x));
 const at=(days,h=12,m=0)=>{const d=new Date();d.setDate(d.getDate()+days);d.setHours(h,m,0,0);return d.getTime()};
 const weekday=n=>new Date(at(n)).toLocaleDateString('en-AU',{weekday:'long'}),today=`Today is ${weekday(0)} ${key(0)}`;
 const food=(k,p,o={})=>({name:'Porridge',basis:'1 bowl',quantity:1,how_worked_out:'',source:'estimate',per_basis:{energy_kcal:k,protein_g:p,carbs_g:60,fat_g:10,fibre_g:5,sugar_g:9,saturated_fat_g:3,sodium_mg:200},...o});

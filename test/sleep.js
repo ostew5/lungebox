@@ -1,7 +1,6 @@
 // Sleep: a made-up phone log, nights from a watch, and the old typed hours moving over without a loss.
-const A=require('assert'),fs=require('fs');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/',vm=require('vm');
-const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),J=x=>JSON.parse(JSON.stringify(x));
+const A=require('assert');
+const {app,key}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x));
 const a=app({}),K='2026-12-28',at=(day,h,m=0)=>{const d=new Date(2026,11,day,h,m);return d.getTime()};
 const use=(d,h,m,len,unlocked=true)=>{const t=at(d,h,m);return[[t,'on'],...(unlocked?[[t+2000,'unlock']]:[]),[t+len*6e4,'off'],[t+len*6e4+1000,'lock']]};
 const night=(ev,usual=null)=>{a.g.ev=ev.flat();a.g.us=usual;return J(a.run(`nightFrom('${K}',screenUses(ev,${at(28,12)}),us)`))};

@@ -1,15 +1,9 @@
 // Moving between two copies of the app (beta to release): everything comes across, the newest version of each entry stays, and nothing is lost whichever way it goes.
-const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','place','next','glance','tips','data','backup'];
-const DAY=86400000,T0=new Date(2026,11,20,12).getTime(),key=n=>{const d=new Date(T0+n*DAY);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-const clock={now:T0};class D extends Date{constructor(...a){a.length?super(...a):super(clock.now)}static now(){return clock.now}}
-const later=(ms=60000)=>{clock.now+=ms};
+const A=require('assert'),{app:start,key:keyOn,stopped}=require('./app.js');
+const DAY=86400000,T0=new Date(2026,11,20,12).getTime(),key=n=>keyOn(n,T0),clock=stopped(T0),{later}=clock;
 /** photos: the ids this copy of the app has a picture for. */
 function app(files={},photos=[]){
-  const F={...files},P=new Set(photos),g={console,URL,TextEncoder,TextDecoder,btoa,atob,Intl,Date:D,Math,JSON,setTimeout,Promise};g.window=g;
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>false,setKey:()=>true,api(){},takeQueue:()=>'[]',hasPhoto:p=>P.has(p),deletePhoto:p=>P.delete(p),tab:()=>'train',tabBar(){},lit(){},go(){},ask(){},dictate(){},backup:(n,j,p)=>{g.out={n,j,p:JSON.parse(p)}},exportFile(){},restore(){},locate(){},compose(){},country:()=>'AU',crash:()=>null,wipe(){},workout(){},assist(){},matches(){},used(){}};
-  vm.createContext(g);for(const f of FILES)vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace(/^if \(typeof module !== 'undefined'\) module.exports = [^\n]*(\n(?:else ))?/gm,''),g);
-  const run=c=>vm.runInContext(c,g),J=c=>JSON.parse(run(`JSON.stringify(${c})`));
+  const P=new Set(photos),{F,g,run,J}=start(files,{ai:false,clock,native:{tab:()=>'train',hasPhoto:p=>P.has(p),deletePhoto:p=>P.delete(p),backup:(n,j,p)=>{g.out={n,j,p:JSON.parse(p)}}}});
   const file=()=>{run('exportAll()');return g.out};
   /** What the platform does: photos not here yet are saved first, then the text is handed over. */
   const bring=o=>{const came=o.p.filter(p=>!P.has(p));came.forEach(p=>P.add(p));g.t=o.j;g.came=came;return run('restore(t,came)')};

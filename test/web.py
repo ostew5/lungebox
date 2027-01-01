@@ -1,20 +1,12 @@
-import asyncio,json,http.server,threading,functools,os,re,shutil
-from playwright.async_api import async_playwright
-R=__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__))); W='/tmp/pages'; shutil.rmtree(W,ignore_errors=True); os.makedirs(W); shutil.copytree(R+'/dist/web',W+'/servings')
-class H(http.server.SimpleHTTPRequestHandler):
-  def log_message(s,*a): pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',8765),functools.partial(H,directory=W)); threading.Thread(target=srv.serve_forever,daemon=True).start()
-U='http://127.0.0.1:8765/servings/'
+import shutil
+from helpers import *
+W='/tmp/pages'; shutil.rmtree(W,ignore_errors=True); os.makedirs(W); shutil.copytree(R+'/dist/web',W+'/servings')
+srv=served(W,8765); U=srv.url+'servings/'
 item=dict(name='Weet-Bix',count_seen=4,how_worked_out='4 on the plate',basis='1 biscuit (15 g)',quantity=4,energy=224,energy_unit='kJ',protein_g=1.9,carbs_g=10,fat_g=.2,saturated_fat_g=.1,sugar_g=.4,fibre_g=1.7,sodium_mg=41,source='label',source_detail='Photo 2',confidence='high')
 seen=[]
-async def until(g,js):
-  for _ in range(80):
-    if await g.evaluate(js): return
-    await asyncio.sleep(.1)
-  raise AssertionError('never: '+js)
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
+    b=await browser(p,'--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream')
     c=await b.new_context(viewport=dict(width=384,height=780),device_scale_factor=2,permissions=['camera'],locale='en-AU',timezone_id='Australia/Brisbane',accept_downloads=True)
     async def api(r):
       if r.request.method=='OPTIONS': return await r.fulfill(status=200,headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'})
@@ -26,7 +18,7 @@ async def main():
       await r.fulfill(status=200,headers={'access-control-allow-origin':'*'},json=dict(stop_reason='end_turn',usage={},content=[dict(type='text',text=json.dumps(o))]))
     await c.route('https://api.anthropic.com/**',api)
     g=await c.new_page(); E=[]
-    def hook(g): g.on('pageerror',lambda e:E.append('page '+str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' else None)
+    hook=lambda g:heard(g,E)
     hook(g); await g.goto(U); await g.wait_for_selector('text=Before you start'); assert await g.evaluate("!!mustAccept()"),'nothing else until it is accepted'; await g.click('text=I understand'); await g.wait_for_selector('text=Your aim'); await g.click('text=Skip'); await g.wait_for_selector('.dock'); assert await g.get_attribute('main.home','data-page')=='train' and not await g.is_visible('#nav'); await g.click('[aria-label="You and settings"]'); await g.click('.sheet >> text="Food"'); await g.fill('#protein_g','150'); await g.fill('#energy_kcal','2800'); await g.press('#energy_kcal','Tab'); await g.go_back(); await g.wait_for_timeout(100); await g.click('.sheet >> text="AI"'); await g.click('.choice >> text=Anthropic >> nth=0')
     await g.fill('input[type=password]','sk-ant-secret123'); await g.click('text=Connect'); await g.wait_for_selector('text=Key saved')
     # each sheet is one step back
@@ -65,7 +57,7 @@ async def main():
       o.writestr('photos/../../x.jpg',b'\xff\xd8'); o.writestr('photos/00000000-0000-4000-8000-000000000000.jpg',b'<script>'); o.writestr('photos/00000000-0000-4000-8000-000000000001.jpg',z.read(shots[0]))
     open('/tmp/e3.zip','wb').write(open(f,'rb').read()[:-3000])
     c2=await b.new_context(service_workers='allow',timezone_id='Australia/Brisbane',viewport=dict(width=384,height=780)); 
-    s2=http.server.ThreadingHTTPServer(('127.0.0.1',8766),functools.partial(H,directory=W)); threading.Thread(target=s2.serve_forever,daemon=True).start()
+    served(W,8766)
     q=await c2.new_page(); hook(q); await q.goto('http://127.0.0.1:8766/servings/'); await q.click('text=I understand'); await q.click('text=Skip'); await q.wait_for_selector('.dock'); await q.set_input_files('#fjson','/tmp/e3.zip'); await q.wait_for_selector("text=Couldn't read that file"); assert await q.evaluate('!have.size&&!allDays().length')
     await q.set_input_files('#fjson','/tmp/e2.zip'); await q.wait_for_selector('text=/Restored 2 entries and 1 check-in.*2 photos/'); assert await q.evaluate("tx('photos','readonly',s=>s.getAllKeys())")==sorted(n[7:-4] for n in shots),'only the photos something shows'
     await q.click('.pill3 >> text=Eat'); await q.wait_for_selector('.mrow >> text=Weet-Bix Stack'); await q.wait_for_timeout(600); a=await q.eval_on_selector_all('#app img','x=>x.map(i=>i.complete&&i.naturalWidth>0)'); assert a and all(a),a

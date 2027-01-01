@@ -1,7 +1,6 @@
 // The workout tracker, body log, AI services, Excel file and data tables, with no screen.
 const A=require('assert'),fs=require('fs'),P=require('../core/providers.js'),W=require('../core/workout.js');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/',vm=require('vm');
-const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=()=>new Promise(r=>setTimeout(r,5)),J=x=>JSON.parse(JSON.stringify(x));
+const {app,key}=require('./app.js'),tick=()=>new Promise(r=>setTimeout(r,5)),J=x=>JSON.parse(JSON.stringify(x));
 (async()=>{
  // ---- upgrade from 1.4: weigh-ins, body fat, tape and flat workouts all carry over, and the old files are left alone
  const D=864e5,old={weight:JSON.stringify({entries:{[key(-2)]:81.2,[key(-9)]:80.6},skip:{[key(-3)]:1}}),profile:JSON.stringify({sex:'m',age:24,height:178,weight:81,tape:{neck:38,waist:86},fatLog:{[key(-9)]:{pct:17,method:'tape'}}}),settings:JSON.stringify({goals:{energy_kcal:2800,protein_g:150}}),

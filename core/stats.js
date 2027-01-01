@@ -1,6 +1,6 @@
 'use strict';
 /* Pure analytics over diary days. No UI in here. */
-if (typeof require !== 'undefined') Object.assign(globalThis, require('./nutrition.js'));
+if (typeof require !== 'undefined') Object.assign(globalThis, require('./common.js'), require('./nutrition.js'));
 
 const creatineOf = day => (day.creatine || 0) + day.meals.reduce((s, m) => s + (m.creatine_g || 0), 0);
 const isLogged = day => day.meals.some(m => m.items && m.items.length);
@@ -77,14 +77,13 @@ function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal), six = '
 }
 
 /* ---------- how you're going: 2 to 4 plain sentences made by rules ---------- */
-const tallyOf = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** f covers the last 7 finished days: {gym, sport (session counts), logged (days with food), records, proteinDays, fullDays, first (nothing older than these
  *  days), aim, trend (from weightTrend, or null when weight isn't tracked), low (eating far under), underFloor (the calorie goal is under what the body uses at rest), lowOk (a doctor set it), planned (a session is coming up)}.
  *  What you did, what changed, what went well, one thing for next week. Never scolding, and nothing that praises eating less. */
 function goingWords(f) {
-  const done = [f.gym && tallyOf(f.gym, 'gym session'), f.sport && tallyOf(f.sport, 'sport session')].filter(Boolean).join(' and '), some = done || f.logged;
+  const done = [f.gym && countOf(f.gym, 'gym session'), f.sport && countOf(f.sport, 'sport session')].filter(Boolean).join(' and '), some = done || f.logged;
   const out = [!some ? `${f.first ? "You're just getting started" : 'Nothing was logged in the last 7 days'}. That's fine, today is a good place to ${f.first ? 'begin' : 'pick it up'}.`
-    : `In the last 7 days you ${[done && `did ${done}`, f.logged && `logged food on ${tallyOf(f.logged, 'day')}`].filter(Boolean).join(' and ')}.`];
+    : `In the last 7 days you ${[done && `did ${done}`, f.logged && `logged food on ${countOf(f.logged, 'day')}`].filter(Boolean).join(' and ')}.`];
   const t = f.trend, losing = f.aim === 'lose';
   let pace = '';
   if (t && t.ready) {
@@ -93,7 +92,7 @@ function goingWords(f) {
     // "fast" means falling faster than the aim, "slow" rising more, or falling less, than it.
     out.push(`Your weight is ${way}${pace === 'good' ? ', which is in the range you\'re after' : losing && t.perWeek > 0 && +by ? ', and your aim is to lose' : pace === 'fast' ? (losing ? ', faster than is wise for keeping muscle' : ', which is below your aim') : losing ? ', a bit slower than your aim' : ', which is above your aim'}.`);
   } else if (t && !f.first && some) out.push("It's too early to tell which way your weight is going.");
-  const good = f.records ? `You set ${tallyOf(f.records, 'record')} in the gym` : f.sport && f.gym ? 'You fitted in both gym and sport' : f.fullDays >= 3 && f.proteinDays >= f.fullDays * 0.7 ? `You got your protein on ${f.proteinDays} of ${f.fullDays} full days`
+  const good = f.records ? `You set ${countOf(f.records, 'record')} in the gym` : f.sport && f.gym ? 'You fitted in both gym and sport' : f.fullDays >= 3 && f.proteinDays >= f.fullDays * 0.7 ? `You got your protein on ${f.proteinDays} of ${f.fullDays} full days`
     : f.gym >= 2 ? 'You kept up your gym sessions' : f.sport ? 'You got out and played' : f.gym ? 'You got to the gym' : f.logged >= 5 ? 'You logged most days, which makes all of this more useful' : '';
   if (good && !f.low) out.push(`${good}.`);
   out.push(`Next week: ${f.low ? 'eat regular meals, with a snack around any training. A doctor or dietitian can help if that is hard'

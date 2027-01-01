@@ -5,8 +5,7 @@
 if (typeof solvePose === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, require('./moves.js'));
 const MoveChecks = (() => {
   const rad = Math.PI / 180, deg = 180 / Math.PI, clamp = x => Math.max(-1, Math.min(1, x));
-  const ang = (a, b) => Math.acos(clamp(VEC.dot(VEC.norm(a), VEC.norm(b)))) * deg, dist = (a, b) => VEC.len(VEC.sub(a, b)), range = a => Math.max(...a) - Math.min(...a);
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const {cross, angle: ang} = VEC, dist = (a, b) => VEC.len(VEC.sub(a, b)), range = a => Math.max(...a) - Math.min(...a);
   const qrot = (q, v) => { const t = VEC.mul(cross(q, v), 2); return VEC.add(VEC.add(v, t, q[3]), cross(q, t)); }, inv = q => [-q[0], -q[1], -q[2], q[3]];
   const GRIP = 0.082, DEEP = 0.03;
   const soft = x => x * x * (3 - 2 * x), ease = (a, b, x) => soft(Math.max(0, Math.min(1, (x - a) / (b - a))));

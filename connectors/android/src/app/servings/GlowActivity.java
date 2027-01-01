@@ -1,7 +1,6 @@
 package app.servings;
 
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -12,7 +11,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -34,7 +32,7 @@ import android.widget.TextView;
 
 /** Time for the next set: a blue hum round the edge of the screen. Android only opens this when the phone is locked or its screen is off.
  *  While someone is using the phone it shows a small banner instead. Goes away when the phone is touched, picked up or unlocked. */
-public class GlowActivity extends Activity implements SensorEventListener {
+public class GlowActivity extends LockScreen implements SensorEventListener {
     static final long LASTS = 25000;
     private static final int BLUE = 0xFF0A8CFF;
     /** On screen now, so it can be closed when the set is logged. */
@@ -53,10 +51,8 @@ public class GlowActivity extends Activity implements SensorEventListener {
         super.onCreate(b);
         showing = this;
         demo = getIntent().getBooleanExtra("demo", false);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        // The newer way of asking for the same thing.
-        for (String m : new String[] {"setShowWhenLocked", "setTurnScreenOn"}) try { Activity.class.getMethod(m, boolean.class).invoke(this, true); } catch (Exception e) { /* older than Android 8.1 */ }
+        overLock();
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
         WindowManager.LayoutParams p = getWindow().getAttributes();
         p.screenBrightness = 0.9f;
         try { WindowManager.LayoutParams.class.getField("layoutInDisplayCutoutMode").setInt(p, 1); } catch (Exception e) { /* no cutouts before Android 9 */ }
@@ -158,16 +154,6 @@ public class GlowActivity extends Activity implements SensorEventListener {
         return l;
     }
     private String extra(String k, String or) { String s = getIntent().getStringExtra(k); return s == null ? or : s; }
-    private LinearLayout.LayoutParams gap(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(top); return p; }
-    private TextView text(String s, int sp, int color, String font) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.createFromAsset(getAssets(), font));
-        return t;
-    }
 
     /** The glow, drawn once at a third of the size. Only its strength is animated, which costs almost nothing. */
     private Bitmap edge(int w, int h) {
@@ -198,5 +184,4 @@ public class GlowActivity extends Activity implements SensorEventListener {
         } catch (Exception e) { /* older, so a typical one */ }
         return dp(36);
     }
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

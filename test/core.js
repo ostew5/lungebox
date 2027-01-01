@@ -1,13 +1,6 @@
 // Runs the whole shared core with no screen, on a pretend platform.
-const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/',W=require('../core/weight.js'),N=require('../core/nutrition.js');
-const key=n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-function app(files={}){
-  const F={...files},calls=[],g={console,URL,TextEncoder,TextDecoder,btoa,atob,Intl,Date,Math,JSON,setTimeout,Promise};g.window=g;
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>true,setKey:()=>true,api:(i,j)=>calls.push([i,JSON.parse(j)]),takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto(){},tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},dictate(){},backup:(n,j)=>{g.out=j},restore(){},locate:()=>{g.located=(g.located||0)+1},country:()=>'AU',assist(){},matches:j=>{g.matched=j},used:()=>{g.used=(g.used||0)+1},crash:()=>null,wipe(){},compose:(...a)=>{g.composed=a},exportFile:(n,t,b)=>{g.file=b},workout:j=>{g.wo=j},};
-  g.NativeReminders={takeLogged:()=>{const q=JSON.stringify(g.logs||[]);g.logs=[];return q}};g.NativeHealth={name:()=>'Health Connect',status:()=>'none',ask(){},read(){}};
-  vm.createContext(g);for(const f of['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','readout','report','ranks','history','place','next','glance','data', 'backup'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
-  return {F,calls,g,run:c=>vm.runInContext(c,g)};
-}
+const A=require('assert'),W=require('../core/weight.js'),N=require('../core/nutrition.js');
+const {app,key}=require('./app.js');
 const tick=()=>new Promise(r=>setTimeout(r,5));
 const raw=(o={})=>({name:'Stir fry',count_seen:null,how_worked_out:'',basis:'1 plate',quantity:1,energy:500,energy_unit:'kcal',protein_g:40,carbs_g:50,fat_g:15,saturated_fat_g:3,sugar_g:5,fibre_g:5,sodium_mg:600,source:'estimate',source_detail:'',confidence:'medium',...o});
 const ans=(fat,it=raw())=>JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify({meal_name:'Stir Fry',description:'',items:[it],meal_photo:null,creatine_g:null,could_hide_fat:fat,problem:''})}]});
