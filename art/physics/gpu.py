@@ -43,7 +43,7 @@ class Batch:
         h=torch.as_tensor(s.m.HAX,dtype=D,device=s.dev);s.kh=(k*s.Vn/s.Vn.sum()*s.free[0,:,0])[None,:,None];s.at=where;s.Ph=s.I-h[:,None]*h
     def obs(s,grid,lo): s.grid,s.lo=grid,lo[:,None]   # grid: position,x,y,z distances to whatever the muscle must not enter
     def lin(s,x):
-        q=s.grid.shape;n=torch.tensor(q[1:],device=s.dev);p=torch.minimum(((x-s.lo)/s.m.R).clamp(min=0),(n-1).to(D)-1e-6);i=p.long();f=p-i;o=0;g=s.grid.view(q[0],-1)
+        q=s.grid.shape;n=torch.tensor(q[1:],device=s.dev);p=torch.minimum(((x-s.lo)/s.m.R).nan_to_num().clamp(min=0),(n-1).to(D)-1e-6);i=p.long();f=p-i;o=0;g=s.grid.view(q[0],-1)
         for c in range(8):
             b=[(c>>k)&1 for k in range(3)];w=1
             for k in range(3): w=w*(f[...,k] if b[k] else 1-f[...,k])
@@ -111,11 +111,12 @@ class Batch:
             rs.append(r);done=done|s.stuck(hist,rs)
             if verb: print(it,[round(float(q),5) for q in r],'inner',getattr(s,'its',0),flush=True)
             if bool(done.all()): break
-            b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);t=(s.leap/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
+            b=-G*s.free*(~done).view(-1,1,1);dx=s.cg(b,cgtol,cgmax);lost=~torch.isfinite(dx).all(2).all(1);dx=torch.where(lost[:,None,None],torch.einsum('Znij,Znj->Zni',s.Mi,b.to(S)).double().nan_to_num(),dx) if bool(lost.any()) else dx;t=(s.leap/dx.abs().amax((1,2)).clamp(min=1e-12)).clamp(max=1);sl=(G*dx).sum((1,2));t=torch.where(done,0.,t)
             for _ in range(20):
-                E=s.pieces(x+t.view(-1,1,1)*dx,act,False);bad=(E>E0+1e-4*t*sl+1e-12*E0.abs())&(t>0)
+                E=s.pieces(x+t.view(-1,1,1)*dx,act,False);bad=~(E<=E0+1e-4*t*sl+1e-12*E0.abs())&(t>0)   # written so that a number that isn't one counts as bad
                 if not bool(bad.any()): break
                 t=torch.where(bad,t/2,t)
+            else: t=torch.where(torch.isfinite(E),t,0.)   # never step into a broken shape
             x=x+t.view(-1,1,1)*dx
             if s.still: m=dx.norm(dim=2);q=(t==1)&(m.kthvalue(max(1,int(.999*m.shape[1])),dim=1)[0]<s.still[0])&(m.amax(1)<s.still[1]);calm=torch.where(q,calm+1,0)
         return x,G,r,it

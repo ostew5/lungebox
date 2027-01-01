@@ -263,3 +263,7 @@ times that length (`SHORT`), as `muscle.py` already had it; at 120 degrees its l
 triceps' worst piece is still crushed to 3% there. The
 outer and middle vasti don't need it: with the knee at 90 degrees, going taut at 1.3 times the drawn length instead of 1 moved their surface by under 0.6 mm
 typically (4 mm at 95%), and real ones go taut by about 23 degrees of knee bend (PMC5983182). The big glute hasn't been checked.
+
+With slack muscle this soft, many arm runs end with a large leftover force in one muscle, mostly the rhomboid minor (up to 28 times what its ends carry). Rebuilt with that muscle
+and the transverse trapezius alone it comes from three or four points within 3 mm of the spine, where the two press together as both pull. Elsewhere they settle. A step that isn't a number
+no longer breaks a run: it falls back to a plain downhill step (`newton()`).
