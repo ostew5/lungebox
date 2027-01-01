@@ -27,11 +27,11 @@ hand, down = lambda: sensor('0:5:8', '0.3:0.2:0.1'), lambda: sensor('0:9.3:3', '
 blank = dict(type='normal', kg=40, reps=None, rpe=None, secs=None, km=None, done=None); ms = int(time.time() * 1000)
 sh(f'am force-stop {PKG}'); put('active', dict(id='w', start=ms - 60000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=0, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[blank, blank])]))
 # The workout's clock never rests, so Android can't list what's on screen. The button is tapped by its place, and the recordings and the camera say what happened.
-kept = lambda: set(sh(f'ls {home}', True).split()); filming = lambda: PKG in '\n'.join(sh('dumpsys media.camera').split('Active Camera Clients')[1].split('\n')[:6])
+kept = lambda: set(sh(f'ls {home}', True).split()); filming = lambda: PKG in re.split(r'\]|Allowed', sh('dumpsys media.camera').split('Active Camera Clients')[1])[0]
 hand(); sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(10); shot('c0-open'); before = kept()
 sh('input tap 210 1280'); until(filming, 'the camera screen', 20); time.sleep(3); shot('c1-place'); first = kept() - before; assert len(first) == 1, first
 down(); time.sleep(14); shot('c2-down'); assert filming(); assert not re.search(PKG + r'(?!\w)', sh('dumpsys media.audio_flinger; dumpsys audio | grep -iE "focus|record"')), 'it touched the sound'
-hand(); until(lambda: not filming(), 'the camera let go once picked up', 30); time.sleep(12); shot('c3-up'); alive('picked up'); print('kept', kept() & first)
+hand(); print(sh('dumpsys media.camera').split('Active Camera Clients')[1][:500]); until(lambda: not filming(), 'the camera let go once picked up', 30); time.sleep(12); shot('c3-up'); alive('picked up'); print('kept', kept() & first)
 for i in kept() & first: l = json.loads(sh(f'cat {home}/{i}/label.json', True)); print(l); assert l['read']['worker'], 'counting held up the screen'
 mark = kept(); down(); until(filming, 'the camera again by itself', 40); time.sleep(4); shot('c4-again'); assert len(kept() - mark) == 1
 sh('input keyevent 3'); until(lambda: not filming(), 'the camera let go when the app was left', 15); alive('left while counting')

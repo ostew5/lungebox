@@ -115,7 +115,7 @@ function CountWatch() {
 /** Under a set that was counted and isn't ticked yet. */
 function CountRow({b, bi, s, si}) {
   const c = s.seen; if (!c || s.done) return null;
-  if (!c.n) return html`<div class="countrow" role="status"><p>I couldn’t make out that set. Type your reps.</p></div>`;
+  if (!c.n) return html`<div class="countrow" role="status"><p>No set seen. If you just did one, type your reps.</p></div>`;
   if (c.ask && c.ask.length > 1) { const reps = (c.at ? sideOf(s, c.at) : s).reps; return html`<div class="countrow" role="status"><p><b>${c.ask.length === 2 ? c.ask.join(' or ') : `${c.ask[0]}, ${c.ask[1]} or ${c.ask[2]}`} reps?</b> It was hard to see.</p><div class="countask">${c.ask.map(n => html`<button aria-pressed=${reps === n} onClick=${() => fillCount(b.id, si, c.at, n, {...c, ask: undefined, n, secs: n === c.n ? c.secs : []})}>${n}</button>`)}</div></div>`; }
   const max = Math.max(...c.secs), quick = Math.min(...c.secs), last = c.secs[c.secs.length - 1], x = last / quick;
   return html`<div class="countrow" role="status"><p><b>${plural(c.n, 'rep')}.</b> ${c.ask ? 'It was hard to see, so check it.' : c.part ? 'The last went only part of the way.' : c.secs.length && x >= 1.5 ? `The last took ${plain(x >= 3 ? Math.round(x) : Math.round(x * 2) / 2)} times as long as your quickest.` : ''}</p>
