@@ -55,10 +55,11 @@ final class Extras {
         @JavascriptInterface public void ask() {
             app.runOnUiThread(new Runnable() { @Override public void run() { app.barAsked = System.currentTimeMillis(); app.requestPermissions(new String[] {"android.permission.CAMERA"}, MainActivity.BAR); } });
         }
-        @JavascriptInterface public String start(boolean front) { String id = BarTest.start(app, front); if (!id.isEmpty()) app.stayOn(true); return id; }
+        @JavascriptInterface public String start(boolean front, boolean keep) { String id = BarTest.start(app, front, keep); if (!id.isEmpty()) app.stayOn(true); return id; }
         @JavascriptInterface public void stop() { BarTest.halt(); app.stayOn(false); }
         @JavascriptInterface public String state() { return BarTest.state(app); }
         @JavascriptInterface public String take() { return BarTest.take(); }
+        @JavascriptInterface public String hold() { return app.resumed ? Hold.read(app) : ""; }
         @JavascriptInterface public String info(String id) { return BarTest.info(app, id); }
         @JavascriptInterface public boolean label(String id, String json) { return BarTest.label(app, id, json); }
         @JavascriptInterface public String list() { return BarTest.list(app); }

@@ -9,7 +9,7 @@ def commit():
     try: return git('rev-parse', '--short=7', 'HEAD') + ('+' if git('status', '--porcelain') else '')
     except OSError: return ''
 SCRIPTS = ['preact.js', 'connector.js', 'foods.js', 'nutrition.js', 'providers.js', 'stats.js', 'weight.js', 'carry.js', 'body.js', 'exercises.js', 'strength.js', 'reps.js', 'gear.js', 'clips.js', 'clip-match.js', 'moves.js', 'checks.js', 'newmove.js', 'workout.js', 'training.js', 'import.js', 'coach.js', 'xlsx.js', 'diary.js', 'stages.js', 'stages-net.js', 'record.js', 'bar.js', 'sleep.js', 'sport.js', 'gym.js', 'logged.js', 'readout.js', 'report.js', 'ranks.js', 'history.js', 'place.js', 'next.js', 'glance.js', 'tips.js', 'data.js', 'backup.js', 'pick.js',
-           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'looks.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-report.js', 'ui-goals.js', 'ui-body.js', 'ui-sleep.js', 'ui-record.js', 'ui-bar.js', 'ui-progress.js', 'ui-me.js', 'ui-history.js', 'ui-cheat.js', 'ui-home.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
+           'ui-base.js', 'ui-food.js', 'ui-pick.js', 'ui-sport.js', 'routine.js', 'looks.js', 'figure.js', 'ui-train.js', 'ui-gear.js', 'ui-move.js', 'body-art.js', 'ui-muscles.js', 'ui-report.js', 'ui-goals.js', 'ui-body.js', 'ui-sleep.js', 'ui-record.js', 'ui-bar.js', 'ui-count.js', 'ui-progress.js', 'ui-me.js', 'ui-history.js', 'ui-cheat.js', 'ui-home.js', 'ui-wide.js', 'ui-settings.js', 'app.js']  # load order
 SHARED = SCRIPTS + ['person.js', 'app.css', 'figtree.woff2', 'figtree-LICENSE.txt']
 
 def shared(out):

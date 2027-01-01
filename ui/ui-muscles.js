@@ -162,7 +162,7 @@ function Burst({show, close}) {
   return html`<div class=${'burst' + (whole ? ' whole' : '') + (land ? ' land' : '')} role="dialog" aria-label=${said} onClick=${close}>
     ${broken ? html`<div class="flat"><${BodyMap} level=${g => workLevel(after[g] || 0)} label=${said}/></div>` : html`<canvas ref=${cv} role="img" aria-label=${said}/>`}
     ${words.length > 0 && html`<div class="words">${words.map((g, i) => { const n = plan[g] || after[g], part = v => `${Math.round(100 * Math.min(1, (v || 0) / n))}%`; return html`<p key=${g}><b style=${`--k:${part(land ? after[g] : before[g])};--a:${c1};--b:${c2};transition-delay:${i * 0.14}s`}>${g}</b><small>${plain(+(after[g]).toFixed(1))}/${plural(+n.toFixed(1), 'set')}</small></p>`; })}</div>`}
-    ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}><${SetRow} b=${b} bi=${bi} s=${s} si=${si} kind=${kind}/>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
+    ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}><${SetRow} b=${b} bi=${bi} s=${s} si=${si} kind=${kind}/>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} s=${s} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
     <button class="hide" onClick=${close}>Tap anywhere to hide</button></div>`;
 }
 

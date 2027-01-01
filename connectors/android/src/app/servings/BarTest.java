@@ -40,12 +40,12 @@ import org.json.JSONObject;
  *  Each recording is a folder: video.mp4 (no sound), motion.bin and info.json. All times are milliseconds since the recording began. */
 final class BarTest {
     static final int W = 96, H = 128;
-    private static final int LONGEST = 5 * 60;
+    private static final int LONGEST = 10 * 60;
     private static BarTest now;
 
     private final Activity act;
     private final File dir;
-    private final boolean front;
+    private final boolean front, keep;
     private final long t0 = System.nanoTime();
     private final ArrayDeque<byte[]> waiting = new ArrayDeque<byte[]>();
     private final JSONArray frames = new JSONArray();
@@ -61,7 +61,7 @@ final class BarTest {
     private int turn;
     private long firstStamp = -1, firstSeen;
 
-    private BarTest(Activity a, File d, boolean f) { act = a; dir = d; front = f; }
+    private BarTest(Activity a, File d, boolean f, boolean k) { act = a; dir = d; front = f; keep = k; }
 
     private static File home(Context c) { return new File(c.getFilesDir(), "bar"); }
     private static File one(Context c, String id) { if (!id.matches("\\d{1,16}")) throw new IllegalArgumentException(id); return new File(home(c), id); }
@@ -69,19 +69,19 @@ final class BarTest {
         return c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Starts, and answers with its id, or '' if it can't. */
-    static synchronized String start(Activity a, boolean front) {
+    /** Starts, and answers with its id, or '' if it can't. keep: save the video and the movement, or only look. */
+    static synchronized String start(Activity a, boolean front, final boolean keep) {
         if (now != null) halt();
         if (!allowed(a)) return "";
         String id = String.valueOf(System.currentTimeMillis());
         File d = one(a, id);
-        if (!d.mkdirs()) return "";
-        final BarTest b = new BarTest(a, d, front);
+        if (keep && !d.mkdirs()) return "";
+        final BarTest b = new BarTest(a, d, front, keep);
         now = b;
         b.thread.start();
         b.h = new Handler(b.thread.getLooper());
         b.h.post(new Runnable() { @Override public void run() { b.openCamera(); } });
-        b.h.post(new Runnable() { @Override public void run() { b.feel(); } });
+        b.h.post(new Runnable() { @Override public void run() { if (keep) b.feel(); } });
         b.h.postDelayed(new Runnable() { @Override public void run() { end(b); } }, LONGEST * 1000L);
         return id;
     }
@@ -100,7 +100,7 @@ final class BarTest {
         b.h.post(new Runnable() { @Override public void run() { b.stopFeeling(); b.closeCamera(); synchronized (done) { closed[0] = true; done.notifyAll(); } } });
         synchronized (done) { if (Looper() != b.thread.getLooper()) try { if (!closed[0]) done.wait(4000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
         b.thread.quitSafely();
-        try {
+        if (b.keep) try {
             JSONObject o = new JSONObject();
             o.put("made", Long.parseLong(b.dir.getName())).put("secs", secs).put("front", b.front).put("turn", b.turn).put("phone", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.SDK_INT)
                 .put("videoAt", b.videoAt).put("frames", b.frames)
@@ -151,7 +151,7 @@ final class BarTest {
             final Range<Integer> pace = pace(info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES));
             reader = ImageReader.newInstance(640, 480, ImageFormat.YUV_420_888, 3);
             reader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() { @Override public void onImageAvailable(ImageReader r) { look(r); } }, h);
-            try { video = recorder(); } catch (Exception e) { video = null; cameraWrong = "Video isn't being saved: " + e.getMessage(); }
+            if (keep) try { video = recorder(); } catch (Exception e) { video = null; cameraWrong = "Video isn't being saved: " + e.getMessage(); }
             m.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice d) { device = d; if (!running) { closeCamera(); return; } film(pace); }
                 @Override public void onDisconnected(CameraDevice d) { cameraWrong = "Another app took the camera"; closeCamera(); }
@@ -194,7 +194,7 @@ final class BarTest {
                     } catch (Exception e) { cameraWrong = "The camera stopped: " + e.getMessage(); }
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession s) {
-                    if (video == null) { cameraWrong = "The camera wouldn't start"; return; }
+                    if (video == null) { cameraWrong = "The camera wouldn't start"; return; } // it was only the small pictures
                     dropVideo(); cameraWrong = "Video isn't being saved on this phone"; film(pace); // the small pictures alone still work
                 }
             }, h);
@@ -224,11 +224,11 @@ final class BarTest {
                 }
                 out[4 + v * W + u] = (byte) (sum / 9);
             }
-            frames.put(at);
+            if (keep) frames.put(at);
             synchronized (waiting) { waiting.add(out); while (waiting.size() > 300) waiting.poll(); }
         } catch (RuntimeException e) { cameraWrong = "Couldn't read a picture: " + e; } finally { i.close(); }
     }
-    private void dropVideo() { if (video != null) { video.release(); video = null; } new File(dir, "video.mp4").delete(); }
+    private void dropVideo() { if (video != null) { video.release(); video = null; } if (keep) new File(dir, "video.mp4").delete(); }
     private void closeCamera() {
         if (filming) { filming = false; try { video.stop(); } catch (RuntimeException e) { dropVideo(); cameraWrong = "The video was too short to keep"; } }
         if (video != null) { video.release(); video = null; }

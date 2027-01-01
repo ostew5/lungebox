@@ -3,7 +3,6 @@
    The maths is in core/bar.js, the recorder in BarTest.java. Recordings stay on the phone until they're saved or deleted. */
 const BAR_LEFT = [['0', '0'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5+'], ['', 'Not sure']];
 let barUsed = {ex: 'Squat (Barbell)', kg: '', front: true}; // what was typed last, for the next set
-window.onBar = () => redraw();
 const barList = () => JSON.parse(EXTRA.bar.list()).reverse();
 const barSetup = l => `${l && l.ex ? l.ex : 'No exercise'}${l && l.kg ? `, ${lift(l.kg)} ${liftUnit()}` : ''}`;
 
@@ -28,10 +27,10 @@ function BarLive() {
   const since = useRef(0), down = e => { since.current = e.timeStamp; setHold(true); held.current = setTimeout(end, 1000); }, up = e => { clearTimeout(held.current); setHold(false); if (e.type === 'pointerup' && since.current && e.timeStamp - since.current >= 1000) end(); since.current = 0; };
   const end = () => { const r = run.current; if (!r || r.over) return; r.over = true; clearInterval(r.timer); EXTRA.bar.take(); EXTRA.bar.stop(); if (!r.id) return closeSheet(); EXTRA.bar.label(r.id, JSON.stringify({ex: barUsed.ex, kg: unlift(barUsed.kg)})); barEyes = {id: r.id, w: r.w}; swapSheet('barset', {id: r.id, fresh: true}); };
   useEffect(() => {
-    const r = run.current = {id: EXTRA.bar.start(barUsed.front), w: barWatcher()};
+    const r = run.current = {id: EXTRA.bar.start(barUsed.front, true), w: barWatcher()};
     if (!r.id) { notice("Couldn't start recording"); closeSheet(); return; }
     r.timer = setInterval(() => {
-      const s = JSON.parse(EXTRA.bar.state()); if (!s.on) return end(); // five minutes are up, or the app was left
+      const s = JSON.parse(EXTRA.bar.state()); if (!s.on) return end(); // ten minutes are up, or the app was left
       const got = bytesOf(EXTRA.bar.take()), one = 4 + BAR.W * BAR.H, n = Math.floor(got.length / one);
       for (let i = 0; i < n; i++) { const o = i * one, t = (got[o] * 16777216 + got[o + 1] * 65536 + got[o + 2] * 256 + got[o + 3]) / 1000; r.w.add(t, got.subarray(o + 4, o + one)); }
       if (n && view.current) { const c = view.current.getContext('2d'), im = c.createImageData(BAR.W, BAR.H), o = (n - 1) * one + 4; for (let k = 0; k < BAR.W * BAR.H; k++) { im.data[4 * k] = im.data[4 * k + 1] = im.data[4 * k + 2] = got[o + k]; im.data[4 * k + 3] = 255; } c.putImageData(im, 0, 0); }

@@ -60,4 +60,16 @@ A.equal(wave(0.7), 0, 'a shake is not a set'); A(wave(2) >= 9);
 A.deepEqual(B.barSet(B.barWatcher()).reps, []);
 A.equal(B.slowedBy([{secs: 1}, {secs: 2}]), null); A.equal(B.slowedBy([{secs: 1}, {secs: 1}, {secs: 2}, {secs: 9, part: true}]), 0.5);
 A.deepEqual(['Squat (Barbell)', 'Leg Press', 'Lat Pulldown (Cable)', 'Forearm curl', 'Pullover (Dumbbell)'].map(B.barDown), [true, true, false, false, null]);
+// Put down, ridden, knocked, and picked up.
+{
+  const go = (h, t, secs, g, spin) => { for (let i = 0; i < secs * 4; i++) { t += 0.25; h.add(t, g(i / 4), spin); } return t; }, h = B.barHand();
+  let t = go(h, 0, 3, i => [0, 7 + Math.sin(i), 7], 0.5); A(!h.down && h.held, 'in a hand');
+  t = go(h, t, 3, () => [0, 9, 3], 0.01); A(h.down, 'put down');
+  t = go(h, t, 40, i => [0.4 * Math.sin(3 * i), 9 + 2 * Math.sin(3 * i), 3], 0.3); A(h.down, 'riding on a seat');
+  t = go(h, t, 0.5, () => [0, 5, 8], 3); t = go(h, t, 6, () => [0, 6, 7.5], 0.01); A(h.down, 'knocked, and settled');
+  t = go(h, t, 2, () => [0, 9, 3], 0.3); A(!h.down, 'picked up');
+  t = go(h, t, 1, () => [0, 9, 3], 0.01); t = go(h, t + 60, 1, () => [0, 9, 3], 0.01); A(!h.down, 'time away is not stillness');
+  A.deepEqual([B.barDoubt(9, [9, 8, 9, 9]), B.barDoubt(9, [8, 8, 9, 9]), B.barDoubt(9, [0, 0, 9, 9])], [null, [8, 9], [9]]);
+  const reps = l => l.map(secs => ({secs})); A.equal(B.barEffort(reps([0.8, 0.8, 0.9, 1.1])), null); A.deepEqual(B.barEffort(reps([0.8, 0.8, 1.4, 5.9])), [9, 9.5, 10]);
+}
 console.log('bar ok');

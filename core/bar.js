@@ -1,5 +1,5 @@
 'use strict';
-/* Rep speed from the camera. An experiment, in dev builds only (ui/ui-bar.js). Pure maths, no AI.
+/* Rep speed from the camera. In dev builds only so far (ui/ui-count.js in a workout, ui/ui-bar.js to test it). Pure maths, no AI.
 
    Nothing here looks for a person or a weight, and nothing follows a moving thing from picture to picture. A set takes the picture through the same states over and
    over, so each picture is compared with all the others, and the question is only how far along the repeated movement it is. That works for a weight stack in a
@@ -163,4 +163,41 @@ function barSet(w, {turned = false, down = null} = {}) {
 const slowedBy = reps => { const r = reps.filter(x => !x.part); return r.length < BAR.least ? null : 1 - Math.min(...r.map(x => x.secs)) / r[r.length - 1].secs; };
 /** Whether an exercise starts at the top, by its name: true, false, or null where it can go either way. */
 const barDown = name => (/squat|bench|chest press|push.?up|\bdips?\b|leg press|hack|lunge|romanian|good morning|stiff/i.test(name) ? true : /curl|row|pull.?(down|up)|chin.?up|raise|deadlift|extension|pushdown|shrug|crunch|thrust/i.test(name) ? false : null);
-if (typeof module !== 'undefined') module.exports = {BAR, barWatcher, barSet, barRun, barDown, slowedBy};
+/** The same set seen through four smaller windows. A count that depends on which part of the picture is looked at can't be trusted. */
+function barCrops({times, pics}) {
+  const {w, h} = BAR, half = i => i % 2 === 0, cut = (x0, x1, y0, y1) => p => { const o = new Int16Array((x1 - x0) * (y1 - y0)); for (let y = y0; y < y1; y++) o.set(p.subarray(y * w + x0, y * w + x1), (y - y0) * (x1 - x0)); return o; }, T = times.filter((_, i) => half(i)), P = pics.filter((_, i) => half(i));
+  return [cut(0, w, 0, h * 0.75), cut(0, w, h * 0.25, h), cut(0, w * 0.75, 0, h), cut(w * 0.25, w, 0, h)].map(f => ({times: T, pics: P.map(f)}));
+}
+/** What the four made of it, beside the whole picture's count: null if it can be trusted, or the counts it might have been, smallest first. Two of them have to disagree. On 128 altered copies of
+ *  the real sets that caught 18 of 19 wrong counts, and questioned 18 of 109 right ones. */
+function barDoubt(n, others) {
+  if (others.filter(x => x !== n).length < 2) return null;
+  const votes = {[n]: 3}; for (const x of others) if (x >= BAR.least && Math.abs(x - n) <= 3) votes[x] = (votes[x] || 0) + 1;
+  return Object.keys(votes).map(Number).sort((a, b) => votes[b] - votes[a] || Math.abs(a - n) - Math.abs(b - n)).slice(0, 3).sort((a, b) => a - b);
+}
+/** RPEs that fit how much the last rep slowed, or null. Only a big slowdown says anything: in Oliver's sets, 2.5 times as long or more meant 1 rep left or none in 6 of the 7 he rated. */
+const barEffort = reps => { const s = slowedBy(reps); return s !== null && s >= 0.6 ? [9, 9.5, 10] : null; };
+
+/** Is the phone lying or standing somewhere, or in a hand? Fed a few times a second: seconds, which way is down (three numbers), and how fast it turned at most since last time, in radians a second.
+ *  Put down is a second and a half of stillness. Picked up is a tilt that lasts while it keeps turning a little, as a hand can't hold it dead still. A knock settles again, and a phone that rides
+ *  on a seat or a sled moves without tilting, so neither counts. */
+function barHand() {
+  const o = {down: false, held: false, at: 0}; let ref = null, still = null, tilted = null; // held: it has been in a hand at some point
+  const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1)))) * 57.3;
+  o.add = (t, g, spin) => {
+    if (t - o.at > 2) still = tilted = null; o.at = t; // the app was away for a while
+    if (!o.down && still !== null && angle(g, ref) > 3) still = null; // sliding slowly to a new angle isn't still
+    if (spin >= 0.06) still = null; else if (still === null) { still = t; if (!o.down) ref = g; }
+    if (!o.down) { if (still === null) o.held = true; else if (t - still >= 1.5) { o.down = true; ref = g; tilted = null; } return o; }
+    if (angle(g, ref) < 15) tilted = null;
+    else if (still !== null && t - still >= 1.5) { ref = g; tilted = null; }                       // knocked over, or settled at a new angle
+    else if (tilted === null) tilted = t;
+    else if (t - tilted >= 0.6) { o.down = false; o.held = true; still = tilted = ref = null; }
+    return o;
+  };
+  return o;
+}
+
+// Counting takes a few seconds, so the screen hands it to a worker, which loads this file alone.
+if (typeof importScripts === 'function' && typeof document === 'undefined') onmessage = e => { const {reps, sure} = barSet(e.data.w, e.data.o); postMessage({reps, sure}); };
+if (typeof module !== 'undefined') module.exports = {BAR, barWatcher, barSet, barRun, barDown, barCrops, barDoubt, barEffort, barHand, slowedBy};

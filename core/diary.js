@@ -611,7 +611,7 @@ function finishLine(w, list) {
 }
 /** Saves the workout. Returns its id, or null if no sets were ticked. */
 function finishWorkout(updateRoutine) {
-  const blocks = finished(active);
+  const blocks = finished(active).map(b => ({...b, sets: b.sets.map(({seen, ...s}) => s)})); // what the camera saw stays with its recording
   if (!blocks.length) return null;
   const old = active.editing && training.list.find(w => w.id === active.editing);
   const w = {...(old || {}), id: old ? old.id : active.id, start: active.start, end: old ? old.end : active.past ? active.start + active.past * 60000 : Math.max(active.start + 60000, Date.now() - active.last > 2 * 3600000 ? active.last : Date.now()), title: active.title.trim() || 'Workout', type: 'strength', from: 'forkcast', note: active.note, routine: active.routine, gym: active.gym || null, blocks, ...(active.past ? {timed: true, ...(active.start < gear.since ? {learn: true} : {})} : {})};

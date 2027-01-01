@@ -100,10 +100,11 @@ const EXTRAS = {
   },
   Bar: {          // an experiment, in dev builds only: films a set and keeps how the phone itself moves. Never the microphone or the speaker, so music carries on. Kept on the phone until the person saves or deletes it. Calls onBar() after ask
     may: 0, ask: 0, // is it allowed the camera, and ask
-    start: 1,       // (front camera) -> an id, or '' if it can't. Ends by itself after 5 minutes, or when the app is left
+    start: 2,       // (front camera, keep the video and the phone's movement) -> an id, or '' if it can't. Ends by itself after 10 minutes, or when the app is left
     stop: 0,        // returns once the files are whole
     state: 0,       // -> {on, secs, cameraWrong, filming, free in MB}
     take: 0,        // -> the small grey pictures since last time as base64: each 4 bytes of milliseconds, biggest first, then 96 x 128 bytes
+    hold: 0,        // -> {g: which way is down, spin: the fastest it turned since last time}, or '' if it can't tell. Listens only while it's asked every second or so
     info: 1,        // (id) -> how and when it was recorded, as JSON
     label: 2,       // (id, json) -> true if kept: what the person said about it
     list: 0,        // -> [{id, mb, video, motion, whole, label}]

@@ -12,7 +12,7 @@ d=json.loads(subprocess.run(['node','-e',JS],capture_output=True,text=True,check
 PHONE='''window.T=%s;window.recs=[];window.may=false;(()=>{const raw=atob(T.pics),one=4+96*128;let at=0,on=null;
 window.NativeBar={may:()=>may,ask:()=>{may=true;onBar()},start:f=>{at=0;on={id:String(Date.now())};recs.push({id:on.id,mb:8.4,video:true,motion:true,whole:true,label:null});window.front=f;return on.id},stop:()=>{on=null},
 state:()=>JSON.stringify({on:!!on,free:9000,secs:at/30,cameraWrong:''}),take:()=>{if(!on)return'';const s=raw.slice(at*one,(at+45)*one);at+=s.length/one;window.played=!s.length;return btoa(s)},
-info:()=>'{}',label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
+hold:()=>'',info:()=>'{}',label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(); c=await b.new_context(viewport=dict(width=390,height=844),device_scale_factor=2); g=await c.new_page(); g.on('pageerror',lambda e:ERR.append(str(e)))

@@ -82,7 +82,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     static volatile boolean inFront;
     /** What is showing, and the page the camera goes back to. */
     private volatile String tab = "train", page = "train";
-    private boolean resumed, dictateToWeb, loaded;
+    volatile boolean resumed;
+    private boolean dictateToWeb, loaded;
     private String waiting;
     private long leftAt;
     final ExecutorService io = Executors.newFixedThreadPool(3);
@@ -314,7 +315,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (looking != null) looking.finish();  // never looks while the app is away
         SleepRecorder.listen(this, false);
         SleepRecorder.left(this);
-        BarTest.halt(); stayOn(false); // the camera is only ever used while the app is in front
+        BarTest.halt(); Hold.stop(); stayOn(false); // the camera is only ever used while the app is in front
         updateCamera();
     }
 
