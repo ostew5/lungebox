@@ -9,7 +9,8 @@ from whole import Whole,HOLD
 import shoulder
 from shoulder import pose,REST
 SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upraspinatus|nfraspinatus|Teres|ubscapularis|ectoralis|Latissimus|Serratus anterior|trapezius|Rhomboid|Levator scapulae|Subclavius'
-MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
+MU_M,MU_T,KAP,SIG,ET,DN=float(os.environ.get('SLACK',3500)),1e6,2e6,3e5,2e8,2.5   # slack muscle: 2.99 to 4.50 kPa in nine muscles of the arm, leg and hand (Lacourpaille 2012, PubMed 22370174). It was 15, and bellies buckled and bent instead of shortening
+SHORT={'triceps brachii':1.25} if not os.environ.get('NOSHORT') else {}   # drawn in a pose where they are at their shortest: they go slack, and pull hardest, at this many times that length (muscle.py)
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
 WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
 LOOSE=float(os.environ.get('LOOSE',3000))   # Pa: how firmly the belly's own wall keeps its shape when slack: shear waves cross it at 1.45 to 1.82 m/s (PMC8241952). At the 15 kPa of the others it buckled instead of shortening
@@ -94,6 +95,8 @@ def muscle(z,i,grp,near=None,fine=False):
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
     f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
     if any(q in str(z['names'][i]) for q in WALL): m.mu=(1-m.ten)*LOOSE+m.ten*MU_T
+    for q,l in SHORT.items():
+        if q in str(z['names'][i]): m.SL,m.S0=l,1/l
     if str(z['names'][i])==FILLING: m.ten=np.zeros(len(T));m.mu=np.full(len(T),SOFT);m.mus=np.ones(len(T),bool);m.SL=99.   # no pull and no fibres
     s4=np.concatenate([T[:,[0,2,1]],T[:,[0,1,3]],T[:,[0,3,2]],T[:,[1,2,3]]]);_,j,n=np.unique(np.sort(s4,1),axis=0,return_index=True,return_counts=True);m.SF=s4[j[n==1]];q=X[m.SF];ar=np.linalg.norm(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0]),axis=1)/2;m.ka=np.zeros(N);np.add.at(m.ka,m.SF,ar[:,None]/3);m.kc=m.ka*5e8*~m.fix;return m
 def cross(k): return np.array([[0,-k[2],k[1]],[k[2],0,-k[0]],[-k[1],k[0],0]])

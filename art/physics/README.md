@@ -252,3 +252,12 @@ batches of `trial.py` go nearer the ends of each joint.
 
 The medial triceps' worst piece falls to a few per cent of its volume past 90 degrees of elbow. That is about 1% of the muscle below 0.4 of its
 volume and 0.05% below 0.1, at the edge of its hold on the ulna. Several runs end with a leftover force above 0.5; `MORE=1` carries on the slow way: in one of them (arm0009) a typical point then moved 0.02 mm and 95% less than 0.7 mm, the worst spot 10.7 mm on the upper chest, with 0.47 still left over.
+
+### How firm slack muscle is
+
+Until 1 January 2027 every muscle was 15 kPa firm when slack. Nine muscles of the arm, leg and hand measured at rest are 2.99 to 4.50 kPa (Lacourpaille 2012, PubMed
+22370174), so it is now 3.5 (`SLACK`), and 3 for the belly's wall (`LOOSE`). With the elbow at 90 degrees that moves the biceps' surface by 1.3 to 2.3 mm
+typically and up to 7, as much as the small model is allowed to be off, so arm runs made before this are not mixed with later ones. Leg, arm and back
+results above this line are at 15 kPa unless they say otherwise. The triceps is drawn with a straight elbow, at its shortest, and now pulls hardest and goes taut at 1.25
+times that length (`SHORT`), as `muscle.py` already had it; at 120 degrees its long head slides along the arm by 7 mm typically and 20 at most. The medial
+triceps' worst piece is still crushed to 3% there. The quadriceps and the big glute are drawn short as well and have no such setting yet.
