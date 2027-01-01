@@ -42,7 +42,7 @@ function BarLive() {
   return html`<div class="sheet barlive"><main><canvas ref=${view} width=${BAR.W} height=${BAR.H} class=${barUsed.front ? 'me' : ''} aria-label="What the camera sees"/>
     <p class="bartime">${mmss(st.secs || 0)}</p><p role="status">Do your set, then come back and stop it</p>
     ${st.cameraWrong && html`<p class="warn" role="alert">${st.cameraWrong}</p>`}</main>
-    <div class="foot"><button style="touch-action:none" class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && end()}><i/><span>${hold ? 'Keep holding' : 'Hold to stop'}</span></button></div></div>`;
+    <div class="foot"><button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && end()}><i/><span>${hold ? 'Keep holding' : 'Hold to stop'}</span></button></div></div>`;
 }
 let barEyes = null; // what the camera measured in the recording just made
 
