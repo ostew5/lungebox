@@ -33,6 +33,20 @@ function film(seed, {walker = false, other = false, fps = 30, size = 0.17, noise
   }
   return {s, eye: B.sharedSpeed(w)};
 }
+/** The other places a phone goes. side: a weight sliding sideways. near: one coming at the lens from above. ride: the phone is on the seat, so the room moves. slant: something crossing at an angle. */
+function placed(seed, how, {noise = 12, fps = 30} = {}) {
+  const r = rng(seed), s = makeSet(r), wall = texture(r), body = texture(r), w = B.barWatcher(), {W, H} = BAR;
+  for (let t = 0; t < s.end; t += 1 / fps * (0.9 + 0.2 * r())) {
+    const px = new Uint8Array(W * H), h = s.at(t) + 1, sh = how === 'ride' ? h * 18 : 0, k = how === 'near' ? 1 / (1 - 0.55 * (1 - h)) : 1, cx = W / 2 + (how === 'side' ? (h - 0.5) * 34 : how === 'slant' ? (h - 0.5) * 24 : 0), cy = H / 2 - (how === 'slant' ? (h - 0.5) * 24 : 0), R = 17 * k, light = how === 'near' ? 1 - 0.25 * (k - 1) : 1, start = t < 4 ? (4 - t) * 25 : t > s.end - 3 ? (t - s.end + 3) * 30 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = 50 + 110 * wall((x + sh + start) / 7, (y + start) / 7); // the phone is being put down at the start and picked up at the end
+      if (how === 'ride' ? y > 95 : (x - cx) ** 2 + (y - cy) ** 2 < R * R) v = how === 'ride' ? 40 + 120 * body(x / 5, y / 5) : 30 + 190 * body((x - cx) / 4.5 / k, (y - cy) / 4.5 / k);
+      px[y * W + x] = Math.max(0, Math.min(255, v * light + noise * (r() + r() - 1)));
+    }
+    w.add(t, px);
+  }
+  return {s, eye: B.sharedSpeed(w)};
+}
 /** What the phone keeps of its five tones with that set going on above it. db: how much quieter the bar's echo is than the tone itself. */
 function echoes(seed, {db = -45, walker = false} = {}) {
   const r = rng(seed), s = makeSet(r), K = BAR.tones.length, n = Math.floor(s.end * BAR.iq), iq = new Float32Array(n * K * 2), a = 10 ** (db / 20), ph = BAR.tones.map(() => [r() * 6, r() * 6, r() * 6, r() * 6]), gain = BAR.tones.map(() => 0.2 + 0.8 * r());
@@ -44,9 +58,10 @@ function echoes(seed, {db = -45, walker = false} = {}) {
 /** Counted right, and how far off each rep's share of the quickest was. */
 function mark(s, reps) { const ok = reps.length === s.truth.length && reps.every((q, i) => Math.min(q.b, s.truth[i].b) > Math.max(q.a, s.truth[i].a)); if (!ok) return {ok, n: reps.length}; const k = reps.reduce((t, q) => t + q.secs, 0) / s.truth.reduce((t, q) => t + q.secs, 0); return {ok, off: reps.reduce((t, q, i) => t + Math.abs(q.secs / k / s.truth[i].secs - 1), 0) / reps.length, n: reps.length}; }
 function many(name, f, seeds, need, off) { const m = []; for (let i = 1; i <= seeds; i++) m.push(f(i)); const good = m.filter(x => x.ok), e = good.reduce((t, x) => t + x.off, 0) / (good.length || 1); if (loud) console.log(name.padEnd(34), `${good.length}/${seeds} counted right, ${(e * 100).toFixed(1)}% off`, m.map(x => x.n).join(' ')); if (need !== null) { A(good.length >= need, `${name}: ${good.length} of ${seeds}`); A(e < off, `${name}: ${e}`); } }
-const eye = o => i => { const {s, eye} = film(i * 31, o); return mark(s, B.repsIn(eye)); }, ear = o => i => { const {s, ear} = echoes(i * 31, o); return mark(s, B.repsIn(ear)); };
+const eye = o => i => { const {s, eye} = film(i * 31, o); return mark(s, B.repsIn(B.liftHalf(eye))); }, ear = o => i => { const {s, ear} = echoes(i * 31, o); return mark(s, B.repsIn(ear)); };
 // What it has to manage. Someone pacing all set long still beats the echo, and nothing here claims otherwise.
 many('camera', eye({}), 2, 2, 0.05); many('camera, 15 a second', eye({fps: 15}), 1, 1, 0.06); many('camera, far away and dim', eye({size: 0.09, noise: 30}), 1, 1, 0.08); many('camera, someone walking past', eye({walker: true}), 1, 1, 0.08); many('camera, another lifter behind', eye({other: true}), 1, 1, 0.08);
+for (const how of ['side', 'slant', 'near', 'ride']) many('phone placed: ' + how, i => { const {s, eye} = placed(i * 31, how); if (loud) console.log(how, eye.way, eye.rides, eye.blocks.length); return mark(s, B.repsIn(B.liftHalf(eye))); }, loud ? 4 : 1, loud ? null : 1, 0.1);
 many('echo', ear({}), 4, 4, 0.06); if (loud) { many('echo, faint', ear({db: -58}), 4, null); many('echo, someone pacing', ear({walker: true}), 4, null); }
 A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 0.7)), from: 0}).length, 0, 'a shake is not a set'); A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 2)), from: 0}).length, 10);
 { const {iq} = {iq: new Float32Array(400 * 10 * 20).map((_, i) => Math.sin(i * 12.9898) * 1e-4)}; A.equal(B.repsIn(B.echoSpeed(iq)).length > 20, false); } // noise doesn't crash it

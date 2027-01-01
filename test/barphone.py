@@ -16,7 +16,7 @@ tap('Start recording', low=2330); time.sleep(6); sh('input keyevent 3'); time.sl
 home = f'/data/data/{PKG}/files/bar'; ids = sh(f'ls {home}', True).split(); print(sh(f'ls -l {home}/*')); assert len(ids) == 4, ids
 for k, i in enumerate(ids):
     o = json.loads(sh(f'cat {home}/{i}/info.json', True)); f = o.pop('frames'); print(o, len(f), f[:4], f[-3:])
-    size = lambda n: int(sh(f'stat -c %s {home}/{i}/{n} 2>/dev/null || echo 0').split()[0]); video, echo = size('video.mp4'), size('echo.iq'); assert o['toneOn'] == (k != 2), o
+    size = lambda n: int(sh(f'stat -c %s {home}/{i}/{n} 2>/dev/null || echo 0').split()[0]); video, echo = size('video.mp4'), size('echo.iq'); assert size('motion.bin') > o['secs'] * 20 * 30, size('motion.bin'); assert o['toneOn'] == (k != 2), o
     assert not o['cameraWrong'] and not o['soundWrong'], o
     assert len(f) > o['secs'] * 8 and f == sorted(f) and f[-1] <= o['secs'] * 1000 + 300, (len(f), o['secs'])
     assert video > 20000 and (echo == 0 if k == 2 else abs(echo / 19200 - o['secs'] + o['soundAt'] / 1000) < 1.5), (video, echo, o['secs'])

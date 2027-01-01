@@ -40,7 +40,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** An experiment, in dev builds only: records a set with the camera and with echoes of a tone, both on one clock. core/bar.js reads them.
- *  Each recording is a folder: video.mp4 (no sound), echo.iq and info.json.
+ *  Each recording is a folder: video.mp4 (no sound), echo.iq, motion.bin and info.json.
  *  echo.iq is only what the microphone heard within 2.4 kHz of 19.8 kHz, so no speech: 4,800 pairs of 16-bit numbers a second, the real and imaginary part after
  *  shifting 19.8 kHz down to 0, times 4. All times are milliseconds since the recording began. */
 final class BarTest {
@@ -90,6 +90,7 @@ final class BarTest {
         b.thread.start();
         b.h = new Handler(b.thread.getLooper());
         b.h.post(new Runnable() { @Override public void run() { b.openCamera(); } });
+        b.h.post(new Runnable() { @Override public void run() { b.feel(); } });
         if (sound) { b.ears = new Thread("echo") { @Override public void run() { b.listen(); } }; b.ears.start(); }
         b.h.postDelayed(new Runnable() { @Override public void run() { end(b); } }, LONGEST * 1000L);
         return id;
@@ -107,7 +108,7 @@ final class BarTest {
         final Object done = new Object();
         final boolean[] closed = {false};
         b.h.removeCallbacksAndMessages(null);
-        b.h.post(new Runnable() { @Override public void run() { b.closeCamera(); synchronized (done) { closed[0] = true; done.notifyAll(); } } });
+        b.h.post(new Runnable() { @Override public void run() { b.stopFeeling(); b.closeCamera(); synchronized (done) { closed[0] = true; done.notifyAll(); } } });
         synchronized (done) { if (Looper() != b.thread.getLooper()) try { if (!closed[0]) done.wait(4000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
         b.thread.quitSafely();
         try {
@@ -246,6 +247,30 @@ final class BarTest {
         if (video != null) { video.release(); video = null; }
         if (device != null) { device.close(); device = null; }
         if (reader != null) { reader.close(); reader = null; }
+    }
+
+    // ---- the phone's own movement, for when it rides on the weight or the seat ----
+    private OutputStream motion;
+    private final android.hardware.SensorEventListener sway = new android.hardware.SensorEventListener() {
+        private final ByteBuffer one = ByteBuffer.allocate(20);
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            if (motion == null) return;
+            one.clear(); one.putInt((int) ms()).putInt(e.sensor.getType()).putFloat(e.values[0]).putFloat(e.values[1]).putFloat(e.values[2]);
+            try { motion.write(one.array()); } catch (IOException x) { stopFeeling(); }
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+    /** motion.bin: 20 bytes a reading, biggest first: milliseconds, which sensor (Android's number: 1 acceleration, 4 turning), then three floats. Saved to be looked at later, used by nothing yet. */
+    private void feel() {
+        try {
+            motion = new BufferedOutputStream(new FileOutputStream(new File(dir, "motion.bin")), 16384);
+            android.hardware.SensorManager m = (android.hardware.SensorManager) act.getSystemService(Context.SENSOR_SERVICE);
+            for (int type : new int[] {android.hardware.Sensor.TYPE_ACCELEROMETER, android.hardware.Sensor.TYPE_GYROSCOPE}) { android.hardware.Sensor s = m.getDefaultSensor(type); if (s != null) m.registerListener(sway, s, 10000, h); }
+        } catch (IOException | RuntimeException e) { motion = null; }
+    }
+    private void stopFeeling() {
+        ((android.hardware.SensorManager) act.getSystemService(Context.SENSOR_SERVICE)).unregisterListener(sway);
+        if (motion != null) { try { motion.close(); } catch (IOException e) { /* what was written stays */ } motion = null; }
     }
 
     // ---- sound, on a thread of its own ----

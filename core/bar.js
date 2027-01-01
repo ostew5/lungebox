@@ -4,8 +4,8 @@
    Both end in the same place, a speed over time, and the same code then finds the set in it: the longest run of movements that are about the same
    size, one after another. Whoever is doing that is taken to be the lifter, so nothing here looks for a person or a barbell.
 
-   Camera: each small grey picture is cut into blocks, and each block's movement up or down since the last picture is measured (Lucas-Kanade). Blocks that
-   go up and down in a rhythm are kept, and added up into one speed.
+   Camera: each small grey picture is cut into blocks, and each block's movement since the last picture is measured (Lucas-Kanade). Blocks that go
+   back and forth in a rhythm, in any direction, are kept, and added up into one speed. So the phone can be anywhere that sees movement, or ride on what moves.
    Echo: the phone plays five steady tones, too high for most people to hear. Sound bouncing off something moving comes back at a slightly different
    pitch, lower when it moves away. The average shift is its speed along the line to the phone.
 
@@ -40,21 +40,22 @@ function blockMove(a, b, w, h, bx, by, n, gx, gy) {
     if (Math.abs(du) + Math.abs(dv) < 0.02) break;
   }
   const most = n * 0.6;
-  return {x: Math.max(-most, Math.min(most, u)), y: Math.max(-most, Math.min(most, v)), ok: yy > soft * 6};
+  return {x: Math.max(-most, Math.min(most, u)), y: Math.max(-most, Math.min(most, v)), ok: yy > soft * 6, okx: xx > soft * 6};
 }
-/** Takes grey pictures one at a time, {t in seconds, px: W x H bytes}, and keeps how fast each block moved up, in picture heights a second. */
+/** Takes grey pictures one at a time, {t in seconds, px: W x H bytes}, and keeps how fast each block moved, in picture heights a second: every block's speed up, then every block's speed to the right. */
 function barWatcher() {
   const {W, H, block: n} = BAR, cols = W / n | 0, rows = H / n | 0, times = [], speeds = [];
   let last = null;
   return {cols, rows, times, speeds,
     add(t, px) {
-      const a = Float32Array.from(px), one = halved(a, W, H), two = halved(one, W >> 1, H >> 1), now = {t, a, one, two};
+      let mean = 0; for (const x of px) mean += x; const gain = 100 / Math.max(20, mean / px.length); // a phone brightens and darkens its picture as it goes, which would look like movement
+      const a = Float32Array.from(px, x => x * gain), one = halved(a, W, H), two = halved(one, W >> 1, H >> 1), now = {t, a, one, two};
       if (last && t > last.t) {
-        const v = new Float32Array(cols * rows), dt = t - last.t;
+        const v = new Float32Array(2 * cols * rows), dt = t - last.t;
         // Coarse first, so a fast bar isn't lost between two pictures. Each coarse block covers a 4th of the detail, over a wider patch.
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
           const x = c * n, y = r * n, far = blockMove(last.two, two, W >> 2, H >> 2, (x >> 2) - 2, (y >> 2) - 2, (n >> 2) + 4, 0, 0), mid = blockMove(last.one, one, W >> 1, H >> 1, (x >> 1) - 1, (y >> 1) - 1, (n >> 1) + 2, far.x * 2, far.y * 2), near = blockMove(last.a, a, W, H, x, y, n, mid.x * 2, mid.y * 2);
-          v[r * cols + c] = near.ok ? -near.y / H / dt : 0;
+          v[r * cols + c] = near.ok ? -near.y / H / dt : 0; v[(rows + r) * cols + c] = near.okx ? near.x / H / dt : 0;
         }
         times.push((t + last.t) / 2); speeds.push(v);
       }
@@ -83,29 +84,41 @@ function rhythmOf(v, hz = BAR.hz) {
   }
   return out;
 }
-/** One speed from all the blocks that share the strongest rhythm. Also which blocks those were, for the picture. */
+/** One speed from everything in the picture that shares the strongest rhythm, whichever way it goes. Something coming at the lens spreads out, so its left side goes left as its right side
+ *  goes right: parts that move exactly against the rest are turned round and count too. way: 'up' if that is up in the picture and the phone is still, otherwise which half is the lift isn't
+ *  known from this. blocks: where it was seen. rides: most of the picture moved as one, so it's the phone that moved. */
 function sharedSpeed(w) {
-  const {times, speeds, cols, rows} = w, none = {v: new Float32Array(0), from: 0, blocks: []};
+  const {times, speeds, cols, rows} = w, none = {v: new Float32Array(0), from: 0, blocks: [], way: 'up', rides: false};
   if (times.length < 20) return none;
-  const from = times[0], to = times[times.length - 1], B = cols * rows, all = [];
-  for (let b = 0; b < B; b++) {
-    const v = smoothSpeed(evenly(times, k => speeds[k][b], from, to), 2), r = rhythmOf(v); let score = 0;
+  const from = times[0], to = times[times.length - 1], B = cols * rows, all = [], size = v => { let e = 0; for (const x of v) e += x * x; return Math.sqrt(e); };
+  for (let c = 0; c < 2 * B; c++) { // every block twice: up, then sideways
+    const v = smoothSpeed(evenly(times, k => speeds[k][c], from, to), 2), r = rhythmOf(v); let score = 0;
     r.forEach((q, i) => { let e = 0; for (let k = i * BAR.hz; k < (i + 6) * BAR.hz; k++) e += v[k] * v[k]; score += Math.max(0, q - 0.4) * Math.sqrt(e); });
-    all.push({b, v, score});
+    all.push({b: c % B, up: c < B, v, score, e: size(v)});
   }
-  // Neighbours that move with a block back it up, so a patch of the picture wins over one lucky block.
   const like = (p, q) => { let ab = 0, aa = 1e-9, bb = 1e-9; for (let i = 0; i < p.length; i++) { ab += p[i] * q[i]; aa += p[i] * p[i]; bb += q[i] * q[i]; } return ab / Math.sqrt(aa * bb); };
+  // Neighbours that move with a block back it up, so a patch of the picture wins over one lucky block.
   let best = null;
-  for (const p of all) { if (!p.score) continue; let s = p.score; for (const q of all) if (q !== p && Math.abs(q.b % cols - p.b % cols) <= 1 && Math.abs((q.b / cols | 0) - (p.b / cols | 0)) <= 2) s += q.score * Math.max(0, like(p.v, q.v)); if (!best || s > best.s) best = {s, p}; }
+  for (const p of all) { if (!p.score) continue; let s = p.score; for (const q of all) if (q !== p && q.score && Math.abs(q.b % cols - p.b % cols) <= 1 && Math.abs((q.b / cols | 0) - (p.b / cols | 0)) <= 2) s += q.score * Math.max(0, Math.abs(like(p.v, q.v)) - 0.3); if (!best || s > best.s) best = {s, p}; }
   if (!best) return none;
   let ref = best.p.v, used = [];
   for (let round = 0; round < 2; round++) {
     const sum = new Float32Array(ref.length); let W = 0; used = [];
-    for (const q of all) { const c = like(ref, q.v); if (c < 0.6) continue; let e = 0; for (const x of q.v) e += x * x; const g = c * c * Math.sqrt(e); for (let i = 0; i < sum.length; i++) sum[i] += g * q.v[i]; W += g; used.push(q.b); }
+    for (const q of all) { const c = like(ref, q.v); if (Math.abs(c) < 0.6) continue; const g = c * Math.abs(c) * q.e; for (let i = 0; i < sum.length; i++) sum[i] += g * q.v[i]; W += Math.abs(g); used.push({...q, c}); }
     if (!W) return none;
     ref = sum.map(x => x / W);
   }
-  return {v: ref, from, blocks: used};
+  // Is it mostly up and down, and all one way?
+  let up = 0, down = 0, side = 0; for (const q of used) { const g = q.c * q.c * q.e; if (!q.up) side += g; else if (q.c > 0) up += g; else down += g; }
+  if (down > up) { ref = ref.map(x => -x); [up, down] = [down, up]; }
+  const blocks = [...new Set(used.map(q => q.b))], alive = new Set(all.filter(q => q.e > 0.02 * best.p.e).map(q => q.b)).size, rides = blocks.length > 0.7 * B && blocks.length > 0.7 * alive;
+  return {v: ref, from, blocks, rides, way: !rides && up > 1.5 * (side + down) ? 'up' : 'either'};
+}
+/** Which half is the lift, when the picture can't say: the one that slows down more as the set goes on. */
+function liftHalf(eye) {
+  if (!eye || eye.way === 'up') return eye;
+  const back = {...eye, v: eye.v.map(x => -x)}, tires = e => { const r = repsIn(e), mid = l => l.map(x => x.secs).sort((a, b) => a - b)[l.length >> 1]; return r.length < BAR.least ? -9 : mid(r.slice(-3)) / mid(r.slice(0, 3)); }; // the middle of three, as one odd rep is often the phone being picked up
+  return tires(back) > tires(eye) ? back : eye;
 }
 
 /* ---------- echo ---------- */
@@ -165,21 +178,37 @@ function repsIn({v, from}, hz = BAR.hz) {
     for (let i = 1; i < turns.length; i++) if (turns[i][1] > 0 && turns[i - 1][1] < 0) ups.push({a: turns[i - 1][0], b: turns[i][0], size: pos[turns[i][0]] - pos[turns[i - 1][0]], back: i + 1 < turns.length ? pos[turns[i][0]] - pos[turns[i + 1][0]] : null});
     for (let i = 0; i < ups.length; i++) {
       const run = [ups[i]];
-      for (let j = i + 1; j < ups.length; j++) { const mid = run.map(u => u.size).sort((p, q) => p - q)[run.length >> 1], r = ups[j].size / mid; if (r < BAR.like[0] || r > BAR.like[1] || (ups[j].a - run[run.length - 1].b) / hz > BAR.gap) break; run.push(ups[j]); }
+      for (let j = i + 1; j < ups.length; j++) { const mid = run.map(u => u.size).sort((p, q) => p - q)[run.length >> 1], r = ups[j].size / mid; if (r < BAR.like[0] || (ups[j].a - run[run.length - 1].b) / hz > BAR.gap) break;
+        if (r > BAR.like[1]) { // the last rep can run on into walking off or picking the phone up. It counts, up to its usual size, if the way down before it was a normal one
+          const fell = run[run.length - 1].back / mid; if (fell > BAR.like[0] && fell < BAR.like[1]) { let b = ups[j].a; while (b < ups[j].b && pos[b] < pos[ups[j].a] + mid) b++; run.push({...ups[j], b, size: pos[b] - pos[ups[j].a]}); }
+          break;
+        }
+        run.push(ups[j]); }
       const worth = r => r.reduce((s, u) => s + Math.sqrt(u.size), 0);
       if (run.length < BAR.least || (run[run.length - 1].a - run[0].a) / hz / (run.length - 1) < BAR.lag[0]) continue; // too quick for a weight: a shaking picture, or a fan
       if (worth(run) > worth(best)) best = run;
     }
   }
-  return best.map(u => { // pauses at the top and bottom don't count, so it's timed over the middle 80%
-    const at = f => { const y = pos[u.a] + f * u.size; let i = u.a; while (i < u.b && pos[i + 1] < y) i++; return i + (y - pos[i]) / (pos[i + 1] - pos[i] || 1); };
+  /** Without the wait before or after it. Standing still for over a second and a half isn't part of a rep, even a slow one. */
+  const tight = u => {
+    let most = 0; for (let i = u.a; i < u.b; i++) most = Math.max(most, v[i]);
+    const parts = []; let a = -1, still = 0;
+    for (let i = u.a; i <= u.b; i++) { if (i < u.b && v[i] > 0.1 * most) { if (a < 0) a = i; still = 0; } else if (a >= 0 && (++still > 1.5 * hz || i === u.b)) { parts.push([a, i - still + 1]); a = -1; still = 0; } }
+    if (!parts.length) return u;
+    const [p, q] = parts.reduce((m, x) => (pos[x[1]] - pos[x[0]] > pos[m[1]] - pos[m[0]] ? x : m)); return {...u, a: p, b: q, size: pos[q] - pos[p]};
+  };
+  const took = best.map(tight); if (took.length > BAR.least && took[0].b - took[0].a > 2 * (took[1].b - took[1].a)) took.shift(); // the phone being put down. A first rep is never the slowest
+  return took.map(u => { // waiting at the top and bottom doesn't count, so it's timed over the middle 80%, from when it last left the bottom
+    const at = f => { const y = pos[u.a] + f * u.size; let i = f < 0.5 ? u.b - 1 : u.a; if (f < 0.5) while (i > u.a && pos[i] > y) i--; else while (i < u.b && pos[i + 1] < y) i++; return i + (y - pos[i]) / (pos[i + 1] - pos[i] || 1); };
     const p = at(0.1), q = at(0.9); return {a: from + u.a / hz, b: from + u.b / hz, secs: (q - p) / hz, size: u.size};
   });
 }
 /** How much slower the last rep was than the quickest, 0 to 1. */
 const slowedBy = reps => (reps.length < BAR.least ? null : 1 - Math.min(...reps.map(r => r.secs)) / reps[reps.length - 1].secs);
 /** Both answers side by side. The echo can't tell up from down when the phone is above the bar, so the camera settles it. */
-function compareBar(eye, ear) {
+/** turned: the person said the camera timed the wrong half. */
+function compareBar(eye, ear, turned = false) {
+  eye = liftHalf(eye); if (eye && turned) eye = {...eye, v: eye.v.map(x => -x)};
   const seen = eye ? repsIn(eye) : []; let heard = ear ? repsIn(ear) : [], flipped = false;
   if (eye && ear && seen.length) {
     const at = t => ear.v[Math.round((t - ear.from) * BAR.hz)] || 0; let c = 0;
@@ -190,4 +219,4 @@ function compareBar(eye, ear) {
   const pairs = seen.map(s => [s, heard.find(h => Math.min(h.b, s.b) - Math.max(h.a, s.a) > 0.4 * Math.min(h.b - h.a, s.b - s.a)) || null]), both = pairs.filter(p => p[1]);
   return {seen, heard, pairs, flipped, eye, ear, apart: both.length ? both.reduce((s, [p, q]) => s + Math.abs(p.secs - q.secs), 0) / both.length : null};
 }
-if (typeof module !== 'undefined') module.exports = {BAR, barWatcher, sharedSpeed, echoSpeed, tonesIn, repsIn, slowedBy, compareBar, rhythmOf};
+if (typeof module !== 'undefined') module.exports = {BAR, barWatcher, sharedSpeed, echoSpeed, tonesIn, repsIn, liftHalf, slowedBy, compareBar, rhythmOf};
