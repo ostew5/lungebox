@@ -99,6 +99,16 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  const o={clear:true,name:'X',brand:'',model:'',library:'Chest Press (Machine)',equipment:'Machine',logged_as:'weight and reps',main_muscles:[],helping_muscles:[],weight_step_kg:null};
  A.equal((await read({...o,setup:' Seat so handles are at chest height. '})).setup,'Seat so handles are at chest height.');A(!('setup' in await read(o)));m.run("addGear({...fromLibrary(LIBRARY.find(e=>e.name==='Chest Press (Machine)')),setup:'Seat 4'})");A.equal(m.run('gear.list[0].setup'),'Seat 4');}
 
+ // ---- the title printed on a machine beats the library exercise the AI picked
+ {const m=app();m.g.g=JSON;const read=async o=>{m.g.o={clear:true,brand:'Panatta',model:'',equipment:'Machine',logged_as:'weight and reps',main_muscles:['Lats'],helping_muscles:[],weight_step_kg:null,...o};m.run("converse=async()=>({out:o})");return J(await m.run("readGear({photos:[]},'m')"))};
+ let r=await read({printed:'PULLOVER MACHINE',name:'Chest Fly',library:'Chest Fly (Machine)'});A.equal(r.type,'Pullover (Machine)');A.deepEqual([r.main,r.help,r.brand],[['Lats'],['Chest'],'Panatta']);
+ r=await read({printed:'REVERSE-HYPER ROW',name:'Chest Fly',library:'Chest Fly (Machine)'});A.notEqual(r.type,'Chest Fly (Machine)');
+ r=await read({printed:'PULL-OVER',name:'Chest Fly',library:'Chest Fly (Machine)',equipment:'Kettlebell'});A.equal(r.type,null,'nothing in the library under that title');A.equal(r.name,'Pull-Over');A.deepEqual(r.main,['Lats']);
+ // titles that say it another way, or name two exercises, keep the match
+ for(const[t,l]of[['','Chest Fly (Machine)'],['PECTORAL','Chest Fly (Machine)'],['Rear Delt / Pec Fly','Chest Fly (Machine)'],['Leg Extension / Leg Curl','Seated Leg Curl (Machine)'],['PRONE CURL','Lying Leg Curl (Machine)'],['Triceps Press','Triceps Extension (Machine)'],['Triceps Press','Seated Dip Machine'],['Glute Press','Glute Kickback (Machine)'],['Calf Extension','Calf Press (Machine)'],['Pull-Down','Lat Pulldown (Machine)'],['Chin Dip Assist','Pull Up (Assisted)'],['Glute Bridge','Hip Thrust (Machine)'],['Vertical Traction','Lat Pulldown (Machine)'],['Low Row','Seated Row (Machine)']])A.equal((await read({printed:t,name:'X',library:l})).type,l,t);
+ A.equal(m.run("matchText('pullover machine')[0].name"),'Pullover (Machine)');A.equal(m.run("matchText('assisted pull up')[0].name"),'Pull Up (Assisted)');A.equal(m.run("matchText('pull up')[0].name"),'Pull Up');A.equal(m.run("matchText('back extension')[0].name"),'Back Extension (Hyperextension)');
+ A.equal(m.run("modelled({...fromLibrary(LIBRARY.find(e=>e.name==='Pull Up (Assisted)')),start:{Lats:1}})"),false,'help is not load');}
+
  // ---- creatine is off until turned on, and stays on where it has been logged
  A.equal(app().run('settings.creatine'),0);A.equal(app({settings:'{"creatine":5}'}).run('settings.creatine'),0,'the old default, never used');
  {const day=JSON.stringify({date:key(-30),meals:[],creatine:5});A.equal(app({[key(-30)]:day}).run('settings.creatine'),5);A.equal(app({[key(-30)]:day,settings:'{"creatine":0}'}).run('settings.creatine'),0,'turned off stays off');A.equal(app({settings:'{"creatine":3}'}).run('settings.creatine'),3);A.equal(app({settings:'{"creatine":5,"creatineChosen":true}'}).run('settings.creatine'),5);}

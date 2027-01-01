@@ -4,9 +4,10 @@ const M = require(dir + '/core/moves.js'), L = require(dir + '/ui/person.js'), T
 const C = require(dir + '/core/clips.js').LungeClips, {contact} = require(path.join(__dirname, '..', 'tools', 'motion', 'contact.js')), rigs = {female: L.rig('female'), male: L.rig('male')};
 // what each movement rests on, as found when it was seated (tools/motion/settle.js)
 const SEATED = require(path.join(__dirname, '..', 'tools', 'motion', 'settle.json'));
-// the drawn movement whose coach's rules apply to an imported one: that of the library exercise it stands for
+// the drawn movement whose coach's rules apply to an imported one: that of the library exercise it stands for. A machine with its own words (MACHINE_CUES)
+// moves differently from the drawn one, sitting where that stands or lies, so only the limits and contact checks judge it
 const rulesFor = {};
-for (const e of LIBRARY) { const id = CLIP_FOR[e.name], s = id && M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (s && !rulesFor[id]) rulesFor[id] = s; }
+for (const e of LIBRARY) { const id = !M.MACHINE_CUES[e.name] && CLIP_FOR[e.name], s = id && M.drawnSpec({name: e.name, equipment: e.equip, muscle: e.muscle}); if (s && !rulesFor[id]) rulesFor[id] = s; }
 // Holding a bar across the back takes the shoulder to the end of its turn outwards, past the study's average (90 degrees): lifters do go there,
 // and it was chosen over showing the arms held out straight. Jane reads 27.4 over. John's elbow is folded past where test/limits.js can read the
 // turn (140 degrees), so the check passes over him: worked out the same way regardless, he is about 42 over.
