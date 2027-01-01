@@ -1,18 +1,13 @@
 # Adding exercises anywhere in a workout: a small Add and AI in the gaps before exercises you haven't started, and at the end.
-import asyncio,json
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 B,T,C,S='Bench Press (Barbell)','Triceps Rope Pushdown','Bicep Curl (Dumbbell)','Squat (Barbell)'
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(blocks=(B,T,C),key='true',w=390,h=844,scale=1):
       F=sample(); F['settings']=json.dumps({**json.loads(F['settings']),'aiCardOff':True,'look':'thermal','rpe':True,'rpeSaid':True})
-      c=await BR.new_context(viewport=dict(width=w,height=h),device_scale_factor=scale,timezone_id='Australia/Brisbane',locale='en-AU'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f'{R}/test/a.jpg' if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(F),key,'train')); await g.goto('https://servings.invalid/index.html',timeout=8000); await g.wait_for_timeout(400)
+      g=await opened(BR,F,'train',ERR,key,w,h,scale,None); await g.wait_for_timeout(400)
       await g.evaluate("bs=>{startWorkout();saveActive({...active,blocks:bs.map(n=>newBlock(n,{sets:[newSet(),newSet()]}))});if(!document.querySelector('.live'))openLive()}",list(blocks)); await g.wait_for_timeout(500); return g
     names=lambda g:g.evaluate('active.blocks.map(b=>b.ex)')
     gaps=lambda g:g.locator('.live .gap [aria-label^="Add exercise"]').evaluate_all('l=>l.map(x=>x.ariaLabel)')

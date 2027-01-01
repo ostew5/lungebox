@@ -1,18 +1,13 @@
 # What shows after a set is ticked: it comes at once, says and shows the right muscles, and never gets in the way of the RPE row, the rest timer or the page.
-import asyncio,json,sys
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 B='Bench Press (Barbell)'; T='Triceps Rope Pushdown'
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(set={},w=390,h=844,calm=False,blocks=((B,3),(T,2)),scale=1):
       F=sample(); F['settings']=json.dumps({**json.loads(F['settings']),'aiCardOff':True,'look':'thermal','autoRest':True,'rest':90,'rpe':True,'rpeSaid':True,'burst':True,**set})
-      c=await BR.new_context(viewport=dict(width=w,height=h),device_scale_factor=scale,timezone_id='Australia/Brisbane',locale='en-AU',reduced_motion='reduce' if calm else 'no-preference'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f'{R}/test/a.jpg' if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(F),'false','train')); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(500)
+      g=await opened(BR,F,'train',ERR,'false',w,h,scale,None,reduced_motion='reduce' if calm else 'no-preference'); await g.wait_for_timeout(500)
       await g.evaluate("""bs=>{startWorkout();saveActive({...active,blocks:bs.map(([n,k])=>newBlock(n,{sets:Array.from({length:k},()=>newSet('normal'))}))});active.blocks.forEach((b,i)=>b.sets.forEach((s,j)=>setSet(i,j,{kg:40,reps:8})));if(!document.querySelector('.live'))openLive()}""",[list(b) for b in blocks]); await g.wait_for_timeout(600); return g
     tick=lambda g,n=0: g.locator('.live .set .tk').nth(n).click()
     lit=lambda g: g.wait_for_selector('.burst.land',timeout=15000)

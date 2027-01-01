@@ -1,6 +1,6 @@
 // Recorded nights: the app's own network against the one it was trained as, made-up rooms, and what happens to a night from start to morning.
-const A=require('assert'),fs=require('fs');const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/',vm=require('vm');
-const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),J=x=>JSON.parse(JSON.stringify(x));
+const A=require('assert'),fs=require('fs');
+const {app,key}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x));
 const a=app({}),C=JSON.parse(fs.readFileSync(__dirname+'/stages.json'));a.g.C=C;
 // the same sums as PyTorch, on half an hour from someone it never saw
 const p=J(a.run('Array.from(stageChances(STAGE_NET,{n:C.x.length/FEATURES,x:C.x,wave:C.wave}))'));A.equal(p.length,C.chances.length);C.chances.forEach((v,k)=>A(Math.abs(v-p[k])<.002,[k,v,p[k]]));

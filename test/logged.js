@@ -1,6 +1,6 @@
 // Older sets logged for both arms together: asked about once, rewritten everywhere, and put back exactly as they were.
-const A=require('assert'),fs=require('fs'),src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick'),R=__dirname+'/../core/',vm=require('vm');
-const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5,now=Date.now(),wait=()=>new Promise(r=>setTimeout(r,60));
+const A=require('assert');
+const {app}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5,now=Date.now(),wait=()=>new Promise(r=>setTimeout(r,60));
 const CURL='Bicep Curl (Dumbbell)',ROW='Single Arm Row (Cable)',SQ='Bulgarian Split Squat',BP='Bench Press (Barbell)';
 const set=(ex,kg,reps,o={})=>({ex,kg,reps,warm:false,...o});
 // Three months from Hevy, twice a week. Curls as both dumbbells added up, rows as the reps of both arms.

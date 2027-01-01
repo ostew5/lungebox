@@ -28,13 +28,13 @@ function restoreSettings(from) {
   // A server's address has to pass the same checks as one typed in.
   if (next.endpoints) next.endpoints = Object.fromEntries(Object.entries(next.endpoints).filter(([, e]) => e && (!e.url || !checkUrl(String(e.url)).error)));
   settings = {...settings, ...next};
-  Native.write('settings', JSON.stringify(settings));
+  store('settings', settings);
 }
 /** Settings a person picks, that mean the same in another copy of the app. Not the AI service, which needs a key that isn't in the file. */
 const NOT_MOVED = ['notice', 'edits', 'goals', 'goalLog', 'goalSince', 'model', 'endpoint', 'endpoints', 'rapid', 'review', 'setupDone', 'aiCardOff', 'rpeSaid', 'sleepStep', 'sleepSince', 'sleepCardOff', 'recRead', 'recRule'];
 const isChoice = (k, v) => k in DEFAULTS && !NOT_MOVED.includes(k) && v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k]);
 /** When something was last changed, 0 if it isn't known. A time still to come is from a clock that was wrong, so it can't make an entry win. */
-const at1 = v => (storedNum(v) > Date.now() + 86400000 ? 0 : storedNum(v) || 0), changedAt = x => at1(x.edited), editedAt = k => at1((settings.edits || {})[k]);
+const at1 = v => (storedNum(v) > Date.now() + DAY ? 0 : storedNum(v) || 0), changedAt = x => at1(x.edited), editedAt = k => at1((settings.edits || {})[k]);
 /** Files from 2.30 on say when things changed. In an older one nothing does, so it only ever adds. */
 const kept = data => data.version >= 3;
 /** Should the file's version replace the one here? Where neither says when it changed, both are from before 2.30, and the file's is taken: it comes from the copy being moved from. */
@@ -57,10 +57,9 @@ function restoreGoals(log) {
   // Without a history of its own, today's goals must still take over where the older ones end.
   const now = !have.length && Object.values(settings.goals).some(Boolean) ? [{date: first, goals: settings.goals}] : [];
   settings = {...settings, goalLog: [...older, ...now, ...have].sort((a, b) => a.date.localeCompare(b.date))};
-  Native.write('settings', JSON.stringify(settings));
+  store('settings', settings);
   return true;
 }
-const listed = l => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 /** Brings a backup in. came: ids of the photos that arrived with it. Returns what happened, in words. */
 function restore(text, came = []) {
   const drop = ids => { const used = new Set(savedPhotos()); for (const p of ids) if (!used.has(p)) Native.deletePhoto(p); };
@@ -116,7 +115,7 @@ function restore(text, came = []) {
     if (!sameEntry(both, mine)) { days[k] = both; newer++; }
   }
   if (kept(data)) for (const k of Object.keys(isObj(data.body) && isObj(data.body.skip) ? data.body.skip : {})) if (isDay(k) && !days[k]) skip[k] = 1;
-  if (JSON.stringify([days, skip]) !== JSON.stringify([body.days, body.skip])) { body = {days, skip}; Native.write('body', JSON.stringify(body)); }
+  if (JSON.stringify([days, skip]) !== JSON.stringify([body.days, body.skip])) { body = {days, skip}; store('body', body); }
 
   // Sleep. Older backups keep the hours in the check-in.
   const log = isObj(data.sleep) ? data.sleep : {}, nights = {...tidyNights(Object.fromEntries(Object.entries(bodyDays).filter(([, v]) => isObj(v)).map(([k, v]) => [k, {h: v.sleep, by: 'you'}]))), ...tidyNights(log.nights)}, missing = Object.keys(nights).filter(k => !sleepLog.nights[k] && !sleepLog.skip[k]);
@@ -147,7 +146,7 @@ function restore(text, came = []) {
       saveGear({list: gear.list.map(y => (y.id === x.id ? file : y))}, true);
     }
     const more = fresh(gear.list, g.list).filter(x => sound(x) && !gearOf(x.name)).map(x => ready(x));
-    const waits = list(g.pending).filter(p => isObj(p) && p.id && !gear.pending.some(y => y.id === p.id)).map(p => ({...p, photos: here(p.photos), ...(p.whole ? {whole: pic(p.whole)} : {}), live: false, ...(p.status === 'working' ? {status: 'typed', error: 'Interrupted before it finished.'} : {})})).filter(p => p.photos.length || p.note || p.read);
+    const waits = list(g.pending).filter(p => isObj(p) && p.id && !gear.pending.some(y => y.id === p.id)).map(p => ({...p, photos: here(p.photos), ...(p.whole ? {whole: pic(p.whole)} : {}), live: false, ...(p.status === 'working' ? {status: 'typed', error: INTERRUPTED} : {})})).filter(p => p.photos.length || p.note || p.read);
     saveGear({since: Math.min(gear.since, storedNum(g.since) || gear.since), gyms: [...update(gear.gyms, g.gyms), ...fresh(gear.gyms, g.gyms)], list: [...gear.list, ...more], pending: [...gear.pending, ...waits]}, true);
   }
   // Routines from before the equipment list name exercises you haven't added, so they stay out.
@@ -165,8 +164,8 @@ function restore(text, came = []) {
     relearn();
   }
   const gone = list(data.hidden).filter(id => typeof id === 'string' && !(training.hidden || []).includes(id) && !training.list.some(w => w.id === id || w.phone === id));
-  if (gone.length) { training = {...training, hidden: [...(training.hidden || []), ...gone]}; Native.write('workouts', JSON.stringify(training)); }
-  if (isObj(data.before) && !readJson('before-gear', null)) Native.write('before-gear', JSON.stringify(data.before));
+  if (gone.length) { training = {...training, hidden: [...(training.hidden || []), ...gone]}; store('workouts', training); }
+  if (isObj(data.before) && !readJson('before-gear', null)) store('before-gear', data.before);
 
   // Saved questions and answers. The newest 20 are kept, as always.
   const chats = list(data.asks).filter(a => isObj(a) && a.id && typeof a.q === 'string' && a.status === 'done' && !asks.list.some(x => x.id === a.id));
@@ -187,11 +186,11 @@ function restore(text, came = []) {
     if (Object.keys(next).length) {
       if (next.goals) keepShownGoals();
       settings = {...settings, ...next, edits: {...settings.edits, ...Object.fromEntries(Object.keys(next).filter(k => marks[k]).map(k => [k, at1(marks[k])]))}};
-      Native.write('settings', JSON.stringify(settings)); olderGoals = false;
+      store('settings', settings); olderGoals = false;
     }
   }
   if (isObj(data.profile)) {
-    if (blank || (kept(data) && profile && changedAt(data.profile) > changedAt(profile) && !sameEntry(data.profile, profile))) { profile = data.profile; Native.write('profile', JSON.stringify(profile)); }
+    if (blank || (kept(data) && profile && changedAt(data.profile) > changedAt(profile) && !sameEntry(data.profile, profile))) { profile = data.profile; store('profile', profile); }
     else if (!(profile && profile.age)) saveProfile({...data.profile, approx: true});
   }
   if (data.goals && !Object.values(settings.goals).some(Boolean)) saveSettings({goals: tidyGoals(data.goals)});
@@ -199,13 +198,13 @@ function restore(text, came = []) {
   drop([...came, ...left]);
   tellPlatform(); redraw();
 
-  const count = (n, one, many = `${one}s`) => n > 0 && `${n} ${n === 1 ? one : many}`, used = new Set(savedPhotos());
+  const count = (n, ...words) => n > 0 && countOf(n, ...words), used = new Set(savedPhotos());
   const main = [count(added, 'entry', 'entries'), count(kilos, 'check-in')].filter(Boolean);
   const also = [count(training.list.length - before.workouts, 'workout'), count(routines.list.length - before.routines, 'routine'), count(gear.list.length - before.gear, 'exercise in My exercises', 'exercises in My exercises'), count(custom.list.length - before.exercises, 'older exercise'),
     count(missing.length, 'night of sleep', 'nights of sleep'), count(creatine, 'day of creatine', 'days of creatine'), count(cheats, 'cheat day'), count(came.filter(p => used.has(p)).length, 'photo'), count(chats.length, 'saved chat'),
     JSON.stringify(settings) !== before.settings && (olderGoals ? 'your older goals' : 'your settings'), JSON.stringify(profile) !== before.profile && 'your profile'].filter(Boolean);
-  const swaps = newer > 0 && `${newer} ${newer === 1 ? 'entry' : 'entries'} here ${newer === 1 ? 'was' : 'were'} older, so ${newer === 1 ? 'it was' : 'they were'} brought up to date.`;
+  const swaps = newer > 0 && `${countOf(newer, 'entry', 'entries')} here ${newer === 1 ? 'was' : 'were'} older, so ${newer === 1 ? 'it was' : 'they were'} brought up to date.`;
   const absent = lost ? ` ${lost === 1 ? "1 photo wasn't" : `${lost} photos weren't`} in the file.` : '';
   if (!main.length && !also.length) return (swaps ? `Restored the newest versions. ${swaps}` : 'Everything in that file is already here.') + absent;
-  return `${main.length ? `Restored ${listed(main)}.${also.length ? ` Also ${listed(also)}.` : ''}` : `Restored ${listed(also)}.`}${swaps ? ` ${swaps}` : ''}${absent}`;
+  return `${main.length ? `Restored ${listOf(main)}.${also.length ? ` Also ${listOf(also)}.` : ''}` : `Restored ${listOf(also)}.`}${swaps ? ` ${swaps}` : ''}${absent}`;
 }

@@ -1,6 +1,6 @@
 # Counting reps in a workout, with a made-up phone that films a made-up set and is put down and picked up. Run test/bar.js first for the maths.
 import asyncio,base64,json,struct,subprocess,sys
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 # The pictures come from test/bar.js itself, so both tests look at the same lifter.
 JS=f'''const fs=require('fs'),path=require('path'),B=require({json.dumps(R+"/core/bar.js")}),{{BAR}}=B;const s=fs.readFileSync({json.dumps(R+"/test/bar.js")},'utf8');
@@ -15,13 +15,10 @@ state:()=>JSON.stringify({on:!!on,free:9000,secs:at/30,cameraWrong:''}),take:()=
 hold:()=>JSON.stringify(window.inHand?{g:[0,5+Math.random(),8],spin:.5}:{g:[0,9.3,3],spin:.01}),info:()=>'{}',label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch()
+    b=await browser(p)
     async def page(w=390,h=844,ex=('Squat (Barbell)','Bicep Curl (Dumbbell)'),rpe=True):
-      c=await b.new_context(viewport=dict(width=w,height=h),device_scale_factor=2); g=await c.new_page(); g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f"{R}/test/a.jpg" if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
       F=sample(); F['settings']=json.dumps({**json.loads(F['settings']),'rpe':rpe,'rpeSaid':True,'aiCardOff':True})
-      await c.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(F),'true','train')+PHONE+'window.inHand=true;'); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(500)
+      g=await opened(b,F,'train',ERR,'true',w,h,2,None,PHONE+'window.inHand=true;'); await g.wait_for_timeout(500)
       await g.evaluate("l=>{startWorkout();saveActive({...active,blocks:l.map(n=>newBlock(n,{sets:[newSet(),newSet()]}))});openLive()}",list(ex)); await g.wait_for_timeout(600); return g
     st=lambda g,i:g.evaluate('i=>active.blocks[0].sets[i]',i)
     async def put(g,down): await g.evaluate('d=>{inHand=!d}',down)

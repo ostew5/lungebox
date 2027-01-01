@@ -1,5 +1,5 @@
 // Body maths, training maths, day review, repeats and phone health data.
-const A=require('assert'),fs=require('fs'),vm=require('vm'),B=require('../core/body.js'),T=require('../core/training.js'),N=require('../core/nutrition.js');
+const A=require('assert'),B=require('../core/body.js'),T=require('../core/training.js'),N=require('../core/nutrition.js');
 // tape formula against the worked numbers from the published equations
 A.equal(B.tapeFat({sex:'m',height:178,neck:38,waist:88}),Math.round((86.010*Math.log10(50/2.54)-70.041*Math.log10(178/2.54)+36.76)*10)/10);
 A(Math.abs(B.tapeFat({sex:'m',height:178,neck:38,waist:88})-18.7)<1.5);const f=B.tapeFat({sex:'f',height:165,neck:32,waist:72,hip:98});A(f>20&&f<32,f);
@@ -50,8 +50,7 @@ const pairs=(eff)=>[...Array(20)].map((_,i)=>{const c=(i*37)%100;return{perf:eff
 A.equal(T.foodLinks(pairs(1))[0].level,'clear');A(T.foodLinks(pairs(0)).every(x=>x.level!=='clear'));A.equal(T.foodLinks(pairs(1).slice(0,7))[0].level,'wait');
 A.equal(T.fuel({start:100*36e5},[{t:99*36e5,energy_kcal:500,carbs_g:60,protein_g:1}]),null);const fu=T.fuel({start:100*36e5},[{t:98*36e5,energy_kcal:500,carbs_g:60,protein_g:1},{t:90*36e5,energy_kcal:700,carbs_g:80,protein_g:1},{t:101*36e5,energy_kcal:9,carbs_g:9,protein_g:1}]);A.deepEqual([fu.carbs4,fu.kcal24,fu.since],[60,1200,2]);
 // whole app on a pretend phone
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';
-let body=src.slice(i,j);const {app,key}=eval('(()=>{'+body+';return{app,key}})()');
+const {app,key}=require('./app.js');
 const tick=()=>new Promise(r=>setTimeout(r,5));
 (async()=>{
  const food=(n,k=500)=>({name:n,quantity:1,basis:'x',how_worked_out:'',source:'label',source_detail:'',confidence:'high',per_basis:{energy_kcal:k,protein_g:30,carbs_g:50,fat_g:15,sugar_g:1,saturated_fat_g:1,fibre_g:2,sodium_mg:1}});

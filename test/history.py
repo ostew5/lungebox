@@ -1,9 +1,7 @@
 # History on real screens: scroll and jump through past workouts, go from a PR or a rank to the very set, fix it, delete it.
-import http.server,threading,functools,datetime
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
-class H(http.server.SimpleHTTPRequestHandler):
-  def log_message(s,*a): pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=R+'/dist/web')); threading.Thread(target=srv.serve_forever,daemon=True).start(); U=f'http://127.0.0.1:{srv.server_port}/'; OUT=sys.argv[1] if len(sys.argv)>1 else ''
+import datetime
+from helpers import *
+U=served().url; OUT=sys.argv[1] if len(sys.argv)>1 else ''
 def made():
   """Ten months of a made-up lifter, half of it brought in from Hevy, with one lateral raise typed wrong ten days ago."""
   now=int(datetime.datetime.now().timestamp()*1000); LR,BP,SQ,PU,CU='Lateral Raise (Dumbbell)','Bench Press (Barbell)','Squat (Barbell)','Pull Up','Bicep Curl (Dumbbell)'; L=[]
@@ -20,9 +18,9 @@ def made():
   return {'settings':json.dumps(dict(notice=1,burst=False,setupDone=True,weight=False,loggedOff=True)),'profile':json.dumps(dict(sex='m',age=24,height=178,weight=81,sessions=4,aim='gain')),'workouts':json.dumps(dict(list=L)),'gear':json.dumps(dict(since=1,gyms=[],gym=None,pending=[],list=gear))}
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch(executable_path='/opt/pw-browsers/chromium') if os.path.exists('/opt/pw-browsers/chromium') else await p.chromium.launch(); E=[]
-    c=await b.new_context(viewport=dict(width=390,height=844),timezone_id='Australia/Brisbane',locale='en-AU',device_scale_factor=2 if OUT else 1); g=await c.new_page()
-    g.on('pageerror',lambda e:E.append(str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' and '404' not in m.text else None)
+    b=await browser(p); E=[]
+    c=await b.new_context(viewport=dict(width=390,height=844),**HERE,device_scale_factor=2 if OUT else 1); g=await c.new_page()
+    heard(g,E,'404')
     async def shot(n):
       for w in(320,390):
         await g.set_viewport_size(dict(width=w,height=844)); await g.wait_for_timeout(120); over=await g.evaluate("[...document.querySelectorAll('.sheet,.sheet .card,.hr,.ds,.below .card')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className+e.innerText.slice(0,40))"); assert not over,(n,w,over)
@@ -30,7 +28,7 @@ async def main():
     top=lambda s:g.locator('.sheet').last.locator(s)
     async def here(text):
       await g.wait_for_selector('.ds.here'); await g.wait_for_timeout(700); r=g.locator('.ds.here'); assert text in await r.inner_text(),await r.inner_text(); y=(await r.bounding_box())['y']; assert 60<y<760,y
-    await g.goto(U); await g.click('text=I understand'); await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',made()); await g.goto(U)
+    await g.goto(U); await g.click('text=I understand'); await fill(g,made()); await g.goto(U)
     # ---- near the top of Train
     r=g.locator('.below >> text=Past workouts'); await r.scroll_into_view_if_needed(); await shot('1-train'); await r.click()
     assert await top('.hist').count()<40; assert await top('.hist .prt').count(); await shot('2-history')

@@ -25,7 +25,7 @@ const beats = (a, b) => { const i = a.findIndex((v, k) => Math.abs(v - b[k]) > 0
  *  One set that is the best in two ways is one row. */
 function standingPrs(list) {
   const by = {};
-  for (const w of [...list].sort((a, b) => a.start - b.start)) blocksOf(w).forEach((b, bi) => b.sets.forEach((s, si) => {
+  for (const w of [...list].sort(byStart)) blocksOf(w).forEach((b, bi) => b.sets.forEach((s, si) => {
     if (s.type === 'warmup') return;
     for (const [k, name, score] of PR_KINDS) {
       if (assisted(b.ex) !== (k === 'help')) continue;

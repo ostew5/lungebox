@@ -2,7 +2,6 @@ package app.servings;
 
 import android.app.AlarmManager;
 import android.app.Notification;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
@@ -29,15 +28,11 @@ import org.json.JSONObject;
 final class Alarm {
     private Alarm() { }
     static final String FIRE = "fire", SNOOZE = "snooze", DONE = "done";
-    static final int IMMUTABLE = 1 << 26;
     /** Rings this long, then snoozes itself, so it doesn't go on all day in an empty house. */
     static final long RINGS = 10 * 60000L;
     static final int TIMES = 4;
 
-    static SharedPreferences prefs(Context c) {
-        try { c = (Context) Context.class.getMethod("createDeviceProtectedStorageContext").invoke(c); } catch (Exception e) { throw new IllegalStateException(e); }
-        return c.getSharedPreferences("alarm", Context.MODE_PRIVATE);
-    }
+    static SharedPreferences prefs(Context c) { return Phone.lockedPrefs(c, "alarm"); }
     /** {at, window (minutes, 0 for an exact time), quiet, vibrate, snooze (minutes)}, or '' for none. False if Android refused. */
     static boolean set(Context c, String json) {
         clear(c);
@@ -57,10 +52,10 @@ final class Alarm {
         ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).cancel(fire(c));
         c.stopService(new Intent(c, Ringer.class));
     }
-    private static PendingIntent fire(Context c) { return PendingIntent.getBroadcast(c, 0, new Intent(c, Receiver.class).setAction(FIRE), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE); }
+    private static PendingIntent fire(Context c) { return PendingIntent.getBroadcast(c, 0, new Intent(c, Receiver.class).setAction(FIRE), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE); }
     private static void schedule(Context c, long at) {
         prefs(c).edit().putLong("next", at).commit();
-        PendingIntent show = PendingIntent.getActivity(c, 9, new Intent(c, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
+        PendingIntent show = PendingIntent.getActivity(c, 9, new Intent(c, Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
         ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), fire(c));
     }
     /** When an easy wake-up has to have rung by, or 0 if there is none to look out for. */
@@ -168,22 +163,16 @@ final class Alarm {
             super.onDestroy();
         }
         private void channel() {
-            try {
-                Class<?> k = Class.forName("android.app.NotificationChannel");
-                Object c = k.getConstructor(String.class, CharSequence.class, int.class).newInstance("alarm", "Wake-up alarm", 4);
-                k.getMethod("setSound", Uri.class, AudioAttributes.class).invoke(c, null, null); // the service makes the sound
-                k.getMethod("setShowBadge", boolean.class).invoke(c, false);
-                k.getMethod("setLockscreenVisibility", int.class).invoke(c, Notification.VISIBILITY_PUBLIC);
-                NotificationManager.class.getMethod("createNotificationChannel", k).invoke(getSystemService(NOTIFICATION_SERVICE), c);
-            } catch (Exception e) { throw new IllegalStateException(e); }
+            Object k = Phone.channel("alarm", "Wake-up alarm", 4);
+            Phone.set(k, "setSound", new Class<?>[] {Uri.class, AudioAttributes.class}, null, null); // the service makes the sound
+            Phone.onLock(k);
+            Phone.add(this, k);
         }
         private Notification note() {
-            Notification.Builder b;
-            try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, "alarm"); } catch (Exception e) { throw new IllegalStateException(e); }
-            PendingIntent full = PendingIntent.getActivity(this, 5, new Intent(this, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
-            PendingIntent up = PendingIntent.getActivity(this, 6, new Intent(this, AlarmActivity.class).setAction(DONE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
-            PendingIntent later = PendingIntent.getService(this, 7, new Intent(this, Ringer.class).setAction(SNOOZE), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
-            return b.setSmallIcon(R.drawable.ic_me).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setShowWhen(false)
+            PendingIntent full = PendingIntent.getActivity(this, 5, new Intent(this, AlarmActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
+            PendingIntent up = PendingIntent.getActivity(this, 6, new Intent(this, AlarmActivity.class).setAction(DONE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
+            PendingIntent later = PendingIntent.getService(this, 7, new Intent(this, Ringer.class).setAction(SNOOZE), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
+            return Phone.note(this, "alarm", R.drawable.ic_me).setCategory(Notification.CATEGORY_ALARM).setOngoing(true).setShowWhen(false)
                     .setContentTitle("Good morning").setContentText(why(this)).setContentIntent(full).setFullScreenIntent(full, true)
                     .addAction(new Notification.Action.Builder(null, "Snooze " + prefs(this).getInt("snooze", 9) + " min", later).build())
                     .addAction(new Notification.Action.Builder(null, "I'm awake", up).build()).build();

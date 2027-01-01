@@ -1,13 +1,9 @@
 // 12 or 24-hour times: the phone's way unless one is picked, and typed times read either way.
-const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
-const FILES=['connector','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clips','clip-match','moves','checks','newmove','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','ranks','history','readout','report','place','next','glance','tips','data','backup'];
+const A=require('assert'),{app:start}=require('./app.js');
 function app(settings={},phone=null,lang='en-AU'){
-  const F={settings:JSON.stringify(settings)},told=[],g={console,URL,TextEncoder,TextDecoder,btoa,atob,Date,Math,JSON,setTimeout,Promise};g.window=g;
-  g.Intl={...Intl,DateTimeFormat:function(l,o){return new Intl.DateTimeFormat(l||lang,o)}};
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>false,setKey:()=>true,api(){},takeQueue:()=>'[]',hasPhoto:()=>true,deletePhoto(){},tab:()=>'eat',tabBar(){},lit(){},go(){},ask(){},dictate(){},backup(){},exportFile(){},restore(){},locate(){},compose(){},country:()=>'AU',crash:()=>null,wipe(){},workout(){},assist(){},matches(){},used(){}};
-  if(phone)g.NativeClock={is24:()=>phone.h24,set:x=>told.push(x),pick(){}};
-  vm.createContext(g);for(const f of FILES)vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace(/^if \(typeof module !== 'undefined'\) module.exports = [^\n]*(\n(?:else ))?/gm,''),g);
-  return {told,F,run:c=>vm.runInContext(c,g)};
+  const told=[],{F,run}=start({settings:JSON.stringify(settings)},{ai:false,native:{tab:()=>'eat'},Intl:{...Intl,DateTimeFormat:function(l,o){return new Intl.DateTimeFormat(l||lang,o)}},
+    ...(phone?{NativeClock:{is24:()=>phone.h24,set:x=>told.push(x),pick(){}}}:{})});
+  return {told,F,run};
 }
 const all=a=>['00:05','07:00','12:00','18:05'].map(t=>a.run(`clock('${t}')`)),H12=['12:05 am','7:00 am','12:00 pm','6:05 pm'],H24=['00:05','07:00','12:00','18:05'];
 // the phone decides, and a change to it shows the next time the app draws

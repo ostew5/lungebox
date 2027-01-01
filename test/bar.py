@@ -1,6 +1,6 @@
 # The bar speed test's screens, with a made-up phone that films a made-up set. Run test/bar.js first for the maths.
 import asyncio,base64,json,struct,subprocess,sys
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 # The pictures come from test/bar.js itself, so both tests look at the same lifter.
 JS=f'''const fs=require('fs'),path=require('path'),B=require({json.dumps(R+"/core/bar.js")}),{{BAR}}=B;const s=fs.readFileSync({json.dumps(R+"/test/bar.js")},'utf8');
@@ -15,10 +15,7 @@ state:()=>JSON.stringify({on:!!on,free:9000,secs:at/30,cameraWrong:''}),take:()=
 hold:()=>'',info:()=>'{}',label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch(); c=await b.new_context(viewport=dict(width=390,height=844),device_scale_factor=2); g=await c.new_page(); g.on('pageerror',lambda e:ERR.append(str(e)))
-    async def serve(r):
-      u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f"{R}/test/{u[6:]}.jpg" if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
-    await g.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(sample()),'true','train')+PHONE); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(600)
+    b=await browser(p); g=await opened(b,sample(),'train',ERR,scale=2,at=None,more=PHONE); await g.wait_for_timeout(600)
     await g.click('text=Bar speed test'); await g.click('text=Allow the camera'); await g.fill('#bk','60'); await g.wait_for_timeout(300); await g.screenshot(path='test/bar1.png')
     await g.click('text=Start recording'); await g.wait_for_timeout(3000); await g.screenshot(path='test/bar2.png'); [await g.wait_for_timeout(500) for _ in range(80) if not await g.evaluate('!!window.played')]; await g.wait_for_timeout(3500)
     stop=g.locator('text=Hold to stop'); assert await stop.evaluate("e=>{const c=getComputedStyle(e.closest('button'));return c.userSelect+c.touchAction}")=='nonenone','Android would take a hold for selecting text'; await stop.click(); await g.wait_for_timeout(1200); assert await g.locator('.barlive').count()==1,'a tap must not stop it'; await stop.click(delay=1200)

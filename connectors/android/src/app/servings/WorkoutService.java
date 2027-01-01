@@ -9,7 +9,6 @@ import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.os.Bundle;
@@ -23,7 +22,6 @@ import org.json.JSONObject;
  *  back up or have been on it a while. It knows the next dozen sets, so logging works even if the app itself was closed. */
 public class WorkoutService extends Service {
     private static final int ONGOING = 1, NUDGE = 2;
-    private static final int IMMUTABLE = 1 << 26, MUTABLE = 1 << 25; // PendingIntent flags newer than the SDK used to build
     private static final String LOG = "log", REPLY = "reply", LATER = "later", SKIP = "skip", MORE = "more";
     /** Off for less than this and you probably didn't do a set. */
     static final long AWAY = 15000;
@@ -118,10 +116,7 @@ public class WorkoutService extends Service {
         try { NotificationManager.class.getMethod("deleteNotificationChannel", String.class).invoke(notes, "remind"); } catch (Exception e) { /* never existed */ }
         awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:rest");
         awake.setReferenceCounted(false);
-        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-        f.addAction(Intent.ACTION_SCREEN_ON);
-        f.addAction(Intent.ACTION_USER_PRESENT);
-        registerReceiver(screen, f); // only system broadcasts, so it doesn't need to be marked exported or not
+        registerReceiver(screen, Phone.screen()); // only system broadcasts, so it doesn't need to be marked exported or not
         usingSince = System.currentTimeMillis();
     }
 
@@ -289,29 +284,21 @@ public class WorkoutService extends Service {
 
     // ---- notifications ----
 
-    /** NotificationChannel is newer than the SDK used to build, so it is reached by name. */
     private void channel(String id, String name, int importance, boolean buzz) {
-        try {
-            Class<?> k = Class.forName("android.app.NotificationChannel");
-            Object c = k.getConstructor(String.class, CharSequence.class, int.class).newInstance(id, name, importance);
-            k.getMethod("setShowBadge", boolean.class).invoke(c, false);
-            k.getMethod("setLockscreenVisibility", int.class).invoke(c, Notification.VISIBILITY_PUBLIC);
-            if (buzz) k.getMethod("setSound", android.net.Uri.class, AudioAttributes.class).invoke(c, android.net.Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.latch),
-                    new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            if (buzz) k.getMethod("setVibrationPattern", long[].class).invoke(c, (Object) new long[] {0, 180, 90, 180});
-            NotificationManager.class.getMethod("createNotificationChannel", k).invoke(notes, c);
-        } catch (Exception e) { throw new IllegalStateException(e); }
+        Object k = Phone.channel(id, name, importance);
+        Phone.onLock(k);
+        if (buzz) Phone.set(k, "setSound", new Class<?>[] {android.net.Uri.class, AudioAttributes.class}, android.net.Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.latch),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        if (buzz) Phone.set(k, "setVibrationPattern", new Class<?>[] {long[].class}, (Object) new long[] {0, 180, 90, 180});
+        Phone.add(this, k);
     }
     private Notification.Builder builder(String channel) {
-        Notification.Builder b;
-        try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, channel); } catch (Exception e) { throw new IllegalStateException(e); }
         Intent open = new Intent(this, Home.class).putExtra("workout", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        return b.setSmallIcon(R.drawable.ic_train).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE));
+        return Phone.note(this, channel, R.drawable.ic_train).setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE));
     }
     private PendingIntent act(String a, int flag) { return PendingIntent.getService(this, 0, new Intent(this, WorkoutService.class).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT | flag); }
-    static PendingIntent log(Context c) { return PendingIntent.getService(c, 0, new Intent(c, WorkoutService.class).setAction(LOG), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE); }
-    private void button(Notification.Builder b, String name, String a) { b.addAction(new Notification.Action.Builder(null, name, act(a, IMMUTABLE)).build()); }
+    static PendingIntent log(Context c) { return PendingIntent.getService(c, 0, new Intent(c, WorkoutService.class).setAction(LOG), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE); }
+    private void button(Notification.Builder b, String name, String a) { b.addAction(new Notification.Action.Builder(null, name, act(a, Phone.IMMUTABLE)).build()); }
     private void actions(Notification.Builder b, boolean later) {
         JSONObject n = next(0);
         if (n == null) return;
@@ -322,9 +309,9 @@ public class WorkoutService extends Service {
             return;
         }
         if (n.optBoolean("ok")) button(b, "Did it", LOG);
-        if (n.optBoolean("reps")) b.addAction(new Notification.Action.Builder(null, n.optBoolean("ok") ? "Different" : "Type it", act(REPLY, MUTABLE))
+        if (n.optBoolean("reps")) b.addAction(new Notification.Action.Builder(null, n.optBoolean("ok") ? "Different" : "Type it", act(REPLY, Phone.MUTABLE))
                 .addRemoteInput(new RemoteInput.Builder("said").setLabel(n.optBoolean("ok") ? "Reps, or weight x reps" : "Weight x reps, e.g. 60 x 10").build()).build());
-        if (later) b.addAction(new Notification.Action.Builder(null, "Not yet", act(LATER, IMMUTABLE)).build());
+        if (later) b.addAction(new Notification.Action.Builder(null, "Not yet", act(LATER, Phone.IMMUTABLE)).build());
     }
     /** "Set 3 of 4" becomes "Time for set 3". */
     static String timeFor(JSONObject n) { String s = n.optString("set").split(" of ")[0]; return "Time for " + (s.isEmpty() ? "your next set" : s.substring(0, 1).toLowerCase() + s.substring(1)); }
@@ -358,7 +345,7 @@ public class WorkoutService extends Service {
         boolean dark = !((PowerManager) getSystemService(POWER_SERVICE)).isInteractive();
         if (glow && dark) glowed = System.currentTimeMillis();
         if (glow && (dark || ((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked())) b.setFullScreenIntent(PendingIntent.getActivity(this, 1, new Intent(this, GlowActivity.class).putExtra("title", why).putExtra("exercise", n.optString("exercise")).putExtra("plan", n.optString("plan"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE), true);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE), true);
         notes.cancel(NUDGE);
         notes.notify(NUDGE, b.build());
     }

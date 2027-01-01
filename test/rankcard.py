@@ -1,18 +1,13 @@
 # The rank card when the set behind it is doubtful: why it doesn't count in full, the way to that workout, and the question about older dumbbell sets.
-import asyncio,json,sys
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]
 B='Bench Press (Barbell)'; T='Triceps Rope Pushdown'
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(set={},w=390,h=844,calm=False,blocks=((B,3),(T,2)),scale=1):
       F=sample(); F['settings']=json.dumps({**json.loads(F['settings']),'aiCardOff':True,'look':'thermal','autoRest':True,'rest':90,'rpe':True,'rpeSaid':True,'burst':True,**set})
-      c=await BR.new_context(viewport=dict(width=w,height=h),device_scale_factor=scale,timezone_id='Australia/Brisbane',locale='en-AU',reduced_motion='reduce' if calm else 'no-preference'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f'{R}/test/a.jpg' if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.add_init_script(MOCK%(json.dumps(F),'false','train')); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(500)
+      g=await opened(BR,F,'train',ERR,'false',w,h,scale,None,reduced_motion='reduce' if calm else 'no-preference'); await g.wait_for_timeout(500)
       await g.evaluate("""bs=>{startWorkout();saveActive({...active,blocks:bs.map(([n,k])=>newBlock(n,{sets:Array.from({length:k},()=>newSet('normal'))}))});active.blocks.forEach((b,i)=>b.sets.forEach((s,j)=>setSet(i,j,{kg:40,reps:8})));if(!document.querySelector('.live'))openLive()}""",[list(b) for b in blocks]); await g.wait_for_timeout(600); return g
     async def card(name,ws,scale=1):
       g=await page(scale=scale); await g.evaluate('''ws=>{active=null;go({sheets:[]});for(const n of ['Lateral Raise (Dumbbell)','Overhead Press (Barbell)'])addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));const N=Date.now();

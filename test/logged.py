@@ -1,22 +1,20 @@
 # "How was this logged?" on real screens: asked from Train, rewritten, undone, and offered again on the exercise's page.
-import http.server,threading,functools,subprocess
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
-class H(http.server.SimpleHTTPRequestHandler):
-  def log_message(s,*a): pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=R+'/dist/web')); threading.Thread(target=srv.serve_forever,daemon=True).start(); U=f'http://127.0.0.1:{srv.server_port}/'
+import subprocess
+from helpers import *
+U=served().url
 F=json.loads(subprocess.check_output(['node',R+'/test/logged.js','files'])); OUT=sys.argv[1] if len(sys.argv)>1 else ''
 async def main():
   async with async_playwright() as p:
-    b=await p.chromium.launch(executable_path='/opt/pw-browsers/chromium') if os.path.exists('/opt/pw-browsers/chromium') else await p.chromium.launch(); E=[]
-    c=await b.new_context(viewport=dict(width=390,height=844),timezone_id='Australia/Brisbane',locale='en-AU',device_scale_factor=2 if OUT else 1); g=await c.new_page()
-    g.on('pageerror',lambda e:E.append(str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' and '404' not in m.text else None)
+    b=await browser(p); E=[]
+    c=await b.new_context(viewport=dict(width=390,height=844),**HERE,device_scale_factor=2 if OUT else 1); g=await c.new_page()
+    heard(g,E,'404')
     async def shot(n):
       await g.wait_for_timeout(350)
       for w in(320,390):
         await g.set_viewport_size(dict(width=w,height=844)); over=await g.evaluate("[...document.querySelectorAll('.sheet,.sheet .card,.sheet .choice,.slotrow')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className+e.innerText.slice(0,40))"); assert not over,(n,w,over)
       if OUT: await g.wait_for_timeout(300); await g.screenshot(path=f'{OUT}/{n}.png')
     kg=lambda ex,i=1:g.evaluate('([ex,i])=>{const s=blocksOf(training.list[23]).find(b=>b.ex===ex).sets[i];return[s.kg,s.reps]}',[ex,i])
-    await g.goto(U); await g.click('text=I understand'); await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',{**F,'body':json.dumps(dict(days={}))}); await g.goto(U)
+    await g.goto(U); await g.click('text=I understand'); await fill(g,{**F,'body':json.dumps(dict(days={}))}); await g.goto(U)
     await g.wait_for_selector('.slot'); await g.evaluate("saveSettings({weight:false})"); await g.wait_for_selector('text=Check how 3 exercises were logged'); await shot('1-train')
     await g.click('text=Check how 3 exercises were logged'); assert await g.locator('.foot .btn.main').is_disabled(); await shot('2-ask')
     for i in range(3):

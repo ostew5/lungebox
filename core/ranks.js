@@ -118,7 +118,7 @@ const putRight = (l, f) => (f === undefined ? l : {...l, feel: f, own: l.own * M
 /** {muscle: {p, lift, helps, rough}}. The best lift that mainly trains it sets the rank. Free weights, bodyweight and machines the model knows come
  *  before a machine it doesn't. With none, the best lift it helps in stands in. */
 function muscleRanks(list, now = Date.now()) {
-  const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * 86400000).map(w => liftsIn(w, kit, sex))), feelAt());
+  const kit = {}, sex = (profile || {}).sex; return ranksFrom(bestLifts(list.filter(w => w.start > now - RANK_DAYS * DAY).map(w => liftsIn(w, kit, sex))), feelAt());
 }
 const SINGLE = ['raise', 'curl', 'fly', 'triceps', 'knee extension', 'leg curl', 'calf'], BIG_CLAIM = 4; // Platinum
 /** Lifts for one joint are easy to swing, and published numbers for them are all over the place. So one alone can't make a muscle Platinum or Diamond: a bigger
@@ -153,7 +153,7 @@ let rankMemo = {on: []};
 /** Ranks from saved workouts, and with the one in progress. Worked out again only when something changes. */
 function ranksNow() {
   const on = [training.list, gear.list, body.days, sleepLog.nights, profile, active];
-  if (on.some((x, i) => x !== rankMemo.on[i])) { const list = tracked().filter(w => !active || w.id !== active.editing); rankMemo = {on, saved: muscleRanks(list), live: active && !active.editing ? muscleRanks([...list, activeAsDone()]) : null}; }
+  if (on.some((x, i) => x !== rankMemo.on[i])) { const list = tracked().filter(w => !active || w.id !== active.editing); rankMemo = {on, saved: muscleRanks(list), live: training1() ? muscleRanks([...list, activeAsDone()]) : null}; }
   return rankMemo;
 }
 /** The average over the muscles that have a rank, or null while fewer than half do. */
@@ -161,8 +161,8 @@ const averageRank = ranks => { const p = GROUPS.filter(m => ranks[m]).map(m => r
 /** The highest your average has been after any workout. Worked out from the workouts themselves, so it never drops with time or a break, comes back with a
  *  backup, and puts itself right if a mistyped set is fixed. */
 function highestRank(list) {
-  const kit = {}, sex = (profile || {}).sex, all = [...list].sort((a, b) => a.start - b.start), lifts = all.map(w => liftsIn(w, kit, sex)); let from = 0, top = null, c = 0; const changes = machineLearned(), feel = {};
-  all.forEach((w, i) => { while (all[from].start <= w.start - RANK_DAYS * 86400000) from++; while (c < changes.length && changes[c].t <= w.start) feel[changes[c].ex] = changes[c++].f; const p = averageRank(ranksFrom(bestLifts(lifts.slice(from, i + 1)), feel)); if (p !== null && (top === null || p > top)) top = p; });
+  const kit = {}, sex = (profile || {}).sex, all = [...list].sort(byStart), lifts = all.map(w => liftsIn(w, kit, sex)); let from = 0, top = null, c = 0; const changes = machineLearned(), feel = {};
+  all.forEach((w, i) => { while (all[from].start <= w.start - RANK_DAYS * DAY) from++; while (c < changes.length && changes[c].t <= w.start) feel[changes[c].ex] = changes[c++].f; const p = averageRank(ranksFrom(bestLifts(lifts.slice(from, i + 1)), feel)); if (p !== null && (top === null || p > top)) top = p; });
   return top;
 }
 let overallMemo = {on: []};
