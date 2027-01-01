@@ -323,7 +323,7 @@ function Picture({e}) {
 }
 /** How to set up and do it, under the figure, with anything read off your machine's own sticker. */
 function HowTo({e}) {
-  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && !spec.made && !spec.bare && cuesFor(spec), note = plateNote(spec), sticker = e.gear && e.gear.setup;
+  const {spec, fits} = pictureOf(e.name), cues = spec && fits !== 'close' && !spec.made && !spec.bare && (MACHINE_CUES[(e.gear && e.gear.type) || e.name] || cuesFor(spec)), note = plateNote(spec), sticker = e.gear && e.gear.setup;
   return html`${sticker && html`<div class="card cues"><p><b>From your machine's sticker</b> ${sticker}</p></div>`}
     ${(cues || note) && html`<div class="card cues">${cues && html`${['Set up', 'Do', 'Avoid'].map((t, i) => html`<p><b>${t}</b> ${cues[i]}</p>`)}`}${note && html`<p>${note}</p>`}</div>`}`;
 }

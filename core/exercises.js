@@ -11,6 +11,7 @@ Incline Bench Press (Smith Machine)|Chest|Machine|w|Shoulders,Triceps
 Decline Bench Press (Barbell)|Chest|Barbell|w|Triceps
 Chest Press (Machine)|Chest|Machine|w|Triceps,Shoulders
 Incline Chest Press (Machine)|Chest|Machine|w|Shoulders,Triceps
+Decline Chest Press (Machine)|Chest|Machine|w|Triceps,Shoulders
 Chest Fly (Dumbbell)|Chest|Dumbbell|w|
 Chest Fly (Machine)|Chest|Machine|w|
 Cable Fly Crossovers|Chest|Cable|w|
@@ -18,11 +19,13 @@ Low Cable Fly Crossovers|Chest|Cable|w|Shoulders
 Push Up|Chest|Bodyweight|b|Triceps,Shoulders
 Chest Dip|Chest|Bodyweight|b|Triceps,Shoulders
 Pullover (Dumbbell)|Chest|Dumbbell|w|Lats
+Pullover (Machine)|Lats|Machine|w|Chest
 Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps,Traps
 Overhead Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
 Seated Overhead Press (Barbell)|Shoulders|Barbell|w|Triceps,Traps
 Shoulder Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
 Shoulder Press (Machine Plates)|Shoulders|Machine|w|Triceps
+Overhead Press (Smith Machine)|Shoulders|Machine|w|Triceps
 Arnold Press (Dumbbell)|Shoulders|Dumbbell|w|Triceps
 Push Press|Shoulders|Barbell|w|Triceps,Quads
 Lateral Raise (Dumbbell)|Shoulders|Dumbbell|w|
@@ -35,8 +38,11 @@ Face Pull|Shoulders|Cable|w|Upper back
 Upright Row (Barbell)|Shoulders|Barbell|w|Traps
 Shrug (Barbell)|Traps|Barbell|w|
 Shrug (Dumbbell)|Traps|Dumbbell|w|
+Shrug (Machine)|Traps|Machine|w|
+Shrug (Smith Machine)|Traps|Machine|w|
 Pull Up|Lats|Bodyweight|b|Biceps,Upper back
 Chin Up|Lats|Bodyweight|b|Biceps,Upper back
+Pull Up (Assisted)|Lats|Machine|w|Biceps,Upper back
 Lat Pulldown (Cable)|Lats|Cable|w|Biceps,Upper back
 Lat Pulldown (Machine)|Lats|Machine|w|Biceps,Upper back
 Lat Pulldown - Close Grip (Cable)|Lats|Cable|w|Biceps
@@ -48,14 +54,17 @@ Dumbbell Row|Upper back|Dumbbell|w|Lats,Biceps
 Seated Cable Row - V Grip (Cable)|Upper back|Cable|w|Lats,Biceps
 Seated Cable Row - Bar Wide Grip|Upper back|Cable|w|Lats,Biceps
 Seated Row (Machine)|Upper back|Machine|w|Lats,Biceps
+High Row (Machine)|Lats|Machine|w|Upper back,Biceps
 Chest Supported Incline Row (Dumbbell)|Upper back|Dumbbell|w|Lats,Biceps
 T Bar Row|Upper back|Barbell|w|Lats,Biceps
+T Bar Row (Machine)|Upper back|Machine|w|Lats,Biceps
 Inverted Row|Upper back|Bodyweight|b|Biceps,Lats
 Deadlift (Barbell)|Lower back|Barbell|w|Quads,Glutes,Hamstrings,Traps
 Deadlift (Trap Bar)|Glutes|Barbell|w|Quads,Hamstrings,Lower back
 Sumo Deadlift (Barbell)|Glutes|Barbell|w|Quads,Hamstrings,Lower back
 Rack Pull (Barbell)|Lower back|Barbell|w|Traps,Glutes
 Back Extension (Hyperextension)|Lower back|Bodyweight|b|Glutes,Hamstrings
+Back Extension (Machine)|Lower back|Machine|w|Glutes
 Good Morning (Barbell)|Hamstrings|Barbell|w|Lower back,Glutes
 Bicep Curl (Barbell)|Biceps|Barbell|w|Forearms
 Bicep Curl (Dumbbell)|Biceps|Dumbbell|w|Forearms
@@ -76,10 +85,12 @@ Triceps Pushdown|Triceps|Cable|w|
 Triceps Rope Pushdown|Triceps|Cable|w|
 Triceps Extension (Cable)|Triceps|Cable|w|
 Triceps Extension (Dumbbell)|Triceps|Dumbbell|w|
+Triceps Extension (Machine)|Triceps|Machine|w|
 Overhead Triceps Extension (Cable)|Triceps|Cable|w|
 Skullcrusher (Barbell)|Triceps|Barbell|w|
 Skullcrusher (Dumbbell)|Triceps|Dumbbell|w|
 Triceps Dip|Triceps|Bodyweight|b|Chest,Shoulders
+Triceps Dip (Assisted)|Triceps|Machine|w|Chest,Shoulders
 Seated Dip Machine|Triceps|Machine|w|Chest
 Bench Dip|Triceps|Bodyweight|b|Chest
 Triceps Kickback (Dumbbell)|Triceps|Dumbbell|w|
@@ -89,6 +100,7 @@ Squat (Smith Machine)|Quads|Machine|w|Glutes
 Goblet Squat|Quads|Dumbbell|w|Glutes
 Hack Squat (Machine)|Quads|Machine|w|Glutes
 Pendulum Squat (Machine)|Quads|Machine|w|Glutes
+Belt Squat (Machine)|Quads|Machine|w|Glutes
 Squat (Bodyweight)|Quads|Bodyweight|b|Glutes
 Leg Press (Machine)|Quads|Machine|w|Glutes
 Leg Extension (Machine)|Quads|Machine|w|
@@ -114,12 +126,14 @@ Hip Abduction (Machine)|Glutes|Machine|w|
 Hip Adduction (Machine)|Adductors|Machine|w|Glutes
 Kettlebell Swing|Glutes|Kettlebell|w|Hamstrings,Lower back
 Standing Calf Raise (Machine)|Calves|Machine|w|
+Standing Calf Raise (Smith Machine)|Calves|Machine|w|
 Standing Calf Raise (Dumbbell)|Calves|Dumbbell|w|
 Seated Calf Raise|Calves|Machine|w|
 Calf Press (Machine)|Calves|Machine|w|
 Crunch|Core|Bodyweight|b|
 Cable Crunch|Core|Cable|w|
 Crunch (Machine)|Core|Machine|w|
+Torso Rotation (Machine)|Core|Machine|w|
 Decline Crunch|Core|Bodyweight|b|
 Hanging Leg Raise|Core|Bodyweight|b|
 Hanging Knee Raise|Core|Bodyweight|b|
