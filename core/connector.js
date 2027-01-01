@@ -98,6 +98,18 @@ const EXTRAS = {
     set: 1,         // (json {at, window, quiet, vibrate, snooze}, or '' for none) -> true if set. window: minutes it may ring early if the recorder hears them sleeping lightly, 0 for exactly then
     state: 0,       // -> {at, next, ringing, volume}. at 0 when none is set, next later than at after a snooze, volume 0 when the phone's alarms are silent
   },
+  Bar: {          // an experiment, in dev builds only: films a set and listens for echoes of a high tone, on one clock. Kept on the phone until the person saves or deletes it. Calls onBar() after ask
+    may: 0, ask: 0, // is it allowed the camera and microphone, and ask for both
+    start: 1,       // (front camera) -> an id, or '' if it can't. Ends by itself after 5 minutes, or when the app is left
+    stop: 0,        // returns once the files are whole
+    state: 0,       // -> {on, secs, tone: decibels the tones stand above the sound around them or -1, volume 0 to 1, cameraWrong, soundWrong, filming, free in MB}
+    take: 0,        // -> the small grey pictures since last time as base64: each 4 bytes of milliseconds, biggest first, then 96 x 128 bytes
+    sound: 1,       // (id) -> the echo as base64: 4,800 pairs of 16-bit numbers a second around 19.8 kHz, lowest byte first
+    info: 1,        // (id) -> how and when it was recorded, as JSON
+    label: 2,       // (id, json) -> true if kept: what the person said about it
+    list: 0,        // -> [{id, mb, video, echo, whole, label}]
+    drop: 1, save: 1, // (id) delete one. (filename) let the person save all of them as one zip
+  },
   Clock: {        // how this phone writes the time. Without it the browser's language decides, and the browser draws its own time boxes
     is24: 0,        // -> true if the phone is set to 24-hour time
     set: 1,         // ('12', '24', or '' to follow the phone): how whatever is drawn outside the app's pages, such as the alarm, should write it

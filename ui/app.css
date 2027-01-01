@@ -337,3 +337,7 @@ body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .no
 .hj{margin-top:0}.hm{align-items:center;scroll-margin-top:60px}.hm h2{margin:18px 0 10px}.hm .grey{font-size:14px;padding-top:8px}.prh{margin:18px 0 6px}.prh .exl{color:inherit}
 button.ds{width:100%;min-height:44px;align-items:center;text-align:left}.ds .prt{margin-left:0}.ds.here{background:rgba(10,140,255,.22);border-radius:10px;box-shadow:0 0 0 6px rgba(10,140,255,.22)}
 .rkset{width:100%;text-align:left;margin:12px 0 -8px}.fixs .f label{padding-right:8px}
+
+/* the bar speed test, in dev builds */
+.barlive main{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.barlive canvas{width:min(66vw,calc(52vh*.75));aspect-ratio:3/4;border-radius:16px;background:#1c1c1e}.barlive canvas.me{transform:scaleX(-1)}.bartime{font-size:44px;font-weight:600;font-variant-numeric:tabular-nums}
+.bart{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.bart th{font-weight:500;color:var(--grey);font-size:14px}.bart th,.bart td{padding:10px 0;text-align:right}.bart th:first-child,.bart td:first-child{text-align:left}.bart tbody tr{border-top:1px solid var(--line)}

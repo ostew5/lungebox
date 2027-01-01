@@ -55,7 +55,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity implements Cam.Listener, CaptureScreen.Actions {
     private static final String ORIGIN = "https://servings.invalid/";
     private static final int GALLERY = 2, EXPORT = 3, PERMISSION = 4, SPEECH = 5, IMPORT = 6, NOTIFY = 8, PLACE = 9;
-    static final int HEALTH = 7, MIC = 10;
+    static final int HEALTH = 7, MIC = 10, BAR = 11, BARS = 12;
     private Place looking;
     private static final int MAX_EDGE = 2048;
     private static final long AWAY = 5 * 60 * 1000;
@@ -71,7 +71,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     private KeyVault vault;
     Health health;
     private final Extras extras = new Extras(this);
-    long healthAsked, micAsked;
+    long healthAsked, micAsked, barAsked;
     int healthHad;
     private SharedPreferences prefs;
     private File data, photos;
@@ -208,6 +208,11 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             js("window.onMic&&onMic()");
             return;
         }
+        if (code == BAR) {
+            if (!BarTest.allowed(this) && System.currentTimeMillis() - barAsked < 700) open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())), 0);
+            js("window.onBar&&onBar()");
+            return;
+        }
         if (code != HEALTH) { updateCamera(); return; }
         // Android answers at once, without showing anything, after two refusals. Then only its settings can turn this on.
         if (health.allowed() <= healthHad && System.currentTimeMillis() - healthAsked < 700)
@@ -239,6 +244,12 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
             if (on) p.flags |= android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON; else p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
             p.screenBrightness = on ? 0.01f : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
             getWindow().setAttributes(p);
+        } });
+    }
+    /** Keeps the screen on, at its usual brightness. */
+    void stayOn(final boolean on) {
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         } });
     }
     void tellSleep(String json) { js("window.onSleep&&onSleep(" + (json == null ? "null" : JSONObject.quote(json)) + ")"); }
@@ -303,6 +314,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
         if (looking != null) looking.finish();  // never looks while the app is away
         SleepRecorder.listen(this, false);
         SleepRecorder.left(this);
+        BarTest.halt(); stayOn(false); // the camera is only ever used while the app is in front
         updateCamera();
     }
 
@@ -549,6 +561,13 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                         toast(ids == null ? "Exported" : "Backup saved");
                         return;
                     }
+                    if (code == BARS) {
+                        toast("Saving. Keep the app open");
+                        OutputStream o = getContentResolver().openOutputStream(in.getData(), "wt");
+                        try { BarTest.zip(MainActivity.this, o); } finally { o.close(); }
+                        toast("Recordings saved");
+                        return;
+                    }
                     if (code == IMPORT) {
                         InputStream is = getContentResolver().openInputStream(in.getData());
                         try {
@@ -573,8 +592,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
                     }
                 } catch (Throwable e) {
                     // Half a backup would look like a whole one, so it doesn't stay.
-                    if (code == EXPORT) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), in.getData()); } catch (Exception x) { /* wherever it was saved can't delete */ }
-                    toast(code == EXPORT ? "Couldn't save that file" : code == IMPORT ? "Couldn't read that file, so nothing was brought in" : "Couldn't read that photo");
+                    if (code == EXPORT || code == BARS) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), in.getData()); } catch (Exception x) { /* wherever it was saved can't delete */ }
+                    toast(code == EXPORT || code == BARS ? "Couldn't save that file" : code == IMPORT ? "Couldn't read that file, so nothing was brought in" : "Couldn't read that photo");
                 }
             }
         });

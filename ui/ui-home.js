@@ -14,6 +14,7 @@ const Row = ({icon, name, about, value, go: act, tone}) => html`<button class="f
 function noticesFor(page) {
   const T = today(), out = [], add = x => out.push(x), more = (id, title) => () => openSheet('note', {id, title});
   if (page === 'train') {
+    if (EXTRA.bar) add({b: 'Bar speed test', s: 'Film a set and listen to it', go: () => openSheet('bartests')});
     const p = gear.pending[0]; if (p) add({b: p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine', s: p.status === 'working' ? 'This takes a few seconds' : 'Then it joins My exercises', go: () => openSheet('newgear', {id: p.id}), dot: p.status !== 'working', spin: p.status === 'working'});
     const w = toConfirm()[0]; if (w) add({b: `Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?`, s: `${w.title}, ${dayWord(dayKey(new Date(w.start)))}`, go: more('didyou', 'Did it happen?'), dot: true});
     const ask = !active && !settings.loggedOff ? toAsk().length : 0;
