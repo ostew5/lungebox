@@ -31,7 +31,7 @@ function restoreSettings(from) {
   Native.write('settings', JSON.stringify(settings));
 }
 /** Settings a person picks, that mean the same in another copy of the app. Not the AI service, which needs a key that isn't in the file. */
-const NOT_MOVED = ['notice', 'edits', 'goals', 'goalLog', 'goalSince', 'model', 'endpoint', 'endpoints', 'rapid', 'review', 'setupDone', 'aiCardOff', 'rpeSaid', 'sleepStep', 'sleepSince', 'sleepCardOff', 'recRead'];
+const NOT_MOVED = ['notice', 'edits', 'goals', 'goalLog', 'goalSince', 'model', 'endpoint', 'endpoints', 'rapid', 'review', 'setupDone', 'aiCardOff', 'rpeSaid', 'sleepStep', 'sleepSince', 'sleepCardOff', 'recRead', 'recRule'];
 const isChoice = (k, v) => k in DEFAULTS && !NOT_MOVED.includes(k) && v !== null && typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k]);
 /** When something was last changed, 0 if it isn't known. A time still to come is from a clock that was wrong, so it can't make an entry win. */
 const at1 = v => (storedNum(v) > Date.now() + 86400000 ? 0 : storedNum(v) || 0), changedAt = x => at1(x.edited), editedAt = k => at1((settings.edits || {})[k]);

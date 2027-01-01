@@ -17,6 +17,12 @@
 
 The same stage as the lab 67% of the time, kappa 0.43 (0 is chance, 1 is perfect). 133 of 189 nights had breathing clear enough to show stages. Hours asleep were 41 minutes out, usually too long. REM and deep minutes for one night are no better than guessing an average, so the app rounds them, says they are often wrong, and uses hours alone for anything else. These people were at a sleep clinic, many with sleep apnoea, so their nights are harder than most.
 
+## Part of a night
+
+A fan that sweeps has a beat as slow as breathing. `takeOutFan` in `core/record.js` finds a beat too regular to be a person, takes it out and says so. Then an hour of heard breathing is enough to show, with the rest left blank. Tried on 80 of the held-out people, with breathing made inaudible and a fan's beat added for the first 35 to 60% of the night: stages shown for 71 of 80, half the minutes left blank, the same stage as the lab 67% of the time, kappa 0.40. Whole nights from the same 80 people: 68%, 0.44.
+
+With no audible breathing all night, only a fan's beat: stages shown for 56 of 80, 71% blank, 63%, kappa 0.33. Before this, a fan passed for breathing on 78 of 80. So movement and the time of night alone give the network something, and a graph can appear without much breathing behind it.
+
 ## The easy wake-up
 
 `wake.js` asks the network about the end of each night hearing only what came before, for 127 alarms set when the person was really asleep (64 of the held-out people). From 30 minutes before the alarm, `SleepRecorder.java` rings once the chance of being awake passes 0.40, easing to 0.15 by the alarm time. The lab's stage when it rang:
