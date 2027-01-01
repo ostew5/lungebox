@@ -52,6 +52,8 @@ async def main():
     # second tab sees changes
     await g.evaluate("saveSettings({creatine:5,creatineChosen:true})"); await g.wait_for_timeout(100)  # creatine is off until turned on
     k=await c.new_page(); hook(k); await k.goto(U+'?open=diary'); await k.wait_for_selector('.creatine'); await k.click('.creatine'); await k.wait_for_timeout(100); await g.click('.pill3 >> text=Eat'); assert await g.is_visible('text=5 g taken'); await k.close()
+    # a tap on a page that's still sliding in counts
+    for w in (120,250,350,450): await g.click('.pill3 >> text=Eat'); await g.wait_for_timeout(w); await g.click('.pill3 >> text=Train'); await g.click('text="Check in"'); await g.wait_for_selector('#kg',timeout=3000); await g.go_back(); await g.wait_for_timeout(300)
     await g.click('.pill3 >> text=Train'); await g.click('text="Check in"'); await g.fill('#kg','81.2'); await g.click('text=Save check-in'); await g.wait_for_timeout(100); assert await g.is_visible('text=81.2 kg')
     # export, wipe, restore
     await g.click('[aria-label="You and settings"]'); await g.click('.sheet >> text="Your data"')
