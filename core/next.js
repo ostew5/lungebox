@@ -46,3 +46,42 @@ function planNext(minutes = null) {
 }
 /** Adds them to the workout in progress. */
 function addNext(items) { saveActive({...active, blocks: [...active.blocks, ...items.map(i => newBlock(i.name))]}); }
+
+/* ---------- adding exercises anywhere in the workout in progress ---------- */
+/** Puts exercises after the block with this id, or at the end, and never inside a superset. Put in front of the exercise you're on before you've
+ *  started it, the first of them becomes the one you're on. Returns the new blocks. */
+function addAfter(id, names) {
+  const list = active.blocks, fresh = names.map(n => newBlock(n));
+  let i = list.findIndex(b => b.id === id);
+  if (i < 0) i = list.length - 1;
+  while (list[i] && list[i].ss && list[i + 1] && list[i + 1].ss === list[i].ss) i++;
+  const next = list[i + 1], on = next && list[currentBlock(list, active.at)], same = on && (on === next || (next.ss && on.ss === next.ss)), begun = same && list.some(b => (b === on || (on.ss && b.ss === on.ss)) && b.sets.some(s => s.done));
+  saveActive({...active, blocks: [...list.slice(0, i + 1), ...fresh, ...list.slice(i + 1)], ...(same && !begun && fresh.length ? {at: {id: fresh[0].id, t: Date.now()}} : {})});
+  return fresh;
+}
+/** The one exercise AI is choosing or has just chosen: {w (the workout), after (the block it follows), id (its block, once there), status, why, error, said, no (names turned down)}. */
+let aiPick = null;
+/** Asks AI for one exercise and puts it in. With instead, it takes the place of the one AI chose before. */
+async function addWithAi(after, said = '', instead = null) {
+  if (!active || (aiPick && aiPick.status === 'working' && aiPick.w === active.id)) return;
+  const old = instead && active.blocks.find(b => b.id === instead), no = old ? [...((aiPick && aiPick.id === instead && aiPick.no) || []), old.ex] : [];
+  const me = aiPick = {w: active.id, after, id: old ? old.id : null, why: '', status: 'working', said, no}; redraw();
+  try {
+    const now = Date.now(), D = 86400000, blocks = active.blocks.filter(b => b !== old), here = gymNow(), log = tracked(), used = e => blocks.some(b => b.ex === e.name || (e.gear && e.gear.type && (gearOf(b.ex) || {}).type === e.gear.type));
+    const mine = allExercises().filter(e => (!e.gear.gym || !here || e.gear.gym === here) && !used(e) && !no.includes(e.name));
+    const others = said || mine.length < 4 ? LIBRARY.filter(e => !used(e) && !no.includes(e.name) && !allExercises().some(x => x.name === e.name || x.gear.type === e.name)).map(e => e.name) : [];
+    const line = b => { const e = findExercise(b.ex), n = working(b.sets), d = working(b.sets.filter(s => s.done)); return `${b.ex} (${[e.muscle, ...(e.more || [])].join(', ')}): ${d} of ${n} sets done${b.note || b.pin ? `. Note: ${[b.pin, b.note].filter(Boolean).join('. ')}` : ''}`; };
+    const at = blocks.findIndex(b => b.id === after), plan = blocks.map(line); plan.splice(at < 0 ? plan.length : at + 1, 0, 'PUT IT HERE');
+    const sets = muscleSets(log, now - 7 * D, now + 1, findExercise), past = log.filter(w => w.id !== active.id && hasSets(w)).slice(-4).map(w => `${namedDay(new Date(w.start))}: ${blocksOf(w).map(b => b.ex).join(', ')}`);
+    const r = await pickExercise(said, mine.map(e => e.name), others, {workout: active.title, workout_in_order: plan, minutes_so_far: Math.round((now - active.start) / 60000), usual_minutes: usualMinutes(), sets_last_7_days_before_today: Object.fromEntries(Object.entries(sets).map(([m, n]) => [m, Math.round(n * 10) / 10])), last_workouts: past, training_goal: trainGoal().name, morning_check_in: checkInBrief(today()), ...(no.length ? {turned_down: no} : {})}, rapid().model, sendTo(rapid()));
+    // The workout may have ended, or been changed, while it was choosing.
+    if (aiPick !== me) return;
+    if (!active || active.id !== me.w) { aiPick = null; return; }
+    const was = old && active.blocks.find(b => b.id === old.id);
+    if (old && (!was || was.ex !== old.ex || was.sets.some(s => s.done))) { aiPick = null; redraw(); return; }
+    const name = allExercises().some(e => e.name === r.name) ? r.name : addGear({...fromLibrary(LIBRARY.find(e => e.name === r.name)), by: 'library'});
+    if (old) { aiPick = {...me, status: 'done', why: r.why}; saveActive({...active, blocks: active.blocks.map(b => (b.id === old.id ? {...newBlock(name), id: old.id, ss: b.ss} : b))}); } else { const [b] = addAfter(after, [name]); aiPick = {...me, status: 'done', why: r.why, id: b.id}; redraw(); }
+  } catch (e) { if (aiPick === me) { aiPick = {...me, status: 'failed', error: e.message}; redraw(); } }
+}
+/** Takes out the one AI chose. */
+function dropAiPick() { const id = aiPick && aiPick.id; aiPick = null; if (active && id) saveActive({...active, blocks: active.blocks.filter(b => b.id !== id || b.sets.some(s => s.done))}); else redraw(); }

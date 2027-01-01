@@ -158,6 +158,27 @@ function Block({b, bi, big}) {
     ${b.sets.map((s, si) => html`<${SetRow} key=${b.id + si} b=${b} bi=${bi} s=${s} si=${si} kind=${ex.kind} best=${bests.has(s)} up=${!active.editing && !!on && on[0] === bi && on[1] === si} rating=${rateAt === si} rate=${() => rateSet(rateAt === si ? -1 : si)} ups=${s === latest && rose.length ? rose : null}/>${rateAt === si && html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${ex.kind === 'w' || ex.kind === 'b'} pick=${rpe => { rateSet(si); setSet(bi, si, {rpe}); }}/>`}${asksLeft(b, si) && html`<${AskLeft} key=${b.id + 'l'} pick=${left => setSet(bi, si, {left})}/>`}`)}
     <button class="add" onClick=${() => change(withSet(b))}>Add set</button></section>`;
 }
+/** Adds an exercise right here: pick it yourself, or have AI pick it. Small, as there is one in every gap. */
+function Gap({after, end, ai, first}) {
+  const p = aiPick && aiPick.w === active.id ? aiPick : null, mine = p && !p.id && p.after === after && p.status !== 'done', busy = p && p.status === 'working', b = active.blocks.find(x => x.id === after), where = end || !b ? '' : ` after ${b.ex}`;
+  if (mine && busy) return html`<p class="gap wait" role="status"><span class="spin"/>Picking an exercise</p>`;
+  return html`<div class=${'gap' + (end ? ' end' : '')}>${!first && html`<button aria-label=${`Add exercise${where}`} onClick=${() => openSheet('exercises', {live: true, pick: names => active && addAfter(after, names)})}><${Icon} n="plus" s=${16}/>${end ? 'Add exercise' : 'Add'}</button>`}
+    ${ai && html`<button aria-label=${`Add with AI${where}`} disabled=${busy} onClick=${() => { if (!aiReady()) return openSheet('ai'); noteUse('aiadd'); addWithAi(after); }}><${Icon} n="spark" s=${16}/>${first ? 'Pick one with AI' : 'AI'}</button>`}</div>${mine && p.error && html`<p class="fail gapf" role="status">${p.error}</p>`}`;
+}
+/** Under the exercise AI just added: why, and a way to change your mind. Gone once you log a set of it. */
+function Picked({b}) {
+  const p = aiPick;
+  if (!p || p.id !== b.id || p.w !== active.id || b.sets.some(s => s.done)) return null;
+  if (p.status === 'working') return html`<p class="gap wait" role="status"><span class="spin"/>Picking another</p>`;
+  return html`<div class="picked"><p class=${p.error ? 'fail' : ''} role="status">${p.error || p.why || 'Picked by AI'}</p><button onClick=${() => openSheet('another', {id: b.id})}>Something else</button><button onClick=${dropAiPick}>Remove</button></div>`;
+}
+/** What to have instead of the exercise AI chose. Nothing has to be typed. */
+function Another({s}) {
+  const [said, setSaid] = useState(''), b = active && active.blocks.find(x => x.id === s.id);
+  if (!b) return html`<${Sheet} title="Something else"><p class="grey">That exercise isn't in the workout any more.</p><//>`;
+  return html`<${Sheet} title="Something else"><p class="grey" style="margin:4px 0 12px">Instead of ${b.ex}.</p><textarea class="text" aria-label="What would you like?" placeholder="Optional, e.g. rear delts, no machines" value=${said} onInput=${e => setSaid(e.target.value)}/>
+    <button class="btn main" style="margin-top:10px" onClick=${() => { closeSheet(); addWithAi(aiPick && aiPick.id === b.id ? aiPick.after : null, said.trim(), b.id); }}>Pick another</button><//>`;
+}
 function Live() {
   const a = active, cur = a ? currentBlock(a.blocks, a.at) : 0, here = a && a.blocks[cur], turn = here && here.ss ? nextSet(a.blocks, a.at) : null, main = turn && a.blocks[turn[0]].ss === here.ss ? turn[0] : cur, was = useRef(null);
   // While you train, only the exercise you're on is open, with those it's supersetted with. Edits and past workouts are filled in like a form.
@@ -166,13 +187,14 @@ function Live() {
   useEffect(() => { const first = was.current === null, from = was.current; was.current = key; if (!key || from === key || (first && !cur)) return; const t = setTimeout(() => { const el = document.querySelector('.live .block.open'); if (el) el.scrollIntoView({behavior: first ? 'auto' : 'smooth', block: 'start'}); }, 40); return () => clearTimeout(t); }, [key]);
   if (!a) return html`<${Sheet} title="Workout"><p class="grey">This workout is finished.</p><//>`;
   const sets = a.blocks.flatMap(b => b.sets), done = working(sets.filter(s => s.done));
+  // A gap to add in comes before every exercise you haven't started, and at the end. Never inside a superset.
+  const gapAt = i => { const b = a.blocks[i], n = a.blocks[i + 1]; return !n || (!form && !(b.ss && b.ss === n.ss) && !groupOf(a.blocks, i + 1).some(x => x.sets.some(s => s.done))); };
   return html`<div class="sheet live"><main><div class="top"><button class="round" aria-label="Minimise" onClick=${() => closeSheet()}><${Icon} n="down"/></button>
       <h1 class="st1"><input class="wt" aria-label="Workout name" key=${a.id} defaultValue=${a.title} onChange=${e => saveActive({...active, title: e.target.value})}/><small>${a.editing ? 'Editing. ' : a.past ? `${when(a.start)}, ${a.past} min. ` : html`<${Clock} get=${() => elapsed(a)}/>, `}${done} of ${plural(working(sets), 'set')}</small></h1><button class="round" aria-label="Workout menu" onClick=${() => openSheet('wmenu')}><${Icon} n="more"/></button><button class="pill on" onClick=${() => openSheet('finish')}>${a.editing ? 'Save' : 'Finish'}</button></div>
     <button class="gymb blue" onClick=${() => openSheet('gyms')}>${placing ? 'Finding your gym' : a.gym && gymName(a.gym) ? `At ${gymName(a.gym)}` : 'Set your gym'}<${Icon} n="next" s=${16}/></button>
     ${a.blocks.length > 0 && !a.editing && !a.past && !sets.some(s => s.done) && (newToLifting() || a.blocks.some(b => b.starter)) && html`<p class="card start">Start with 5 minutes easy, such as walking or a bike, then a light set of ${a.blocks[0].ex.replace(/ \(.*\)$/, '')}.</p>`}
-    ${a.blocks.map((b, bi) => (open(b) ? html`<${Block} key=${b.id} b=${b} bi=${bi} big=${!form && bi === main}/>` : html`<${Small} key=${b.id} b=${b} bi=${bi}/>`))}
-    ${!a.blocks.length && html`<p class="grey" style="margin:8px 0 16px">Add your first exercise. The app suggests a weight, and learns from every set.</p>`}
-    <button class=${a.blocks.length ? 'btn' : 'btn main'} onClick=${() => openSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button></main>${!form && settings.burst !== false && html`<${AfterSet}/>`}<${LiveFoot}/></div>`;
+    ${a.blocks.map((b, bi) => html`${open(b) ? html`<${Block} key=${b.id} b=${b} bi=${bi} big=${!form && bi === main}/>` : html`<${Small} key=${b.id} b=${b} bi=${bi}/>`}<${Picked} key=${b.id + 'p'} b=${b}/>${gapAt(bi) && html`<${Gap} key=${b.id + 'g'} after=${b.id} end=${bi === a.blocks.length - 1} ai=${!form}/>`}`)}
+    ${!a.blocks.length && html`<p class="grey" style="margin:8px 0 16px">Add your first exercise. The app suggests a weight, and learns from every set.</p><button class="btn main" onClick=${() => openSheet('exercises', {live: true, pick: names => active && addAfter(null, names)})}>Add exercise</button>${!form && html`<${Gap} after=${null} ai=${true} first=${true}/>`}`}</main>${!form && settings.burst !== false && html`<${AfterSet}/>`}<${LiveFoot}/></div>`;
 }
 /** Everything about the workout that isn't logging it. */
 function WorkoutMenu() {
