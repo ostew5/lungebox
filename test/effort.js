@@ -1,6 +1,6 @@
 // Learning how close to failure someone trains, and suggestions once that's all the way: a simulated lifter who logs what really happened.
-const A=require('assert'),fs=require('fs'),vm=require('vm'),Curve=require('../core/strength.js');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
+const A=require('assert'),Curve=require('../core/strength.js');
+const {app}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
 const rand=n=>()=>{n=(n*1103515245+12345)%2147483648;return n/2147483648};
 const KIT=[['Bench Press (Barbell)',100,2.5],['Lat Pulldown (Cable)',95,2.5],['Seated Row (Machine)',90,5],['Bicep Curl (Dumbbell)',22,1],['Triceps Rope Pushdown',38,2.5]];
 /** A gym-goer. stop(w) = reps they stop short by in workout w, 0 being failure. Reps really fall set to set after a hard one. rpe = do they log it. */

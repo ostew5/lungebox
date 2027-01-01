@@ -1,7 +1,6 @@
 // Equipment, typed exercises, stickers, importing from any app, and suggestions, with no screen.
-const A=require('assert'),fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';
-const {app,key}=eval('(()=>{'+src.slice(i,j)+';return{app,key}})()'),tick=(n=5)=>new Promise(r=>setTimeout(r,n)),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
+const A=require('assert');
+const {app,key}=require('./app.js'),tick=(n=5)=>new Promise(r=>setTimeout(r,n)),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
 const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[{type:'text',text:JSON.stringify(o)}]});a.run(`onApi('${a.calls.at(-1)[0]}',200,r)`);await tick()};
 (async()=>{
  // ---- blank start: old routines and exercises are set aside, old workouts stay in the feed but teach nothing
@@ -211,7 +210,7 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
 })().catch(e=>{console.error(e);process.exit(1)});
 
 // ---- what to lift next, from thirteen real sets that were suggested too timidly or moved on too little. Within a rep or a step counts.
-{const {app}=(()=>{const src=require('fs').readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');return eval('(()=>{'+src.slice(i,j)+';return{app,key}})()')})();
+{
 // Each set is [kg, reps, RPE or nothing]. Earlier sessions are oldest first.
 const OHP='Overhead Press (Barbell)',PUSH='Incline Chest Press (Machine)',PULL='Lat Pulldown (Cable)',CURL='Bicep Curl (Dumbbell)',RDL='Romanian Deadlift (Barbell)',PRESS='Leg Press (Machine)',BENCH='Bench Press (Barbell)';
 const past={

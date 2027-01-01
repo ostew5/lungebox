@@ -1,6 +1,6 @@
 // The training read-out: what's kept about skipped sets, and whether what the strength model says about itself holds up on lifters whose truth is known.
 const A=require('assert'),fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),tick=(n=5)=>new Promise(r=>setTimeout(r,n));
+const {app}=require('./app.js'),R=__dirname+'/../core/',J=x=>JSON.parse(JSON.stringify(x)),tick=(n=5)=>new Promise(r=>setTimeout(r,n));
 (async()=>{
  // ---- skipped sets: unticked ones and an exercise taken out both count, warm-ups and extra sets don't, and a swap stands in for what it replaced
  const a=app(),names=['Bench Press (Barbell)','Lat Pulldown (Cable)','Leg Press (Machine)','Lying Leg Curl (Machine)'];

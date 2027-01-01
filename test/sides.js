@@ -1,7 +1,6 @@
 // Left and right logged apart: one tick when they match, one set everywhere else, and nothing counted twice.
-const A=require('assert'),fs=require('fs'),W=require('../core/workout.js');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick'),R=__dirname+'/../core/',vm=require('vm');
-const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5,now=Date.now();
+const A=require('assert'),W=require('../core/workout.js');
+const {app}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5,now=Date.now();
 const side=(kg,reps,secs=null)=>({kg,reps,secs}),two=(l,r)=>({type:'normal',done:1,...W.joinSides(l,r)});
 // what's stored: the weaker side is the set, and l and r are there only while they differ
 A.deepEqual(J(W.joinSides(side(20,8),side(20,10))),{kg:20,reps:8,secs:null,l:side(20,8),r:side(20,10)});A.deepEqual(J(W.joinSides(side(20,8),side(20,8))),side(20,8));
