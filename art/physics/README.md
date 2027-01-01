@@ -223,8 +223,9 @@ six belly parts only (diaphragm, wall and contents):
 3. The contents only kept their volume. They now also press outwards (`PRESS`, `YIELD`, guesses).
 4. The wall had no tone. It now never drops below 8% (`STAND`, a guess); on its own this changed nothing.
 
-With all four there is no fold, and seen from the spine the contents' front moves 3 to 7 mm forward at every height below the ribs. `dent.py` still says 17 mm
-behind a straight line, where the standing belly is 9 to 14 mm in front of one: a flat belly, not a round one. What each of 2, 3 and 4 adds to that
+With all four there is no fold, and seen from the spine the contents' front moves 3 to 7 mm forward at every height below the ribs. `dent.py` still puts the
+rectus 17 mm and the transversus 35 mm behind a straight line (standing: 5 to 14 mm in front, and 5 behind to 4 in front): a flat belly, not a round
+one. The contents end 4.2% larger than they started. What each of 2, 3 and 4 adds to that
 wasn't separated. The external oblique's lower edge lifted off in that run, since our shape stops 2 cm short of the pubic bone; it is now held
 to the pelvis (not yet rerun). There is no skin or fat in any of this.
 
