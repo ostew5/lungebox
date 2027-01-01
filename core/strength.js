@@ -113,7 +113,7 @@ function session(L, s, day, items) {
       // Far above anything expected, on its own, is more likely a slip of the thumb than new strength. Another set, a later session or "it's right" counts it.
       if (y > g.y + LEAP && s.seen[it.ex] >= 2 && !set.sure && !(s.odd[it.ex] >= ev.y - AGREES) && !it.sets.some(o => o !== set && (evidence(o) || {}).y >= ev.y - AGREES)) { s.odd[it.ex] = ev.y; k++; continue; }
       const sd = ev.floor && y < g.y - 0.02 ? ev.sd * 2.5 : ev.sd;
-      if (!k) first.push({ex: it.ex, seen: s.seen[it.ex] || 0, said: g.y + r.base, sure: Math.sqrt(g.v), was: ev.y, floor: ev.floor});
+      if (!k) first.push({ex: it.ex, seen: s.seen[it.ex] || 0, said: g.y + r.base, sure: Math.sqrt(g.v), was: ev.y, floor: ev.floor, least: ev.least});
       update(L, s, h, y, sd);
       const v = g.v + sd * sd;
       used.push({ex: it.ex, y, sd, z, fit: -0.5 * (Math.log(v) + (y - g.y) ** 2 / v)});
@@ -238,11 +238,21 @@ function pickWeight(c, {lo, hi, step, was = null, extra = 0, did = null, rest = 
   return {kg, reps: Math.max(1, up ? lo : lo - 3, Math.min(hi, Math.round(r))), low, high, same: false};
 }
 
-/** Checks itself: on machines used before, was the first guess of the day closer than just assuming last time? */
+/** Checks itself: on machines used before, was the first guess of the day closer than just assuming last time?
+ *  Sets you said the effort of decide it. Without 12 of those, sets with no word on effort do: both guesses are then held to the same reading of them, so it is
+ *  still fair. Otherwise someone who never logs effort would never be checked. quiet = it went by those. */
 function scoreModel(first) {
-  const last = {}, me = [], same = [];
-  for (const f of first) { if (last[f.ex] !== undefined && f.seen >= 2 && !f.floor) { me.push(Math.abs(f.said - f.was)); same.push(Math.abs(last[f.ex] - f.was)); } if (!f.floor || last[f.ex] === undefined) last[f.ex] = f.was; }
-  const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), k = -40;
-  return {n: me.length, model: avg(me.slice(k)), repeat: avg(same.slice(k))};
+  const check = (counts, sets) => {
+    const last = {}, me = [], same = [], avg = a => (a.length ? a.slice(-40).reduce((x, y) => x + y, 0) / Math.min(40, a.length) : null);
+    for (const f of sets) { if (last[f.ex] !== undefined && f.seen >= 2 && counts(f)) { me.push(Math.abs(f.said - f.was)); same.push(Math.abs(last[f.ex] - f.was)); } if (counts(f) || last[f.ex] === undefined) last[f.ex] = f.was; }
+    return {n: me.length, model: avg(me), repeat: avg(same)};
+  };
+  // CHOICE: judged on sets with no effort logged, it also has to be 5% off, about one weight step. Those sets show what you chose to do, so repeating yourself
+  // would otherwise win for anyone who keeps to the same weights, however close the model was.
+  const result = (r, quiet) => ({...r, quiet, worse: r.n >= 12 && r.model > Math.max(r.repeat * 1.1, quiet ? 0.05 : 0)});
+  const rated = check(f => !f.floor, first);
+  if (rated.n >= 12) return result(rated, false);
+  const all = check(f => !f.least, first); // "that many or more" says too little to check against
+  return all.n >= 12 ? result(all, true) : result(rated, false);
 }
 if (typeof module !== 'undefined') module.exports = {liftOnce, repsFor, loadFor, onCurve, GROUPS, TUNE, evidence, shareRow, layout, run, smooth, learnShares, strengthNow, withLive, capacity, pickWeight, repsAt, scoreModel};

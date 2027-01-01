@@ -249,7 +249,7 @@ function brain() {
   if (!brainMemo || on.some((x, i) => x !== brainMemo.on[i])) {
     const m = strengthNow(modelExercises(), learned.shares || {}, modelSessions()), score = scoreModel(m.first);
     // Where it has been a worse guide than simply repeating last time, it steps aside.
-    brainMemo = {on, m, score, trust: !(score.n >= 12 && score.model > score.repeat * 1.1)};
+    brainMemo = {on, m, score, trust: !score.worse};
   }
   return brainMemo;
 }

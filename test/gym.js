@@ -147,6 +147,11 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
   p=after(82.5,8);A.equal(p.kg,82.5,'a matched set keeps the weight');A(p.reps<=8);}
  // the model maths on simulated lifters
  const {lifter,S}=require('./strength.js');let me=0,rep=0;for(let k=1;k<=6;k++){const l=lifter(k,{weeks:20}),r=S.scoreModel(S.strengthNow(l.ex,{},l.hist).first);me+=r.model;rep+=r.repeat}A(me<rep*.9,`${me} vs ${rep}`);
+ // it checks itself on sets with no effort logged too, unless there are enough with it. There it has to be 5% off as well, so keeping to the same weights doesn't turn it off
+ {const quiet=l=>l.map(h=>({...h,items:h.items.map(i=>({...i,sets:i.sets.map(s=>({...s,rir:null}))}))})),score=(l,h)=>S.scoreModel(S.strengthNow(l.ex,{},h).first);let kept=0;
+  for(let k=1;k<=8;k++){const l=lifter(k,{weeks:20}),r=score(l,l.hist),q=score(l,quiet(l.hist));A.equal(r.quiet,false);A(q.quiet&&q.n>=12);if(!q.worse)kept++}A(kept>=7,`kept ${kept}`);
+  const l=lifter(1,{weeks:20}),same=l.hist.map(h=>({...h,items:h.items.map(i=>({...i,sets:[0,1,2].map(k=>({load:40,reps:10+k,type:'normal',rir:null}))}))})),q=score(l,same);A(q.quiet&&!q.worse,JSON.stringify(q));
+  const at=(said,o={})=>S.scoreModel(Array.from({length:14},(_,i)=>({ex:'x',said,was:4,seen:i,floor:true,least:false,...o})));A(at(4.1).worse,'10% off');A(!at(4.03).worse,'3% off');A(at(4.03,{floor:false}).worse,'effort logged: held to its word');A(!at(4.1,{least:true}).worse,'nothing to check on')}
  // ---- a damaged file: rows with no name, date or number are counted and left out, and nothing is called "undefined"
  {const b=app({settings:'{}'});b.g.t='title,start_time,end_time,exercise_title,set_type,weight_kg,reps,rpe\n"Broke","3 Feb 2026, 10:00","","Broken Press","normal","50","5","12"\n"Broke","4 Feb 2026, 10:00","4 Fe\n\u0000\u0001garbage,,,\n"Broke","notadate","x","Broken Press","normal","abc","-3",""\n"Broke","5 Feb 2026, 10:00","","Broken Press","normal","abc","-3",""';
   b.run('startImport(t)');A.equal(b.run('incoming.unread'),4);A.equal(b.run('incoming.list.length'),1);A.equal(b.run('incoming.list[0].sets[0].rpe'),null,'RPE over 10 is dropped');b.run('saveImport(true)');
