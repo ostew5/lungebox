@@ -1,20 +1,17 @@
 package app.servings;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
 
 /** Over the lock screen while the alarm rings: the time, why now, and two buttons big enough for someone half asleep. */
-public class AlarmActivity extends Activity {
+public class AlarmActivity extends LockScreen {
     static AlarmActivity showing;
 
     @SuppressWarnings("deprecation")
@@ -23,8 +20,7 @@ public class AlarmActivity extends Activity {
         if (Alarm.DONE.equals(getIntent().getAction())) { up(); return; }
         if (Alarm.Ringer.live == null) { finish(); return; }
         showing = this;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        for (String m : new String[] {"setShowWhenLocked", "setTurnScreenOn"}) try { Activity.class.getMethod(m, boolean.class).invoke(this, true); } catch (Exception e) { /* older than Android 8.1 */ }
+        overLock();
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -57,14 +53,6 @@ public class AlarmActivity extends Activity {
         startActivity(new Intent(this, Home.class).setAction("sleep2").putExtra("tab", "sleep").putExtra("start", "awake").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         finish();
     }
-    private TextView look(TextView t, int sp, int color, String font) {
-        t.setTextSize(sp);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.createFromAsset(getAssets(), font));
-        return t;
-    }
-    private TextView text(String s, int sp, int color, String font) { TextView t = new TextView(this); t.setText(s); return look(t, sp, color, font); }
     private TextView button(String s, int color, View.OnClickListener act) {
         TextView t = text(s, 20, Color.WHITE, "figtree-600.ttf");
         GradientDrawable g = new GradientDrawable();
@@ -76,7 +64,5 @@ public class AlarmActivity extends Activity {
         t.setOnClickListener(act);
         return t;
     }
-    private LinearLayout.LayoutParams gap(int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(top); return p; }
     private LinearLayout.LayoutParams tall() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(76)); p.topMargin = dp(14); return p; }
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

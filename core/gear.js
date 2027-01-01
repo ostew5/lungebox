@@ -1,4 +1,5 @@
 'use strict';
+if (typeof oneOff === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, require('./common.js'));
 if (typeof oneLimb === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {oneLimb: require('./clip-match.js').oneLimb});
 if (typeof oneSided === 'undefined' && typeof require === 'function' && typeof module !== 'undefined') Object.assign(globalThis, {oneSided: require('./workout.js').oneSided});
 /* Your equipment: what a machine or typed exercise is, which muscles it starts on, and roughly what a beginner lifts on it.
@@ -11,12 +12,7 @@ const SAME_AS = {db: 'dumbbell', dbs: 'dumbbell', dumbell: 'dumbbell', bb: 'barb
   facepull: 'face pull', skull: 'skullcrusher', crusher: '', smith: 'smith', abductor: 'abduction', adductor: 'adduction', ez: 'ez', pulldown: 'pulldown', deadlifts: 'deadlift', dl: 'deadlift', ab: 'crunch', calve: 'calf', calves: 'calf', the: '', with: '', on: '', a: '', and: '', of: '', machine: 'machine'};
 const wordsOf = t => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).flatMap(w => { const k = w in SAME_AS ? w : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w; return (k in SAME_AS ? SAME_AS[k] : k).split(' ').filter(Boolean); }).map(w => (w === 'tricep' ? 'triceps' : w));
 /** One typo apart: a letter changed, missing, extra or swapped. */
-function near(a, b) {
-  if (a === b) return true;
-  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
-  let i = 0; while (a[i] === b[i]) i++;
-  return a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
-}
+const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 5 && oneOff(a, b));
 const TOOLS = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'smith'];
 /* What a typed name says beyond the movement: that it's done one side at a time, and on which machine. */
 const SIDE_TEXT = [[/\b(?:one|1|single) (?:arm|hand|leg)(?:s|ged|ed)?(?: at a time)?\b/g, t => oneLimb(t)], [/\b(?:each|per) leg\b|\bsl\b/g, () => 'leg'], [/\bsa\b/g, () => 'arm'], [/\bunilateral(?:ly)?\b|\b(?:one|1|single|each|per) side(?:d)?(?: at a time)?\b/g, () => 'side'], [/\balternat(?:e|es|ed|ing)(?: (?:arm|leg|side)s?)?\b/g, () => 'alternating']];

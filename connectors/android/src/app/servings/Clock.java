@@ -17,10 +17,7 @@ final class Clock {
     private static TimePickerDialog open;
 
     /** Where the alarm can read it before the phone is first unlocked. */
-    private static SharedPreferences prefs(Context c) {
-        try { c = (Context) Context.class.getMethod("createDeviceProtectedStorageContext").invoke(c); } catch (Exception e) { throw new IllegalStateException(e); }
-        return c.getSharedPreferences("clock", Context.MODE_PRIVATE);
-    }
+    private static SharedPreferences prefs(Context c) { return Phone.lockedPrefs(c, "clock"); }
     static void set(Context c, String how) { prefs(c).edit().putString("how", how).apply(); }
     static boolean is24(Context c) {
         String how = prefs(c).getString("how", "");

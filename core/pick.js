@@ -1,7 +1,7 @@
 'use strict';
 /* Logging food without AI: finding it in the list (core/foods.js) or typing the numbers in. No screens in here.
    Entries made this way are ordinary meals, so goals, carry-over, export and backup treat them like any other. */
-if (typeof require !== 'undefined') Object.assign(globalThis, require('./foods.js'));
+if (typeof require !== 'undefined') Object.assign(globalThis, require('./common.js'), require('./foods.js'));
 
 /** The everyday pick when several foods match, and what's offered before anything is typed. */
 const COMMON_FOODS = ['Egg, boiled', 'White bread', 'Wheat biscuits', 'Milk, full cream', 'Banana', 'Apple', 'Chicken breast, cooked', 'White rice, cooked', 'Pasta, cooked', 'Spaghetti bolognese', 'Flat white', 'Yoghurt, Greek full fat',
@@ -33,12 +33,6 @@ const MCDONALDS = ['Cheeseburger', 'Big burger, two patties', 'Chicken nuggets',
 function foodWords(text) { return String(text).toLowerCase().replace(/[’']/g, '').split(/[^a-z0-9%]+/).filter(Boolean); }
 /** The words that name a food. None when it's only filler and amounts, such as "I ate 4". */
 const askedFor = text => foodWords(text).filter(w => !FILLER.has(w) && !/^\d+(g|ml|x)?$/.test(w)).map(w => NICKNAMES[w] || w);
-/** One letter changed, missing, extra or swapped. */
-function oneOff(a, b) {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let i = 0; while (i < a.length && a[i] === b[i]) i++;
-  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
-}
 const singular = w => w.replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^s])s$/, '$1');
 /** 2 = the same word (or its plural), 1 = the start of one, 0 = neither. */
 const wordHit = (asked, words) => (words.some(w => w === asked || singular(w) === singular(asked)) ? 2 : words.some(w => w.startsWith(asked)) ? 1 : 0);

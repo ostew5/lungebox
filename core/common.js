@@ -12,5 +12,11 @@ const midOf = l => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 const halfwayOf = l => { const s = [...l].sort((a, b) => a - b); return (s[Math.floor((s.length - 1) / 2)] + s[Math.floor(s.length / 2)]) / 2; };
 /** Sorts workouts oldest first. */
 const byStart = (a, b) => a.start - b.start;
+/** Two words that differ by one letter: changed, missing, extra or swapped with the next. */
+function oneOff(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+}
 
-if (typeof module !== 'undefined') module.exports = {POUNDS, countOf, listOf, midOf, halfwayOf, byStart};
+if (typeof module !== 'undefined') module.exports = {POUNDS, countOf, listOf, midOf, halfwayOf, byStart, oneOff};

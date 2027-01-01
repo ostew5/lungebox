@@ -74,6 +74,19 @@ before = sh('dumpsys notification --noredact'); assert 'Set 3 of 4' in before
 sh('input swipe 100 1200 900 1200 200'); time.sleep(3)
 sh('input tap 250 1338'); time.sleep(3) # Did it. The countdown never sits still long enough for the screen to be read
 shot('9-did-it'); assert 'Set 4 of 4' in sh('dumpsys notification --noredact'), 'the widget logs a set'; alive('widget logs a set')
+# the wake-up alarm rings over the app, can be snoozed and ended, and the sleep recorder says it's on. Their settings are written as the app would have
+sh(f'am force-stop {PKG}'); put('active', None)
+def prefs(where, name, **k):
+    row = lambda n, v: f'<boolean name="{n}" value="{str(v).lower()}" />' if isinstance(v, bool) else f'<long name="{n}" value="{v}" />' if v > 2 ** 31 else f'<int name="{n}" value="{v}" />'
+    p = out / 'prefs.xml'; p.write_text("<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>" + ''.join(row(*x) for x in k.items()) + '</map>'); adb('push', str(p), '/data/local/tmp/prefs.xml')
+    d = f'{where}/shared_prefs'; sh(f'mkdir -p {d} && cp /data/local/tmp/prefs.xml {d}/{name}.xml && chown -R $(stat -c %U:%G {where}) {d} && chmod 660 {d}/{name}.xml && restorecon -R {d}', True)
+now = int(sh('date +%s')) * 1000; at = now + 3600000; prefs(f'/data/user_de/0/{PKG}', 'alarm', at=at, next=at, window=0, quiet=True, vibrate=True, snooze=9); prefs(f'/data/data/{PKG}', 'sleeprecorder', start=now, **{'from': 90})
+put('settings', dict(notice=1, goals=dict(energy_kcal=2800, protein_g=150, carbs_g=330, fat_g=85), start='07:00', end='21:00', aim='gain', recRead=now)) # a night the app has read, so it leaves this one alone
+sh(f'am start -n {PKG}/.MainActivity --es tab me', True); time.sleep(8); said = lambda w: w in sh('dumpsys notification --noredact'); ringing = lambda: 'AlarmActivity' in sh('dumpsys activity activities | grep -E "topResumedActivity|ResumedActivity"')
+sh(f'am startservice -n {PKG}/.SleepRecorder', True); until(lambda: said('Recording sleep since'), 'sleep recording saying it is on'); alive('records sleep')
+ring = f"am broadcast -a fire -n '{PKG}/.Alarm$Receiver'"; sh(ring); until(ringing, 'the alarm'); time.sleep(2); shot('9-alarm'); assert said('Good morning'), 'the alarm has a notification'; alive('the alarm rings')
+tap('Snooze 9 min', low=2400); until(lambda: not ringing() and not said('Good morning'), 'snoozing'); assert 'Alarm$Receiver' in sh('dumpsys alarm') or '*walarm*:fire' in sh('dumpsys alarm'), 'it rings again later'
+sh(ring); until(ringing, 'the alarm after a snooze'); tap("I'm awake", low=2400); until(lambda: not said('Recording sleep since') and not said('Good morning'), 'getting up ending both'); alive('the alarm snoozes, and ends the night'); sh(f'am force-stop {PKG}'); sh(f'rm -f /data/data/{PKG}/files/night*')
 # the icon: picked in the app, it changes once the app is out of sight, there is only ever one, and it opens the app
 ways = lambda: re.findall(rf'{PKG}/[\w.]+', sh(f'cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}'))
 way = lambda n: [f'{PKG}/{PKG}.{n}']; full = lambda: [w.replace('/.', f'/{PKG}.') for w in ways()]
