@@ -11,6 +11,8 @@ const healthName = () => (EXTRA.health ? EXTRA.health.name() : 'your health app'
 const nightFromText = n => (n.by === 'phone' ? 'from your phone' : n.by === 'sound' ? 'recorded' : n.by === 'health' ? `from ${healthName()}` : n.from ? 'your times' : 'from a check-in');
 const nightLine = n => [nightTimes(n), nightFromText(n)].filter(Boolean).join(', ');
 const openNight = (k = today()) => openSheet((sleepLog.nights[k] || {}).sound ? 'nightview' : 'night', {k}), openSetup = () => openSheet(canRecord() ? 'sleeprec' : 'sleepsetup');
+/** A phone has a page for it. A laptop opens the same thing beside the day. */
+const openSleep = () => (WIDE.matches ? openSheet('sleep') : homeTo('sleep'));
 /** Every state in one place: bold line, small line, and where a tap goes. */
 function sleepSays() {
   const st = sleepState(), n = sleepLog.nights[today()], slept = n && `Slept ${nightHours(n)}`;
@@ -21,7 +23,7 @@ function sleepSays() {
     sound: {b: slept, s: n && `${nightTimes(n)}. ${n.sound && n.sound.line ? 'Stages estimated' : 'Tap to open'}`, go: () => openNight()},
     off: {b: 'Track your sleep', s: canRecord() ? 'Light, deep and REM, estimated from sound' : 'Nothing to press at night', go: openSetup, button: 'Set up', shuts: true},
     unfinished: {b: 'Finish sleep setup', s: 'One Android setting to go', go: () => openSheet('sleepsetup')},
-    waiting: {b: 'Sleep is on', s: 'Your first night shows tomorrow morning', go: () => openSheet('sleep')},
+    waiting: {b: 'Sleep is on', s: 'Your first night shows tomorrow morning', go: openSleep},
     phone: {b: slept, s: n && `${nightLine(n)}. Tap to fix`, go: () => openNight()},
     watch: {b: slept, s: n && nightLine(n), go: () => openNight()},
     typed: {b: slept, s: n && nightLine(n), go: () => openNight()},
@@ -38,7 +40,7 @@ function SleepCard() {
   return html`<div class="needbox sleepcard"><button class=${'card morning' + (x.shuts ? ' shuts' : '') + (['phone', 'watch', 'typed', 'sound'].includes(x.st) ? ' did' : '')} onClick=${x.go}><${Icon} n="moon" s=${22}/><span><b>${x.b}</b><small>${x.s}</small></span>${x.button && html`<em>${x.button}</em>`}</button>${x.shuts && html`<button class="dismiss" aria-label="Don't show sleep here" onClick=${() => saveSettings({sleepCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`;
 }
 /** For Body and Settings: always there, even after the card is put away. */
-function SleepRow() { const x = sleepSays(); return html`<div class="card tight"><button class="f lk" onClick=${() => openSheet('sleep')}><span class="l">Sleep<small>${x ? x.b : 'Tracked'}</small></span><${Icon} n="next" s=${18}/></button></div>`; }
+function SleepRow() { const x = sleepSays(); return html`<div class="card tight"><${Row} name="Sleep" about=${x ? x.b : 'Tracked'} go=${openSleep}/></div>`; }
 
 /* ---------- turning it on ---------- */
 function SleepSetup() {
@@ -48,7 +50,8 @@ function SleepSetup() {
   useEffect(() => () => { if (['done', 'watch'].includes(settings.sleepStep)) saveSettings({sleepStep: ''}); }, []);
   const type = () => { saveSettings({sleepFrom: 'type', sleepStep: ''}); swapSheet('night', {k: today()}); }, android = () => { setAgain(false); askUsage(); }, main = (text, act) => html`<button class="btn main" style="margin-top:16px" onClick=${act}>${text}</button>`;
   const wrap = (title, inside, later = true) => html`<${Sheet} title=${title} back=${leave}>${inside}${later && html`<button class="more grey" style="display:block" onClick=${leave}>Not now</button>`}<//>`;
-  const access = html`<div class="card steps"><ol><li>Tap the button below.</li><li>Find Lungebox and turn it on.</li><li>Come back here.</li></ol></div>${strict && html`<p class="hint">Android may say this setting is restricted. If so, come back and we'll show you the next step.</p>`}${main('Open Android settings', android)}`;
+  const turnOn = html`<div class="card steps"><ol><li>Tap the button below.</li><li>Find Lungebox and turn it on.</li><li>Come back here.</li></ol></div>`;
+  const access = html`${turnOn}${strict && html`<p class="hint">Android may say this setting is restricted. If so, come back and we'll show you the next step.</p>`}${main('Open Android settings', android)}`;
   if (step === 'done') {
     const n = sleepLog.nights[today()], count = Object.values(sleepLog.nights).filter(x => x.by !== 'you').length;
     if (readingScreen) return wrap('Sleep is on', html`<${Working} text="Looking for past nights"/>`, false);
@@ -57,7 +60,7 @@ function SleepSetup() {
     return wrap('Sleep is on', html`<div class="card"><p class="grey">Last night</p><p class="read"><b>${nightHours(n).replace(/^a/, 'A')}</b></p><p class="grey">${nightLine(n)}</p></div>${count > 1 && html`<p class="hint">Found ${plural(count, 'night')} in all.</p>`}<h2>Does this look right?</h2><button class="btn main" onClick=${leave}>Looks right</button><button class="btn" style="margin-top:10px" onClick=${() => { saveSettings({sleepStep: ''}); swapSheet('night', {k: today()}); }}>Fix the times</button>`, false);
   }
   if (step === 'watch') return wrap('Sleep from your watch', html`<${Working} text=${`Asking ${healthName()}`}/>`);
-  if (step === 'unlocked' && !again) return wrap('Now turn on usage access', html`<div class="card steps"><ol><li>Tap the button below.</li><li>Find Lungebox and turn it on.</li><li>Come back here.</li></ol></div>${main('Open Android settings', android)}<button class="more blue" onClick=${() => askUsage('info')}>Open app info again</button><p class="hint">Can't see Allow restricted settings? Try turning on usage access first. It often only appears after that.</p>`);
+  if (step === 'unlocked' && !again) return wrap('Now turn on usage access', html`${turnOn}${main('Open Android settings', android)}<button class="more blue" onClick=${() => askUsage('info')}>Open app info again</button><p class="hint">Can't see Allow restricted settings? Try turning on usage access first. It often only appears after that.</p>`);
   if (step === 'denied' && !again) return wrap('Not on yet', strict ? html`<h2>Did Android say “Restricted setting”?</h2><p class="grey">Android does this for apps installed from a file. To allow it:</p><div class="card steps" style="margin-top:12px"><ol><li>Tap Open app info.</li><li>Tap the three dots at the top, then Allow restricted settings. On some phones it's at the bottom of the page instead.</li><li>Come back here.</li></ol></div>${main('Open app info', () => askUsage('info'))}<button class="btn" style="margin-top:10px" onClick=${() => { setAgain(true); setPage('access'); }}>I didn't see that, try again</button>`
     : html`<div class="card"><p>Find Lungebox in the list and turn it on.</p></div>${main('Open Android settings', android)}`);
   if (page === 'access') return wrap('Turn on usage access', access);
@@ -70,7 +73,7 @@ function SleepSetup() {
 /* ---------- one night ---------- */
 /** A time with a quarter hour either way, and tappable to type. */
 const TimeStep = ({id, name, v, set, start}) => { const by = d => { const [h, m] = (v || start).split(':').map(Number), x = v ? (h * 60 + m + d + 1440) % 1440 : h * 60 + m; set(`${pad(Math.floor(x / 60))}:${pad(x % 60)}`); };
-  return html`<div class="f tstep"><label for=${id}>${name}</label><span class="near"><button aria-label=${`${name} 15 minutes earlier`} onClick=${() => by(-15)}>−</button><${TimeBox} id=${id} v=${v} set=${set} start=${v || start} clears/><button aria-label=${`${name} 15 minutes later`} onClick=${() => by(15)}>+</button></span></div>`; };
+  return html`<div class="f tstep"><label for=${id}>${name}</label><${Nudge} names=${[`${name} 15 minutes earlier`, `${name} 15 minutes later`]} down=${() => by(-15)} up=${() => by(15)}><${TimeBox} id=${id} v=${v} set=${set} start=${v || start} clears/><//></div>`; };
 /** s.add shows a date box, for a night that isn't in the list. */
 function Night({s: {k, add}}) {
   const old = sleepLog.nights[k], was = sleepLog.auto[k], removed = !!sleepLog.skip[k], start = old && old.from ? {bed: nightTime(old, old.from), up: nightTime(old, old.to)} : {bed: '', up: ''}, [d, setD] = useState(start), set = o => setD({...d, ...o});
@@ -82,7 +85,7 @@ function Night({s: {k, add}}) {
   const back = () => { bringBack(k); closeSheet(); notice('Changed back'); }, whose = was && (was.by === 'phone' ? "the phone's times" : was.by === 'sound' ? 'the recorded times' : was.by === 'health' ? "your watch's times" : 'what you had');
   return html`<${Sheet} title=${add ? 'Add a night' : k === today() ? 'Last night' : `Night before ${dayWord(k)}`} foot=${html`<button class="btn main" disabled=${!both || !!wrong || same} onClick=${() => { editNight(k, {h: Math.round((to - from) / HOUR * 100) / 100, from, to}); closeSheet(); notice('Saved. Your times are kept for this night'); }}>Save</button>`}>
     ${removed && html`<p class="grey" style="margin:4px 0 12px">You removed this night.</p>`}
-    <div class="card tight" style="margin-top:4px">${add && html`<div class="f"><label for="nk">Day you woke up</label><input id="nk" class="when" type="date" max=${today()} value=${k} onChange=${e => e.target.value && e.target.value <= today() && swapSheet('night', {k: e.target.value, add})}/></div>`}
+    <div class="card tight" style="margin-top:4px">${add && html`<${DayBox} id="nk" name="Day you woke up" v=${k} set=${to => swapSheet('night', {k: to, add})}/>`}
       <${TimeStep} id="nb" name="Fell asleep" v=${d.bed} set=${bed => set({bed})} start=${usual ? at0(usual.bed) : '22:30'}/><${TimeStep} id="nu" name="Woke up" v=${d.up} set=${up => set({up})} start=${usual ? at0(usual.wake) : '06:30'}/></div>
     ${wrong ? html`<p class="hint warn" role="alert">${wrong}</p>` : html`<p class="read" style="margin:14px 0"><b>${both && !same ? sleepText((to - from) / HOUR) : old ? nightHours(old).replace(/^a/, 'A') : '–'}</b> ${old && same && html`<span class="grey">${nightFromText(old)}</span>`}</p>`}
     ${was && html`<button class="btn" onClick=${back}>Go back to ${whose} (${nightTimes(was) || nightHours(was)})</button>`}
@@ -104,7 +107,7 @@ function SleepMonth() {
 }
 function NightList() {
   const N = sleepLog.nights, T = today(), listed = [...new Set([...nightKeys(), ...Object.keys(sleepLog.skip).filter(k => k <= T && sleepLog.auto[k])])].sort().reverse(), [n, setN] = useState(10);
-  return html`<h2>Nights</h2>${listed.length > 0 && html`<div class="card tight">${listed.slice(0, n).map(k => html`<button class="f lk" key=${k} onClick=${() => openNight(k)}><span class="l">${k === T ? 'Last night' : dayName(k)}<small>${!N[k] ? 'Removed' : guessed(N[k]) ? nightTimes(N[k]) : nightLine(N[k])}</small></span><span>${N[k] ? nightHours(N[k]) : ''}</span><${Icon} n="next" s=${18}/></button>`)}${listed.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}
+  return html`<h2>Nights</h2>${listed.length > 0 && html`<div class="card tight">${listed.slice(0, n).map(k => html`<${Row} key=${k} name=${k === T ? 'Last night' : dayName(k)} about=${!N[k] ? 'Removed' : guessed(N[k]) ? nightTimes(N[k]) : nightLine(N[k])} end=${html`<span>${N[k] ? nightHours(N[k]) : ''}</span>`} go=${() => openNight(k)}/>`)}${listed.length > n && html`<button class="more blue" onClick=${() => setN(n + 30)}>Show more</button>`}</div>`}
     <button class="btn" style="margin-top:10px" onClick=${() => openSheet('night', {k: T, add: true})}>Add a night</button>`;
 }
 /** Which sources are on, and turning them on. */
@@ -113,11 +116,12 @@ function SleepFrom() {
   return html`${(canUsePhone() || canUseWatch() || canRecord()) && (!setup || canRecord()) && html`<h2>How sleep is tracked</h2><div class="card tight">${canRecord() && html`<div class="f"><span class="l">Microphone<small>${settings.sleepMic ? 'Times and estimated stages, on nights you tap Start sleep' : 'Estimates light, deep and REM sleep'}</small></span>${!settings.sleepMic && html`<button class="blue tb" onClick=${() => openSheet('sleeprec')}>Set up</button>`}</div>`}${canUsePhone() && html`<${Check} id="sa" name=${canRecord() ? 'Screen times' : 'Your phone'} about=${canRecord() ? 'For nights you forget to start. From when you put your phone down and pick it up' : 'From when you put it down and pick it up. An estimate'} on=${phone} set=${on => { if (!on) saveSettings({sleepFrom: sleepShared ? 'watch' : settings.sleepMic ? 'mic' : 'type'}); else if (usageOn()) { startPhoneSleep(); saveSettings({sleepStep: ''}); syncSleep(); } else openSheet('sleepsetup'); redraw(); }}/>`}${canUseWatch() && html`<div class="f"><span class="l">Watch or ring<small>${sleepShared ? `Times from ${healthName()} are used first` : `More exact, if yours shares sleep with ${healthName()}`}</small></span>${!sleepShared && html`<button class="blue tb" onClick=${() => { saveSettings({sleepStep: 'watch'}); openSheet('sleepsetup'); EXTRA.health.ask(); }}>Connect</button>`}</div>`}</div>`}`;
 }
 const SleepHint = () => { const last = sleepLog.nights[today()]; return html`<p class="hint">Your suggested weights take last night's hours into account${canRecord() ? ', never the stages' : ''}.${last && last.by === 'phone' ? ' Lying awake after you put the phone down counts as sleep, so fix any night that looks wrong.' : ''}</p>`; };
+/** The Sleep page on a laptop: what the top of a phone's page says, then the rest of it. */
 function Sleep() {
-  const last = sleepLog.nights[today()], x = sleepSays();
+  const last = sleepLog.nights[today()], x = sleepSays(), waits = x && x.st === 'waiting';
   return html`<${Sheet} title="Sleep">
-    ${last && last.sound && last.sound.line && html`<${StageLine} sound=${last.sound}/><p class="grey" style="margin-bottom:12px">Last night's stages, estimated from sound.</p>`}
-    ${x && html`<button class="card rec" style="margin-top:4px" onClick=${x.st === 'waiting' ? () => openNight() : x.go}><b>${x.b}</b><small>${x.st === 'waiting' ? `${x.s}. Tap to add last night yourself` : x.s}</small></button>`}
+    ${last && last.sound && last.sound.line && html`<${StageLine} sound=${last.sound}/>`}
+    ${x && html`<button class="card rec" style="margin-top:4px" onClick=${waits ? () => openNight() : x.go}><b>${x.b}</b><small>${waits ? `${x.s}. Tap to add last night yourself` : x.s}</small></button>`}
     ${canRecord() && !['bed', 'recording', 'reading'].includes(x && x.st) && html`<button class="btn main" style="margin-top:10px" onClick=${startSleep}>Start sleep</button>`}
-    <${AlarmLeft}/><${SleepMonth}/><${UsualStages}/><${NightList}/><${SleepFrom}/>${canRecord() && settings.sleepMic && html`<${AlarmSettings}/>`}<${SleepHint}/><//>`;
+    <${AlarmLeft}/><${SleepMore}/><//>`;
 }

@@ -37,9 +37,9 @@ function FoodSettings({at}) {
     <div class="card tight"><div class="f"><label for="st">First food</label><${TimeBox} id="st" v=${settings.start} set=${start => saveSettings({start})}/></div>
       <div class="f"><label for="en">Last food</label><${TimeBox} id="en" v=${settings.end} set=${end => saveSettings({end})}/></div></div>
     <p class="hint">${minutes(settings.end) <= minutes(settings.start) ? 'Last food needs to be later than first food.' : 'The dashed ring on Eat shows an even spread across these hours. It is a rough guide, and what counts is the day\'s total.'}</p>
-    <h2>Day to day</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button><${FuelCheck}/></div>
+    <h2>Day to day</h2><div class="card tight"><${Row} name="How days follow on" about=${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'} go=${() => openSheet('week')}/><${FuelCheck}/></div>
     <h2>Creatine</h2>
-    <div class="card tight"><div class="f"><label for="cr">Track creatine</label><input id="cr" type="checkbox" checked=${settings.creatine > 0} onChange=${e => saveSettings({creatine: e.target.checked ? 5 : 0, creatineChosen: true})}/></div>
+    <div class="card tight"><${Check} id="cr" name="Track creatine" on=${settings.creatine > 0} set=${on => saveSettings({creatine: on ? 5 : 0, creatineChosen: true})}/>
       ${settings.creatine > 0 && html`<div class="f"><label for="cd">Daily dose</label><input id="cd" inputmode="decimal" defaultValue=${String(settings.creatine)} onChange=${e => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) saveSettings({creatine: v}); else e.target.value = settings.creatine; }}/><em>g</em></div>`}</div>
     <h2>Foods you don't eat</h2><${DietPicker}/>`;
 }
@@ -166,7 +166,7 @@ function Service({s: {id, type}}) {
     ${!has || e.custom ? html`<button class="btn main" style="margin-top:10px" disabled=${busy || (e.custom ? !url.trim() : !key.trim())} onClick=${connect}>${busy ? 'Connecting' : saved && has ? 'Save changes' : 'Connect'}</button>` : ''}
     ${!has && e.keys && html`<p class="hint">Make a key at <a href=${e.keys} target="_blank" rel="noopener noreferrer">${hostOf(e.keys)}</a>. You pay ${e.name} for what you use, so set a spending limit there too.</p>`}
     ${e.type === 'compatible' && html`<p class="hint">For example DeepSeek is api.deepseek.com and Z.ai (GLM) is api.z.ai/api/paas/v4. ${WEB ? "From a website, the server also has to allow this site's address (for Ollama, set OLLAMA_ORIGINS), and only https or this computer will work." : 'For a server at home, use its local address while on the same Wi-Fi.'}</p>`}
-    ${has && saved && html`<h2>Use it for</h2><div class="card tight">${Object.entries(MODEL_KINDS).map(([k, [name]]) => { const p = k === 'rapid' ? rapid() : review1(), ours = works(p) && p.id === id; return html`<button class="f lk" key=${k} onClick=${() => openSheet('model', {job: k, id})}><span class="l">${name}<small class=${ours ? 'good' : ''}>${ours ? `Using ${pickName(p)}` : works(p) ? `${pickName(p)} from ${endpointOf(p.id).name} now` : 'Pick a model'}</small></span><${Icon} n="next" s=${18}/></button>`; })}</div>
+    ${has && saved && html`<h2>Use it for</h2><div class="card tight">${Object.entries(MODEL_KINDS).map(([k, [name]]) => { const p = k === 'rapid' ? rapid() : review1(), ours = works(p) && p.id === id; return html`<${Row} key=${k} name=${name} tone=${ours ? 'good' : ''} about=${ours ? `Using ${pickName(p)}` : works(p) ? `${pickName(p)} from ${endpointOf(p.id).name} now` : 'Pick a model'} go=${() => openSheet('model', {job: k, id})}/>`; })}</div>
       ${!e.search && html`<p class="hint">This service can't search the web, so with it as the rapid model, foods without a label are estimated.</p>`}`}
     ${e.custom && saved && html`<div style="margin-top:14px"><${Sure} text="Delete this service" act=${() => { removeEndpoint(id); closeSheet(); }}/></div>`}<//>`;
 }

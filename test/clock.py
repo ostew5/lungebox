@@ -26,7 +26,7 @@ async def main():
     # a day logged only in part still doesn't count as a full one
     assert await g.evaluate("(()=>{const k=shift(today(),-2),n=fullDays().length;editDay(k,d=>{d.meals=d.meals.slice(0,1)});return n-fullDays().length})()")==1
     # no screen with times on it still says am or pm
-    for kind,o in(('meal',dict(k='2026-12-28',id='m1')),('diary',{}),('workout',dict(id='w1')),('night',dict(k='2026-12-28')),('sleep',{}),('setgroup',dict(id='food')),('setgroup',dict(id='sleep')),('bedtime',{}),('sport',{})):
+    for kind,o in(('meal',dict(k='2026-12-28',id='m1')),('past',{}),('workout',dict(id='w1')),('night',dict(k='2026-12-28')),('sleep',{}),('setgroup',dict(id='food')),('setgroup',dict(id='sleep')),('bedtime',{}),('sport',{})):
       await open_(g,kind,o); t=await words(g); v=await g.eval_on_selector_all('#app input','x=>x.map(i=>i.value).join(" ")'); assert not AMPM.search(t+v),(kind,AMPM.findall(t+v)); assert not await g.locator('input[type=time]').count(),kind
     # ---- the phone's own picker opens the right way, and what it says is saved
     await open_(g,'setgroup',dict(id='food')); assert await g.input_value('#en')=='21:00'; await g.click('#en'); assert await g.evaluate('picked')==dict(time='21:00',h24=True)

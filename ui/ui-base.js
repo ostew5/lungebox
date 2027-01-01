@@ -42,7 +42,7 @@ const PATHS = {trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01
 const Icon = ({n, s = 24}) => html`<svg width=${s} height=${s} viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[n]}/></svg>`;
 
 /* ---------- navigation: a tab, with sheets stacked on top ---------- */
-const ui = {tab: '', sheets: [], range: 'today', pick: null, undo: null, feed: 'all', metric: 'energy_kcal', msg: ''};
+const ui = {tab: '', sheets: [], range: 'today', pick: null, undo: null, metric: 'energy_kcal', msg: ''};
 let undoTimer = 0;
 /** Until the first screen is accepted it stays on top, whatever asks for another. */
 const mustAccept = () => settings.notice !== NOTICE;
@@ -77,8 +77,13 @@ function notice(msg) { go({msg}); clearTimeout(notice.t); notice.t = setTimeout(
 const shortDate = (t, long) => new Date(t).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', ...(long ? {year: '2-digit'} : {})});
 /** For charts whose days are counted from 1970 (see dayNo). */
 const dayDate = d => new Date(d * 86400000).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+/** One line that opens something: a name, a smaller line under it, and what's on the right. end is for anything on the right that isn't plain grey text. */
+const Row = ({icon, name, about, value, end, go: act, tone, w}) => html`<button class=${'f lk' + (w ? ` ${w}` : '')} onClick=${act}>${icon && html`<span class="ri"><${Icon} n=${icon} s=${22}/></span>`}<span class="l">${name}${about && html`<small class=${tone || ''}>${about}</small>`}</span>${value && html`<span class="grey rv">${value}</span>`}${end}<${Icon} n="next" s=${18}/></button>`;
 const Seg = ({name, items, on, pick}) => html`<div class="seg" role="group" aria-label=${name}>${items.map(([id, t]) => html`<button aria-pressed=${on === id} class=${on === id ? 'on' : ''} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
-const Pills = ({items, on, pick, style}) => html`<div class="pills" style=${style || ''}>${items.map(([id, t]) => html`<button class=${'pill ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
+/** on is the one picked, or a list where several can be. name says what they're for when no heading does. */
+const Pills = ({items, on, pick, style, name, num}) => { const is = id => (Array.isArray(on) ? on.includes(id) : on === id); return html`<div class="pills" style=${style || ''} role=${name ? 'group' : undefined} aria-label=${name}>${items.map(([id, t]) => html`<button key=${id} class=${`pill ${num ? 'num ' : ''}${is(id) ? 'on' : ''}`} aria-pressed=${is(id)} onClick=${() => pick(id)}>${t}</button>`)}</div>`; };
+/** Times a week, 0 to 7. */
+const PerWeek = ({on, pick, name}) => html`<${Pills} num name=${name} items=${[0, 1, 2, 3, 4, 5, 6, 7].map(x => [x, x])} on=${on} pick=${pick}/>`;
 const Check = ({id, name, about, on, set}) => html`<div class="f"><label for=${id}>${name}${about && html`<small>${about}</small>`}</label><input id=${id} type="checkbox" checked=${on} onChange=${e => set(e.target.checked)}/></div>`;
 /** A time, as 18:05 in and out. The phone's own time picker where there is one. A browser draws times its own way whatever it's asked, so once 12 or 24-hour is picked here it's typed. */
 let timeSet = null;
@@ -92,15 +97,33 @@ function TimeBox({id, v, set, start = v, clears}) {
 /** A delete button that asks once more before it acts. */
 function Sure({text, act}) { const [s, setS] = useState(false); return html`<button class="btn bad" onClick=${() => (s ? act() : setS(true))}>${s ? 'Tap again to confirm' : text}</button>`; }
 const Working = ({text}) => html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">${text}</p></div>`;
+/** Nothing here yet: why, and the button that changes that. */
+const Empty = ({text, button, go: act, style}) => html`<div class="card empty" style=${style || ''}><p class="grey">${text}</p>${button && html`<button class="btn main" style="margin-top:16px" onClick=${act}>${button}</button>`}</div>`;
+/** Less and more, either side of what they change. names: what each button is called out loud. */
+const Nudge = ({down, up, names, children}) => html`<span class="near"><button aria-label=${names[0]} onClick=${down}>−</button>${children}<button aria-label=${names[1]} onClick=${up}>+</button></span>`;
+/** The same for an amount that can be typed, with its unit after it. */
+const Step = ({down, up, unit, children}) => html`<div class="step"><button aria-label="Less" onClick=${down}>−</button>${children}<button aria-label="More" onClick=${up}>+</button><span>${unit}</span></div>`;
+/** A day up to today. set is only called with a real one that's different. */
+const DayBox = ({id, name, v, set, off}) => html`<div class="f"><label for=${id}>${name}</label><input id=${id} class="when" type="date" max=${today()} disabled=${off} value=${v} onChange=${e => { const k = e.target.value; if (k && k <= today() && k !== v) set(k); }}/></div>`;
+/** Something to type or say. What's said goes after what's there. set takes a function. */
+function Say({v, set, name, hint, mic}) {
+  useEffect(() => { window.onDictate = t => set(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
+  return html`<div class="dictate"><textarea class="text" aria-label=${name} placeholder=${hint} value=${v} onInput=${e => { const t = e.target.value; set(() => t); }}/><button class="round" aria-label=${mic} onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>`;
+}
+/** A heading that opens to show what's in it. */
+const Part = ({name, note, open, style, children}) => { const [o, setO] = useState(open); return html`<section class="part" style=${style || ''}><button aria-expanded=${o} onClick=${() => setO(!o)}><span><b>${name}</b><small>${note}</small></span><${Icon} n=${o ? 'close' : 'plus'} s=${20}/></button>${o && html`<div>${children}</div>`}</section>`; };
+/** Calls act once el is within px of the screen. Returns how to stop. */
+const whenNear = (el, px, act) => { const o = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) act(); }, {rootMargin: `${px}px`}); o.observe(el); return () => o.disconnect(); };
+/** At the end of a long list: calls go for the next part as you get close. n is how much shows now, so it looks again each time there's more. */
+function Further({n, px, go: act}) { const el = useRef(null); useEffect(() => whenNear(el.current, px, act), [n]); return html`<div ref=${el} style="height:1px"/>`; }
 /** Under anything AI wrote. */
 const ByAi = ({more}) => html`<p class="hint">Written by AI, so it can be wrong.${more ? ` ${more}` : ''}</p>`;
-/** dismiss: on Me it can be put away for good. Settings still offers it. */
-const NeedsAi = ({dismiss}) => (aiReady() || (dismiss && settings.aiCardOff) ? null : html`<div class="needbox"><button class=${'card need' + (dismiss ? ' shuts' : '')} onClick=${() => openSheet('ai')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>${dismiss && html`<button class="dismiss" aria-label="Don't show this again" onClick=${() => saveSettings({aiCardOff: true})}><${Icon} n="close" s=${18}/></button>`}</div>`);
+const NeedsAi = () => !aiReady() && html`<button class="card need" onClick=${() => openSheet('ai')}><b>Add an AI service</b><small>It reads food photos and sentences for you. The food list, workouts and check-ins work without one.</small></button>`;
 const Choice = ({on, name, about, pick}) => html`<button class=${'choice ' + (on ? 'on' : '')} aria-pressed=${on} onClick=${pick}><b>${name}</b>${about && html`<small>${about}</small>`}</button>`;
 function Num({id, name, unit, v, set, approx, step, start, lo, hi}) {
-  const bad = v !== '' && !(v >= lo && v <= hi);
+  const bad = v !== '' && !(v >= lo && v <= hi), near = v === '' ? start : Math.round(v / step) * step;
   return html`<div class="f"><label for=${id}>${name}${bad ? html`<small class="warn">Between ${lo} and ${hi}</small>` : approx && html`<small>About</small>`}</label>
-    ${approx ? html`<span class="near"><button aria-label=${`Lower ${name}`} onClick=${() => set(Math.max(lo, (v === '' ? start : Math.round(v / step) * step) - step))}>−</button><b id=${id}>${v === '' ? `${start}` : Math.round(v / step) * step} ${unit}</b><button aria-label=${`Higher ${name}`} onClick=${() => set(Math.min(hi, (v === '' ? start : Math.round(v / step) * step) + step))}>+</button></span>`
+    ${approx ? html`<${Nudge} names=${[`Lower ${name}`, `Higher ${name}`]} down=${() => set(Math.max(lo, near - step))} up=${() => set(Math.min(hi, near + step))}><b id=${id}>${near} ${unit}</b><//>`
       : html`<input id=${id} inputmode="decimal" value=${v} onInput=${e => { const x = parseFloat(e.target.value.replace(',', '.')); if (/[.,]$/.test(e.target.value)) return; set(isFinite(x) ? x : ''); }}/><em>${unit}</em>`}</div>`;
 }
 const HBars = ({rows}) => { const max = Math.max(...rows.map(r => r.v), 1); return html`<div class="hb">${rows.map(r => html`<div><p><span>${r.name}</span><span class="grey">${r.text}</span></p><i style=${`width:${r.v / max * 100}%`}/></div>`)}</div>`; };

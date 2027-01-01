@@ -34,8 +34,8 @@ function MuscleView({first, start}) {
       ${MUSCLE_MEANS[on] && html`<p class="grey" style="margin-bottom:10px">${MUSCLE_MEANS[on]}</p>`}
       <${RankCard} r=${ranks[on]} fresh=${x.days === null}/>
       <div class="card tight"><div class="f"><span class="l">Last 7 days</span><span>${setsText(x.sets)}</span></div><div class="f"><span class="l">Usual week<small>Average of the 4 weeks before</small></span><span>${setsText(x.usual)}</span></div><div class="f"><span class="l">Last trained</span><span>${agoText(x.days)}</span></div>${workouts >= 4 && x.up !== null && html`<div class="f"><span class="l">Strength<small>Since you first trained it</small></span><span class=${x.up > 0.005 ? 'good' : 'grey'}>${upText(x.up)}</span></div>`}</div>
-      <h2>Exercises that use it</h2>${used.length ? html`<div class="card tight">${used.map(({e, v}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}</span><span class="grey">${share(v)}</span><${Icon} n="next" s=${18}/></button>`)}</div>` : html`<p class="grey">Nothing in My exercises trains this yet.</p>`}`
-      : html`<div class="card tight" style="margin-top:10px">${shown.map(m => html`<button class="f lk" key=${m} onClick=${() => setOn(m)}><span class="l">${m}</span><span class="grey">${text(m)}</span><${Icon} n="next" s=${18}/></button>`)}${idle.length > 0 && html`<button class="f lk" aria-expanded=${all} onClick=${() => setAll(!all)}><span class="l blue">${all ? 'Hide' : 'Show'} ${idle.length} ${view === 'rank' ? 'with no rank' : 'not trained'} yet</span></button>`}</div>`}`;
+      <h2>Exercises that use it</h2>${used.length ? html`<div class="card tight">${used.map(({e, v}) => html`<${Row} key=${e.name} name=${e.name} value=${share(v)} go=${() => openSheet('exercise', {name: e.name})}/>`)}</div>` : html`<p class="grey">Nothing in My exercises trains this yet.</p>`}`
+      : html`<div class="card tight" style="margin-top:10px">${shown.map(m => html`<${Row} key=${m} name=${m} value=${text(m)} go=${() => setOn(m)}/>`)}${idle.length > 0 && html`<button class="f lk" aria-expanded=${all} onClick=${() => setAll(!all)}><span class="l blue">${all ? 'Hide' : 'Show'} ${idle.length} ${view === 'rank' ? 'with no rank' : 'not trained'} yet</span></button>`}</div>`}`;
 }
 const Muscles = ({s}) => html`<${Sheet} title="Muscles"><${MuscleView} first=${s.on} start=${s.view}/><//>`;
 
@@ -59,7 +59,7 @@ function RankCard({r, fresh}) {
     ${o && html`<p class="hint">${o === l ? 'This set' : `${bare(o)}, ${liftSaid(o)},`} would be ${rankName(o.p)}, but that's far above ${o === l ? 'what one small lift can show' : 'your other lifts for this muscle'}, so it ${o === l ? "doesn't count in full" : "isn't counted"}. If it was typed wrong, you can fix it.</p>${oddAt && html`<button class="blue tb" onClick=${() => openSetAt(oddAt.id, oddAt.at)}>Open that set</button>`}`}
     ${nx && html`<div class="rkbar" role="img" aria-label=${`${Math.round(part * 100)}% of the way to ${nx.to}`}><i style=${`width:${Math.max(3, part * 100)}%`}/></div>
     <p><b class="sb">${nx.to}</b> at ${l.g.kind === 'b' ? `${nx.reps} reps${l.s.kg ? ` with ${kgText(l.s.kg)}` : ''}` : `${kgText(nx.kg)} × ${l.s.reps}`}${l.g.kind !== 'b' && nx.reps ? ` or ${kgText(l.s.kg)} × ${nx.reps}` : ''}</p>`}
-    ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && !l.ask && !isFree(l.g) && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}${spot && html`<button class="f lk rkset" onClick=${() => openSetAt(spot.id, spot.at)}><span class="l">See this set<small>${when(l.t)}. Fix or delete it if it's wrong</small></span><${Icon} n="next" s=${18}/></button>`}</div>`;
+    ${l.feel !== undefined && html`<p class="hint">${feelSaid(l)}</p>`}${r.rough && !l.ask && !isFree(l.g) && html`<p class="hint">A rough rank. The same number feels different on every machine, and it takes a few of your other lifts to tell a light machine from a strong muscle.</p>`}${spot && html`<${Row} w="rkset" name="See this set" about=${`${when(l.t)}. Fix or delete it if it's wrong`} go=${() => openSetAt(spot.id, spot.at)}/>`}</div>`;
 }
 const upLine = ups => `${andList(ups.map(u => u.m))} ${ups.length > 1 ? 'are' : 'is'} now ${[...new Set(ups.map(u => rankName(u.to)))].join(' and ')}`;
 /** The six materials and the two looks before them, on your own figure. One hidden canvas draws them all. */
@@ -96,7 +96,7 @@ function WorkedMap({w, fresh}) {
   const sets = setsIn(w), before = tracked().filter(x => x.id !== w.id && x.start < w.start), ups = fresh ? rankUps(muscleRanks(before, w.end), muscleRanks([...before, w], w.end)) : [];
   if (!GROUPS.some(m => sets[m])) return null;
   return html`<div class="card" style="margin-top:12px"><${Guy} still split bg=${CARD} levels=${workLevels(sets)} label="Muscles worked in this workout" fallback=${html`<${BodyMap} level=${m => workLevel(sets[m] || 0)} label="Muscles worked in this workout"/>`}/>
-    ${ups.map(u => html`<button class="f lk rkup" key=${u.m} onClick=${() => openSheet('muscles', {on: u.m})}><span class="l"><b class="sb">${u.m} is now ${rankName(u.to)}</b><small>Up from ${rankName(u.from)}</small></span><${Icon} n="next" s=${18}/></button>`)}</div>`;
+    ${ups.map(u => html`<${Row} w="rkup" key=${u.m} name=${html`<b class="sb">${u.m} is now ${rankName(u.to)}</b>`} about=${`Up from ${rankName(u.from)}`} go=${() => openSheet('muscles', {on: u.m})}/>`)}</div>`;
 }
 
 /* ---------- after a set ----------

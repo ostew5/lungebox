@@ -74,9 +74,10 @@ function Summary({t}) {
     <${DayDone}/><button class="more blue" onClick=${() => openSheet('food')}>All nutrients</button> <button class="more blue" onClick=${() => openSheet('cheat')}>Cheat days</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
 }
 
-const MealStats = ({m}) => { const t = totals(m.items); return html`<div class="stats">
+/** Calories and the three macros, side by side. */
+const Macros = ({t}) => html`<div class="stats">
   <div class="stat"><small>${settings.kj ? 'Energy' : 'Calories'}</small>${energy(t.energy_kcal)}${settings.kj ? ' kJ' : ''}</div>
-  ${NUTRIENTS.slice(1, 4).map(n => html`<div class="stat"><small>${n.name}</small>${amount(n, t[n.k])}</div>`)}</div>`; };
+  ${NUTRIENTS.slice(1, 4).map(n => html`<div class="stat"><small>${n.name}</small>${amount(n, t[n.k])}</div>`)}</div>`;
 const title = m => m.name || (m.photos.length ? 'New meal' : m.note || 'New meal');
 const summaryOf = m => m.description || (m.items || []).map(i => i.name).join(', ');
 const FatAsk = ({k, m}) => html`<div class="fatask"><p>Any oil, butter or sauce?</p><div class="pills">${FATS.map(f => html`<button class="pill" onClick=${() => answerFat(k, m.id, f)}>${f.label}</button>`)}</div></div>`;
@@ -89,9 +90,8 @@ function Creatine({day}) {
 function Again() {
   const list = repeats(), out = () => { closeSheet(); Native.go('camera'); };
   return html`<${Sheet} title="Repeat a meal" back=${out}>${list.length ? html`<p class="grey" style="margin:4px 0 12px">Tap one to log it now.</p><div class="again">${list.map(({meal: m}) => html`<button key=${m.name} onClick=${() => go({sheets: [], undo: {id: logAgain(m), name: m.name}})}>${m.photos[0] && html`<img src=${`thumb/${shots(m)[0]}`} alt=""/>`}<span><b>${m.name}</b><small>${energy(totals(m.items).energy_kcal)} ${energyUnit()}, ${grams(totals(m.items).protein_g)} g protein</small></span></button>`)}</div>`
-    : html`<div class="card empty" style="margin-top:12px"><p class="grey">Meals you log show up here, ready to log again.</p><button class="btn main" style="margin-top:16px" onClick=${out}>Log food</button></div>`}<//>`;
+    : html`<${Empty} style="margin-top:12px" text="Meals you log show up here, ready to log again." button="Log food" go=${out}/>`}<//>`;
 }
-const Undo = () => { const u = ui.undo; return u && loadDay(today()).meals.some(m => m.id === u.id) ? html`<div class="card undo" role="status"><span>Logged ${u.name}</span><button class="blue" onClick=${() => { removeMeal(today(), u.id); go({undo: null}); }}>Undo</button></div>` : null; };
 
 /* ---------- day review ---------- */
 function Review({s: {k}}) {
@@ -99,8 +99,8 @@ function Review({s: {k}}) {
   const next = stronger(v.model ? v : review1()), n = i => NUTRIENTS[i];
   const change = f => { const m = day.meals.find(x => x.id === f.meal), i = m && m.items[f.food]; if (!i) return null; const was = totals([i]), now = totals([{per_basis: {...i.per_basis, ...f.to}, quantity: f.quantity}]);
     return [0, 1, 2, 3].filter(j => Math.abs(now[n(j).k] - was[n(j).k]) >= (j ? 0.5 : 5)).map(j => html`<p><span>${n(j).name}</span><span>${amount(n(j), was[n(j).k])} → <b>${amount(n(j), now[n(j).k])}</b></span></p>`); };
-  return html`<${Sheet} title=${`${dayName(k)}, reviewed`} right=${busy && html`<span class="spin"/>`}>
-    ${busy && !v.verdict && html`<div class="card empty" style="margin-top:14px"><p class="grey" role="status">Checking every meal and the day as a whole. This can take a minute.</p></div>`}
+  return html`<${Sheet} title=${`${dayName(k)}, reviewed`} right=${busy && v.verdict && html`<span class="spin"/>`}>
+    ${busy && !v.verdict && html`<${Working} text="Checking every meal and the day as a whole. This can take a minute."/>`}
     ${v.error && html`<p class="fail">${v.error}</p>`}
     ${v.status === 'failed' && html`<button class="btn main" style="margin-top:14px" onClick=${() => review(k)}>Try again</button>`}
     ${v.verdict && html`<p class="lead">${v.verdict}</p>
@@ -129,8 +129,7 @@ function Idea({i, n}) {
   const wholeDay = i.portions.some(p => /^(breakfast|lunch|dinner|snacks?):/i.test(p));
   const lifts = [after('protein_g'), after('energy_kcal')].filter(Boolean);
   return html`<div class="card item"><strong style="font-size:18px">${i.title}</strong><p style="margin-top:4px">${i.why}</p>
-    <div class="stats"><div class="stat"><small>${settings.kj ? 'Energy' : 'Calories'}</small>${energy(i.energy_kcal)}${settings.kj ? ' kJ' : ''}</div>
-      ${NUTRIENTS.slice(1, 4).map(x => html`<div class="stat"><small>${x.name}</small>${amount(x, i[x.k])}</div>`)}</div>
+    <${Macros} t=${i}/>
     <ul>${i.portions.map(p => html`<li>${p}</li>`)}</ul><p class="grey">${i.how}</p>
     ${i.to_buy.length > 0 && html`<p class="hint warn">Not seen in your photos: ${i.to_buy.join(', ')}</p>`}
     ${lifts.length > 0 && html`<div class="after"><small class="grey">${later ? `With this on ${dayName(k)}` : 'After eating this'}</small>${lifts.map(l => html`<p><span>${l.name}</span><span class=${l.tone}>${l.text}</span></p>`)}</div>`}
@@ -142,7 +141,7 @@ function Plan() {
     ${plan.photos.length > 0 && html`<div class="photos small">${plan.photos.map((p, i) => html`<div key=${p}><img src=${`thumb/${p}`} alt=${`Photo ${i + 1}`}/></div>`)}</div>`}
     ${plan.note && html`<p class="note">${plan.note}</p>`}
     <${Seg} name="Which day is it for" items=${[...new Set([today(), shift(today(), 1), ...(plan.day > today() ? [plan.day] : [])])].map(k => [k, k === today() ? 'Today' : k === shift(today(), 1) ? 'Tomorrow' : dayName(k)])} on=${plan.day > today() ? plan.day : today()} pick=${day => savePlan({...plan, day})}/>
-    ${busy ? html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">Matching ${plan.photos.length ? 'what you have' : 'some ideas'} to ${plan.day > today() ? `your goals for ${dayName(plan.day).replace(/^Tomorrow$/, 'tomorrow')}` : 'where you should be by now'}</p></div>`
+    ${busy ? html`<${Working} text=${`Matching ${plan.photos.length ? 'what you have' : 'some ideas'} to ${plan.day > today() ? `your goals for ${dayName(plan.day).replace(/^Tomorrow$/, 'tomorrow')}` : 'where you should be by now'}`}/>`
       : plan.status === 'failed' ? html`<p class="fail">${plan.error}</p><button class="btn main" style="margin-top:14px" onClick=${() => runPlan()}>Try again</button>`
       : html`<p class="lead" style="margin-bottom:6px">${r.summary}</p><p class="grey" style="margin-bottom:14px">${plan.day > today() ? `Compared with your goals for ${dayName(plan.day)}.` : 'Pick one. They are sized for right now, not the whole day.'}</p>${r.problem && html`<p class="hint warn">${r.problem}</p>`}
         ${r.ideas.map((i, n) => html`<${Idea} key=${n} i=${i} n=${n}/>`)}
@@ -168,8 +167,7 @@ const editItems = (k, id, fn) => editMeal(k, id, x => { fn(x.items); x.descripti
 function Amount({i, set}) {
   const a = amountOf(i), [odd, setOdd] = useState(null), grams = !!basisWeight(i), shown = String(a.v); // {error} or {ask, use}
   const save = v => { setOdd(null); set(grams ? v / a.per : Math.round(v / a.per * 1000) / 1000); };
-  return html`<div class="step"><button aria-label="Less" onClick=${() => save(Math.max(0, +(a.v - a.step).toFixed(2)))}>−</button><input key=${shown} inputmode="decimal" aria-label=${grams ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const r = readAmount(grams ? 'grams' : 'servings', e.target.value); if (r.error) { setOdd({error: r.error}); e.target.value = shown; } else if (r.ask) setOdd({ask: r.ask, use: r.value}); else save(r.value); }}/>
-      <button aria-label="More" onClick=${() => save(+(a.v + a.step).toFixed(2))}>+</button><span>${a.unit}</span></div>
+  return html`<${Step} unit=${a.unit} down=${() => save(Math.max(0, +(a.v - a.step).toFixed(2)))} up=${() => save(+(a.v + a.step).toFixed(2))}><input key=${shown} inputmode="decimal" aria-label=${grams ? 'Amount eaten' : 'How many'} defaultValue=${shown} onChange=${e => { const r = readAmount(grams ? 'grams' : 'servings', e.target.value); if (r.error) { setOdd({error: r.error}); e.target.value = shown; } else if (r.ask) setOdd({ask: r.ask, use: r.value}); else save(r.value); }}/><//>
     ${odd && (odd.error ? html`<p class="fail" role="alert">${odd.error}</p>` : html`<p class="hint warn" role="alert">${odd.ask} <button class="blue inline" onClick=${() => save(odd.use)}>Yes, use it</button></p>`)}`;
 }
 function Item({m, k, i, idx}) {
@@ -211,7 +209,6 @@ function Story({m}) {
 }
 function Meal({s: {k, id}}) {
   const m = loadDay(k).meals.find(x => x.id === id), [note, setNote] = useState(m ? m.note : '');
-  useEffect(() => { window.onDictate = t => setNote(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
   // What was said stays in its place, unseen, while it's worked out again, so nothing below moves under a finger.
   const said = useRef(''); if (m && (m.error || m.status !== 'working')) said.current = m.error || '';
   if (!m) return html`<${Sheet} title="Meal"><p class="grey">This entry was deleted.</p><//>`;
@@ -233,9 +230,9 @@ function Meal({s: {k, id}}) {
     ${m.items && m.items.length > 0 && html`<h2>${plural(m.items.length, 'food')}</h2>${m.items.map((i, idx) => html`<${Item} key=${i.name + idx} m=${m} k=${k} i=${i} idx=${idx}/>`)}`}
     <button class="btn" style="margin-top:12px" disabled=${busy} onClick=${pick}>${m.items ? 'Add a food from the list' : 'Pick from the food list'}</button>
     <${Story} m=${m}/>
-    <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><${TimeBox} id="tm" v=${m.time} set=${v => editMeal(k, m.id, x => { x.time = v; })}/></div><div class="f"><label for="md">Day</label><input id="md" class="when" type="date" max=${today()} disabled=${busy} value=${k} onChange=${e => { const to = e.target.value; if (!to || to > today() || to === k) return; moveMeal(k, m.id, to); swapSheet('meal', {k: to, id: m.id}); notice(`Moved to ${dayWord(to)}`); }}/></div></div>
+    <h2>Details</h2><div class="card tight"><div class="f"><label for="nm">Title</label><input id="nm" class="wide" value=${m.name || ''} placeholder="Named for you" onChange=${e => { const v = e.target.value.trim(); if (v) editMeal(k, m.id, x => { x.name = v; x.named = true; }); }}/></div><div class="f"><label for="tm">Eaten at</label><${TimeBox} id="tm" v=${m.time} set=${v => editMeal(k, m.id, x => { x.time = v; })}/></div><${DayBox} id="md" name="Day" off=${busy} v=${k} set=${to => { moveMeal(k, m.id, to); swapSheet('meal', {k: to, id: m.id}); notice(`Moved to ${dayWord(to)}`); }}/></div>
     ${reread && html`<h2>${m.items ? 'Not right?' : 'Try again'}</h2>
-    <div class="dictate"><textarea class="text" aria-label="Note" placeholder="Tell it what to fix, e.g. it was 3 servings" value=${note} onInput=${e => setNote(e.target.value)}/><button class="round" aria-label="Dictate a note" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>`}
+    <${Say} name="Note" hint="Tell it what to fix, e.g. it was 3 servings" mic="Dictate a note" v=${note} set=${setNote}/>`}
     <div style="margin-top:10px">${reread && html`<button class="btn main" disabled=${busy} onClick=${() => again()}>${busy ? 'Working it out' : 'Work it out again'}</button>`}
       ${reread && up && html`<button class="btn" disabled=${busy} onClick=${() => again(up)}>Try with ${pickName(up)} instead</button>`}
       ${m.items && m.items.length > 0 && html`<button class="btn" onClick=${() => { const n = logAgain(m); Native.go('me'); go({sheets: [], undo: {id: n, name: m.name}}); }}>Log it again now</button>`}

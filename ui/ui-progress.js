@@ -70,9 +70,9 @@ function FoodPart({home, mid}) {
     return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${z ? ofText(x, v, r.goal) : amount(x, v)}</small>${z && html`<${Bar} have=${v} goal=${r.goal} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${said}${!live && r.days >= 3 && r.hits > 0 && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
     ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${fullDayHint()}</p>`}
-    ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>${mid}` : html`
+    ${!live && !has ? html`<${Empty} text=${`No full days in the last ${len}. Check back after your first one.`}/>${mid}` : html`
     ${line && !home && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
-    ${!rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}
+    ${!home && !rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}
     ${!home && spokes(rows).length >= 3 && html`<${FoodRadar} x=${x0}/>`}
     <h2>${live ? 'Today so far' : 'Daily average'}</h2><div class="card tight bars">${NUTRIENTS.map(row)}</div>
     ${rows.some(r => !r.once) && html`<p class="hint">Close to a goal counts as on target. <button class="blue inline" onClick=${() => openSheet('week')}>See the ranges</button></p>`}
@@ -96,7 +96,7 @@ function StrengthList() {
     if (reps) return {e, text: `${reps.now} reps at ${kgText(reps.kg)}${hand}, best ${reps.best}`, up: reps.was === null ? null : reps.now - reps.was, change: reps.was === null ? '' : `${reps.now >= reps.was ? '+' : '−'}${plural(Math.abs(reps.now - reps.was), 'rep')}`};
     const h = all.filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1], m = last && maxes(h), up = h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null;
     return last && {e, up, text: `Max for 1 rep${hand}. Latest ${kgText(Math.round(m.latest * 10) / 10)}, best ${kgText(Math.round(m.best * 10) / 10)}`, change: up === null ? '' : `${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%`}; }).filter(Boolean);
-  return html`${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, text, up, change}) => html`<button class="f lk" key=${e.name} onClick=${() => openSheet('exercise', {name: e.name})}><span class="l">${e.name}<small>${text}</small></span>${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${change}</span>`}<${Icon} n="next" s=${18}/></button>`)}</div><p class="hint">Change over about the last month.</p>`}`;
+  return html`${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, text, up, change}) => html`<${Row} key=${e.name} name=${e.name} about=${text} end=${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${change}</span>`} go=${() => openSheet('exercise', {name: e.name})}/>`)}</div><p class="hint">Change over about the last month.</p>`}`;
 }
 /** How what you eat lines up with how you train. */
 function FoodTraining() {
@@ -109,23 +109,24 @@ function FoodTraining() {
       : html`<p>No pattern yet across ${pairs.length} workouts. Your food before training doesn't seem to change how it goes.</p>`}
     ${pairs.length >= NEED && html`<p class="hint">Each session is compared with your last three goes at the same exercises. A pattern isn't proof: sleep, stress and getting stronger all play a part.</p>`}</section>`;
 }
-function BringIn() {
-  const st = EXTRA.health ? EXTRA.health.status() : 'none';
-  return html`<h2>Bring in workouts</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}${st === 'ask' && html`<button class="btn" onClick=${() => EXTRA.health.ask()}>Connect ${EXTRA.health.name()}</button>`}<button class="btn" onClick=${() => openSheet('import')}>Import from another app</button>`;
+/** What you've done and where it's going. */
+const TrainPart = () => html`<${HistoryRows}/><${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}`;
+function TrainSetUp() {
+  const ask = EXTRA.health && EXTRA.health.status() === 'ask';
+  return html`<h2>Set up</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}<div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
+      <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/><${Row} icon="down" name="Import from another app" go=${() => openSheet('import')}/>${ask && html`<${Row} icon="timer" name=${`Connect ${EXTRA.health.name()}`} about="Shows workouts from your watch and other apps" go=${() => EXTRA.health.ask()}/>`}<${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;
 }
-const TrainPart = () => html`${!training.list.length ? html`<div class="card empty"><p class="grey">Log a workout, or bring in your history, and your progress shows here.</p><button class="btn main" style="margin-top:16px" onClick=${() => Native.go('train')}>Go to Train</button></div>` : html`<${ReportCard}/><${WeeksCard}/><${StrengthList}/>`}<${FoodTraining}/><${BringIn}/>`;
-/** Each opens from its tile on Me. */
+/** A laptop opens each from its card. */
 const Food = () => html`<${Sheet} title="Food"><div style="height:8px"/><${FoodPart}/><//>`;
-const Training = () => html`<${Sheet} title="Training"><div style="height:8px"/><${TrainPart}/><//>`;
+const Training = () => html`<${Sheet} title="Training"><${TrainPart}/><${FoodTraining}/><${TrainSetUp}/><//>`;
 const Body = () => html`<${Sheet} title="Body"><div style="height:8px"/><${BodyPart}/><//>`;
 
 /* ---------- questions ---------- */
 const STARTERS = () => [{gain: 'Am I eating enough to gain muscle?', lose: 'Am I getting enough protein while I lose weight?', recomp: 'Am I eating enough protein to build muscle?'}[settings.aim] || 'Am I eating enough protein?', 'Which lifts have stalled?', 'Do I train better after more carbs?', 'What should I change this week?'];
 function Ask() {
   const [q, setQ] = useState(''), busy = asks.list.some(a => a.status === 'working'), send1 = x => { setQ(''); askData(x); };
-  useEffect(() => { window.onDictate = t => setQ(n => (n.trim() ? `${n.trim()} ${t}` : t)); return () => { window.onDictate = null; }; }, []);
   return html`<${Sheet} title="Ask about your data"><${NeedsAi}/><p class="grey" style="margin:4px 0 14px">Uses your food, workouts and check-ins from the last 6 weeks, and monthly bests for each exercise. Say further back, such as since July, to look longer.</p>
-    <div class="dictate"><textarea class="text" aria-label="Question" placeholder="What do you want to know?" value=${q} onInput=${e => setQ(e.target.value)}/><button class="round" aria-label="Dictate a question" onClick=${() => Native.dictate()}><${Icon} n="mic"/></button></div>
+    <${Say} name="Question" hint="What do you want to know?" mic="Dictate a question" v=${q} set=${setQ}/>
     <button class="btn main" style="margin-top:10px" disabled=${!q.trim() || busy || !aiReady()} onClick=${() => send1(q.trim())}>${busy ? 'Working on it' : 'Ask'}</button>
     ${!asks.list.length && html`<h2>Try</h2>${STARTERS().map(x => html`<button class="btn lft" disabled=${busy || !aiReady()} onClick=${() => send1(x)}>${x}</button>`)}`}
     ${[...asks.list].reverse().map(a => html`<div class="card item qa" key=${a.id}><b class="sb">${a.q}</b>${a.status === 'working' ? html`<p class="grey" role="status" style="margin-top:8px">Going through your data</p>` : a.status === 'failed' ? html`<p class="fail">${a.error}</p>` : html`<p style="margin-top:8px">${a.answer}</p>${a.points.length > 0 && html`<ul>${a.points.map(p => html`<li>${p}</li>`)}</ul>`}${a.caution && html`<p class="hint">${a.caution}</p>`}<${ByAi} more="Not medical advice."/>`}

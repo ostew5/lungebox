@@ -6,13 +6,12 @@ const Off = ({children}) => html`<div class="off" inert aria-hidden="true">${chi
 const markCheat = (k, on = true) => { setCheat(k, on); if (k === today() && on) { closeSheet(); window.scrollTo({top: 0, behavior: 'smooth'}); } };
 /** Today on a laptop, in place of the day's numbers. */
 const CheatCard = () => html`<section class="card today" aria-label="Nutrition today"><div class="big"><b>${CHEAT_HI}</b></div><p class="grey" style="margin-top:8px">Nothing to log. Tomorrow starts as usual.</p><button class="more blue" onClick=${() => openSheet('cheat')}>Cheat days</button>${settings.creatine > 0 && html`<${Creatine} day=${loadDay(today())}/>`}</section>`;
-const kgOf = v => `${v.toFixed(1)} kg`;
 /** What one cheat day did, in a line or two. Someone eating too little overall gets no numbers to make up for. */
 function cheatWords(e) {
   const old = dayNo(today()) - dayNo(e.k) > 21, out = [];
   if (!settings.weight) return ['Turn on weigh-ins in Settings and this works out what it did.'];
-  if (e.before && e.after) out.push(e.water >= 0.2 ? `About ${kgOf(e.water)} extra on the scale the next morning, mostly water and food still in you. It fades within about a week.` : 'It barely showed on the scale.');
-  if (e.ready) { const r = cheatRange(e); if (!lowFuel()) out.push(`Around ${energy(r.mid)} ${energyUnit()} over a usual day, likely between ${energy(r.lo)} and ${energy(r.hi)}. About ${kgOf(r.mid / CHEAT.perKg)} of that stays.`); }
+  if (e.before && e.after) out.push(e.water >= 0.2 ? `About ${kilos(e.water)} extra on the scale the next morning, mostly water and food still in you. It fades within about a week.` : 'It barely showed on the scale.');
+  if (e.ready) { const r = cheatRange(e); if (!lowFuel()) out.push(`Around ${energy(r.mid)} ${energyUnit()} over a usual day, likely between ${energy(r.lo)} and ${energy(r.hi)}. About ${kilos(r.mid / CHEAT.perKg)} of that stays.`); }
   else if (e.needBefore) out.push("There weren't enough weigh-ins before it to tell how big it was.");
   else if (old) out.push("There weren't enough weigh-ins after it to tell how big it was.");
   else out.push(`Too early to tell how big it was. ${e.needAfter ? `${plural(e.needAfter, 'more weigh-in')} will help${e.needDays > e.needAfter ? `, over the next ${plural(e.needDays, 'day')}` : ''}.` : `Weigh in again in ${plural(e.needDays, 'day')}.`}`);

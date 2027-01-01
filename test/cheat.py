@@ -37,7 +37,7 @@ async def main():
       for k in('2026-12-27','2026-12-12'): await g.click(f'#cheat{k}'); await tick(g,300)
       assert (await day('2026-12-12'))['cheat'] is True; t=await g.inner_text('.sheet'); assert 'Too early to tell' in t and 'over a usual day' in t,t
       await g.evaluate("document.querySelector('.sheet').scrollTo(0,0)"); await shot(g,f'sheet-{w}')
-      for k in('week','diary'): await g.evaluate(f"go({{sheets:[]}});openSheet('{k}',{{}})"); await tick(g); assert 'Cheat day' in await g.inner_text('.sheet'); await shot(g,f'{k}-{w}')
+      for k in('week','past'): await g.evaluate(f"go({{sheets:[]}});openSheet('{k}',{{}})"); await tick(g); assert 'Cheat day' in await g.inner_text('.sheet'); await shot(g,f'{k}-{w}')
       await g.evaluate("go({sheets:[],range:'30',metric:'energy_kcal'});openSheet('food')"); await tick(g); assert await g.locator('.sheet .trend .cheat').count()==2; await g.locator('.sheet .trend').scroll_into_view_if_needed(); await shot(g,f'chart-{w}')
       await g.context.close()
     # ---- on a laptop

@@ -18,7 +18,7 @@ window.NativeHealth={name:()=>'Health Connect',status:()=>window.hs||'none',ask:
 # Every screen a test opens is also measured: two things that stack, where one is a box you can see, must not touch. A failure
 # arrives as a console error, which the tests already refuse. The gaps themselves come from "spacing" in ui/app.css.
 GAPS='''
-(()=>{const BOX='.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos',TEXT='p,small,label,h2,h3',seen=new Set();let due=0;
+(()=>{const BOX='.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.photos',TEXT='p,small,label,h2,h3',seen=new Set();let due=0;
 const look=()=>{due=0;for(const e of document.querySelectorAll(BOX)){const P=e.parentElement;if(!P||getComputedStyle(P).display!=='block'||!e.offsetHeight)continue;
   for(const [a,b] of [[e.previousElementSibling,e],[e,e.nextElementSibling]]){if(!a||!b||a!==e&&a.matches(BOX)||![a,b].every(x=>x.matches(BOX+','+TEXT))||!a.offsetHeight||!b.offsetHeight||[a,b].some(x=>!/static|relative/.test(getComputedStyle(x).position)))continue;
     const A=a.getBoundingClientRect(),B=b.getBoundingClientRect(),gap=B.top-A.bottom,both=a.matches(BOX)&&b.matches(BOX);if(gap>=(both?7.5:3.5))continue;

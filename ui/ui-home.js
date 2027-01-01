@@ -6,7 +6,6 @@ const PAGES = [['train', 'Train', 'lift'], ['eat', 'Eat', 'fork'], ['sleep', 'Sl
 const pageOf = t => (WIDE.matches ? (['train', 'export'].includes(t) ? t : 'me') : t === 'me' ? 'eat' : PAGES.some(p => p[0] === t) ? t : 'train');
 const homeTo = tab => go({tab, sheets: []});
 const homeFace = {url: ''};
-const Row = ({icon, name, about, value, go: act, tone}) => html`<button class="f lk" onClick=${act}>${icon && html`<span class="ri"><${Icon} n=${icon} s=${22}/></span>`}<span class="l">${name}${about && html`<small class=${tone || ''}>${about}</small>`}</span>${value && html`<span class="grey rv">${value}</span>`}<${Icon} n="next" s=${18}/></button>`;
 
 /* ---------- one line at a time ----------
    Everything that used to be a card at the top of Me. Each belongs to a page and shows in one place, just above its main button, most urgent first. */
@@ -63,12 +62,15 @@ function TipCard({s: {id}}) {
   useEffect(() => { if (id === 'routine' && !again.length) closeSheet(); }, [!again.length]);
   return html`<${Menu} title=${title}><p class="grey" style="margin-bottom:12px">${text}</p>${again.map(r => html`<div class="card routine" key=${r.name}><span class="l"><b>${r.name}</b><small>Done ${r.times} times. ${upFirst(r.blocks.map(b => shortEx(b.ex)).join(', '))}</small></span><button class="pill on" aria-label=${`Save ${r.name}`} onClick=${() => save(r)}>Save</button></div>`)}<//>`;
 }
+const NoticeRow = ({x}) => html`<div class="slotrow" role="status"><button onClick=${x.go}>${x.spin && html`<span class="spin"/>`}<span><b>${x.b}</b>${x.s && html`<small>${x.s}</small>`}</span>${x.act ? html`<em>${x.act}</em>` : !x.shut && html`<${Icon} n="next" s=${18}/>`}</button>${x.shut && html`<button class="x" aria-label="Don't show this again" onClick=${x.shut}><${Icon} n="close" s=${18}/></button>`}</div>`;
+/** A laptop has room for all of them. */
+const Notices = ({pages}) => { const l = pages.flatMap(noticesFor); return l.length > 0 && html`<section class="card tight notices">${l.map(x => html`<${NoticeRow} key=${x.b} x=${x}/>`)}</section>`; };
 /** The first notice, or what the page has to say when there is none. */
 function Slot({page, children}) {
   const x = noticesFor(page)[0], t = !x && !(page === 'train' && shortNight()) && todayTip();
   if (t && t.page === page) return html`<${TipLine} t=${t} on=${pageOf(ui.tab) === page && !sheetOpen()}/>`;
   if (!x) return html`<div class="slot">${children}</div>`;
-  return html`<div class="slot"><div class="slotrow" role="status"><button onClick=${x.go}>${x.spin && html`<span class="spin"/>`}<span><b>${x.b}</b>${x.s && html`<small>${x.s}</small>`}</span>${x.act ? html`<em>${x.act}</em>` : !x.shut && html`<${Icon} n="next" s=${18}/>`}</button>${x.shut && html`<button class="x" aria-label="Don't show this again" onClick=${x.shut}><${Icon} n="close" s=${18}/></button>`}</div></div>`;
+  return html`<div class="slot"><${NoticeRow} x=${x}/></div>`;
 }
 
 /* ---------- train ---------- */
@@ -103,13 +105,11 @@ function TrainTop({swipes, on}) {
 const shortHours = n => sleepText(guessed(n) ? near5(n.h * 60) / 60 : n.h).replace(/ min$/, '');
 function TrainMore() {
   const start = r => { startWorkout(r); openLive(); };
-  return html`<${HistoryRows}/><${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}
+  return html`<${TrainPart}/>
     <h2>Muscles</h2><${Later} high=${640}><${MuscleView}/><//>
     <${WeightCard}/><div class="two" style="margin-top:10px"><button class="btn" onClick=${() => openSheet('checkin', {k: today()})}>${(body.days[today()] || {}).at ? 'Edit check-in' : 'Check in'}</button><button class="btn" onClick=${() => openSheet('body')}>All body stats</button></div>
     <${FoodTraining}/>
-    <div class="h2row"><h2>Routines</h2><button class="blue tb" onClick=${() => openSheet('routine')}>New</button></div><${RoutineList} start=${start}/>
-    <h2>Set up</h2><div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
-      <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/><${Row} icon="down" name="Import from another app" go=${() => openSheet('import')}/><${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;
+    <div class="h2row"><h2>Routines</h2><button class="blue tb" onClick=${() => openSheet('routine')}>New</button></div><${RoutineList} start=${start}/><${TrainSetUp}/>`;
 }
 const RoutineList = ({start, skip}) => html`${routines.list.filter(r => r.id !== skip).map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
     ${!routines.list.length && html`<p class="grey">A routine is a workout you repeat. Build your own, save one after a workout, or have one made for you.</p>`}`;
@@ -162,18 +162,18 @@ function EatTop() {
 /** Today's meals, one line each, with anything that needs an answer under it. */
 function MealsToday() {
   const k = today(), meals = [...loadDay(k).meals].sort((a, b) => minutes(b.time) - minutes(a.time));
-  const v = loadDay(k).review, busy = v && v.status === 'working';
-  return html`<div class="h2row"><h2>Meals today</h2>${meals.length > 0 && html`<button class="blue tb" disabled=${busy} onClick=${() => { if (!v || v.status === 'failed') review(k); openSheet('review', {k}); }}>${busy ? 'Reviewing' : v && v.verdict ? 'See review' : 'Review so far'}</button>`}</div>${meals.length ? html`<div class="card tight">${meals.map(m => html`<div class="mrow" key=${m.id}><button class="f lk" onClick=${() => openMeal(k, m.id)}>${shots(m)[0] ? html`<img class="mt" loading="lazy" src=${`thumb/${shots(m)[0]}`} alt=""/>` : html`<span class="mt"><${Icon} n="fork" s=${20}/></span>`}<span class="l">${title(m)}<small>${clock(m.time)}${m.status === 'working' ? ', working it out' : m.items ? `, ${grams(totals(m.items).protein_g)} g protein` : ''}</small>
+  return html`<div class="h2row"><h2>Meals today</h2>${meals.length > 0 && html`<${ReviewButton} k=${k} w="blue tb"/>`}</div>${meals.length ? html`<div class="card tight">${meals.map(m => html`<div class="mrow" key=${m.id}><button class="f lk" onClick=${() => openMeal(k, m.id)}>${shots(m)[0] ? html`<img class="mt" loading="lazy" src=${`thumb/${shots(m)[0]}`} alt=""/>` : html`<span class="mt"><${Icon} n="fork" s=${20}/></span>`}<span class="l">${title(m)}<small>${clock(m.time)}${m.status === 'working' ? ', working it out' : m.items ? `, ${grams(totals(m.items).protein_g)} g protein` : ''}</small>
       ${(m.items || []).some(i => faults(i).length) && html`<small class="warn">A number here looks misread. Tap to check it</small>`}${m.error && html`<small class="bad">${m.error}</small>`}</span>${m.status === 'working' ? html`<span class="spin"/>` : m.items && html`<span class="grey rv">${energy(totals(m.items).energy_kcal)} ${energyUnit()}</span>`}<${Icon} n="next" s=${18}/></button>${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}</div>`)}</div>` : html`<p class="grey">Nothing logged yet.</p>`}`;
 }
 function EatMore() {
-  const day = loadDay(today()), done = plan && dayKey(new Date(plan.at)) === today() && plan.status === 'done', live = ui.range === 'today', cheat = isCheat(today());
-  if (cheat) return html`${settings.creatine > 0 && html`<section class="card notes"><${Creatine} day=${day}/></section>`}<${Off}><${FoodPart} home mid=${html`<${MealsToday}/>`}/><//>
-    <h2>More</h2><div class="card tight"><${Row} icon="fork" name="Cheat days" about="Mark an earlier one, or see what they did" go=${() => openSheet('cheat')}/><${Row} icon="list" name="Earlier days" about="Every meal and workout, with photos" go=${() => openSheet('diary')}/><${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
-  return html`<${FoodPart} home mid=${html`${live && html`<section class="card notes"><${DayNotes} t=${dayTotals(day)}/><${DayDone}/>${settings.creatine > 0 && html`<${Creatine} day=${day}/>`}</section>`}<${MealsToday}/>`}/>
-    <h2>More</h2><div class="card tight">${done && html`<${Row} icon="list" name=${`See your last ${plan.result.ideas.length} ideas`} go=${() => openSheet('plan')}/>`}<${Row} icon="fork" name="Make today a cheat day" about="No logging, and it stays out of your averages" go=${() => markCheat(today())}/>${cheatDays().length > 0 ? html`<${Row} icon="timer" name="Cheat days" about="Mark an earlier one, or see what they did" go=${() => openSheet('cheat')}/>` : html`<${Row} icon="timer" name="Mark an earlier cheat day" about="Your weigh-ins after it show what it did" go=${() => openSheet('cheat')}/>`}<${Row} icon="spark" name="What should I eat?" about="Ideas from a photo of your fridge" go=${() => Native.ask()}/><${Row} icon="list" name="Earlier days" about="Every meal and workout, with photos" go=${() => openSheet('diary')}/><${Row} icon="timer" name="Your week" about="How big and small days even out" go=${() => openSheet('week')}/><${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
+  const k = today(), day = loadDay(k), cheat = isCheat(k), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status === 'done' && plan.result.ideas.length, marked = cheat || cheatDays().length > 0, tick = settings.creatine > 0 && html`<${Creatine} day=${day}/>`;
+  return html`${cheat ? html`${tick && html`<section class="card notes">${tick}</section>`}<${Off}><${FoodPart} home mid=${html`<${MealsToday}/>`}/><//>`
+      : html`<${FoodPart} home mid=${html`${ui.range === 'today' && html`<section class="card notes"><${DayNotes} t=${dayTotals(day)}/><${DayDone}/>${tick}</section>`}<${MealsToday}/>`}/>`}
+    <h2>More</h2><div class="card tight">${!cheat && html`${ideas && html`<${Row} icon="list" name=${`See your last ${ideas} ideas`} go=${() => openSheet('plan')}/>`}<${Row} icon="fork" name="Make today a cheat day" about="No logging, and it stays out of your averages" go=${() => markCheat(k)}/>`}
+      <${Row} icon=${cheat ? 'fork' : 'timer'} name=${marked ? 'Cheat days' : 'Mark an earlier cheat day'} about=${marked ? 'Mark an earlier one, or see what they did' : 'Your weigh-ins after it show what it did'} go=${() => openSheet('cheat')}/>
+      ${!cheat && html`<${Row} icon="spark" name="What should I eat?" about="Ideas from a photo of your fridge" go=${() => Native.ask()}/>`}<${Row} icon="cal" name="History" about="Every meal and workout, with photos" go=${() => openSheet('past')}/>
+      ${!cheat && html`<${Row} icon="timer" name="Your week" about="How big and small days even out" go=${() => openSheet('week')}/>`}<${Row} icon="gear" name="Goals and food settings" go=${() => openSheet('setgroup', {id: 'food'})}/></div>`;
 }
-const Diary = () => html`<${Sheet} title="Earlier days"><${Timeline}/><//>`;
 
 /* ---------- sleep ---------- */
 function SleepTop() {
@@ -196,7 +196,7 @@ function SleepMore() {
 /** Keeps something heavy out of the page until it's nearly on screen. */
 function Later({high, children}) {
   const [on, setOn] = useState(false), at = useRef(null);
-  useEffect(() => { if (on) return; const o = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) setOn(true); }, {rootMargin: '500px'}); o.observe(at.current); return () => o.disconnect(); }, [on]);
+  useEffect(() => (on ? undefined : whenNear(at.current, 500, () => setOn(true))), [on]);
   return html`<div ref=${at} style=${on ? '' : `min-height:${high}px`}>${on && children}</div>`;
 }
 const MORE = [TrainMore, EatMore, SleepMore];

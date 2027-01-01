@@ -38,7 +38,7 @@ async def main():
     n=await top('.hist').count(); await g.evaluate("(s=>s.scrollTo(0,s.scrollHeight))([...document.querySelectorAll('.sheet')].pop())"); await g.wait_for_timeout(300); assert await top('.hist').count()>n
     m=top('.jump .pill').last; name=await m.get_attribute('aria-label'); await m.click(); await g.wait_for_timeout(400); y=(await top('.hm').last.bounding_box())['y']; assert name in await top('.hm').last.inner_text() and 40<y<844,(name,y); await shot('3-month')
     # ---- every PR, and the typo stands out
-    await top('.seg >> text=PRs').click(); await g.wait_for_timeout(100); await shot('4-prs'); await top('input[type=search]').fill('shoulders'); await g.wait_for_timeout(100); assert await top('.prh').count()<=2
+    await top('.hviews .pill >> text=PRs').click(); await g.wait_for_timeout(100); await shot('4-prs'); await top('input[type=search]').fill('shoulders'); await g.wait_for_timeout(100); assert await top('.prh').count()<=2
     await top('text=30 kg each hand × 3').first.click(); await here('30 kg'); assert await g.locator('.ds.here .prt').count()==1; await shot('5-set')
     await g.evaluate('onBack()'); await g.wait_for_timeout(100); assert await top('input[type=search]').input_value()=='shoulders'
     # ---- from the rank to the set

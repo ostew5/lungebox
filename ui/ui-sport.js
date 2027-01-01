@@ -53,8 +53,8 @@ function Times({s: {id}}) {
 /** Setup and You ask the same three things. */
 function SportFields({p, set}) {
   return html`<h2>Do you play a sport or do other training?</h2><p class="hint" style="margin:-6px 0 10px">Sessions a week, matches included, not counting the gym.</p>
-    <div class="pills" role="group" aria-label="Sport sessions a week">${[0, 1, 2, 3, 4, 5, 6, 7].map(x => html`<button class=${'pill num ' + ((p.sport || 0) === x ? 'on' : '')} aria-pressed=${(p.sport || 0) === x} onClick=${() => set({sport: x})}>${x}</button>`)}</div>
-    ${p.sport > 0 && html`<h2>Usual minutes a session</h2><div class="pills" role="group" aria-label="Usual minutes">${MINS.map(m => html`<button class=${'pill ' + ((p.sportMins || 60) === m ? 'on' : '')} aria-pressed=${(p.sportMins || 60) === m} onClick=${() => set({sportMins: m})}>${m} min</button>`)}</div>
+    <${PerWeek} name="Sport sessions a week" on=${p.sport || 0} pick=${sport => set({sport})}/>
+    ${p.sport > 0 && html`<h2>Usual minutes a session</h2><${Pills} name="Usual minutes" items=${MINS.map(m => [m, `${m} min`])} on=${p.sportMins || 60} pick=${sportMins => set({sportMins})}/>
       <input class="text" style="margin-top:12px" aria-label="Your sport" placeholder="Which sport? e.g. Football (optional)" defaultValue=${p.sportName || ''} onChange=${e => set({sportName: e.target.value.trim()})}/>`}`;
 }
 
