@@ -66,6 +66,12 @@ const SAFE=[/Never diagnose/,/crash diet/i,/doctor or dietitian/];
  await answer(kit,{summary:'s',gaps:'',days:[{name:'A',exercises:[{name:'Leg Press (Machine)',sets:3,reps_low:8,reps_high:12}]}]});
  has(kit.run('draftPlan.gaps'),/Nothing in My exercises trains.*core/);
 
+ // ---- one exercise for one place in the workout: where it goes, only what they have unless they ask, and never one turned down
+ {const g=app({settings:a.F.settings});g.run("for(const n of ['Chest Press (Machine)','Leg Press (Machine)','Lat Pulldown (Machine)','Bicep Curl (Dumbbell)','Triceps Rope Pushdown','Squat (Barbell)'])if(LIBRARY.some(e=>e.name===n))addGear(fromLibrary(LIBRARY.find(e=>e.name===n)));startWorkout();saveActive({...active,blocks:[newBlock('Chest Press (Machine)'),newBlock('Lat Pulldown (Machine)')]});addWithAi(active.blocks[0].id)");await tick();q=sent(g);
+  has(q.text,new RegExp(today),/Chest Press \(Machine\) \(Chest[^"]*","PUT IT HERE","Lat Pulldown/);has(q.system,/before all of that, except safety/,...SAFE);A.doesNotMatch(q.text.split('{')[0],/Chest Press/,'nothing already there is offered');
+  await answer(g,{name:'bicep curl (dumbbell)',why:'w'});A.equal(g.run("active.blocks.map(b=>b.ex).join()"),'Chest Press (Machine),Bicep Curl (Dumbbell),Lat Pulldown (Machine)');
+  g.run("addWithAi(aiPick.after,'legs',aiPick.id)");await tick();q=sent(g);has(q.text,/Library:/,/"what_they_want":"legs"/,/"turned_down":\["Bicep Curl \(Dumbbell\)"\]/);A.doesNotMatch(q.text.split('{')[0],/^Bicep Curl \(Dumbbell\)$/m);}
+
  // ---- a session review: targets, weight steps, added weight and real minutes
  const w=app({settings:a.F.settings});w.run("addGear({name:'Split Squat',equip:'Bodyweight',kind:'b',main:['Quads'],help:[]});addGear({name:'Football Training',equip:'Other',kind:'t',main:['Quads'],help:[]});gear.since=0");
  const lift=(id,days,kg)=>({id,start:at(days,17),end:at(days,17,7),title:'Legs',from:'forkcast',blocks:[{id:'b'+id,ex:'Split Squat',sets:[{type:'normal',kg,reps:8}]}]});
