@@ -15,6 +15,19 @@ window.NativeRecorder={status:()=>window.rs||'none',ask:()=>calls.push(['micAsk'
 window.NativeAlarm={set:j=>{calls.push(['alarm',j]);if(window.alNo&&j)return false;window.al=j?JSON.parse(j):null;return true},state:()=>JSON.stringify({at:window.al?window.al.at:0,next:window.al?window.al.at:0,ringing:false,volume:window.vol===undefined?.7:window.vol})};
 window.NativeHealth={name:()=>'Health Connect',status:()=>window.hs||'none',ask:()=>calls.push(['healthAsk']),read:d=>calls.push(['healthRead',d])};
 '''
+# Every screen a test opens is also measured: two things that stack, where one is a box you can see, must not touch. A failure
+# arrives as a console error, which the tests already refuse. The gaps themselves come from "spacing" in ui/app.css.
+GAPS='''
+(()=>{const BOX='.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos',TEXT='p,small,label,h2,h3',seen=new Set();let due=0;
+const look=()=>{due=0;for(const e of document.querySelectorAll(BOX)){const P=e.parentElement;if(!P||getComputedStyle(P).display!=='block'||!e.offsetHeight)continue;
+  for(const [a,b] of [[e.previousElementSibling,e],[e,e.nextElementSibling]]){if(!a||!b||a!==e&&a.matches(BOX)||![a,b].every(x=>x.matches(BOX+','+TEXT))||!a.offsetHeight||!b.offsetHeight||[a,b].some(x=>!/static|relative/.test(getComputedStyle(x).position)))continue;
+    const A=a.getBoundingClientRect(),B=b.getBoundingClientRect(),gap=B.top-A.bottom,both=a.matches(BOX)&&b.matches(BOX);if(gap>=(both?7.5:3.5))continue;
+    const name=x=>x.tagName.toLowerCase()+(x.className?'.'+String(x.className).trim().replace(/ +/g,'.'):'')+' "'+x.textContent.trim().slice(0,28)+'"',say='gap of '+Math.round(gap)+' px between '+name(a)+' and '+name(b)+' in '+P.tagName.toLowerCase()+'.'+P.className;
+    if(!seen.has(say)){seen.add(say);console.error(say)}}}};
+const soon=()=>{if(!due)due=requestAnimationFrame(look)};
+addEventListener('DOMContentLoaded',()=>new MutationObserver(soon).observe(document.body,{childList:true,subtree:true}))})();
+'''
+MOCK+=GAPS.replace('%','%%')
 def it(name,q,b,kc,p,c,f,src='label',conf='high',how='2 on the plate, label serving is 1'):
     return dict(name=name,count_seen=2,how_worked_out=how,basis=b,quantity=q,energy=kc,energy_unit='kcal',protein_g=p,carbs_g=c,fat_g=f,saturated_fat_g=min(1.2,f),sugar_g=4,fibre_g=3,sodium_mg=210,source=src,source_detail='Nutrition panel in photo 2' if src=='label' else 'woolworths.com.au',confidence=conf)
 def reply(items,n,cover=None): return json.dumps(dict(stop_reason='end_turn',usage={'server_tool_use':{'web_search_requests':1}},content=[dict(type='text',text=json.dumps(dict(meal_name=n,items=items,meal_photo=cover,problem='')))]))
