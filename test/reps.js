@@ -47,5 +47,11 @@ const big=[];for(let k=0;k<200;k++)big.push({t:t0+k*D,items:[...Array(6)].map((_
  for(const s of J(a.run('tables()')))for(const r of s.rows)A.equal(r.length,s.cols.length,s.name);
  // a learned range takes in what you usually do, not only the middle of it, and isn't warned about for a set or two at one end
  {const s=[...Array(8)].map((_,k)=>({t:t0+k*3*D,items:[{ex:'x',z:Math.log(4.5),own:true,reps:[7,4,4,5,6,4]}]})),r=run(s).get('x').range;A(r[0]<=4&&r[1]>=6,`${r}`);}
- console.log('reps ok');
+ // ---- reps to weight and back: there and back again, more weight is always more strength, and light lifts bend more
+{const C=require('../core/strength.js');for(const w of[1,2.5,4.9,5,12,40,200])for(const n of[0,1,2,5,12,30]){const m=C.liftOnce(w,n);A(Math.abs(C.loadFor(m,n)-w)<1e-6,`load ${w}x${n}`);A(Math.abs(C.repsFor(m,w)-n)<1e-6,`reps ${w}x${n}`)}
+ for(let w=.5;w<250;w+=.5)for(const n of[1,8,20,40])A(C.liftOnce(w+.5,n)>C.liftOnce(w,n),`${w}x${n}`);
+ const swap=(w,r,to)=>C.loadFor(C.liftOnce(w,r),to);A(Math.abs(swap(12,15,8)-16.4)<.1);A(swap(80,12,5)>96&&swap(80,12,5)<99);
+ // a starting guess still gives the same weight for a usual set
+ for(const kg of[10,40,120])A(Math.abs(C.loadFor(Math.exp(C.onCurve(Math.log(kg))),12)-kg/1.4)<1e-6)}
+console.log('reps ok');
 })().catch(e=>{console.error(e);process.exit(1)});

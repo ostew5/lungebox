@@ -35,7 +35,7 @@ const asExercise = g => ({name: g.name, muscle: mainOf(g), more: byShare(g.start
 function addGear(d) {
   const at = (d.gym || '').trim(), gym = !isFree(d) && at ? gymNamed(at) : null;
   const name = uniqueName(d.name.trim() || 'Machine', gear.list.map(g => g.name), d.brand, at);
-  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, ...(d.whole ? {whole: d.whole} : {}), brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), added: Date.now(), by: d.by || 'text'};
+  const item = {id: uid(), name, type: d.type || null, equip: d.equip, kind: d.kind, gym, photo: d.photo || null, ...(d.whole ? {whole: d.whole} : {}), brand: d.brand || '', model: d.model || '', ...(d.setup ? {setup: d.setup} : {}), start: startMap(d.main || [], d.help || [], d.type), step: d.step > 0 ? d.step : usualStep(d.equip), ...(typeof d.side === 'boolean' ? {side: d.side} : {}), added: Date.now(), by: d.by || 'text'};
   saveGear({list: [...gear.list, item]});
   if (needsMove(item)) askPose(item.id); // not in the library and no name match, so ask how it moves
   // Adding a machine mid-workout says which gym this is, unless you've already said.
@@ -60,13 +60,22 @@ function renameEverywhere(was, name, asIs) {
 function editGear(id, c) {
   const old = gear.list.find(g => g.id === id);
   if (!old) return;
+  const before = sideFor(old.name);
   if (c.name && c.name !== old.name) {
     c = {...c, name: uniqueName(c.name, gear.list.filter(g => g.id !== id).map(g => g.name))};
     renameEverywhere(old.name, c.name);
   }
   if (c.start) { const {[c.name || old.name]: gone, ...rest} = learned.shares || {}; saveLearned({...learned, shares: rest}); }
   saveGear({list: gear.list.map(g => (g.id === id ? {...g, ...c} : g))});
+  const name = c.name || old.name, side = sideFor(name);
+  if (side !== before) sideChanged(name, side);
   if (c.start) relearn();
+}
+/** One side at a time was turned on or off, so the workout under way and your routines follow. Sets already done stay as they were. */
+function sideChanged(ex, side) {
+  const off = b => b.ex === ex && !!b.side !== side;
+  if (active && !active.editing && active.blocks.some(off)) saveActive({...active, blocks: active.blocks.map(b => (off(b) ? {...splitBlock(b, side), side} : b))});
+  if (routines.list.some(r => r.blocks.some(b => off(b) && b.side !== undefined))) saveRoutines(routines.list.map(r => (r.blocks.some(off) ? {...r, blocks: r.blocks.map(b => (off(b) && b.side !== undefined ? {...b, side} : b))} : r)));
 }
 /** How close one exercise is to another, for replacing: 0 same main muscle and kind of movement, 1 same muscle, 2 anything else. */
 function likeness(of, name) {
@@ -180,13 +189,16 @@ function startImport(text) {
   const redo = dayFirst => setIncoming({status: 'ready', app: 'Hevy', ...parseHevy(text, dayFirst), dayFirst, redo});
   if (hevy && hevy.list.length) setIncoming({status: 'ready', app: 'Hevy', ...hevy, dayFirst: !!hevy.order && hevy.order.dayFirst, redo});
   else if (hevy && hevy.unread) setIncoming({status: 'failed', error: `None of the rows could be read: each needs an exercise name, a date and a number. ${hevy.unread} left out.`});
-  else readOther(text);
+  else {
+    const known = knownFile(text);
+    if (!known) readOther(text); else if (needsUnit(known.table, known.map)) setIncoming({status: 'unit', ...known}); else finishRead(known.table, known.map, 'kg');
+  }
   return true;
 }
 async function readOther(text) {
   const table = readTable(text), fail = error => setIncoming({status: 'failed', error});
   if (!table) return fail("This file can't be read as a table. Export your workouts as CSV or JSON.");
-  if (!aiReady()) return fail('Reading files from other apps needs an AI service, to work out what each column means. Hevy files work without one.');
+  if (!aiReady()) return fail(`The headings in this file aren't ones Lungebox knows, so it needs an AI service to work out what each column means. Files from ${IMPORT_APPS.map(a => a.app).join(', ').replace(/, (?=[^,]*$)/, ' and ')} work without one.`);
   setIncoming({status: 'working'});
   try { const map = await mapColumns(table, rapid().model, sendTo(rapid())); needsUnit(table, map) ? setIncoming({status: 'unit', table, map}) : finishRead(table, map, 'kg'); } catch (e) { fail(e.message); }
 }
@@ -241,7 +253,7 @@ const spare = (left, rest) => left !== null && left > (rest || 0.5);
 const dayOf = t => { const d = body.days[dayKey(new Date(t))] || {}; return {sleep: sleptOn(dayKey(new Date(t))), energy: d.energy, soreness: d.soreness}; };
 const asItems = (blocks, t) => blocks.map(b => { const g = gearOf(b.ex); return modelled(g) ? {ex: b.ex, sets: b.sets.filter(s => s.done !== null && s.reps > 0 && !(s.fast && leftOf(s).rir === null)).map(s => ({load: (s.kg || 0) + extraOn(g, t), reps: s.reps, type: s.type, ...(s.sure ? {sure: true} : {}), ...(aimedFail(s) ? {aim: 0} : {}), ...leftOf(s)}))} : null; }).filter(x => x && x.sets.length);
 const modelSessions = () => tracked().map(w => ({t: w.start, day: dayOf(w.start), items: asItems(blocksOf(w), w.start)})).filter(s => s.items.length).sort((a, b) => a.t - b.t);
-const modelExercises = () => { const p = person(); return Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, {type: g.type || `own ${g.id}`, muscles: g.start, base: baseOf(g, p.kg, p.sex), free: isFree(g)}])); };
+const modelExercises = () => { const p = person(); return Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, {type: g.type || `own ${g.id}`, muscles: g.start, base: onCurve(baseOf(g, p.kg, p.sex)), free: isFree(g)}])); };
 let brainMemo = null, suggestMemo = {};
 /** The model after everything saved so far. Rebuilt only when something it depends on changes. */
 function brain() {
@@ -249,7 +261,7 @@ function brain() {
   if (!brainMemo || on.some((x, i) => x !== brainMemo.on[i])) {
     const m = strengthNow(modelExercises(), learned.shares || {}, modelSessions()), score = scoreModel(m.first);
     // Where it has been a worse guide than simply repeating last time, it steps aside.
-    brainMemo = {on, m, score, trust: !(score.n >= 12 && score.model > score.repeat * 1.1)};
+    brainMemo = {on, m, score, trust: !score.worse};
   }
   return brainMemo;
 }
@@ -441,7 +453,7 @@ const inUnit = kg => (settings.lb && kg ? Math.round(Math.round(kg * 2.20462 * 1
 function advise(g, b, br, a) {
   let p = modelAdvice(g, b, br, a);
   if (!p) return null;
-  const extra = extraOn(g, a.start), reps = Math.max(p.lo, Math.min(p.hi, p.reps)), est = (p.max + extra) / (1 + (reps + p.rest) / 30) - extra, step = stepOf(g);
+  const extra = extraOn(g, a.start), reps = Math.max(p.lo, Math.min(p.hi, p.reps)), est = loadFor(p.max + extra, reps + p.rest) - extra, step = stepOf(g);
   if (!p.fast && p.kg > 0 && p.kg > Math.max(est * 1.1, barOf(g) || step)) {
     let kg = Math.round(est / step) * step;
     if (kg > est * 1.1) kg -= step;
@@ -468,7 +480,7 @@ function goEasy(g, b, p) {
   const step = stepOf(g), one = toStep(here.kg + step), most = older ? one : Math.max(one, toStep(Math.floor(here.kg * 1.2 / step) * step)), easy = spare(saidLeft(here), p.rest);
   if (!(p.kg > most)) return easy ? {...p, gentle: true} : p;
   // The reps were worked out for the heavier weight, so with reps to spare they are worked out again for this one.
-  const reps = easy ? Math.max(p.reps, Math.min(p.hi, Math.round((here.kg * (1 + (here.reps + saidLeft(here)) / 30) / most - 1) * 30 - p.rest))) : p.reps;
+  const reps = easy ? Math.max(p.reps, Math.min(p.hi, Math.round(repsFor(liftOnce(here.kg, here.reps + saidLeft(here)), most) - p.rest))) : p.reps;
   return {...p, kg: most, reps, low: Math.min(p.low, most), high: most, same: false, gentle: true};
 }
 /** The last working set, today or last time, was missed (0 reps): ask for less weight, or fewer reps where there is none. */
@@ -484,7 +496,7 @@ function comeDown(g, b, p) {
 function withinShown(g, b, p, extra) {
   const done = b.sets.filter(s => s.done && s.reps > 0 && (s.type === 'normal' || s.type === 'failure') && (s.kg || 0) + extra > 0);
   if (!done.length || p.fast) return p;
-  const max = (kg, reps) => (kg + extra) * (1 + reps / 30), said = s => (s.type === 'failure' ? 0 : leftOf(s).rir);
+  const max = (kg, reps) => liftOnce(kg + extra, reps), said = s => (s.type === 'failure' ? 0 : leftOf(s).rir);
   const fits = (kg, reps) => done.some(s => { const left = said(s); return max(kg || 0, reps + (left === null ? 0 : p.rest)) <= max(s.kg || 0, s.reps + (left || 0)) * 1.0005; });
   // Reps to spare on the last set are the reason to go past it, so the model's own step up stands.
   if (spare(said(done[done.length - 1]), p.rest) || fits(p.kg, p.reps)) return p;
@@ -506,7 +518,7 @@ function nearRelative(g, p, br, a) {
   let best = null;
   for (const x of close) { const c = capacity(br.m, x.name, {t: a.start, day: dayOf(a.start), items: []}), max = c && Math.exp(c.y) * Math.min(1, RATIO[g.type] * sideShare(g) / (RATIO[x.type] * sideShare(x))) * 0.85; if (max && (!best || max > best.max)) best = {max, x}; }
   if (!best) return p;
-  const step = stepOf(g), reps = Math.round((p.lo + p.hi) / 2), kg = Math.round(Math.floor(best.max / (1 + (reps + p.rest) / 30) / step) * step * 100) / 100;
+  const step = stepOf(g), reps = Math.round((p.lo + p.hi) / 2), kg = Math.round(Math.floor(loadFor(best.max, reps + p.rest) / step) * step * 100) / 100;
   return kg > (p.kg || 0) ? {...p, kg, reps, low: Math.min(p.low ?? kg, kg), high: Math.max(p.high ?? kg, kg), relative: best.x.name} : p;
 }
 function modelAdvice(g, b, br, a) {
@@ -537,7 +549,7 @@ function modelAdvice(g, b, br, a) {
       // Something new that turned out very easy is worth two steps, not one.
       leap: c.before < 1 && !b.starter,
       // While it's new, a set with reps to spare goes straight to where the model now puts you, not a step at a time.
-      catchUp: out.fresh && !b.starter ? Math.floor((Math.exp(c.y) / (1 + ((lo + hi) / 2 + rest) / 30) - extra) / step + 1e-6) * step : 0});
+      catchUp: out.fresh && !b.starter ? Math.floor((loadFor(Math.exp(c.y), (lo + hi) / 2 + rest) - extra) / step + 1e-6) * step : 0});
   }
   // A first session starts lighter than the model's own careful guess. The reps-left answer takes it from there.
   if (b.starter && !here && !last) { const kg = Math.max(min, Math.floor(p.kg * 0.7 / step) * step); p = {...p, kg, reps: Math.round((lo + hi) / 2), low: Math.min(p.low, kg)}; }
@@ -561,7 +573,7 @@ function again(p, old, {lo, hi, rest, step}) {
   const first = at[0], end = at[at.length - 1], left = saidLeft(first), up = mid > hi || (end.reps >= hi && saidLeft(end) >= rest + 1) || (rest === 0 && can(first) >= hi), down = all[all.length - 1] < lo - 0.5;
   const next = toStep(up ? kg + step : down ? Math.max(step, kg - step) : kg);
   // At the same weight: what you did then, plus any reps beyond the usual reserve, or one more if you didn't say.
-  const reps = next === kg ? first.reps + (left === null ? 1 : Math.max(0, left - rest)) : (kg * (1 + shown(first) / 30) / next - 1) * 30 - (left === null ? 0 : rest);
+  const reps = next === kg ? first.reps + (left === null ? 1 : Math.max(0, left - rest)) : repsFor(liftOnce(kg, shown(first)), next) - (left === null ? 0 : rest);
   return {...p, kg: next, reps: Math.max(lo, Math.min(hi, Math.round(reps))), low: Math.min(p.low, next), high: Math.max(p.high, next), same: next === kg, up: next > kg};
 }
 /** Reps to expect to lose on the next set after one taken this close to failure, as 0 or less. Your own drop, from today or last time, counts as much
@@ -595,9 +607,9 @@ function steady(p, here, lf, {lo, hi, rest, step, drop = 0, match = null, leap =
   if (easy && kg <= here.kg && lf !== null && spare(lf, rest)) kg = near(step);
   if (leap && can >= hi && lf !== null && lf >= rest + 2) kg = Math.max(kg, near(2 * step));
   // CHOICE: at most 15% past what that set shows you'd do for the bottom of the range, as people often have more left than they say.
-  if (catchUp > kg && lf !== null && lf >= rest + 1) kg = Math.max(kg, near(Math.floor((Math.min(catchUp, here.kg * (30 + here.reps + lf) / (30 + lo + rest) * 1.15) - here.kg) / step + 1e-6) * step));
-  const reps = kg > here.kg ? (lf === null ? lo : within((here.kg * (1 + (here.reps + lf) / 30) / kg - 1) * 30 - rest + drop))
-    : kg < here.kg ? (fail && kg > 0 ? within((here.kg * (1 + (here.reps + lf) / 30) / kg - 1) * 30 + drop) : Math.round((lo + hi) / 2)) : lf !== null ? within(can + drop) : match !== null ? within(match) : kg === p.kg ? p.reps : within(can);
+  if (catchUp > kg && lf !== null && lf >= rest + 1) kg = Math.max(kg, near(Math.floor((Math.min(catchUp, loadFor(liftOnce(here.kg, here.reps + lf), lo + rest) * 1.15) - here.kg) / step + 1e-6) * step));
+  const reps = kg > here.kg ? (lf === null ? lo : within(repsFor(liftOnce(here.kg, here.reps + lf), kg) - rest + drop))
+    : kg < here.kg ? (fail && kg > 0 ? within(repsFor(liftOnce(here.kg, here.reps + lf), kg) + drop) : Math.round((lo + hi) / 2)) : lf !== null ? within(can + drop) : match !== null ? within(match) : kg === p.kg ? p.reps : within(can);
   return {...p, kg, reps, low: Math.min(p.low, kg), high: Math.max(p.high, kg), same: kg === here.kg};
 }
 /** The weight you usually use, when a typed one is so far above what you can do that it's probably a slip. Null otherwise. */
@@ -608,20 +620,20 @@ function slip(b, s) {
   if (past.length < 2) {
     // Too new to have a usual weight: only what's far past even the top of the model's guess. Saying how hard it was means you did lift it.
     if (s.done && saidLeft(s) !== null) return null;
-    const c = capacity(brain().m, b.ex, {t: active.start, day: dayOf(active.start), items: []}), at = k => Math.exp(c.y + k * c.sd) / (1 + ((s.reps || 8) + REST) / 30), step = stepOf(g);
+    const c = capacity(brain().m, b.ex, {t: active.start, day: dayOf(active.start), items: []}), at = k => loadFor(Math.exp(c.y + k * c.sd), (s.reps || 8) + REST), step = stepOf(g);
     return c && s.kg > Math.max(at(0) * 2, at(2) * 1.25) ? toStep(Math.max(1, Math.round(at(0) / step)) * step) : null;
   }
   const middle = l => l.sort((x, y) => x - y)[Math.floor((l.length - 1) / 2)], usual = middle(past.slice(-3).map(x => middle(x.sets.filter(y => !y.warm).map(y => y.kg || 0))));
   if (!(usual > 0 && s.kg > usual * 1.5)) return null;
   const c = capacity(brain().m, b.ex, {t: active.start, day: dayOf(active.start), items: []});
-  return c && s.kg > Math.exp(c.y) / (1 + ((s.reps || 8) + REST) / 30) * 1.5 ? usual : null;
+  return c && s.kg > loadFor(Math.exp(c.y), (s.reps || 8) + REST) * 1.5 ? usual : null;
 }
 /** Reps to expect at a weight you chose yourself. While the machine is new and the weight is one the model thinks possible, you're taken to know best:
  *  it's a weight for your usual range. */
 function repsWith(b, kg) {
   const a = adviceFor(b), g = gearOf(b.ex);
   if (!a || a.fast || !(kg > 0) || g.kind !== 'w') return null;
-  const n = Math.max(1, Math.min(40, Math.round((a.max / kg - 1) * 30 - a.rest)));
+  const n = Math.max(1, Math.min(40, Math.round(repsFor(a.max, kg) - a.rest)));
   return a.fresh && !a.lighter && kg >= a.low && kg <= a.high ? Math.max(a.lo, Math.min(a.hi, n)) : n;
 }
 /** If you've picked a weight that doesn't fit the range, the reps it does fit. Null otherwise, and while the machine is new. */

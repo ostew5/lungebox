@@ -84,4 +84,22 @@ async function answerQuestion(question, data, model, send) {
 ${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${data}\n\nMy question: ${question}`}]}], output_config: {format: {type: 'json_schema', schema: ANSWER_SCHEMA}}}, send);
   return {answer: aiText(out.answer, 'No answer came back. Try asking again.'), points: aiTexts(out.points), caution: aiText(out.caution)};
 }
-if (typeof module !== 'undefined') module.exports = {buildRoutines, reviewSession, answerQuestion};
+const PICK_SCHEMA = obj({name: str('Exact name from one of the lists'), why: str('One short sentence, under 15 words, on why this one fits here')});
+/** One exercise for one place in the workout in progress. mine: names they have. others: library names they may not have, offered only when needed. */
+async function pickExercise(said, mine, others, context, model, send) {
+  const {out} = await converse({model, max_tokens: 4000, system: `You choose the next exercise for someone in the middle of a gym workout. Choose exactly one.
+
+- Use only a name from the lists, spelled exactly. Prefer Mine.${others.length ? ' Use Library only if nothing in Mine does what they asked for, or Mine has nothing that fits.' : ''}
+- It goes where the workout says PUT IT HERE. Fit what comes before and after: don't tire a muscle a later lift depends on, and don't repeat a movement already there.
+- Stay with what this workout is about. Favour muscles short of their sets this week, and avoid ones trained hard yesterday.
+- what_they_want, when given, comes before all of that, except safety.
+- Never one they turned down.
+- Avoid anything that clashes with an injury or pain they mention.
+- why: speak to them plainly, using a fact you were given. Don't claim anything you weren't told.
+${COACH_RULES}`, messages: [{role: 'user', content: [{type: 'text', text: `${todayLine()}\n\nMine:\n${mine.join('\n')}${others.length ? `\n\nLibrary:\n${others.join('\n')}` : ''}\n\n${JSON.stringify({...context, ...(said ? {what_they_want: said} : {})})}`}]}], output_config: {format: {type: 'json_schema', schema: PICK_SCHEMA}}}, send);
+  const n = aiText(out.name).trim().toLowerCase(), name = [...mine, ...others].find(x => x.toLowerCase() === n);
+  if (!name) throw new Error("It didn't pick one you can use. Try again, or say what you want.");
+  return {name, why: aiText(out.why)};
+}
+
+if (typeof module !== 'undefined') module.exports = {pickExercise, buildRoutines, reviewSession, answerQuestion};

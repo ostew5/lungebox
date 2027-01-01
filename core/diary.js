@@ -15,6 +15,8 @@ const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate
 const keyDate = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const shift = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
 const today = () => dayKey(new Date());
+/** The name of any file saved from the app, such as "Lungebox backup 2027-01-01.zip". */
+const fileName = (what, type, day = today()) => `Lungebox ${what} ${day}.${type}`;
 const cache = {};
 const loadDay = k => cache[k] || (cache[k] = tidyDay(k, readJson(k, {date: k, meals: []})));
 /** A day made safe to read: only meals and foods, and every number a real one from 0 up. */

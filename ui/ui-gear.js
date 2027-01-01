@@ -39,7 +39,8 @@ function GearForm({d, photo, save, text, whole}) {
   return html`${photo && html`<img class="gearpic" src=${`photo/${photo}`} alt="Your photo"/>`}
     <div class="card tight"><div class="f"><label for="gn">Name</label><input id="gn" class="wide" value=${g.name} onInput=${e => put({name: e.target.value})}/></div>
       ${!free && extra && html`<div class="f"><label for="gg">Gym</label><input id="gg" class="wide" placeholder=${placing ? 'Finding your gym' : 'Which gym?'} value=${g.gym} onInput=${e => { setTyped(true); put({gym: e.target.value}); }}/></div>`}
-      ${g.kind === 'w' && extra && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}</div>
+      ${g.kind === 'w' && extra && html`<div class="f"><label for="gs">Smallest jump in weight</label><input id="gs" inputmode="decimal" defaultValue=${lift(g.step)} onChange=${e => put({step: unlift(e.target.value) || g.step})}/><em>${liftUnit()}</em></div>`}
+      ${g.kind !== 'd' && html`<${Check} id="g1" name="One side at a time" about="Logs left and right apart" on=${g.side ?? oneSided(g.name)} set=${side => put({side})}/>`}</div>
     ${tucked && html`<button class="btn" style="margin-top:10px" aria-expanded="false" onClick=${() => setExtra(true)}>More: ${free ? 'weight jumps' : g.gym ? `at ${g.gym}, weight jumps` : 'gym, weight jumps'}</button>`}
     ${!free && extra && gear.gyms.length > 1 && html`<${Pills} style="margin-top:10px" items=${gear.gyms.map(x => [x.name, x.name])} on=${g.gym} pick=${gym => { setTyped(true); put({gym}); }}/>`}
     ${!free && extra && !d.id && !g.gym && html`<button class="btn" style="margin-top:10px" disabled=${!!placing} onClick=${() => { if (!settings.locate) saveSettings({locate: true}); locateGym(true); }}>${placing ? 'Finding where you are' : 'Use my location'}</button>${placeNote ? html`<p class="hint" role="status">${placeNote}</p>` : !settings.locate && html`<p class="hint">Name this gym once and it will be recognised when you come back.</p>`}`}
@@ -107,7 +108,7 @@ function EditGear({s: {id}}) {
   const save = x => {
     const at = isFree(x) ? '' : (x.gym || '').trim(), gym = at ? gymNamed(at) : null;
     const start = startMap(x.main, x.help);
-    editGear(id, {name: x.name.trim(), gym, ...(x.step !== d.step ? {step: x.step, stepSet: true} : {}), equip: x.equip, kind: x.kind, ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
+    editGear(id, {name: x.name.trim(), gym, ...(x.step !== d.step ? {step: x.step, stepSet: true} : {}), equip: x.equip, kind: x.kind, ...(x.side !== d.side ? {side: x.side} : {}), ...(JSON.stringify(start) !== JSON.stringify(startMap(d.main, d.help)) ? {start} : {})});
     closeSheet(2); openSheet('exercise', {name: gear.list.find(y => y.id === id).name});
   };
   return html`<${Sheet} title="Edit"><${GearForm} d=${d} photo=${g.photo && Native.hasPhoto(g.photo) ? g.photo : null} whole=${{id: g.whole, take: () => snapWhole({id})}} save=${save} text="Save"/>
@@ -121,7 +122,7 @@ const WaitingGear = () => gear.pending.map(p => html`<button class="card need" k
 
 /** Bringing in workouts from another app, and choosing whether the model learns from them. */
 function Import() {
-  const i = incoming, [all, setAll] = useState(false), [offer, setOffer] = useState(null), here = feedOnly().length;
+  const i = incoming, [all, setAll] = useState(false), [app, setApp] = useState(null), [offer, setOffer] = useState(null), here = feedOnly().length;
   // Workouts that come round again can become routines straight away.
   const shut = msg => { const again = toRepeat(training.list); if (again.length) setOffer({msg, again}); else { closeSheet(); notice(msg); } };
   const make = () => { saveRoutines([...routines.list, ...offer.again.map(r => ({id: uid(), name: r.name, blocks: r.blocks}))]); closeSheet(); notice(`Saved ${plural(offer.again.length, 'routine')}. They're on the Train tab.`); };
@@ -131,11 +132,12 @@ function Import() {
     ${offer.again.map(r => html`<div class="card item"><b class="sb">${r.name}</b><p class="why">Done ${r.times} times. ${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</p></div>`)}
     <button class="btn main" style="margin-top:14px" onClick=${make}>Make ${plural(offer.again.length, 'routine')}</button><button class="btn" onClick=${() => { closeSheet(); notice(offer.msg); }}>Not now</button><//>`;
   return html`<${Sheet} title="Bring in workouts">
-    ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Works with a CSV or JSON file from any app that exports your sets.</p>
+    ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Export your history from the app you used before, then choose that file here.</p>
         <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${plural(here, 'workout')} already in my feed</button>`}
-        <p class="hint">${HEVY}</p><p class="hint">For other apps, the headings and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
+        <h2>How to export it</h2><div class="card tight">${IMPORT_APPS.map(a => html`<button class="f lk" key=${a.app} aria-expanded=${app === a.app} onClick=${() => setApp(app === a.app ? null : a.app)}><span class="l">${a.app}${app === a.app && html`<small>${a.how}</small>`}</span><span style=${app === a.app ? 'display:flex;transform:rotate(180deg)' : 'display:flex'}><${Icon} n="down" s=${18}/></span></button>`)}</div>
+        <p class="hint">Using something else? A CSV or JSON file with one row per set works too. If its headings aren't clear, they and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
       : i.status === 'working' ? html`<${Working} text="Working out what each column means"/>`
-      : i.status === 'unit' ? html`<p class="lead">The file doesn't say which unit its weights are in.</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
+      : i.status === 'unit' ? html`<p class="lead">${i.map.app ? `This ${i.map.app} file` : 'This file'} doesn't say which unit its weights are in. Which did you use?</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
       : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
         ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
         ${i.order && i.order.ambiguous && html`<p class="hint" role="status">Dates read as ${i.dayFirst ? 'day/month/year' : 'month/day/year'}.</p><button class="btn" onClick=${() => i.redo(!i.dayFirst)}>Read as ${i.dayFirst ? 'month/day/year' : 'day/month/year'}</button>`}
@@ -180,7 +182,7 @@ function Logged({s: {ex: only}}) {
     <${Choice} on=${picked === 'each'} name=${`Each ${limb}`} about=${limb === 'hand' ? `${kgText(s.kg || 0)} in each hand` : `${say(s)} on the left, then the same on the right`} pick=${() => setPicked('each')}/>
     <${Choice} on=${picked === 'together'} name=${limb === 'side' ? 'Both sides together' : `Both ${limb}s together`} about=${limb === 'hand' ? `${kgText(one.kg || 0)} in each hand, added up` : `${say({...s, ...one})} on each ${limb}, added up`} pick=${() => setPicked('together')}/>
     ${picked === 'together' && parts.length > 1 && html`<div class="addup"><small class="grey">What was added up?</small><${Seg} name="What was added up" items=${parts} on=${add} pick=${setPart}/></div>`}
-    <${Choice} on=${picked === 'unsure'} name="Something else, or not sure" about="Nothing changes" pick=${() => setPicked('unsure')}/>
+    <${Choice} on=${picked === 'unsure'} name=${sideFor(ex) && !oneSided(ex) ? `I used both ${limb}s at once, or not sure` : 'Something else, or not sure'} about="Nothing changes" pick=${() => setPicked('unsure')}/>
     ${p && how !== 'unsure' && html`<h2>${!moves ? 'Your numbers stay' : same && only ? 'What was changed' : 'What will change'}</h2><div class="card">
       ${moves && p.rows.map(r => html`<p class="ds"><small class="grey when">${shortDate(r.t, true)}</small><span class="from">${say(r.was)}</span><b class="sb">${say(r.now)}</b></p>`)}
       <p class=${'grey' + (moves ? ' sumup' : '')}>${plural(p.n, 'workout')}, ${longDate(p.from)}${p.n > 1 ? ` to ${longDate(p.to)}` : ''}. Numbers will be for each ${limb}.${Math.round(p.was) !== Math.round(p.now) ? ` Total lifted goes from ${tot(p.was)} to ${tot(p.now)}, counting both ${limb}s.` : ''}${how === 'reps' || how === 'both' ? ' Odd numbers round down.' : ''}</p></div>

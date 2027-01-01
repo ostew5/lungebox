@@ -23,13 +23,33 @@ const TUNE = { // CHOICE, all of them. sd = standard deviation on the log scale,
 const DAY_KEYS = ['sleep', 'energy', 'soreness', 'set', 'tired'], DAY_MEAN = [0.01, 0.01, -0.01, -0.02, -0.02], DAY_SD = [0.008, 0.008, 0.008, 0.012, 0.015];
 const dayZ = d => [d.sleep === undefined ? 0 : Math.max(-3, Math.min(1.5, d.sleep - 7.5)) / 1.5, d.energy ? (d.energy - 3) / 1.5 : 0, d.soreness ? (d.soreness - 2) / 1.5 : 0];
 
+/* ---------- reps to weight ----------
+   What a weight done for n reps says you could lift once. Light lifts gain far more reps for each kilo taken off than heavy ones, so the curve depends on the weight.
+   The formula is from 303,494 near-failure sets in the Fitbod app (arXiv 2603.17495, 2026, a preprint with no lab check). On two public gym logs it got the weight for a
+   different number of reps closer than 1 + reps / 30: 15% out instead of 19 to 24% under 25 kg, and about the same over 60 kg.
+   CHOICE: under 5 kg it bends as it does at 5 kg. Lower than that, the formula would have a heavier weight mean less strength.
+   Ranks (ranks.js) and record maxes (e1rm in workout.js) keep 1 + reps / 30, as the published levels and other apps' numbers do. */
+const curveAt = load => -2.55 + 4.58 * Math.log(Math.max(5, load)), signPow = (v, p) => Math.sign(v) * Math.abs(v) ** p;
+const liftOnce = (load, n) => load * (1 + signPow(n - 1, 0.85) / curveAt(load));
+/** The reps, to failure, that this weight would allow. */
+const repsFor = (max, load) => 1 + signPow((max / load - 1) * curveAt(load), 1 / 0.85);
+/** The weight that would allow this many reps to failure. */
+function loadFor(max, n) {
+  if (!(max > 0)) return 0;
+  let lo = 0, hi = max * 2;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (liftOnce(m, n) < max) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+/** A starting one-rep max from a table made with 1 + reps / 30, moved onto this curve so that the weight it gives for a usual set (10 reps, 2 left) stays the same. */
+const onCurve = logMax => Math.log(liftOnce(Math.exp(logMax) / (1 + 12 / 30), 12));
+
 /** A set as evidence: the log of the most you could have lifted once, and how much to trust it.
  *  rir = reps left in the tank, null if not said, when aim (what was asked for) or 2 stands in. more = true if it was "that many or more". */
 function evidence(s) {
   if (!(s.load > 0) || !(s.reps > 0) || s.type === 'warmup' || s.type === 'drop') return null;
   const said = s.type === 'failure' ? 0 : s.rir, quiet = said === null || said === undefined, left = quiet ? s.aim ?? 2 : said + (s.more ? 2 : 0), n = s.reps + left;
   if (n > 40) return null;
-  return {y: Math.log(s.load * (1 + n / 30)), sd: 0.03 + 0.004 * Math.max(0, n - 6) + (quiet ? 0.045 : 0.008 * left + (s.more ? 0.03 : 0)), floor: quiet || !!s.more, least: !!s.more, quiet: quiet && s.reps >= 8}; // floor: could easily have been stronger
+  return {y: Math.log(liftOnce(s.load, n)), sd: 0.03 + 0.004 * Math.max(0, n - 6) + (quiet ? 0.045 : 0.008 * left + (s.more ? 0.03 : 0)), floor: quiet || !!s.more, least: !!s.more, quiet: quiet && s.reps >= 8}; // floor: could easily have been stronger
 }
 
 const shareRow = m => { const v = GROUPS.map(g => (m || {})[g] || 0), t = v.reduce((a, b) => a + b, 0); return t ? v.map(x => x / t) : null; };
@@ -93,7 +113,7 @@ function session(L, s, day, items) {
       // Far above anything expected, on its own, is more likely a slip of the thumb than new strength. Another set, a later session or "it's right" counts it.
       if (y > g.y + LEAP && s.seen[it.ex] >= 2 && !set.sure && !(s.odd[it.ex] >= ev.y - AGREES) && !it.sets.some(o => o !== set && (evidence(o) || {}).y >= ev.y - AGREES)) { s.odd[it.ex] = ev.y; k++; continue; }
       const sd = ev.floor && y < g.y - 0.02 ? ev.sd * 2.5 : ev.sd;
-      if (!k) first.push({ex: it.ex, seen: s.seen[it.ex] || 0, said: g.y + r.base, sure: Math.sqrt(g.v), was: ev.y, floor: ev.floor});
+      if (!k) first.push({ex: it.ex, seen: s.seen[it.ex] || 0, said: g.y + r.base, sure: Math.sqrt(g.v), was: ev.y, floor: ev.floor, least: ev.least});
       update(L, s, h, y, sd);
       const v = g.v + sd * sd;
       used.push({ex: it.ex, y, sd, z, fit: -0.5 * (Math.log(v) + (y - g.y) ** 2 / v)});
@@ -202,12 +222,12 @@ function capacity(m, ex, live) {
   return {y: g.y + r.base, sd: Math.sqrt(g.v), before, done};
 }
 const REST = 2; // aim to finish a set with about two reps left, unless the goal says otherwise
-const repsAt = (c, load, rest = REST) => (Math.exp(c.y) / load - 1) * 30 - rest;
+const repsAt = (c, load, rest = REST) => repsFor(Math.exp(c.y), load) - rest;
 /** The weight for the next set. was = the weight last used, extra = bodyweight already being lifted.
  *  did = reps done with it last time, if you didn't say how hard it was. Then the only way to find out is to ask for one more. */
 function pickWeight(c, {lo, hi, step, was = null, extra = 0, did = null, rest = REST}) {
   const care = c.before < 1 ? 0.8 : c.before < 2 ? 0.4 : 0, // CHOICE: how far below its best guess to stay while a machine is new
-     at = (k, reps) => Math.exp(c.y + k * c.sd) / (1 + (reps + rest) / 30) - extra;
+     at = (k, reps) => loadFor(Math.exp(c.y + k * c.sd), reps + rest) - extra;
   const snap = (v, f = Math.round) => Math.max(0, Math.round(f(v / step) * step * 100) / 100), low = snap(at(-1, hi)), high = snap(at(1, lo));
   if (was !== null) { const r = repsAt(c, was + extra, rest), more = did === null ? r : Math.max(r, did + 1); if ((r >= lo - 0.5 || (did !== null && did >= lo)) && r < hi + 1 && more < hi + 1) return {kg: was, reps: Math.max(lo, Math.min(hi, Math.round(more))), low, high, same: true}; }
   // Moving up starts at the bottom of the rep range, moving down or starting out in the middle of it.
@@ -218,11 +238,21 @@ function pickWeight(c, {lo, hi, step, was = null, extra = 0, did = null, rest = 
   return {kg, reps: Math.max(1, up ? lo : lo - 3, Math.min(hi, Math.round(r))), low, high, same: false};
 }
 
-/** Checks itself: on machines used before, was the first guess of the day closer than just assuming last time? */
+/** Checks itself: on machines used before, was the first guess of the day closer than just assuming last time?
+ *  Sets you said the effort of decide it. Without 12 of those, sets with no word on effort do: both guesses are then held to the same reading of them, so it is
+ *  still fair. Otherwise someone who never logs effort would never be checked. quiet = it went by those. */
 function scoreModel(first) {
-  const last = {}, me = [], same = [];
-  for (const f of first) { if (last[f.ex] !== undefined && f.seen >= 2 && !f.floor) { me.push(Math.abs(f.said - f.was)); same.push(Math.abs(last[f.ex] - f.was)); } if (!f.floor || last[f.ex] === undefined) last[f.ex] = f.was; }
-  const avg = a => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), k = -40;
-  return {n: me.length, model: avg(me.slice(k)), repeat: avg(same.slice(k))};
+  const check = (counts, sets) => {
+    const last = {}, me = [], same = [], avg = a => (a.length ? a.slice(-40).reduce((x, y) => x + y, 0) / Math.min(40, a.length) : null);
+    for (const f of sets) { if (last[f.ex] !== undefined && f.seen >= 2 && counts(f)) { me.push(Math.abs(f.said - f.was)); same.push(Math.abs(last[f.ex] - f.was)); } if (counts(f) || last[f.ex] === undefined) last[f.ex] = f.was; }
+    return {n: me.length, model: avg(me), repeat: avg(same)};
+  };
+  // CHOICE: judged on sets with no effort logged, it also has to be 5% off, about one weight step. Those sets show what you chose to do, so repeating yourself
+  // would otherwise win for anyone who keeps to the same weights, however close the model was.
+  const result = (r, quiet) => ({...r, quiet, worse: r.n >= 12 && r.model > Math.max(r.repeat * 1.1, quiet ? 0.05 : 0)});
+  const rated = check(f => !f.floor, first);
+  if (rated.n >= 12) return result(rated, false);
+  const all = check(f => !f.least, first); // "that many or more" says too little to check against
+  return all.n >= 12 ? result(all, true) : result(rated, false);
 }
-if (typeof module !== 'undefined') module.exports = {GROUPS, TUNE, evidence, shareRow, layout, run, smooth, learnShares, strengthNow, withLive, capacity, pickWeight, repsAt, scoreModel};
+if (typeof module !== 'undefined') module.exports = {liftOnce, repsFor, loadFor, onCurve, GROUPS, TUNE, evidence, shareRow, layout, run, smooth, learnShares, strengthNow, withLive, capacity, pickWeight, repsAt, scoreModel};

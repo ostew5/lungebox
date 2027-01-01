@@ -277,6 +277,19 @@ const ONE_CUES = {
 };
 /** The words that go with a picture. */
 const cuesFor = spec => (spec.one && ONE_CUES[spec.movement]) || MOVE_CUES[spec.movement];
+/* Library machines whose movement is an imported one and differs from the drawn movement their name falls under: a seated pullover isn't the one on a bench. */
+const MACHINE_CUES = {
+  'Pullover (Machine)': ['Set the seat so your shoulders line up with the pivot. Elbows on the pads if it has them.', 'Bring the bar down in an arc to your stomach, then let it back up slowly.', 'Arching your back to reach further than your shoulders allow.'],
+  'High Row (Machine)': ['Set the seat so you can just reach the handles, chest against the pad.', 'Pull your elbows down and back towards your hips, then return slowly.', 'Leaning back or shrugging to finish the pull.'],
+  'T Bar Row (Machine)': ['Feet flat on the platform, back flat. Chest on the pad if it has one.', 'Pull the handles towards your stomach, then lower until your arms are straight.', 'Rounding your back or standing up to heave the weight.'],
+  'Pull Up (Assisted)': ['Pick how much help you want, then kneel or stand on the pad. More weight is more help.', 'Pull your elbows down until your chin passes the bar, then lower slowly.', 'Bouncing off the pad. Use less help as you get stronger.'],
+  'Triceps Dip (Assisted)': ['Pick how much help you want, then kneel or stand on the pad. More weight is more help.', 'Lower until your upper arms are about level, then push up until they are straight.', 'Dropping fast, or going lower than your shoulders like.'],
+  'Back Extension (Machine)': ['Sit right back, with the roller across your upper back and your feet braced.', 'Push back until your body is in line with your thighs, then return slowly.', 'Throwing yourself back, or arching hard at the end.'],
+  'Triceps Extension (Machine)': ['Set the seat so your upper arms rest on the pad, elbows in line with the pivot.', 'Straighten your arms, then let the handles back slowly.', 'Lifting your elbows off the pad or rocking forward.'],
+  'Belt Squat (Machine)': ['Belt low on your hips and clipped in, feet about shoulder width.', 'Take the weight, sit down as far as you can with a flat back, then stand.', 'Knees caving in or heels lifting.'],
+  'Standing Calf Raise (Smith Machine)': ['Bar across your upper back, hands on it, balls of your feet on a step.', 'Let your heels drop, then rise as high as you can and lower slowly.', 'Bouncing at the bottom or bending your knees to help.'],
+  'Torso Rotation (Machine)': ['Sit tall with your hips held still, and set how far round you start.', 'Turn from your waist, pause, and return slowly. Then do the other side.', 'Swinging, or pulling round with your arms.'],
+};
 const LOADS = {none: 'nothing in the hands: bodyweight, or a machine you sit or stand on', barbell: 'a bar with plates', dumbbells: 'one in each hand', dumbbell: 'one held with both hands', kettlebell: 'a kettlebell', cable_bar: 'a bar on a cable', cable_rope: 'a rope or handles on a cable', handles: 'machine handles (not drawn)', smith: 'a bar on rails'};
 const BENCHES = {default: 'whatever the movement normally uses', flat: '', incline: '', decline: '', seated: 'sit on a bench or chair with back support'};
 const GRIPS = {normal: 0, narrow: -0.12, wide: 0.14};
@@ -629,4 +642,4 @@ ${Object.entries(LOADS).map(([k, v]) => `${k}: ${v}`).join('\n')}`,
   const spec = out.fits === 'none' ? null : cleanSpec({...out, main: [muscle], helping: others});
   return spec ? {fits: out.fits === 'close' ? 'close' : 'exact', spec} : {fits: 'none'};
 }
-if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, drawnSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement, viewFor, ONE_SIDED, moveNamed, cuesFor, LIMB, bendTo, turnDir, POSE_SIT};
+if (typeof module !== 'undefined') module.exports = {clipOf, JOINT_LIMITS, REP, REP_SECS, repAt, MOVES, MOVE_CUES, MACHINE_CUES, LOADS, BENCHES, GRIPS, MOVE_RULES, VEC, cleanSpec, drawnSpec, moveFor, handOpts, solvePose, bodyShapes, gearShapes, matchSpec, askMovement, viewFor, ONE_SIDED, moveNamed, cuesFor, LIMB, bendTo, turnDir, POSE_SIT};

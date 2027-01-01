@@ -1,7 +1,8 @@
 'use strict';
 /* Light, deep and REM sleep, estimated from how loud the room was. The phone turns sound into ten loudness readings a second (in decibels) and drops the sound; everything here works from those.
    Breathing is steady in deep sleep, uneven in REM, and lost under movement when awake. breathing() measures that for each half minute and stagesOf() turns a night of it into stages, with a small
-   network trained by art/sleep on sleep-lab nights (PhysioNet 2018 challenge, Massachusetts General Hospital, ODC-By 1.0). How well it did on people it hadn't seen is in art/sleep/README.md. */
+   network trained by art/sleep on sleep-lab nights (PhysioNet 2018 challenge, Massachusetts General Hospital, ODC-By 1.0)
+   and on real sound from a microphone over the bed (PSG-Audio, Korompili et al., CC BY 4.0). How well it did on people it hadn't seen is in art/sleep/README.md. */
 const STAGES = ['awake', 'light', 'deep', 'rem'], EPOCH = 300; // readings in half a minute
 const FEATURES = 10;
 const rankOf = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))];

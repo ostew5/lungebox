@@ -18,6 +18,7 @@ global.obj=p=>({type:'object',properties:p});
  A.equal(r.fits,'close');A.deepEqual(r.spec.main,['Chest'],'muscles come from the app, not the AI');A.deepEqual(r.spec.helping,['Triceps']);
  A.deepEqual(await run({fits:'none',movement:'none'}),{fits:'none'});A.deepEqual(await run({fits:'exact',movement:'flying'}),{fits:'none'});A(JSON.stringify(asked).includes('Hammer Strength thing'));
  const {MOVES:M,MOVE_CUES:C}=require('../core/moves.js');A.deepEqual(Object.keys(C).sort(),Object.keys(M).sort(),'every movement has words');for(const[k,v]of Object.entries(C)){A.equal(v.length,3,k);for(const l of v)A(l.length<90&&!/!|\u2014/.test(l),k+': '+l)}
+ for(const[k,v]of Object.entries(require('../core/moves.js').MACHINE_CUES)){A(LIBRARY.some(e=>e.name===k),k);A.equal(v.length,3,k);for(const l of v)A(l.length<95&&!/!|\u2014/.test(l),k+': '+l)}
  console.log('moves ok');})();
 // a rep under load: paused at the bottom, up in about a second and a half, held, then down more slowly, never past either end
 { const at = c => P.repAt('bench_press', c).lifted; A.equal(at(0.2), 0); A(at(1.86) > 0.998); A(at(2.2) > 0.98); A(at(P.REP_SECS - 0.05) < 0.05); A(P.REP.lower > P.REP.lift);

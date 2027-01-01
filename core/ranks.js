@@ -4,7 +4,8 @@
    Every set becomes "times what a beginner your size would lift once", then is placed between published levels for that kind of lift. So a rank means the
    same thing for everyone and doesn't move when other people join or leave.
    - Reps count in full: 20 light reps can rank as high as 5 heavy ones. Lifters manage about 5 reps at 90% of their max and 15 at 70%
-     (Nuzzo et al. 2024, PMC10933212), which is close to the 1 + reps / 30 used here.
+     (Nuzzo et al. 2024, PMC10933212), which is close to the 1 + reps / 30 used here. Suggested weights use a curve that bends with the
+     weight (strength.js). Ranks don't, because the levels they are measured against were made without it.
    - Bodyweight moves are ranked by reps against levels of their own, with any added weight counted. A pull-up never needs a plate to count.
 
    - Machines are put right by what the strength model learns about each one (machineLearned), so a light one doesn't hand out a rank and a heavy one doesn't
@@ -92,7 +93,7 @@ function machineLearned() {
     const out = [], held = {}, p = person(), kit = Object.fromEntries(gear.list.filter(modelled).map(g => [g.name, g])), all = modelSessions();
     if (all.some(w => w.items.some(i => !isFree(kit[i.ex]) && kit[i.ex].kind === 'w'))) {
       const typical = levelsFor({kind: 'w', name: ''}, p.sex), ex = modelExercises();
-      for (const n in ex) ex[n] = {...ex[n], base: Math.log(kit[n].kind === 'b' ? p.kg * bodyPart(kit[n]) : rankBase(kit[n], p.kg, p.sex))};
+      for (const n in ex) ex[n] = {...ex[n], base: onCurve(Math.log(kit[n].kind === 'b' ? p.kg * bodyPart(kit[n]) : rankBase(kit[n], p.kg, p.sex)))};
       // Levels for bodyweight moves sit closer together than those for weights, so a set of one counts as the weight that would rank the same.
       const even = (g, s) => { const own = p.kg * bodyPart(g), x = s.load * (1 + (s.reps + Math.min(3, s.rir || 0)) / 30) / own; return {...s, load: s.load * rankNeeds(rankAt(x, levelsFor(g, p.sex)), typical) / x}; };
       const L = layout(ex, {}); let s = begin(L);

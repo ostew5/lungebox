@@ -20,4 +20,5 @@ python3 test/logged.py | tail -1
 python3 test/history.py | tail -1
 python3 test/looks.py | tail -1
 python3 test/bar.py | tail -1
+python3 test/addin.py | tail -1
 python3 test/service/fake.py

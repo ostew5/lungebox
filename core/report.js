@@ -66,7 +66,7 @@ const withLeft = l => l.filter(s => s.left !== null), leftMean = l => { const x 
  *  them together. {by, sd, weeks, sessions} or null. The first two sessions on something are finding the weight, so they don't count. */
 function plainGrowth(sets) {
   const by = {};
-  for (const s of sets) if (s.plain && s.n >= 2 && s.reps <= 30) { const load = s.kind === 'b' ? (s.kg || 0) + extraOn(gearOf(s.ex), s.t) : s.kg; if (!(load > 0)) continue; const d = by[s.ex] || (by[s.ex] = {}), v = Math.log(load * (1 + s.reps / 30)); d[s.t] = Math.max(d[s.t] ?? -9, v); }
+  for (const s of sets) if (s.plain && s.n >= 2 && s.reps <= 30) { const load = s.kind === 'b' ? (s.kg || 0) + extraOn(gearOf(s.ex), s.t) : s.kg; if (!(load > 0)) continue; const d = by[s.ex] || (by[s.ex] = {}), v = Math.log(liftOnce(load, s.reps)); d[s.t] = Math.max(d[s.t] ?? -9, v); }
   let W = 0, X = 0, first = Infinity, last = 0, n = 0;
   for (const d of Object.values(by)) {
     const p = Object.entries(d).map(([t, v]) => [t / WEEK, v]), N = p.length, long = N ? p[N - 1][0] - p[0][0] : 0;

@@ -57,6 +57,7 @@ const TIPS = [
   {id: 'watch', page: 'train', used: () => !!EXTRA.health && EXTRA.health.status() === 'on', ready: () => canUseWatch() && ownLifts().length >= 3, say: () => ["Wear a watch? None of its workouts are here", `Connect ${EXTRA.health.name()} to bring them in`], open: () => ['health']},
   {id: 'sport', page: 'train', used: () => training.list.some(w => w.sport), ready: () => ownLifts().length >= 5, say: () => ['Played any sport? None is counted yet', settings.fuel ? 'Log it, and food goals can allow for it' : 'Log a match, run or class'], open: () => ['sport', {}]},
   {id: 'next', page: 'train', watch: ['next'], ready: () => ownLifts().length >= 6 && gear.list.length >= 5, say: () => ['Bench taken? You don\'t have to guess', 'See how to have your next exercise picked'], open: () => ['tip', {id: 'next'}]},
+  {id: 'aiadd', page: 'train', watch: ['aiadd'], fresh: true, ready: () => aiReady() && ownLifts().length >= 4 && gear.list.length >= 4, say: () => ['Time for one more exercise, but not sure which?', 'See how AI can add one that fits'], open: () => ['tip', {id: 'aiadd'}]},
   {id: 'looks', page: 'train', used: () => settings.look !== 'classic', watch: ['looks'], ready: () => ownLifts().length >= 4, say: () => ["You've only seen your body in one style", 'Try heat camera, hologram, lava and more'], open: () => ['looks', {}]},
   {id: 'icon', page: 'train', used: () => !!settings.icon, watch: ['icon'], ready: () => !!EXTRA.icon && (settings.look !== 'classic' || plateRank() !== null), say: () => ["Your app icon doesn't know it's yours yet", plateRank() === null ? 'Give it your look' : 'Give it your look, and plates for your rank'], open: () => ['icon', {}]},
   {id: 'backup', page: 'train', watch: ['backup'], ready: () => ownLifts().length >= 10, say: () => [`${tipCount(ownLifts().length, 'workout')} live ${onlyHere()}, with no recent backup`, "Make one, so losing it doesn't lose them"], open: () => ['setgroup', {id: 'data'}]},
@@ -67,6 +68,7 @@ const TIP_HOW = {
   super: ['Supersets', "In a workout, tap the three dots beside an exercise, then Superset with the next exercise. Lungebox takes you from one to the other, and the rest timer starts after both."],
   drops: ['Drop sets and failure', "In a workout, tap a set's number to say what kind it was. A drop set comes straight after the last one with less weight. A set to failure tells Lungebox you had nothing left, which sharpens its suggestions."],
   sides: ['Left and right', 'On an exercise you do one side at a time, tap L/R above the ticks. Each side gets its own weight and reps, and Lungebox tells you when one is behind.'],
+  aiadd: ['Have AI add an exercise', "In a workout, tap AI between any two exercises still to come. It picks one that fits there, and you can ask for something else."],
   next: ['What to do next', 'In a workout, tap the three dots at the top, then What should I do next?'],
 };
 
