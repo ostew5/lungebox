@@ -13,7 +13,7 @@ function lifter(seed, {weeks = 26, lean = 0, swing = 0.006, coreGain = 0, sleepB
   for (let w = 0; w < weeks * 3; w++) {
     const gap = w % 3 === 2 ? 3 : 2; t += gap * 864e5; s.forEach((_, i) => { s[i] += rate[i] * gap / 7 + N() * .006; });
     const h = sleepBy ? 7.5 + Math.max(-3, Math.min(1.5, N() * 1.2)) : undefined, day = N() * .02 + (sleepBy ? sleepBy * (h - 7.5) / 1.5 : 0), list = w % 2 ? ['Leg Extension A', 'Leg Press', 'Leg Curl', 'Pulldown', 'Crunch'] : ['Bench', 'Row', 'Curl', 'Pushdown', 'Crunch'];
-    real.push(s.slice()); hist.push({t, day: h === undefined ? {} : {sleep: h}, items: list.map((k, li) => ({ex: k, sets: [0, 1, 2].map(j => { const cap = truth[k].reduce((a, v, i) => a + v * s[i], 0) + typ[ex[k].type] + off[k] + ex[k].base + day - .02 * j + N() * .015, reps = 8 + Math.floor(u() * 4), rir = Math.floor(u() * 4), load = Math.exp(cap) / (1 + (reps + rir + (u() - .5)) / 30); return {load, reps, rir, type: 'normal'}; })}))});
+    real.push(s.slice()); hist.push({t, day: h === undefined ? {} : {sleep: h}, items: list.map((k, li) => ({ex: k, sets: [0, 1, 2].map(j => { const cap = truth[k].reduce((a, v, i) => a + v * s[i], 0) + typ[ex[k].type] + off[k] + ex[k].base + day - .02 * j + N() * .015, reps = 8 + Math.floor(u() * 4), rir = Math.floor(u() * 4), load = S.loadFor(Math.exp(cap), reps + rir + (u() - .5)); return {load, reps, rir, type: 'normal'}; })}))});
   }
   return {ex, truth, hist, real, off, typ}; // real: every muscle's true strength at each session
 }

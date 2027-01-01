@@ -1,5 +1,5 @@
 // "Your training": the verdicts, on made-up lifters whose real effort and real strength are known.
-const A=require('assert'),fs=require('fs'),vm=require('vm');
+const A=require('assert'),fs=require('fs'),vm=require('vm'),S=require('../core/strength.js'); // the made-up lifters follow the app's own reps-to-weight curve
 const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
 const rand=n=>()=>{n=(n*1103515245+12345)%2147483648;return n/2147483648};
 const UP=[['Bench Press (Barbell)',100,2.5],['Lat Pulldown (Cable)',95,2.5],['Seated Row (Machine)',90,5],['Lateral Raise (Dumbbell)',16,1],['Bicep Curl (Dumbbell)',22,1],['Triceps Rope Pushdown',38,2.5]],LEG=[['Leg Press (Machine)',220,5],['Leg Extension (Machine)',85,5],['Lying Leg Curl (Machine)',60,2.5],['Standing Calf Raise (Machine)',130,5]];
@@ -11,8 +11,8 @@ function lifter({seed=1,weeks=14,gain=()=>.006,real=()=>1.5,said=(n,l)=>l,sets=3
  a.run('gear={...gear,since:0}');const now=Date.now(),list=[],days=[];for(let d=weeks*7,k=0;d>0;d-=every[k++%every.length])days.push(d);
  days.forEach((ago,w)=>{if(skip(ago))return;const t=now-ago*D,day=1+(r()-.5)*.05,todays=split&&legs?(w%2?LEG:UP):kit;let c=t;
   const blocks=todays.map(([n,max,step],b)=>{let worn=1;const own=max*Math.exp(gain(n,ago)*(weeks*7-ago)/7)*day,left0=real(n,ago);
-   const out=[];for(let k=0;k<sets;k++){const goalReps=9,ideal=own/(1+(goalReps+1.5)/30),sug=Math.max(step,Math.round(ideal/step)*step),kg=refuse(n)&&r()<.7?Math.max(step,sug-step):Math.max(step,Math.round(own/(1+(goalReps+left0)/30)/step)*step);
-    const can=(own*worn/kg-1)*30,reps=Math.max(3,Math.min(20,Math.round(can-left0-(r()-.5)*.6))),actual=Math.max(0,can-reps),l=said(n,actual,r,ago);c+=18e4;
+   const out=[];for(let k=0;k<sets;k++){const goalReps=9,ideal=S.loadFor(own,goalReps+1.5),sug=Math.max(step,Math.round(ideal/step)*step),kg=refuse(n)&&r()<.7?Math.max(step,sug-step):Math.max(step,Math.round(S.loadFor(own,goalReps+left0)/step)*step);
+    const can=S.repsFor(own*worn,kg),reps=Math.max(3,Math.min(20,Math.round(can-left0-(r()-.5)*.6))),actual=Math.max(0,can-reps),l=said(n,actual,r,ago);c+=18e4;
     out.push({type:'normal',kg,reps,rpe:null,secs:null,km:null,done:c,...(l===null?{}:{left:Math.max(0,Math.min(5,Math.round(l)))}),sug:{kg:refuse(n)?sug:kg,reps,rest:2,fresh:w<4}});worn*=1-.05*Math.max(0,1-actual/4)}
    return{id:'b'+b,ex:n,note:'',rest:120,ss:null,sets:out}});
   const p=plan(todays.map(x=>x[0]),w);list.push({id:'w'+w,start:t,end:c,title:'Workout',type:'strength',from:'forkcast',blocks,records:[],...(p?{plan:p}:{})});});

@@ -140,7 +140,7 @@ const answer=async(a,o)=>{a.g.r=JSON.stringify({stop_reason:'end_turn',content:[
  {const r=app({gear:JSON.stringify({since:0,gyms:[],gym:null,list:[],pending:[]})});r.run("addGear(fromLibrary(LIBRARY.find(e=>e.name==='Bench Press (Barbell)')))");
   r.run("for(const d of [12,9,6,3]){startWorkout(null);saveActive({...active,start:Date.now()-d*864e5,blocks:[{...newBlock('Bench Press (Barbell)'),sets:[0,1,2].map(()=>({...newSet(),kg:82.5,reps:8,done:Date.now()}))}]});finishWorkout(false)}");
   const after=(kg,reps,left)=>{r.g.s={kg,reps,...(left===undefined?{}:{left})};r.run("discardWorkout();startWorkout(null);saveActive({...active,blocks:[{...newBlock('Bench Press (Barbell)'),lo:7,hi:10,sets:[{...newSet(),...s,done:Date.now()},newSet(),newSet()]}]})");return J(r.run('adviceFor(active.blocks[0])'))};
-  const e=(kg,reps)=>kg*(1+reps/30);
+  const e=(kg,reps)=>a.run(`liftOnce(${kg},${reps})`);
   let p=after(100,6);A(e(p.kg,p.reps)<=e(100,6)*1.001&&p.kg<100&&p.kg>=90&&p.reps>=7,`heavier, fewer reps: ${p.kg}x${p.reps}`);
   p=after(60,15);A(e(p.kg,p.reps)<=e(60,15)*1.001,`lighter, more reps: ${p.kg}x${p.reps}`);
   p=after(82.5,8,4);A(e(p.kg,p.reps+p.rest)<=e(82.5,12)*1.001&&p.kg>=82.5,`4 left never comes down: ${p.kg}x${p.reps}`);

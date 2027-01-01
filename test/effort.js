@@ -1,5 +1,5 @@
 // Learning how close to failure someone trains, and suggestions once that's all the way: a simulated lifter who logs what really happened.
-const A=require('assert'),fs=require('fs'),vm=require('vm');
+const A=require('assert'),fs=require('fs'),vm=require('vm'),Curve=require('../core/strength.js');
 const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
 const rand=n=>()=>{n=(n*1103515245+12345)%2147483648;return n/2147483648};
 const KIT=[['Bench Press (Barbell)',100,2.5],['Lat Pulldown (Cable)',95,2.5],['Seated Row (Machine)',90,5],['Bicep Curl (Dumbbell)',22,1],['Triceps Rope Pushdown',38,2.5]];
@@ -16,7 +16,7 @@ function lifter({seed=1,days,stop,rpe=true,gain=0.004,sets=3,goal='muscle',log=n
    let adv=J(a.run('adviceFor(active.blocks[b])'));
    // The model steps aside where repeating last time has been the better guide. The screen then goes by suggest1.
    if(!adv){off++;adv=J(a.run("(()=>{const x=active.blocks[b],e=findExercise(x.ex),rest=restFor(e.gear,12),t=suggest1(lastTime(tracked(),x.ex),x,{...e,step:stepOf(e.gear),fail:rest===0}),h=hintFor(x,x.sets.length-1);return{kg:t&&t.up&&x.sets.length===1?t.kg:h.kg,reps:h.reps,rest,lo:8,hi:12}})()"))}
-   const kg=adv.kg||KIT[b][2],can=(max*form[n]*today*(1+gain*(days[0]-ago)/7)/kg-1)*30*worn,left=stop(w,k,r),reps=Math.max(0,Math.min(40,Math.floor(can-left)));
+   const kg=adv.kg||KIT[b][2],can=Curve.repsFor(max*form[n]*today*(1+gain*(days[0]-ago)/7),kg)*worn,left=stop(w,k,r),reps=Math.max(0,Math.min(40,Math.floor(can-left)));
    const real=Math.max(0,can-reps),said=left<1?(r()<.5?0:.5):Math.min(5,Math.round(real*2)/2);
    nth++;out.push({w,b,k,nth,ex:n,kg,sug:adv.reps,rest:adv.rest,lo:adv.lo,hi:adv.hi,reps,real:can,said,max:max*form[n]*(1+gain*(days[0]-ago)/7),why:a.run('adviceFor(active.blocks[b])?adviceWhy(active.blocks[b],adviceFor(active.blocks[b])):""')});
    a.g.s={kg,reps,...(rpe?{rpe:10-said}:{}),done:start+nth*2e5};a.g.k=k;a.run('logSet(b,k);setSet(b,k,s)');
@@ -30,12 +30,12 @@ const lag=(out,from,ok)=>{const x=out.filter(s=>s.w>=from),i=x.findIndex(s=>ok(s
 // ---- weeks at RPE 8, three weeks off, an easy week, then every set to failure
 const days=[58,56,54,51,49,47,44,42,40, 14,12,10, 7,5,3,1],plan=(w,k,r)=>w<9?2:w<12?3+r():r()*.5;
 const lags=[];let easy=[],share=[];
-for(let s=1;s<=10;s++){const{a,out}=lifter({seed:s*77,days,stop:plan});lags.push(lag(out,12,x=>x===0));easy.push(Math.max(...out.filter(x=>x.w===11).map(x=>x.rest)));
+for(let s=1;s<=20;s++){const{a,out}=lifter({seed:s*77,days,stop:plan});lags.push(lag(out,12,x=>x===0));easy.push(Math.max(...out.filter(x=>x.w===11).map(x=>x.rest)));
  const later=out.filter(x=>x.w===13);share.push(later.filter(x=>x.rest===0).length/later.length);
  if(s===1){const e=J(a.run('effortLearned()'));A(e.left<.6&&e.n>200&&e.start>e.left&&e.by.big.aim===0&&e.by.small.aim===0,JSON.stringify(e))}}
-if(process.argv[2])console.log(share.join());A(share.filter(x=>x===1).length>=9,'the next workout aims at failure all through: '+share);
+if(process.argv[2])console.log(share.join());A(share.filter(x=>x===1).length>=18,'the next workout aims at failure all through: '+share);
 lags.sort((x,y)=>x-y);
-A(lags[5]<=6&&lags.at(-1)<=15,'sets to notice: '+lags);A(easy.filter(x=>x>=2).length>=9,'the easy week is followed too: '+easy);
+A(lags[10]<=6&&lags.at(-1)<=15,'sets to notice: '+lags);A(easy.filter(x=>x>=2).length>=18,'the easy week is followed too: '+easy);
 // not rating sets, only answering the question after the last one
 const asked=[];for(let s=1;s<=6;s++)asked.push(lag(lifter({seed:s*31,days,stop:plan,rpe:false}).out,12,x=>x===0));asked.sort((x,y)=>x-y);A(asked.at(-1)<=15,'without RPE it takes a workout at most: '+asked);
 
