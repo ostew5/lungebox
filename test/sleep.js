@@ -67,4 +67,13 @@ const x=app({});x.g.t=JSON.stringify(old);A.match(x.run('restore(t)'),/1 check-i
 const y=app({});y.run("saveSettings({goals:{energy_kcal:2500}})");y.g.t=x.g.t;y.run('restore(t)');A.equal(y.run('settings.goals.energy_kcal'),2500);A.deepEqual(J(y.run('otherSettings(t).settings')),{avoid:'nuts',rest:95,goals:{energy_kcal:2800}});A.equal(y.run("otherSettings('nope')"),null);
 // what the beta recorded comes home beside what's there
 x.run(`editNight('${key(0)}',{h:8})`);x.run('exportAll()');y.g.t=x.g.out;A.match(y.run('restore(t)'),/1 night of sleep/);A.equal(y.run(`sleptOn('${key(0)}')`),8)}
+// A fan that sweeps beats as slowly as breathing. It has to be found and taken out, real breathing has to be left alone, and a night that's heard in part has to show that part.
+{const f={Float32Array,Uint8Array,Int8Array,Math,atob,EXTRA:{},MINUTE:6e4,HOUR:36e5,isObj:Boolean,storedNum:x=>x};const V=require('vm'),F=require('fs'),Z=require('assert');V.createContext(f);
+V.runInContext(['stages','stages-net','record'].map(n=>F.readFileSync(__dirname+'/../core/'+n+'.js','utf8')).join('\n').replace(/'use strict';/g,'')+';globalThis.go=b=>readNight(b,STAGE_NET);globalThis.tot=lineTotals;globalThis.most=mostHeard;globalThis.bre=breathHeard',f);
+let z=7;const r=()=>(z=z*16807%2147483647)/2147483647,night=(hours,fan,air)=>{let ph=0,slow=0;return Uint8Array.from({length:hours*36000},(_,i)=>{if(i%40===0)slow=slow*.97+(r()-.5)*.35;ph+=.1/(4*(1+slow*.25));return Math.round((45+fan(i)*Math.sin(i/56*6.2832)+air(i)*Math.max(0,Math.sin(ph*6.2832))+(r()+r()+r()-1.5)*2)*2)+2})};
+const all=()=>1,none=()=>0,h=x=>x*36000;
+const onlyFan=f.go(night(6,all,none));Z.equal(onlyFan.line,'','a fan is not breathing');Z.ok(onlyFan.fan.length===1&&onlyFan.fan[0][0]===0&&onlyFan.fan[0][1]>=350,'the fan is named: '+JSON.stringify(onlyFan.fan));
+const only=f.go(night(6,none,()=>5));Z.ok(only.line&&f.most(only)&&only.fan.length===0,'breathing is not a fan: '+JSON.stringify(only));
+const part=f.go(night(6,i=>i<h(3)?1:0,i=>i<h(3.2)?0:5)),t=f.tot(part.line);Z.ok(part.line&&!f.most(part)&&t.x>150&&t.x<220,'the part that was heard: '+part.line);Z.ok(part.fan.length===1&&Math.abs(part.fan[0][1]-180)<=15,JSON.stringify(part.fan));
+Z.equal(f.go(night(6,none,none)).line,'','noise alone shows nothing');}
 console.log('sleep ok');

@@ -157,13 +157,15 @@ function StageLine({sound, still}) {
 }
 /** Why there are no stages, only where the numbers support a reason. */
 const WHY_NOT = {noise: "Your breathing was too quiet to pick out from the room, so stages can't be estimated. A fan or air con can cover it. Try pointing the bottom of the phone at your face, away from the fan.", quiet: 'It was very quiet. Check nothing covered the microphone.', mic: "The microphone gave nothing for most of the night. Another app may have been using it, or it was covered.", short: 'Stages need at least 3 hours.'};
+const heardPart = s => { const t = lineTotals(s.line), all = Object.values(t).reduce((a, b) => a + b, 0), x = t.x || 0; return `It only heard your breathing for about ${sleepText(near15(all - x) / 60)} of ${sleepText(near15(all) / 60)}, so these stages cover part of the night.`; };
+const fanSays = s => s.fan && s.fan.length > 0 && html`<p class="grey" style="margin-top:12px">${s.fan.map(([a, b]) => `From ${clock(hhmm(new Date(s.at + a * MINUTE)))} to ${clock(hhmm(new Date(s.at + b * MINUTE)))}`).join(', and ').replace(/, and From/g, ', and from')} there was a steady beat in the sound, like a fan turning. Breathing is harder to hear over that.</p>`;
 function NightView({s: {k}}) {
   const n = sleepLog.nights[k];
   if (!n || !n.sound) return html`<${Night} s=${{k}}/>`;
   const s = n.sound, first = Object.values(sleepLog.nights).filter(x => x.sound).length === 1, st = recorderState();
   return html`<${Sheet} title=${k === today() ? 'Last night' : `Night before ${dayWord(k)}`}><p class="bignight">${nightHours(n).replace(/^a/, 'A')}</p><div class="nighttimes"><span class="grey">${nightLine(n)}</span><button class="blue" onClick=${() => openSheet('night', {k})}>Fix the times</button></div>
     ${s.why === 'used' && n.by === 'sound' && html`<p class="grey">Stopped for you when you picked up your phone.</p>`}${s.why === 'lost' && html`<p class="grey">Recording stopped at ${clock(hhmm(new Date(s.end)))}, because the phone turned off or Android closed the app.</p>`}
-    ${s.line ? html`<${StageLine} sound=${s}/><p class="grey" style="margin-top:12px">Stages are estimated from sound and are often wrong for part of the night. Look at the pattern over a few weeks, not one night.</p>` : html`<div class="card" style="margin-top:14px"><b>Times only</b><p class="grey" style="margin-top:4px">${WHY_NOT[s.say] || WHY_NOT.noise}</p></div>`}
+    ${s.line ? html`<${StageLine} sound=${s}/>${fanSays(s)}<p class="grey" style="margin-top:12px">Stages are estimated from sound and are often wrong for part of the night. Look at the pattern over a few weeks, not one night.</p>` : html`<div class="card" style="margin-top:14px"><b>Times only</b><p class="grey" style="margin-top:4px">${WHY_NOT[s.say] || WHY_NOT.noise}</p></div>${fanSays(s)}`}
     <${AlarmLeft}/>${first && !EXTRA.alarm && html`<p class="grey" style="margin-top:10px">Your alarm still comes from your clock app.</p>`}
     ${st.end === s.end && html`<${NightLog}/><h2>While this is being tested</h2><p class="grey">The night used ${Math.max(0, st.used)}% of your battery${st.charging ? ', though it may have been plugged in' : ''}. You can save the numbers behind this night: how loud it was and how the phone moved. They hold no sound.</p><button class="btn" style="margin-top:10px" onClick=${() => Native.exportFile(`lungebox-night-${k}.bin`, 'application/octet-stream', EXTRA.recorder.all())}>Save the numbers</button>`}<//>`;
 }
@@ -182,6 +184,6 @@ function NightLog() {
 }
 /** The person's own usual minutes, once there are seven nights with clear stages. */
 function UsualStages() {
-  const l = Object.entries(sleepLog.nights).filter(([k, n]) => k > shift(today(), -30) && n.sound && n.sound.line).map(([, n]) => lineTotals(n.sound.line)); if (l.length < 7) return null;
+  const l = Object.entries(sleepLog.nights).filter(([k, n]) => k > shift(today(), -30) && n.sound && mostHeard(n.sound)).map(([, n]) => lineTotals(n.sound.line)); if (l.length < 7) return null;
   return html`<h2>Your usual stages</h2><div class="card tight">${BANDS.map(([c, name]) => html`<div class="f"><span class="l">${name}</span><span>${stageText(l.reduce((s, x) => s + (x[c] || 0), 0) / l.length)}</span></div>`)}</div><p class="hint">Averaged over ${l.length} nights in the last 30 days. Estimated from sound.</p>`;
 }
