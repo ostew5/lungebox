@@ -298,6 +298,9 @@ const GRIPS = {normal: 0, narrow: -0.12, wide: 0.14};
 const VEC = {add: (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   len: a => Math.hypot(...a), mul: (a, s) => a.map(x => x * s), mix: (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)};
 VEC.norm = a => { const l = VEC.len(a) || 1; return VEC.mul(a, 1 / l); };
+VEC.cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** The angle between two directions, in degrees. */
+VEC.angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, VEC.dot(VEC.norm(a), VEC.norm(b))))) * (180 / Math.PI);
 VEC.off = (v, ax) => VEC.sub(v, VEC.mul(ax, VEC.dot(v, ax))); // the part of v at right angles to ax
 /** Two bones from a towards b, bending towards pole. Returns the joint and where the end really lands. */
 function bendTo(a, b, l1, l2, pole) {

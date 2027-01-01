@@ -1,18 +1,11 @@
-import asyncio,json,re
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+import re
+from helpers import *
 ERR=[]
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch(); E=ERR
+    BR=await browser(p); E=ERR
     async def page(files,tab,w=384,key='true'):
-      c=await BR.new_context(viewport=dict(width=w,height=760),device_scale_factor=2,timezone_id='Australia/Brisbane',locale='en-AU'); g=await c.new_page()
-      g.on('pageerror',lambda e:E.append(str(e))); g.on('console',lambda m:E.append(m.text) if m.type=='error' else None)
-      async def h(r):
-        u=r.request.url.split('servings.invalid/')[1]
-        if u[:6] in('photo/','thumb/'): return await r.fulfill(path=f"{R}/test/{u[6:]}.jpg")
-        await r.fulfill(path=f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',h); await g.clock.install(time='2026-12-28T15:30:00+10:00')
-      await g.add_init_script(MOCK%(json.dumps(files),key,tab)); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(200); return g
+      g=await opened(BR,files,tab,E,key,w,760,2); await g.wait_for_timeout(200); return g
     F=sample()
     async def shot(g,n,h=None,full=True):
       if h: await g.set_viewport_size(dict(width=384,height=h))

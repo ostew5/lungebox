@@ -1,5 +1,5 @@
 // Exercises done one arm or leg at a time: the picture works one side, with the weight in that hand, or there is no picture.
-const A = require('assert'), fs = require('fs'), M = require('../core/moves.js'), {clipFor, oneLimb, plainSide, CLIP_ONE, CLIP_SKIP} = require('../core/clip-match.js'), {LIBRARY} = require('../core/exercises.js');
+const A = require('assert'), M = require('../core/moves.js'), {clipFor, oneLimb, plainSide, CLIP_ONE, CLIP_SKIP} = require('../core/clip-match.js'), {LIBRARY} = require('../core/exercises.js');
 const C = require('../core/clips.js').LungeClips, L = require('../ui/person.js'), T = require('./limits.js'), {VEC: V} = M;
 for (const [n, limb] of [['Single Arm Curl (Cable)', 'arm'], ['One-arm row', 'arm'], ['1 arm press', 'arm'], ['Single-Legged RDL', 'leg'], ['Unilateral Leg Press', 'leg'], ['Unilateral Row', 'arm'], ['Lat Pulldown (Cable)', ''], ['Straight Arm Lat Pulldown (Cable)', ''], ['Straight Leg Deadlift', '']]) A.equal(oneLimb(n), limb, n);
 A.equal(plainSide('One-armed lat pulldown'), 'Single Arm lat pulldown');
@@ -52,7 +52,7 @@ for (const id of Object.keys(C.catalog())) {
 }
 
 // in the app: matched to the two-arm machine for its muscles, still drawn with one arm (the screenshot of 31 December 2026)
-const src = fs.readFileSync(__dirname + '/core.js', 'utf8'), {app} = eval('(()=>{const A=require("assert"),fs=require("fs"),vm=require("vm");const R=__dirname+"/../core/";' + src.slice(src.indexOf('const key='), src.indexOf('const tick')) + ';return{app}})()');
+const {app} = require('./app.js');
 const a = app(), add = (name, type, equip) => { a.g.t = [name, type, equip]; a.run("addGear({...fromLibrary(LIBRARY.find(e=>e.name===t[1])),name:t[0],equip:t[2]})"); return JSON.parse(JSON.stringify(a.run('pictureOf(t[0]).spec'))); };
 for (const [name, type, equip, want] of [['Single Arm Lat Pulldown (Cable)', 'Lat Pulldown (Cable)', 'Cable', 'single-arm-lat-pulldown'], ['One arm pulldown', 'Lat Pulldown (Cable)', 'Cable', 'single-arm-lat-pulldown'], ['Lat pulldown at work', 'Lat Pulldown (Cable)', 'Cable', 'lat-pulldown'],
   ['Unilateral thing', 'Lat Pulldown (Cable)', 'Cable', 'single-arm-lat-pulldown'], ['Single Leg Extensions', 'Leg Extension (Machine)', 'Machine', 'machine-single-leg-extension'], ['Single Leg Curl (Machine)', 'Lying Leg Curl (Machine)', 'Machine', 'seated-single-leg-curl'], ['Single Leg Squat', 'Single Leg Romanian Deadlift (Dumbbell)', 'Bodyweight', 'pistol-squat']]) A.equal((add(name, type, equip) || {}).clip, want, name);

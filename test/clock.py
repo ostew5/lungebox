@@ -1,21 +1,14 @@
 # 12 or 24-hour times on the real screens: the phone's setting, the one in Settings, and the boxes that ask for a time.
-import asyncio,json,re
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+import re
+from helpers import *
 ERR=[]; PHONE="window.NativeClock={is24:()=>!!window.p24,set:x=>{window.toldClock=x},pick:j=>{window.picked=JSON.parse(j)}};"
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(phone=True,w=390,**s):
-      c=await BR.new_context(viewport=dict(width=w,height=844),device_scale_factor=2,timezone_id='Australia/Brisbane',locale='en-AU'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]
-        if u[:6] in('photo/','thumb/'): return await r.fulfill(path=f"{R}/test/{u[6:]}.jpg")
-        await r.fulfill(path=f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.clock.install(time='2026-12-28T15:30:00+10:00')
       F=sample(); F['settings']=json.dumps({**json.loads(F['settings']),**s})
       F['2026-12-28']=json.dumps(dict(date='2026-12-28',meals=[dict(id='m1',time='13:20',note='',photos=[],status='done',name='Toast',items=[dict(name='Toast',quantity=1,basis='1 slice',source='manual',per_basis=dict(energy_kcal=80))])]))
-      await g.add_init_script(MOCK%(json.dumps(F),'true','eat')+(PHONE if phone else '')); await g.goto('https://servings.invalid/index.html'); await tick(g); return g
+      g=await opened(BR,F,'eat',ERR,w=w,scale=2,more=PHONE if phone else ''); await tick(g); return g
     async def tick(g,ms=700): await g.clock.run_for(ms); await g.wait_for_timeout(100)
     async def open_(g,kind,o={}): await g.evaluate("([k,o])=>{go({sheets:[]});openSheet(k,o)}",[kind,o]); await tick(g)
     async def saved(g): return await g.evaluate("JSON.parse(F['settings'])")

@@ -14,8 +14,7 @@ if (typeof LIBRARY === 'undefined' && typeof require === 'function' && typeof mo
 
 const NewMove = (() => {
   const rad = Math.PI / 180, deg = 180 / Math.PI, clamp = x => Math.max(-1, Math.min(1, x)), lerp = (a, b, t) => a + (b - a) * t;
-  const angle = (a, b) => Math.acos(clamp(VEC.dot(VEC.norm(a), VEC.norm(b)))) * deg;
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const {cross, angle} = VEC;
   /** v turned about the unit axis k by a radians. */
   const spin = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = VEC.dot(k, v) * (1 - c), x = cross(k, v); return v.map((n, i) => n * c + x[i] * s + k[i] * d); };
 

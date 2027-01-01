@@ -1,6 +1,6 @@
-import asyncio,json,os,sys
+import asyncio,functools,http.server,json,os,sys,threading
 from playwright.async_api import async_playwright
-R=__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOCK='''
 const F=window.F=%s; window.calls=[]; window.queue=[]; window.key=%s; window.keys={}; window.tabName='%s';
 window.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F).sort()),hasKey:i=>i==='anthropic'?key:!!keys[i],setKey:(i,k,o)=>{if(i==='anthropic')key=!!k;else if(k)keys[i]=o;else delete keys[i];calls.push(['setKey',i,o]);return true},compose:(...a)=>calls.push(['compose',...a]),workout:j=>{window.wo=j},exportFile:(n,t,b)=>calls.push(['file',n,t,b]),locate:()=>calls.push(['locate']),country:()=>'AU',assist:on=>{window.assisted=on},matches:j=>{window.matched=j},used:()=>calls.push(['used']),
@@ -28,6 +28,37 @@ const soon=()=>{if(!due)due=requestAnimationFrame(look)};
 addEventListener('DOMContentLoaded',()=>new MutationObserver(soon).observe(document.body,{childList:true,subtree:true}))})();
 '''
 MOCK+=GAPS.replace('%','%%')
+HERE=dict(timezone_id='Australia/Brisbane',locale='en-AU')
+def browser(p,*args):
+    """Starts Chromium: the one already on this machine, or else Playwright's own."""
+    at='/opt/pw-browsers/chromium'; return p.chromium.launch(args=list(args),executable_path=at if os.path.exists(at) else None)
+def heard(g,errors,skip=None):
+    """Collects what goes wrong on a page. skip: words in a console error that are fine."""
+    g.on('pageerror',lambda e:errors.append(str(e))); g.on('console',lambda m:errors.append(m.text) if m.type=='error' and not(skip and skip in m.text) else None)
+async def opened(b,files,tab,errors,key='true',w=390,h=844,scale=1,at='2026-12-28T15:30:00+10:00',more='',**context):
+    """The Android app's page with these files saved and MOCK as the phone. at=None leaves the clock alone; more is extra script; the rest goes to the browser."""
+    c=await b.new_context(viewport=dict(width=w,height=h),device_scale_factor=scale,**HERE,**context); g=await c.new_page(); heard(g,errors)
+    async def serve(r):
+        u=r.request.url.split('servings.invalid/')[1]; await r.fulfill(path=f"{R}/test/{u[6:] if u[6:] in('a','b') else 'a'}.jpg" if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
+    await g.route('https://servings.invalid/**',serve)
+    if at: await g.clock.install(time=at)
+    await g.add_init_script(MOCK%(json.dumps(files),key,tab)+more); await g.goto('https://servings.invalid/index.html'); return g
+def served(folder=R+'/dist/web',port=0):
+    """A server for a folder, the web app if none is named. Its address is .url"""
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(s,*a): pass
+    s=http.server.ThreadingHTTPServer(('127.0.0.1',port),functools.partial(Quiet,directory=folder)); threading.Thread(target=s.serve_forever,daemon=True).start(); s.url=f'http://127.0.0.1:{s.server_port}/'; return s
+async def fill(g,files):
+    """Puts these files where the web app keeps them."""
+    await g.evaluate('f=>tx("data","readwrite",s=>{for(const k in f)s.put(f[k],k)})',files)
+async def until(g,js):
+    """Waits for something on a page to be true, through a reload too."""
+    for _ in range(200):
+        try:
+            if await g.evaluate(js): return
+        except Exception: pass  # it's between pages
+        await asyncio.sleep(.1)
+    raise AssertionError('never: '+js)
 def it(name,q,b,kc,p,c,f,src='label',conf='high',how='2 on the plate, label serving is 1'):
     return dict(name=name,count_seen=2,how_worked_out=how,basis=b,quantity=q,energy=kc,energy_unit='kcal',protein_g=p,carbs_g=c,fat_g=f,saturated_fat_g=min(1.2,f),sugar_g=4,fibre_g=3,sodium_mg=210,source=src,source_detail='Nutrition panel in photo 2' if src=='label' else 'woolworths.com.au',confidence=conf)
 def reply(items,n,cover=None): return json.dumps(dict(stop_reason='end_turn',usage={'server_tool_use':{'web_search_requests':1}},content=[dict(type='text',text=json.dumps(dict(meal_name=n,items=items,meal_photo=cover,problem='')))]))

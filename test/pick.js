@@ -1,13 +1,10 @@
 // The built-in food list and logging with no AI: what's found, what's saved and how it adds up.
-const fs=require('fs'),vm=require('vm'),A=require('assert'),R=__dirname+'/../core/';
+const fs=require('fs'),A=require('assert'),{app:start}=require('./app.js'),R=__dirname+'/../core/';
 const P=require('../core/pick.js'),C=require('../core/carry.js');
 function app(files={},ai=false){
-  const F={...files},g={console,URL,TextEncoder,btoa,Intl,Date,Math,JSON,setTimeout,Promise},found=[],gone=[];g.window=g;
-  g.Native={read:n=>F[n]??null,write:(n,j)=>(F[n]=j,true),list:()=>JSON.stringify(Object.keys(F)),hasKey:()=>ai,api(){},takeQueue:()=>{const q=JSON.stringify(g.q||[]);g.q=[];return q},hasPhoto:()=>true,deletePhoto:p=>gone.push(p),backup:(n,j)=>{g.out=j},assist(){},matches(){},used(){},setKey:()=>true,tab:()=>'diary',tabBar(){},lit(){},go(){},ask(){},compose(){},dictate(){},exportFile(){},restore(){},workout(){},locate(){},country:()=>'AU',crash:()=>null,wipe(){}};
-  g.NativeReminders={takeLogged:()=>'[]'};g.NativeHealth={name:()=>'',status:()=>'none',ask(){},read(){}};
-  vm.createContext(g);for(const f of['connector','foods','nutrition','providers','stats','weight','carry','body','exercises','strength','reps','gear','clip-match','moves','workout','training','import','coach','xlsx','diary','stages','stages-net','record','sleep','sport','gym','logged','place','next','data', 'backup','pick'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if","if"),g);
-  g.seen=o=>found.push(o);vm.runInContext("showFind=seen",g);
-  return {F,g,found,gone,run:c=>vm.runInContext(c,g)};
+  const found=[],gone=[],a=start(files,{ai,native:{deletePhoto:p=>gone.push(p)}});
+  a.g.seen=o=>found.push(o);a.run("showFind=seen");
+  return {...a,found,gone};
 }
 
 // the list: enough foods, small enough to ship, every row whole and its energy believable

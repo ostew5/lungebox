@@ -1,17 +1,7 @@
 // Random good and broken data through import, the tracker, AI answers, tables, records, suggestions, carry-over and restore.
 // Nothing may throw, nothing that isn't a real number may reach the output, and a backup restores to the same export.
 // Seeded, so a failure repeats: node test/fuzz.js [seed]
-const fs = require('fs'), vm = require('vm'), A = require('assert'), R = __dirname + '/../core/';
-const FILES = ['connector', 'nutrition', 'providers', 'stats', 'weight', 'carry', 'body', 'exercises', 'strength', 'reps', 'gear', 'clip-match', 'moves', 'workout', 'training', 'import', 'coach', 'xlsx', 'diary', 'stages','stages-net','record','sleep', 'sport', 'gym', 'logged', 'place', 'next', 'glance', 'data', 'backup', 'pick'];
-const CODE = FILES.map(f => new vm.Script(fs.readFileSync(R + f + '.js', 'utf8').replace("if (typeof module !== 'undefined') module.exports = {CONNECTOR, EXTRAS, missingFromConnector, missingFromExtras, findExtras};\nelse if", 'if'), {filename: f + '.js'}));
-function app(files = {}) {
-  const F = {...files}, calls = [], g = {console, URL, TextEncoder, btoa, Intl, Date, Math, JSON, setTimeout, Promise};
-  g.window = g;
-  g.Native = {read: n => F[n] ?? null, write: (n, j) => (F[n] = j, true), list: () => JSON.stringify(Object.keys(F)), hasKey: () => true, setKey: () => true, api: (i, j) => calls.push(i), takeQueue: () => JSON.stringify(g.q || []), hasPhoto: () => true, deletePhoto() {}, tab: () => 'me', tabBar() {}, lit() {}, go() {}, ask() {}, dictate() {}, backup: (n, j) => { g.out = j; }, restore() {}, locate() {}, country: () => 'AU', assist() {}, matches() {}, used() {}, crash: () => null, wipe() {}, compose() {}, exportFile() {}, workout() {}};
-  vm.createContext(g);
-  for (const s of CODE) s.runInContext(g);
-  return {F, calls, g, run: c => vm.runInContext(c, g)};
-}
+const A = require('assert'), {app} = require('./app.js');
 
 let seed = 1;
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, int = n => Math.floor(rnd() * n), pick = l => l[int(l.length)], some = (p, a, b) => (rnd() < p ? a : b), list = (n, f) => Array.from({length: int(n) + 1}, f);
@@ -123,7 +113,7 @@ const exported = a => { a.run('exportAll()'); const d = JSON.parse(a.g.out); ret
         await tick();
         a.g.q = [];
         a.g.reply = aiAnswer();
-        if (a.calls.length) a.run(`onApi('${a.calls[0]}', ${some(0.9, 200, pick([0, 400, 529]))}, reply)`);
+        if (a.calls.length) a.run(`onApi('${a.calls[0][0]}', ${some(0.9, 200, pick([0, 400, 529]))}, reply)`);
         await tick();
       }
       use(a);

@@ -1,18 +1,11 @@
 # Cheat days on the real screens: switching Eat off for the day and back, marking an earlier day, and what it did.
-import asyncio,json,datetime
-exec(open(__file__.rsplit('/',1)[0]+'/helpers.py').read())
+from helpers import *
 ERR=[]; OUT=sys.argv[1] if len(sys.argv)>1 else ''
 async def main():
   async with async_playwright() as p:
-    BR=await p.chromium.launch()
+    BR=await browser(p)
     async def page(files,tab='eat',w=390,h=844):
-      c=await BR.new_context(viewport=dict(width=w,height=h),device_scale_factor=2 if OUT else 1,timezone_id='Australia/Brisbane',locale='en-AU'); g=await c.new_page()
-      g.on('pageerror',lambda e:ERR.append(str(e))); g.on('console',lambda m:ERR.append(m.text) if m.type=='error' else None)
-      async def serve(r):
-        u=r.request.url.split('servings.invalid/')[1]
-        await r.fulfill(path=f"{R}/test/{u[6:]}.jpg" if u[:6] in('photo/','thumb/') else f'{R}/dist/android/assets/{u}')
-      await g.route('https://servings.invalid/**',serve); await g.clock.install(time='2026-12-28T15:30:00+10:00')
-      await g.add_init_script(MOCK%(json.dumps(files),'true',tab)); await g.goto('https://servings.invalid/index.html'); await g.wait_for_timeout(500); await tick(g,1500); return g
+      g=await opened(BR,files,tab,ERR,w=w,h=h,scale=2 if OUT else 1); await g.wait_for_timeout(500); await tick(g,1500); return g
     async def tick(g,ms=700): await g.clock.run_for(ms); await g.wait_for_timeout(200)
     async def shot(g,n):
       assert await g.evaluate('document.documentElement.scrollWidth<=innerWidth'),n

@@ -2,7 +2,6 @@ package app.servings;
 
 import android.app.KeyguardManager;
 import android.app.Notification;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
@@ -25,7 +24,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.util.Calendar;
-import java.util.Date;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -35,7 +33,7 @@ import org.json.JSONObject;
  * a minute and not the night. What they mean is worked out by the app in the morning (core/stages.js), so nothing heavy runs overnight.
  */
 public class SleepRecorder extends Service {
-    private static final int ONGOING = 3, IMMUTABLE = 1 << 26;
+    private static final int ONGOING = 3;
     private static final long LONGEST = 14 * 3600000L, IN_USE = 10 * 60000L;
     private static final int MORNING = 5;
     /** In the file: 0 is time that wasn't recorded, 1 is the microphone giving pure silence, which is what Android hands over while another app has it. From 2 up it's loudness in half decibels. */
@@ -206,7 +204,7 @@ public class SleepRecorder extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) {
         if (ear != null) return START_NOT_STICKY;
         long start = prefs(this).getLong("start", 0);
-        channel();
+        Phone.add(this, Phone.channel("sleep", "Recording sleep", 2));
         try { startForeground(ONGOING, note(start)); } catch (RuntimeException e) { note(this, "refused"); stopSelf(); return START_NOT_STICKY; } // refused, so the app sees it isn't running
         live = this;
         awake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lungebox:sleep");
@@ -214,10 +212,7 @@ public class SleepRecorder extends Service {
         long left = Math.max(1000, start + LONGEST - System.currentTimeMillis());
         awake.acquire(left + 60000);
         handler.postDelayed(tooLong, left);
-        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
-        f.addAction(Intent.ACTION_SCREEN_ON);
-        f.addAction(Intent.ACTION_USER_PRESENT);
-        registerReceiver(screen, f);
+        registerReceiver(screen, Phone.screen());
         note(this, file(this).length() > 0 ? "again" : "start");
         moves = new Moves(this, extra(this, "night-moves.bin"), start, handler);
         ear = new Ear(file(this), extra(this, "night-bands.bin"), start);
@@ -245,25 +240,14 @@ public class SleepRecorder extends Service {
         super.onDestroy();
     }
 
-    /** NotificationChannel is newer than the SDK used to build, so it is reached by name. */
-    private void channel() {
-        try {
-            Class<?> k = Class.forName("android.app.NotificationChannel");
-            Object c = k.getConstructor(String.class, CharSequence.class, int.class).newInstance("sleep", "Recording sleep", 2);
-            k.getMethod("setShowBadge", boolean.class).invoke(c, false);
-            NotificationManager.class.getMethod("createNotificationChannel", k).invoke(getSystemService(NOTIFICATION_SERVICE), c);
-        } catch (Exception e) { throw new IllegalStateException(e); }
-    }
     private Notification note(long start) {
-        Notification.Builder b;
-        try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, "sleep"); } catch (Exception e) { throw new IllegalStateException(e); }
-        return b.setSmallIcon(R.drawable.ic_me).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setShowWhen(false)
+        return Phone.note(this, "sleep", R.drawable.ic_me).setOngoing(true).setShowWhen(false)
                 .setContentTitle("Recording sleep since " + Clock.text(this, start)).setContentText("Sound isn't saved")
                 .setContentIntent(open(1, "sleeping")).addAction(new Notification.Action.Builder(null, "I'm awake", open(2, "awake")).build()).build();
     }
     private PendingIntent open(int code, String what) {
         return PendingIntent.getActivity(this, code, new Intent(this, Home.class).setAction("sleep" + code).putExtra("tab", "sleep").putExtra("start", what)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
     }
 
     // ---- listening ----

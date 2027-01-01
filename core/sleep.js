@@ -24,11 +24,10 @@ function screenUses(events, now) {
 }
 /** Minutes since midnight at the start of day k, so 11 pm the night before is -60. */
 const minuteOf = (k, t) => (t - keyDate(k).getTime()) / MINUTE;
-const middle = l => [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
 /** When this person usually goes to bed and wakes, or null until there are five nights to go by. */
 function usualNight(nights, k) {
   const l = Object.keys(nights).filter(x => x < k && x >= shift(k, -21) && nights[x].from).sort().slice(-14).map(x => [minuteOf(x, nights[x].from), minuteOf(x, nights[x].to)]);
-  return l.length < 5 ? null : {bed: middle(l.map(x => x[0])), wake: middle(l.map(x => x[1]))};
+  return l.length < 5 ? null : {bed: midOf(l.map(x => x[0])), wake: midOf(l.map(x => x[1]))};
 }
 /** The night before day k, or null if the phone's log doesn't show one. */
 function nightFrom(k, uses, usual) {
@@ -75,7 +74,7 @@ function tidyNight(n) {
 const tidyNights = o => Object.fromEntries(Object.entries(isObj(o) ? o : {}).filter(([k, n]) => isDay(k) && okNight(n)).map(([k, n]) => [k, tidyNight(n)]));
 let sleepLog = (s => ({nights: tidyNights(s.nights), auto: tidyNights(s.auto), skip: isObj(s.skip) ? s.skip : {}, at: storedNum(s.at) || 0}))(readJson('sleep', {}));
 const sleptOn = k => (sleepLog.nights[k] || {}).h;
-const saveSleep = o => { sleepLog = {...sleepLog, ...o}; return Native.write('sleep', JSON.stringify(sleepLog)); };
+const saveSleep = o => { sleepLog = {...sleepLog, ...o}; return store('sleep', sleepLog); };
 const without = (o, k) => { const {[k]: gone, ...rest} = o; return rest; };
 /** Adds nights found by the phone or a watch. One you corrected or removed stays that way, and what was found is kept beside it in case you want it back. A watch beats a recording, and a recording beats the screen log. */
 function addNights(more) {

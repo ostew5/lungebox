@@ -1,6 +1,6 @@
 // Rep ranges, RPE rules and "what next", with no screen.
-const A=require('assert'),fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
+const A=require('assert');
+const {app}=require('./app.js'),J=x=>JSON.parse(JSON.stringify(x)),D=864e5;
 const M=require('../core/reps.js');const T={big:true,lower:false,free:true},S={big:false,lower:false,free:false},t0=1.8e12;
 const seq=(ex,reps,own=true,k0=0)=>reps.map((r,k)=>({t:t0+(k0+k)*3*D,items:[{ex,z:Math.log(r),own}]})),muscle=()=>[8,12],run=(s,traits={},start=muscle,picks={})=>M.learnReps({sessions:[...s].sort((a,b)=>a.t-b.t),traits,start,picks});
 // starts at the goal, and following suggestions doesn't move it

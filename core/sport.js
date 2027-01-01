@@ -3,7 +3,7 @@
    A session is a workout with no sets: {..., type: 'sport', from: 'forkcast', blocks: [], sport: {kind, effort}, phone (id of the phone's copy)} */
 const isDone = w => w.start <= Date.now();
 const minutesOf = w => Math.round((w.end - w.start) / 60000);
-const sessionsOn = k => training.list.filter(w => dayKey(new Date(w.start)) === k);
+const sessionsOn = k => training.list.filter(w => dayAt(w.start) === k);
 const kgNow = () => (lastBody('kg') || {}).v || (profile || {}).weight;
 function sportTitle(kind, name) {
   const n = (name || '').trim(), k = SPORT_KINDS.find(x => x.id === kind) || SPORT_KINDS.find(x => x.id === 'other');

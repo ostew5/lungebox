@@ -4,6 +4,7 @@
    set = {type: normal|warmup|drop|failure, kg, reps, rpe, secs, km, done (time logged) or absent}
    Done one side at a time (block.side), the sides can be logged apart (block.split). A set where they differ also has l and r, each {kg, reps, secs},
    and its own kg, reps and secs are the weaker side's. So everything that reads a set still sees one set, and one that both sides managed. */
+if (typeof countOf === 'undefined' && typeof require !== 'undefined') Object.assign(globalThis, require('./common.js'));
 const SET_TYPES = [['normal', 'Normal'], ['warmup', 'Warm-up'], ['drop', 'Drop set'], ['failure', 'To failure']];
 /** Emoji whose bytes were read as Chinese text (GBK) somewhere before they got here, put back: "\u9983\u5f38\u9514\ufffd" is a weightlifter. Text that isn't that is returned as it was. */
 let gbkBytes = null;
@@ -68,6 +69,8 @@ function tidyWorkouts(list) {
     return (t.from === 'hevy' || t.from === 'import') && (t.sets || []).length === 0 && (w.sets || []).length > 0 ? null : t;
   }).filter(Boolean);
 }
+/** A set that counts as one: not a warm-up, and not a drop from the set before. */
+const mainSet = s => s.type === 'normal' || s.type === 'failure';
 const newSet = (type = 'normal') => ({type, kg: null, reps: null, rpe: null, secs: null, km: null});
 
 /** Imported workouts hold a flat list of sets, so group them the way the tracker shows them. */
@@ -168,7 +171,7 @@ function nextSet(blocks, at) {
 /** What a set is called: the number the table shows, with warm-ups and drop sets named. {warm, name, n, of} where n of of counts its own kind. */
 function setName(sets, i) {
   const warm = sets[i].type === 'warmup', same = s => (s.type === 'warmup') === warm, n = sets.slice(0, i + 1).filter(same).length, of = sets.filter(same).length;
-  const name = warm ? (of > 1 ? `warm-up ${n}` : 'warm-up') : sets[i].type === 'drop' ? 'drop set' : `set ${sets.slice(0, i + 1).filter(s => s.type === 'normal' || s.type === 'failure').length}`;
+  const name = warm ? (of > 1 ? `warm-up ${n}` : 'warm-up') : sets[i].type === 'drop' ? 'drop set' : `set ${sets.slice(0, i + 1).filter(mainSet).length}`;
   return {warm, name, n, of};
 }
 /** A barbell weight that the plates can make: down to the nearest one, and never under the bar. kg and the result in the unit shown. */
@@ -203,8 +206,8 @@ const ONE_DUMBBELL = /goblet|pullover|russian twist|triceps extension|\bsingle\b
 const eachHand = name => ((typeof findExercise === 'function' && findExercise(name).equip === 'Dumbbell') || /\(dumbbell\)/i.test(name)) && !ONE_DUMBBELL.test(name);
 /** A lift usually done for more than 15 reps, where an estimated max means little and reps at a weight say more. */
 function highReps(history) {
-  const r = history.flatMap(x => x.sets.filter(s => !s.warm && s.type !== 'drop' && s.reps > 0 && s.kg > 0).map(s => s.reps)).sort((a, b) => a - b);
-  return r.length > 0 && r[Math.floor(r.length / 2)] > 15;
+  const r = history.flatMap(x => x.sets.filter(s => !s.warm && s.type !== 'drop' && s.reps > 0 && s.kg > 0).map(s => s.reps));
+  return r.length > 0 && midOf(r) > 15;
 }
 /** Best reps at the weight used most recently, now and at the last session up to `then` (or the first that used it). {kg, now, was} or null. */
 function repsAtWeight(history, then = 0) {
@@ -247,7 +250,7 @@ const mostHelp = sets => { const by = new Map(); for (const s of sets) if (!s.wa
 /** The same for every workout at once, oldest first, in one pass: {workout id: records}. */
 function allRecords(list) {
   const old = {}, out = {};
-  for (const w of [...list].sort((a, b) => a.start - b.start)) {
+  for (const w of [...list].sort(byStart)) {
     const sets = flatSets(w), by = {};
     out[w.id] = recordsOver(sets, ex => old[ex]);
     for (const s of sets) (by[s.ex] = by[s.ex] || []).push(s);
@@ -288,8 +291,8 @@ function bestSets(blocks, before) {
 const working = sets => sets.filter(s => s.type !== 'warmup').length;
 /** "3 sets", "3 sets, plus 1 warm-up". */
 function countText(sets) {
-  const n = working(sets), warm = sets.length - n, many = (x, word) => `${x} ${word}${x === 1 ? '' : 's'}`;
-  return `${many(n, 'set')}${warm ? `, plus ${many(warm, 'warm-up')}` : ''}`;
+  const n = working(sets), warm = sets.length - n;
+  return `${countOf(n, 'set')}${warm ? `, plus ${countOf(warm, 'warm-up')}` : ''}`;
 }
 
 /** Which routine block each block of a workout came from. Workouts started before blocks remembered it are matched by name. */
@@ -308,12 +311,12 @@ function planKept(routine, blocks) {
 }
 /** What a workout changed about how its routine is put together, in plain words. Weights and reps don't count. */
 function routineChanges(routine, blocks) {
-  const now = forRoutine(routine, blocks), mine = r => now.find(b => b.from === r.id), kept = routine.blocks.filter(mine), out = [], kinds = l => l.sets.map(s => s.type).join(), sets = n => `${n} ${n === 1 ? 'set' : 'sets'}`;
+  const now = forRoutine(routine, blocks), mine = r => now.find(b => b.from === r.id), kept = routine.blocks.filter(mine), out = [], kinds = l => l.sets.map(s => s.type).join();
   for (const r of routine.blocks) {
     const b = mine(r);
     if (!b) { out.push(`Removed ${r.ex}`); continue; }
     if (b.ex !== r.ex) out.push(`Swapped ${r.ex} for ${b.ex}`);
-    if (working(b.sets) !== working(r.sets)) out.push(`${b.ex}: ${sets(working(b.sets))}, not ${working(r.sets)}`);
+    if (working(b.sets) !== working(r.sets)) out.push(`${b.ex}: ${countOf(working(b.sets), 'set')}, not ${working(r.sets)}`);
     else if (kinds(b) !== kinds(r)) out.push(`${b.ex}: set types changed`);
   }
   for (const b of now) if (!routine.blocks.some(r => r.id === b.from)) out.push(`Added ${b.ex}`);
@@ -353,4 +356,4 @@ function plates(total, bar = 20, sizes = [25, 20, 15, 10, 5, 2.5, 1.25]) {
 /** Keeps only what was logged. */
 const finished = a => a.blocks.map(b => ({...b, sets: b.sets.filter(s => s.done)})).filter(b => b.sets.length);
 
-if (typeof module !== 'undefined') module.exports = {planKept, SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, allRecords, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};
+if (typeof module !== 'undefined') module.exports = {planKept, SIDES, sideOf, twoSides, weakerSide, joinSides, splitBlock, setVolume, balance, unscramble, eachHand, highReps, repsAtWeight, warmupRamp, dropWeight, named, isObj, storedNum, tidySet, tidyShape, tidyWorkouts, oneSided, loadOf, offRangeFine, SET_TYPES, mainSet, setName, loadable, maxes, newSet, working, countText, blocksOf, flatSets, hasSets, e1rm, assisted, lastTime, hint, complete, currentBlock, nextSet, suggest1, records, allRecords, recordSet, bestSets, fromRoutine, forRoutine, routineChanges, exerciseHistory, muscleSets, plates, finished};

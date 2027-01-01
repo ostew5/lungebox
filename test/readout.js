@@ -1,6 +1,6 @@
 // The training read-out: what's kept about skipped sets, and whether what the strength model says about itself holds up on lifters whose truth is known.
 const A=require('assert'),fs=require('fs'),vm=require('vm');
-const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key='),j=src.indexOf('const tick');const R=__dirname+'/../core/';const {app}=eval('(()=>{'+src.slice(i,j)+';return{app}})()'),J=x=>JSON.parse(JSON.stringify(x)),tick=(n=5)=>new Promise(r=>setTimeout(r,n));
+const {app}=require('./app.js'),R=__dirname+'/../core/',J=x=>JSON.parse(JSON.stringify(x)),tick=(n=5)=>new Promise(r=>setTimeout(r,n));
 (async()=>{
  // ---- skipped sets: unticked ones and an exercise taken out both count, warm-ups and extra sets don't, and a swap stands in for what it replaced
  const a=app(),names=['Bench Press (Barbell)','Lat Pulldown (Cable)','Leg Press (Machine)','Lying Leg Curl (Machine)'];
@@ -13,7 +13,7 @@ const src=fs.readFileSync(__dirname+'/core.js','utf8'),i=src.indexOf('const key=
  a.run('startWorkout(null);saveActive({...active,blocks:[newBlock(names[0])]});logSet(0,0)');const free=a.run('finishWorkout(false)');await tick(50);A(!('plan'in J(a.run('training.list')).find(x=>x.id===free)),'no routine, so nothing was skipped');
 
  // ---- the model's own word on itself, against lifters whose true strength is known
- const g={console,Math};vm.createContext(g);for(const f of['strength','readout'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8'),g);
+ const g={console,Math};vm.createContext(g);for(const f of['common','strength','readout'])vm.runInContext(fs.readFileSync(R+f+'.js','utf8'),g);
  const {lifter}=require('./strength.js');
  for(const weeks of[8,26]){const z=[];let wrong=0;for(let k=1;k<=15;k++){const l=lifter(k,{weeks});Object.assign(g,{l,now:l.hist.at(-1).t});
   vm.runInContext('muscleChange(l.ex,{},l.hist,now-12*WEEK,now)',g).forEach((x,m)=>{if(!x)return;const s=Math.max(0,l.hist.findIndex(h=>h.t>=x.since)),real=l.real.at(-1)[m]-l.real[s][m];z.push((x.by-real)/x.sd);if(Math.abs(x.by)>=x.sd&&x.by*real<0)wrong++})}

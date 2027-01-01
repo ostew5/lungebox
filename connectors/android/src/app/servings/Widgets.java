@@ -23,7 +23,6 @@ import org.json.JSONObject;
 /** Home screen widgets: today's food, the workout, and the morning. The app sends a short summary whenever something changes (Native.glance), and the workout
  *  service says what the next set is, so they stay right while the app is closed. */
 public final class Widgets {
-    private static final int IMMUTABLE = 1 << 26;
     private static final String CREATINE = "app.servings.CREATINE";
 
     /** The three below differ only in what they draw. */
@@ -90,7 +89,7 @@ public final class Widgets {
     private static PendingIntent open(Context c, int n, String tab, String start) {
         Intent i = new Intent(c, Home.class).setAction("widget" + n).putExtra("tab", tab).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (start != null) i.putExtra("start", start);
-        return PendingIntent.getActivity(c, n, i, PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE);
+        return PendingIntent.getActivity(c, n, i, PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE);
     }
     private static String n(double v) { return String.format(Locale.getDefault(), "%,d", Math.round(v)); }
 
@@ -165,7 +164,7 @@ public final class Widgets {
         PendingIntent me = open(c, 5, "me", null);
         v.setOnClickPendingIntent(R.id.root, me);
         v.setOnClickPendingIntent(R.id.main, !in ? open(c, 6, "me", "checkin") : took || !takes ? me
-                : PendingIntent.getBroadcast(c, 7, new Intent(c, Morning.class).setAction(CREATINE), PendingIntent.FLAG_UPDATE_CURRENT | IMMUTABLE));
+                : PendingIntent.getBroadcast(c, 7, new Intent(c, Morning.class).setAction(CREATINE), PendingIntent.FLAG_UPDATE_CURRENT | Phone.IMMUTABLE));
         return v;
     }
 }
