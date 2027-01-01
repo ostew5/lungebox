@@ -12,9 +12,10 @@ SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upr
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
 WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
-LOOSE=float(os.environ.get('LOOSE',MU_M))   # Pa: how firmly the belly's own wall keeps its shape when slack
-PRESS=float(os.environ.get('PRESS',2700))   # Pa: how hard the belly's contents press outwards, about 20 mmHg, as when standing
-YIELD=float(os.environ.get('YIELD',50000))   # Pa: how much harder they press as they are squeezed smaller. A guess: gas gives way, and so do the pelvic floor and the chest
+LOOSE=float(os.environ.get('LOOSE',3000))   # Pa: how firmly the belly's own wall keeps its shape when slack: shear waves cross it at 1.45 to 1.82 m/s (PMC8241952). At the 15 kPa of the others it buckled instead of shortening
+STAND=float(os.environ.get('STAND',.08))   # the belly's wall is never quite slack in someone upright. A guess
+PRESS=float(os.environ.get('PRESS',15000))   # Pa: how hard the belly's contents would press outwards if they couldn't grow. The wall gives a little and most of it is gone. A guess
+YIELD=float(os.environ.get('YIELD',300000))   # Pa: how much harder they press as they are squeezed smaller. A guess: gas gives way, and so do the pelvic floor and the chest
 SOFT=float(os.environ.get('SOFT',5000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
 TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
@@ -85,6 +86,8 @@ def muscle(z,i,grp,near=None,fine=False):
     if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=5   # its long sheet lies along the thigh, and the model stops at the hip: riding with the shin threw it forward
     if 'Supinator' in str(z['names'][i]) and 24 in grp:   # held right up to its other end, 8 mm of belly had to take all of the palm's turn. It winds round to the far side of the radius, so hold it there
         from scipy.spatial import cKDTree;k=np.where(m.fix&(m.bone==24))[0];k=k[cKDTree(X[m.fix&(m.bone!=24)]).query(X[k])[0]<.014];m.fix[k]=False;m.end[k]=0
+    if near is not None and 'External abdominal oblique' in str(z['names'][i]):   # its sheet goes on to the groin and the pubic bone, but our shape stops 2 cm short and that edge lifted off
+        e=np.where((X[:,1]<.06)&(X[:,0]<.08))[0];b=(X[e,0]/.006).astype(int);e=e[X[e,1]<np.array([X[e[b==q],1].min() for q in b])+.006];m.fix[e]=True;m.end[e]=2;m.bone[e]=15
     if near is not None and 'Transversus abdominis' in str(z['names'][i]): sheet(m,near)
     if near is not None or fine: apart(m)
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
@@ -233,9 +236,10 @@ if __name__=='__main__':
     now_=[-1.]
     def levels(v):   # 'part of a name:0 to 1' for each muscle that works, joined by |; the rest stay slack
         e=torch.full((len(P),a.nm),.03,dtype=D,device=a.dev)
-        for q in filter(None,(v or '').split('|')): k,w=q.split(':');e[:,a.t([k in n for n in a.names],torch.bool)]=max(float(w),.03)
+        if any(a.full): e[:,a.t([any(w in n for w in WALL) for n in a.names],torch.bool)]=STAND
+        for q in filter(None,(v or '').split('|')): k,w=q.split(':');i=a.t([k in n for n in a.names],torch.bool);e[:,i]=e[:,i].clamp(min=float(w))
         return e
-    sweep=levels(os.environ.get('SWEEP')) if os.environ.get('SWEEP') else None   # tension held all through the movement
+    sweep=levels(os.environ.get('SWEEP')) if os.environ.get('SWEEP') or any(a.full) else None   # tension held all through the movement
     def squash():   # the most crushed piece of each muscle, as a share of its own volume
         J=torch.linalg.det(torch.einsum('Zeia,eib->Zeab',a.x[:,a.T],a.g)).amin(0);w=torch.full((a.nm,),9.,dtype=D,device=a.dev).scatter_reduce_(0,a.el,J,'amin');k=w.argsort()[:3].tolist();return 'most squashed',[(a.names[i],round(w[i].item(),2)) for i in k]
     def each(G): n=G.norm(dim=2);q=lambda k:torch.zeros(a.B,a.nm,dtype=D,device=a.dev).index_add_(1,a.mus,n*k);f=q(~a.fixed);r=f/q(a.fixed).clamp(min=5);w=r.amax(0);k=w.argsort(descending=True)[:4].tolist();return [(a.names[i],round(w[i].item(),4)) for i in k]

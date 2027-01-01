@@ -213,6 +213,22 @@ deepest of nine heights (`dent.py`), in mm:
 
 At 1 kPa it ended well short of settled (leftover force 1.1 in the filling). At 5 kPa it settles (0.06) and takes 1,628 s with the card to itself.
 
+Every one of those still creased, the last one too: the transversus kinked 42 mm in. Four things were wrong, found one at a time at 45 degrees with the
+six belly parts only (diaphragm, wall and contents):
+
+1. Slack muscle was 15 kPa firm. From ribs to pubis the wall has to get 27% shorter; the rectus shortened about 10% and buckled for the rest. Shear waves
+   cross slack belly muscle at 1.45 to 1.82 m/s (PMC8241952), which is 2 to 3 kPa. `LOOSE`, 3 kPa: rectus dent 31 to 18 mm, crease mostly gone.
+2. The transversus was held to nothing at the back between the last rib and the hip bone, where it starts from the sheet off the lumbar spine. The wall was a
+   flap, not a ring. Its back edge now goes with the nearest vertebra or rib (`sheet()`).
+3. The contents only kept their volume. They now also press outwards (`PRESS`, `YIELD`, guesses).
+4. The wall had no tone. It now never drops below 8% (`STAND`, a guess); on its own this changed nothing.
+
+With all four there is no fold, and seen from the spine the contents' front moves 3 to 7 mm forward at every height below the ribs. `dent.py` still says 17 mm
+behind a straight line, where the standing belly is 9 to 14 mm in front of one: a flat belly, not a round one. What each of 2, 3 and 4 adds to that
+wasn't separated. The external oblique's lower edge lifted off in that run, since our shape stops 2 cm short of the pubic bone; it is now held
+to the pelvis (not yet rerun). There is no skin or fat in any of this.
+
+
 ### The small model: `learn.py`
 
 `python learn.py folder model.npz` reads the runs `farm.py` has finished. Each muscle first follows its bones, then up to 24 learned shapes per muscle
