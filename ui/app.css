@@ -2,6 +2,15 @@
 :root{--bg:#000;--card:#1c1c1e;--raise:#2c2c2e;--ink:#fff;--grey:#98989f;--line:#2c2c2e;--blue:#0a8cff;--link:#3aa0ff;--edge:#545458;--track:#48484a;--off:#8e8e93;--good:#34c759;--warn:#ff9f0a;--bad:#ff6961}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 body{background:var(--bg);color:var(--ink);font:500 16px/1.4 Figtree,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}
+/* ---------- spacing ----------
+   Anything that stacks gets a gap by default, so a new screen needs no margin of its own to look right. Each part asks for
+   --gap on both sides, and touching margins count once, so the bigger one wins. :where() weighs nothing: any class or style that
+   sets a margin still decides. A new kind of box goes in both lists here and in BOX in test/helpers.py, which measures
+   every screen the tests open and fails when two things touch. */
+:root{--gap:10px}
+:where(main:not(.home),.below>div,.below>div>div,.menu>div,.part>div,section:not(.block,.card))>:where(.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos)+:where(.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos,p,small,label),
+:where(main:not(.home),.below>div,.below>div>div,.menu>div,.part>div,section:not(.block,.card))>:where(p,small,label)+:where(.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos){margin-top:var(--gap)}
+:where(main:not(.home),.below>div,.below>div>div,.menu>div,.part>div,section:not(.block,.card))>:where(.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos):where(:has(+:is(.card,.btn,.pills,.text,.seg,.choice,.part,.figure,.gearpic,.tiles,.photos))){margin-bottom:var(--gap)}
 button,input,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0}
 button{cursor:pointer;touch-action:manipulation}
 button:active{opacity:.6}
