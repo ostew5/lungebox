@@ -21,7 +21,7 @@ function openCount(id) {
 const CountPill = ({b}) => html`<button class=${'countpill' + (countOn === b.id ? ' on' : '')} aria-label=${countOn === b.id ? 'Counting is on. Open the camera' : 'Count reps with the camera'} onClick=${() => openCount(b.id)}><${Icon} n="camera" s=${20}/>${countOn === b.id ? 'Counting' : 'Count reps'}</button>`;
 
 /** Hands the pictures to a worker, as counting takes seconds and would freeze the screen. */
-const countIn = (w, o) => new Promise((done, no) => { const k = new Worker('bar.js'), end = f => x => { k.terminate(); f(x); }; k.onmessage = end(e => done(e.data)); k.onerror = end(e => no(e)); k.postMessage({w, o}); });
+const countIn = (w, o) => new Promise((done, no) => { const k = new Worker('bar.js'), end = f => x => { k.terminate(); f(x); }; k.onmessage = end(e => done(e.data)); k.onerror = end(e => no(e)); k.postMessage({w: {times: w.times, pics: w.pics}, o}); });
 const countPics = async (w, o) => { const t = Date.now(); try { return {...await countIn(w, o), worker: true, ms: Date.now() - t}; } catch (e) { return {...barSet(w, o), worker: false, ms: Date.now() - t}; } };
 
 /** Puts a count in its set. */
