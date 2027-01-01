@@ -54,7 +54,7 @@ function BarSet({s: {id, fresh}}) {
     const t = setTimeout(() => {
       let eye = null, ear = null, info = JSON.parse(EXTRA.bar.info(id));
       try { if (barEyes && barEyes.id === id) eye = sharedSpeed(barEyes.w); } catch (e) { /* shown as not seen */ }
-      try { const b = bytesOf(EXTRA.bar.sound(id)); if (b.length > 4800 * 4 * 3 && !(info.toneLevel < 10)) { // without its own tone there is nothing to go on ear = echoSpeed(tonesIn(b)); ear.from += Math.max(0, info.soundAt || 0) / 1000; } } catch (e) { /* shown as not heard */ }
+      try { const b = bytesOf(EXTRA.bar.sound(id)); if (b.length > 4800 * 4 * 3 && !(info.toneLevel < 10)) { ear = echoSpeed(tonesIn(b)); ear.from += Math.max(0, info.soundAt || 0) / 1000; } } catch (e) { /* shown as not heard */ }
       const c = compareBar(eye, ear), few = x => x.map(r => ({a: +r.a.toFixed(2), b: +r.b.toFixed(2), secs: +r.secs.toFixed(3), size: +r.size.toFixed(4)}));
       keep({read: {seen: few(c.seen), heard: few(c.heard), pairs: c.pairs.map(([, h]) => (h ? c.heard.indexOf(h) : -1)), app: window.APP_VERSION}}); setRes(true);
     }, 60);

@@ -21,6 +21,8 @@ const ls=d=>fs.readdirSync(R+d).filter(f=>f.endsWith('.js')&&!['preact.js','conn
 for(const f of[...ls('core'),...ls('ui')])for(const m of[...fs.readFileSync(R+f,'utf8').matchAll(/Native\.(\w+)/g)].map(m=>m[1]))A(m in CONNECTOR||m==='web',f+' uses '+m);
 for(const f of[...ls('core'),...ls('ui')])for(const m of fs.readFileSync(R+f,'utf8').matchAll(/EXTRA\.(\w+)(?:\.(\w+))?/g))A(asks[m[1]]&&(!m[2]||m[2] in asks[m[1]]),f+' uses '+m[0]);
 for(const f of ls('core'))A(!/\bdocument\.|html`|htmPreact/.test(fs.readFileSync(R+f,'utf8')),f+' touches the screen');
+// One file that can't be read leaves the whole app blank.
+for(const f of[...ls('core'),...ls('ui')])new(require('vm').Script)(fs.readFileSync(R+f,'utf8'),{filename:f});
 // Load order lists every file once.
 const py=fs.readFileSync(R+'build.py','utf8'),order=[...py.slice(py.indexOf('SCRIPTS = ['),py.indexOf(']',py.indexOf('SCRIPTS = ['))).matchAll(/'([\w-]+\.js)'/g)].map(m=>m[1]);
 A.deepEqual([...order].sort(),[...ls('core'),...ls('ui'),'x/preact.js','x/connector.js'].map(f=>f.split('/')[1]).sort());
