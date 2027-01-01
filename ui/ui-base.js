@@ -9,7 +9,6 @@ const energy = kcal => Math.round(settings.kj ? kcal * 4.184 : kcal).toLocaleStr
 const energyUnit = () => (settings.kj ? 'kJ' : 'kcal');
 const grams = v => (v >= 10 || v === 0 ? Math.round(v).toLocaleString() : String(Math.round(v * 10) / 10));
 const amount = (n, v) => (n.k === 'energy_kcal' ? `${energy(v)} ${energyUnit()}` : `${grams(v)} ${n.unit}`);
-const clock = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
 /** A day in the middle of a sentence: "yesterday", "Sunday". */
 const dayWord = k => dayName(k).replace(/^(Today|Yesterday)$/, w => w.toLowerCase());
 const dayName = k => {
@@ -81,6 +80,15 @@ const dayDate = d => new Date(d * 86400000).toLocaleDateString('en-AU', {day: 'n
 const Seg = ({name, items, on, pick}) => html`<div class="seg" role="group" aria-label=${name}>${items.map(([id, t]) => html`<button aria-pressed=${on === id} class=${on === id ? 'on' : ''} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
 const Pills = ({items, on, pick, style}) => html`<div class="pills" style=${style || ''}>${items.map(([id, t]) => html`<button class=${'pill ' + (on === id ? 'on' : '')} aria-pressed=${on === id} onClick=${() => pick(id)}>${t}</button>`)}</div>`;
 const Check = ({id, name, about, on, set}) => html`<div class="f"><label for=${id}>${name}${about && html`<small>${about}</small>`}</label><input id=${id} type="checkbox" checked=${on} onChange=${e => set(e.target.checked)}/></div>`;
+/** A time, as 18:05 in and out. The phone's own time picker where there is one. A browser draws times its own way whatever it's asked, so once 12 or 24-hour is picked here it's typed. */
+let timeSet = null;
+window.onTime = t => { const set = timeSet; timeSet = null; if (set && t) set(t); };
+function TimeBox({id, v, set, start = v, clears}) {
+  if (EXTRA.clock) return html`<input id=${id} class="time" readonly inputmode="none" aria-haspopup="dialog" placeholder="Set" value=${v ? clock(v) : ''} onClick=${() => { timeSet = set; EXTRA.clock.pick(JSON.stringify({time: start || '12:00', h24: is24()})); }}/>`;
+  if (!settings.clock) return html`<input id=${id} type="time" value=${v} onChange=${e => (e.target.value || clears) && set(e.target.value)}/>`;
+  const typed = e => { const t = typedTime(e.target.value, v || start); e.target.value = t ? clock(t) : v ? clock(v) : ''; if (t && t !== v) set(t); };
+  return html`<input id=${id} class="time" autocomplete="off" placeholder=${clock('18:05')} value=${v ? clock(v) : ''} onFocus=${e => e.target.select()} onChange=${typed}/>`;
+}
 /** A delete button that asks once more before it acts. */
 function Sure({text, act}) { const [s, setS] = useState(false); return html`<button class="btn bad" onClick=${() => (s ? act() : setS(true))}>${s ? 'Tap again to confirm' : text}</button>`; }
 const Working = ({text}) => html`<div class="card empty" style="margin-top:14px"><span class="spin" style="display:block;margin:0 auto 12px"/><p class="grey" role="status">${text}</p></div>`;

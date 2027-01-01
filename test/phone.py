@@ -83,6 +83,18 @@ until(lambda: find('App icon', 2300) or (tap('You and settings') if find('You an
 was = sh(f'pidof {PKG}').strip(); sh('input keyevent 3'); until(lambda: full() == way('Icon_lava_3'), 'the lava icon', 20); time.sleep(3); assert sh(f'pidof {PKG}').strip() == was, 'the app is left running'
 sh('input swipe 540 1900 540 500 300'); time.sleep(3); shot('9-icons'); sh('input keyevent 3')
 sh(f'am start -n {PKG}/.Icon_lava_3', True); time.sleep(4); assert PKG in sh('dumpsys activity activities | grep -E "ResumedActivity"'); alive('changes its icon'); sh(f'am force-stop {PKG}')
+# times follow the phone's 12 or 24-hour setting, and Android's own picker opens to match and is saved
+def food_open():
+    if find('First food', 2300): return True
+    at = find('Goals, eating day', 2300) or (None if find('Daily goals', 2300) else find('You and settings'))
+    if at: sh(f'input tap {(at[0] + at[2]) // 2} {(at[1] + at[3]) // 2}'); time.sleep(2)
+    else: sh('input swipe 300 1700 300 1000 900'); time.sleep(1)
+def chosen(): return json.loads(sh(f'cat {DATA}/settings.json'))
+for how, shown, other in (('24', '21:00', '9:00 pm'), ('12', '9:00 pm', '21:00')):
+    sh(f'am force-stop {PKG}'); sh(f'settings put system time_12_24 {how}'); sh(f'am start -n {PKG}/.Icon_lava_3 --es tab me', True); time.sleep(8)
+    until(food_open, 'the eating day in Settings', 90); sh('input swipe 300 1500 300 1100 900'); time.sleep(1); shot(f'9-time{how}'); assert find(shown, 2300) and not find(other, 2300), f'the phone is set to {how}-hour'
+    tap(shown, low=2300); time.sleep(1); shot(f'9-pick{how}'); sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml'); assert 'android:id/hours' in x and ('android:id/am_label' in x) == (how == '12'), f'a {how}-hour picker'
+    tap('OK', low=2400); time.sleep(1); assert chosen()['end'] == '21:00'; alive(f'{how}-hour time')
 # Delete everything, from Settings, in the middle of a workout: nothing of the person's is left in the app's folders, and it opens on the first screen, now and after a restart
 HOME = f'/data/data/{PKG}'; SAFE = f'/data/user_de/0/{PKG}'
 sh(f'am force-stop {PKG}'); put('active', None); put('profile', dict(age=24, height=178, sex='m'))

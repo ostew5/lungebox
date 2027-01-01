@@ -19,7 +19,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.text.format.DateFormat;
 import android.util.Base64;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -259,7 +258,7 @@ public class SleepRecorder extends Service {
         Notification.Builder b;
         try { b = Notification.Builder.class.getConstructor(Context.class, String.class).newInstance(this, "sleep"); } catch (Exception e) { throw new IllegalStateException(e); }
         return b.setSmallIcon(R.drawable.ic_me).setColor(0xFF0088FF).setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).setShowWhen(false)
-                .setContentTitle("Recording sleep since " + DateFormat.getTimeFormat(this).format(new Date(start))).setContentText("Sound isn't saved")
+                .setContentTitle("Recording sleep since " + Clock.text(this, start)).setContentText("Sound isn't saved")
                 .setContentIntent(open(1, "sleeping")).addAction(new Notification.Action.Builder(null, "I'm awake", open(2, "awake")).build()).build();
     }
     private PendingIntent open(int code, String what) {

@@ -143,7 +143,7 @@ function eatSays(x) {
   if (!c || c.p.state === 'low') return [energy(t.energy_kcal), `${u} so far today`];
   if (c.p.state === 'in') return [energy(t.energy_kcal), `${u}, on target today`];
   if (c.p.state === 'over') return [energy(c.p.by), `${u} over today`];
-  const gap = c.at === null ? null : c.at - t.energy_kcal, by = new Date().toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'}), near = c.goal * 0.1;
+  const gap = c.at === null ? null : c.at - t.energy_kcal, by = clock(hhmm(new Date())), near = c.goal * 0.1;
   return [energy(c.p.by), `${u} to go${gap === null ? '' : Math.abs(gap) <= near ? `, on pace for ${by}` : gap < 0 ? `, ahead for ${by}` : c.losing ? '' : `, ${gap < c.goal * 0.25 ? 'a little ' : ''}behind for ${by}`}`];
 }
 function EatTop() {

@@ -34,8 +34,8 @@ function FoodSettings({at}) {
     <div class="card tight">${NUTRIENTS.map(n => html`<div class="f"><label for=${n.k}>${n.name}<small>${{target: 'Aim for', flex: 'Around, flexible', reach: 'At least', limit: 'No more than'}[n.kind]}</small></label>
       <input id=${n.k} key=${n.k + settings.kj + shown(n)} inputmode="decimal" placeholder="None" defaultValue=${shown(n)} onChange=${e => setGoal(n, e.target.value)}/><em>${n.k === 'energy_kcal' ? energyUnit() : n.unit}</em></div>${wrong[n.k] && html`<p class="fail" role="alert" style="margin:0;padding:0 0 10px">${wrong[n.k]} Not saved.</p>`}${n.k === 'energy_kcal' && (under ? html`<${LowCard} kcal=${under} use=${v => setEnergy(v)} keep=${v => { saveSettings({lowOk: v}); setEnergy(v); }}/>` : goal && goal < myFloor() ? html`<p class="hint warn" role="status" style="margin:0;padding:0 0 10px">Very low, kept because your doctor or dietitian set it. The app won't call it on target or lower it.</p>` : '')}`)}</div>
     <h2 id="eating">Your eating day</h2>
-    <div class="card tight"><div class="f"><label for="st">First food</label><input id="st" type="time" value=${settings.start} onChange=${e => e.target.value && saveSettings({start: e.target.value})}/></div>
-      <div class="f"><label for="en">Last food</label><input id="en" type="time" value=${settings.end} onChange=${e => e.target.value && saveSettings({end: e.target.value})}/></div></div>
+    <div class="card tight"><div class="f"><label for="st">First food</label><${TimeBox} id="st" v=${settings.start} set=${start => saveSettings({start})}/></div>
+      <div class="f"><label for="en">Last food</label><${TimeBox} id="en" v=${settings.end} set=${end => saveSettings({end})}/></div></div>
     <p class="hint">${minutes(settings.end) <= minutes(settings.start) ? 'Last food needs to be later than first food.' : 'The dashed ring on Eat shows an even spread across these hours. It is a rough guide, and what counts is the day\'s total.'}</p>
     <h2>Day to day</h2><div class="card tight"><button class="f lk" onClick=${() => openSheet('week')}><span class="l">How days follow on<small>${settings.carry ? 'Big and small days are evened out over the next 4' : 'Off, each day starts fresh'}</small></span><${Icon} n="next" s=${18}/></button><${FuelCheck}/></div>
     <h2>Creatine</h2>
@@ -47,6 +47,7 @@ const TrainSettings = () => html`<h2>Suggestions and rest</h2><${WorkoutSettings
 const SleepSettings = () => html`<${SleepFrom}/>${canRecord() && settings.sleepMic && html`<${AlarmSettings}/>`}<h2>Morning check-in</h2>
     <div class="card tight"><${Check} id="wt" name="Remind me in the morning" about="One line on Train until you've checked in" on=${settings.weight} set=${weight => saveSettings({weight})}/><${Check} id="cyc" name="Note my cycle" about="Adds period and cycle day to the check-in. Kept on this device, and only sent to your AI service when you ask about training or energy" on=${!!settings.cycle} set=${cycle => saveSettings({cycle})}/></div>`;
 const UnitSettings = () => html`<h2>Units</h2><div class="card tight"><${Check} id="kj" name="Show kilojoules" on=${settings.kj} set=${kj => saveSettings({kj})}/><${Check} id="lbu" name="Weights in pounds" about="Lifting weights. Body weight stays in kg" on=${settings.lb} set=${lb => saveSettings({lb})}/></div>
+    <h2>Time</h2><${Seg} name="Time" items=${[['', `Same as ${WEB ? 'browser' : 'phone'}`], ['12', '12-hour'], ['24', '24-hour']]} on=${settings.clock} pick=${c => saveSettings({clock: c})}/><p class="hint">Times look like ${clock('18:05')}.</p>
     <h2>Tips</h2><div class="card tight"><${Check} id="tips" name="Show me what I haven't tried" about="One line on Train or Eat, once a day at most" on=${settings.tips !== false} set=${tips => saveSettings({tips})}/></div>
     ${EXTRA.widgets && EXTRA.widgets.canAdd() && html`<h2>Home screen widgets</h2><div class="card tight">${[['food', "Today's food", 'What is left, with a camera button'], ['workout', 'Workout', 'Your next set and rest, or your next routine'], ['morning', 'Weight and creatine', 'Check-in, then creatine']].map(([id, name, about]) => html`<div class="f"><span class="l">${name}<small>${about}</small></span><button class="blue tb" aria-label=${`Add the ${name} widget`} onClick=${() => { noteUse('widget'); EXTRA.widgets.add(id); }}>Add</button></div>`)}</div>`}`;
 const DataSettings = () => html`<h2>Export</h2><div class="card tight"><${Row} name="Export to Excel" about="Every meal, food, set and check-in, laid out so any AI can read it" go=${() => { noteUse('excel'); exportXlsx(); }}/><${Row} name="Choose what to export" go=${() => openSheet('export')}/></div>
@@ -97,7 +98,7 @@ const GROUPS_OF = {
   training: {icon: 'lift', name: 'Training', about: 'Effort, rest timer, reminders', page: TrainSettings},
   sleep: {icon: 'moon', name: 'Sleep and check-in', about: 'How sleep is tracked, alarm, morning questions', page: SleepSettings},
   ai: {icon: 'spark', name: 'AI', about: 'Models, services, web search'},
-  units: {icon: 'grid', name: 'Units and widgets', about: 'kg or lb, kilojoules, tips', page: UnitSettings},
+  units: {icon: 'grid', name: 'Units and widgets', about: 'kg or lb, kilojoules, 12 or 24-hour time, tips', page: UnitSettings},
   data: {icon: 'down', name: 'Your data', about: 'Export, back up, restore, import', page: DataSettings},
   about: {icon: 'info', name: 'Safety and about', page: AboutSettings},
 };

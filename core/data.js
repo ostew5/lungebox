@@ -143,7 +143,7 @@ function snapshot(question = '') {
   const start = first > from ? first : from, span = []; for (let k = start; k <= t; k = shift(k, 1)) span.push(k);
   // Today isn't over, so it is never one of the days with nothing logged.
   const gaps = span.filter(k => k < t && !logged.has(k)), cheat = span.filter(isCheat), whole = span.filter(k => loadDay(k).complete && !isCheat(k)), p = profile || {};
-  const out = [`${todayLine()} The time is ${hhmm(new Date())}, so today is not finished.${loadDay(t).complete ? ' They marked today\'s food as everything they ate.' : ''}${looksAhead(question) ? `\n${comingDays()}` : ''}`,
+  const out = [`${todayLine()} The time is ${hhmm(new Date())}, so today is not finished. ${clockAsk()}.${loadDay(t).complete ? ' They marked today\'s food as everything they ate.' : ''}${looksAhead(question) ? `\n${comingDays()}` : ''}`,
     `Person: ${JSON.stringify({sex: p.sex, age: p.age, height_cm: p.height, aim: aimOf(settings.aim).words, goals: settings.goals, ...(p.sport ? {sport: p.sportName || 'yes', sport_sessions_a_week: p.sport, usual_minutes: p.sportMins || 60} : {})})}`,
     planned.length ? `Planned, not done yet: ${planned.slice(0, 7).map(w => `${at(w)} ${w.title || w.type}, ${sessionMinutes(w)} min`).join('; ')}.` : '',
     whole.length ? `Marked as everything eaten that day: ${dayRuns(whole)}.` : '',

@@ -79,7 +79,7 @@ span.pick{color:#7cc0ff}
 .f{display:flex;align-items:center;gap:12px;min-height:56px;border-top:1px solid var(--line)}
 .f:first-child{border-top:0}.f label,.f .l{flex:1}.f small{display:block;color:var(--grey);font-size:13px}
 .f input:not([type=checkbox]){width:104px;height:42px;border-radius:10px;background:var(--raise);text-align:right;padding:0 12px}
-.f input[type=time]{width:128px;text-align:center}
+.f input[type=time],.f input.time:not([type=checkbox]){width:128px;text-align:center}
 ::-webkit-calendar-picker-indicator{display:none}
 .f em{font-style:normal;color:var(--grey);width:34px;font-size:14px}
 .card.tight{padding:4px 16px}
@@ -251,7 +251,7 @@ textarea.note{display:block;width:100%;margin-top:12px;background:var(--raise);r
 body:has(.foot) .notice{bottom:calc(var(--nav,0px) + 84px)}body:has(.logbar) .notice{bottom:calc(var(--nav,0px) + 150px)}
 .didyou,.carbs{margin-bottom:14px}.didyou .pills{margin-top:10px}.carbs p,.low p{margin-top:4px}.low{margin:0 0 10px;padding:0 0 0 10px}
 .sleepcard .morning{height:auto;min-height:60px;padding-top:9px;padding-bottom:9px}.sleepcard .morning span{white-space:normal}.sleepcard .morning small{display:block;margin-left:0}.sleepcard .shuts{padding-right:54px}.sleepcard .dismiss{top:8px}
-.steps ol{margin:0;padding-left:22px}.steps li{margin:6px 0}.tstep .near{gap:4px}.tstep .near input[type=time]{width:112px;padding:0 4px}
+.steps ol{margin:0;padding-left:22px}.steps li{margin:6px 0}.tstep .near{gap:4px}.tstep .near input[type=time],.tstep .near input.time:not([type=checkbox]){width:112px;padding:0 4px}
 /* ---- recording a night ---- */
 .hearing{margin-top:12px}.hear{height:14px;border-radius:7px;background:var(--raise);overflow:hidden;margin-bottom:10px}.hear i{display:block;height:100%;border-radius:7px;background:var(--blue);transform-origin:0 50%;transition:transform .1s linear}
 /* Dim on purpose: it may be the last thing seen at night. */

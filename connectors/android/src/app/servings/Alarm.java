@@ -90,7 +90,6 @@ final class Alarm {
         try { return new JSONObject().put("at", p.getLong("at", 0)).put("next", p.getLong("next", 0)).put("ringing", Ringer.live != null).put("volume", (double) a.getStreamVolume(AudioManager.STREAM_ALARM) / Math.max(1, a.getStreamMaxVolume(AudioManager.STREAM_ALARM))).toString(); }
         catch (JSONException e) { return "{}"; }
     }
-    static String time(Context c, long t) { return android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(t)); }
     /** Said under the time while it rings. */
     static String why(Context c) {
         SharedPreferences p = prefs(c);

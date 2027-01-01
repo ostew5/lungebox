@@ -9,8 +9,8 @@ function Radar({rows, prev, names, frac, now = new Date()}) {
   const N = rows.length, W = 350, H = 288, R = 94, TOP = 1.12, cx = W / 2, cy = 66 + R, was = prev.length === N, paced = frac > 0 && frac < 1, keep = v => Math.max(0, Math.min(TOP, v || 0)), pc = v => `${Math.round(v * 100)}%`;
   const on = (a, d) => [cx + Math.cos(a) * d, cy + Math.sin(a) * d], turn = i => -Math.PI / 2 + i * 2 * Math.PI / N, at = (i, v) => on(turn(i), v * R);
   const smooth = vs => { const pts = []; for (let i = 0; i < N; i++) { const [a, b, c, d] = [-1, 0, 1, 2].map(k => keep(vs[(i + k + N) % N])), m1 = (c - a) * 0.3, m2 = (d - b) * 0.3; for (let s = 0; s < 18; s++) { const t = s / 18, u = t * t, w = u * t; pts.push(at(i + t, keep((2 * w - 3 * u + 1) * b + (w - 2 * u + t) * m1 + (3 * u - 2 * w) * c + (w - u) * m2)).map(x => x.toFixed(1)).join(',')); } } return pts.join(' '); };
-  const over = r => r.pct > 1.05 && r.n.kind !== 'reach', clock = now.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
-  return html`<svg class="plot radar" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal. ${rows.map(r => `${r.n.name} ${pc(r.pct)}, ${ofText(r.n, r.avg, r.goal)}`).join('. ')}.${paced ? ` An even day would be at ${pc(frac)} by ${clock}.` : ''}`}>
+  const over = r => r.pct > 1.05 && r.n.kind !== 'reach', by = clock(hhmm(now));
+  return html`<svg class="plot radar" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`Percent of each goal. ${rows.map(r => `${r.n.name} ${pc(r.pct)}, ${ofText(r.n, r.avg, r.goal)}`).join('. ')}.${paced ? ` An even day would be at ${pc(frac)} by ${by}.` : ''}`}>
       <defs><radialGradient id="eaten"><stop offset="0" stop-color="#0a8cff" stop-opacity=".16"/><stop offset="1" stop-color="#0a8cff" stop-opacity=".62"/></radialGradient></defs>
       <circle class="disc" cx=${cx} cy=${cy} r=${R}/>${[1 / 3, 2 / 3].map(v => html`<circle class="web" cx=${cx} cy=${cy} r=${R * v}/>`)}
       ${rows.map((r, i) => { const [x, y] = at(i, 1); return html`<line class="web" x1=${cx} y1=${cy} x2=${x} y2=${y}/>`; })}
@@ -21,7 +21,7 @@ function Radar({rows, prev, names, frac, now = new Date()}) {
       ${rows.map((r, i) => { const [x, y] = at(i, keep(r.pct)); return html`<circle class=${'dot' + (over(r) ? ' o' : '')} cx=${x} cy=${y} r="4.5"/>`; })}
       ${rows.map((r, i) => { const c = Math.cos(turn(i)), s = Math.sin(turn(i)), mid = Math.abs(c) < 0.1, x = mid ? cx : c > 0 ? W : 0, y = mid ? (s < 0 ? 20 : cy + R + 18) : s < 0.1 ? cy - 90 : cy + 74;
         return html`<text x=${x} y=${y} text-anchor=${mid ? 'middle' : c > 0 ? 'end' : 'start'}><tspan class="name">${r.n.name} <tspan class=${over(r) ? 'o' : ''}>${pc(r.pct)}</tspan></tspan><tspan x=${x} dy="18">${ofText(r.n, r.avg, r.goal).replace(/ k(cal|J)$/, '')}</tspan></text>`; })}
-    </svg><div class="legend"><span><i style="background:#4aa8ff"/>${names[0]}</span>${paced && html`<span><i class="pace"/>On pace, ${clock}</span>`}${was && html`<span><i class="dash"/>${names[1]}</span>`}<span><i style="background:#fff"/>Goal</span></div>`;
+    </svg><div class="legend"><span><i style="background:#4aa8ff"/>${names[0]}</span>${paced && html`<span><i class="pace"/>On pace, ${by}</span>`}${was && html`<span><i class="dash"/>${names[1]}</span>`}<span><i style="background:#fff"/>Goal</span></div>`;
 }
 function Trend({keys, n, goal}) {
   const data = keys.map(k => { const d = loadDay(k); return {k, cheat: d.cheat, on: isLogged(d), v: d.cheat ? 0 : dayTotals(d)[n.k], goal: goal ? (k === today() ? dayGoals(k) : shownGoals(k))[n.k] || 0 : 0}; });
@@ -55,7 +55,7 @@ function foodNumbers() {
   const days = live ? [loadDay(T)] : get(span(y, len)), before = live ? [] : get(span(shift(y, -len), len)), prev = live ? [] : track(before, {...settings, goals: meanGoals(before.map(d => d.date))}), frac = live ? dayFraction(now, settings.start, settings.end) : null, goals = live ? dayGoals(T) : meanGoals(days.map(d => d.date));
   const takes = allDays().some(k => creatineOf(loadDay(k)) > 0);
   const rows = track(days, {...settings, goals, creatine: takes ? settings.creatine : 0}, frac).map(r => (r.once ? r : {...r, hits: days.filter(d => { const g = (live ? goals : shownGoals(d.date))[r.n.k]; return g && standing(dayTotals(d)[r.n.k], goalRange(r.n.k, g)).state === 'in'; }).length})), has = days.some(isLogged), n = NUTRIENTS.find(x => x.k === ui.metric), top = sources(days, n.k);
-  const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => amount(r.n, r.goal));
+  const out = findings(days, rows, amount, k => [0, 6].includes(keyDate(k).getDay()), r => amount(r.n, r.goal), clockHour(18));
   const ks = span(T, live ? 7 : len), took = ks.map(k => creatineOf(loadDay(k)) > 0), run = streak(T, k => shift(k, -1), k => creatineOf(loadDay(k)) > 0), t = live ? dayTotals(days[0]) : null;
   return {id, len, T, live, days, prev, frac, rows, has, n, top, out, ks, took, run, t};
 }
@@ -69,7 +69,7 @@ function FoodPart({home, mid}) {
   const row = x => { const {r, v} = value(x), on = x.k === n.k, z = r && rangeFrom(x.k, r.goal, live), p = z && standing(v, z, r.goal), tone = p && (p.state === 'in' ? 'good' : p.state === 'over' && x.kind !== 'flex' ? 'warn' : 'grey'), said = p && (p.state === 'togo' && !live ? `${amount(x, p.by)} under` : standingText(x, p));
     return html`<button class=${'f lk ' + (on ? 'on' : '')} aria-pressed=${on} key=${x.k} onClick=${() => go({metric: x.k, pick: null})}><span class="l">${x.name}<small>${z ? ofText(x, v, r.goal) : amount(x, v)}</small>${z && html`<${Bar} have=${v} goal=${r.goal} p=${{state: p.state === 'in' ? 'hit' : p.state}}/>`}</span>${p && html`<span style="text-align:right" class=${tone}>${said}${!live && r.days >= 3 && r.hits > 0 && html`<small>on target ${r.hits} of ${r.days}</small>`}</span>`}</button>`; };
   return html`<${Pills} style="margin:0 0 16px" items=${RANGES} on=${id} pick=${range => go({range, pick: null})}/>
-    ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${FULL_DAY}</p>`}
+    ${!live && html`<p class="grey" style="margin-bottom:14px">${days.length} of the last ${len} days logged in full. The rest are left out, and so is today. ${fullDayHint()}</p>`}
     ${!live && !has ? html`<div class="card empty"><p class="grey">No full days in the last ${len}. Check back after your first one.</p></div>${mid}` : html`
     ${line && !home && html`<p class="lead" style="margin-bottom:14px">${line}</p>`}
     ${!rows.some(r => !r.once) && html`<div class="card" style="margin-bottom:14px"><p class="grey">Set goals to see bars against them.</p><button class="btn" style="background:var(--raise);margin-top:12px" onClick=${() => openSheet('you')}>Set my goals</button></div>`}

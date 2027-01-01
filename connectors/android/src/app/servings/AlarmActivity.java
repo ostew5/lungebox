@@ -33,8 +33,10 @@ public class AlarmActivity extends Activity {
         View top = new View(this), mid = new View(this);
         l.addView(top, new LinearLayout.LayoutParams(1, 0, 1));
         TextClock now = new TextClock(this);
-        now.setFormat12Hour("h:mm");
-        now.setFormat24Hour("H:mm");
+        // TextClock picks between these by the phone's setting, so both are the same.
+        String how = Clock.is24(this) ? "HH:mm" : "h:mm";
+        now.setFormat12Hour(how);
+        now.setFormat24Hour(how);
         look(now, 88, Color.WHITE, "figtree-600.ttf");
         l.addView(now);
         l.addView(text("Good morning", 24, Color.WHITE, "figtree-600.ttf"), gap(4));
