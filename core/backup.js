@@ -9,9 +9,9 @@ function exportAll() {
   const before = readJson('before-gear', null);
   const data = {app: 'lungebox', version: 3, goals: settings.goals, settings, profile, body, sleep: {nights: sleepLog.nights, auto: sleepLog.auto, skip: sleepLog.skip}, workouts: training.list, hidden: training.hidden || [], routines: routines.list, exercises: custom.list,
     gear: {since: gear.since, gyms: gear.gyms, list: gear.list, pending: gear.pending}, ...(before ? {before} : {}), asks: asks.list, days: allDays().map(loadDay)};
-  Native.backup(`Lungebox backup ${today()}.zip`, JSON.stringify(data), JSON.stringify(photosIn(data).filter(p => Native.hasPhoto(p))));
+  Native.backup(fileName('backup', 'zip'), JSON.stringify(data), JSON.stringify(photosIn(data).filter(p => Native.hasPhoto(p))));
 }
-const exportXlsx = () => Native.exportFile(`lungebox-${today()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', toBase64(makeXlsx(tables())));
+const exportXlsx = () => Native.exportFile(fileName('data', 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', toBase64(makeXlsx(tables())));
 const validItem = i => i && typeof i.quantity === 'number' && i.per_basis && typeof i.per_basis === 'object';
 const webLink = l => !!l && typeof l.url === 'string' && /^https?:\/\//i.test(l.url);
 /** A meal from a file: foods get a name, and only web links are kept. */

@@ -28,7 +28,7 @@ async def main():
     # food off: no food columns anywhere. Dates are kept to.
     await g.uncheck('#xfood'); await g.fill('.exp [type=date] >> nth=0','2026-12-10'); await g.fill('.exp [type=date] >> nth=1','2026-12-20'); await g.click('.seg >> text=CSV')
     async with g.expect_download() as d: await g.click('text=Export CSV files')
-    z=zipfile.ZipFile(await (await d.value).path()); assert not z.testzip(); n=z.namelist(); assert 'Sets.csv' in n and 'Meals.csv' not in n and 'Foods.csv' not in n; days=z.read('Days.csv').decode().split('\n'); assert 'energy_kcal' not in days[0] and 'weight_kg' in days[0]; dates=[l.split(',')[0] for l in days[1:]]; assert min(dates)>='2026-12-10' and max(dates)<='2026-12-20' and dates,dates; assert 'carbs' not in z.read('Workouts.csv').decode().split('\n')[0]
+    assert (await d.value).suggested_filename=='Lungebox data CSV 2026-12-28.zip'; z=zipfile.ZipFile(await (await d.value).path()); assert not z.testzip(); n=z.namelist(); assert 'Sets.csv' in n and 'Meals.csv' not in n and 'Foods.csv' not in n; days=z.read('Days.csv').decode().split('\n'); assert 'energy_kcal' not in days[0] and 'weight_kg' in days[0]; dates=[l.split(',')[0] for l in days[1:]]; assert min(dates)>='2026-12-10' and max(dates)<='2026-12-20' and dates,dates; assert 'carbs' not in z.read('Workouts.csv').decode().split('\n')[0]
     await g.click('.seg >> text=Excel')
     async with g.expect_download() as d: await g.click('text=Export to Excel')
     import openpyxl; wb=openpyxl.load_workbook(open(await (await d.value).path(),'rb')); assert 'Sets' in wb.sheetnames and 'Meals' not in wb.sheetnames
