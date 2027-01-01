@@ -12,6 +12,8 @@ SHOULDER='deltoid|biceps brachii|triceps brachii|Brachialis|Coracobrachialis|upr
 MU_M,MU_T,KAP,SIG,ET,DN=1.5e4,1e6,2e6,3e5,2e8,2.5
 ELB=np.array([.255,.243,-.025]);HAX=np.array([.097,-.282,0]);HAX/=np.linalg.norm(HAX)
 WALL=('abdominal oblique','Transversus abdominis','Rectus abdominis','Pyramidalis');FILLING='Belly contents'   # belly.py
+PRESS=float(os.environ.get('PRESS',2700))   # Pa: how hard the belly's contents press outwards, about 20 mmHg, as when standing
+YIELD=float(os.environ.get('YIELD',50000))   # Pa: how much harder they press as they are squeezed smaller. A guess: gas gives way, and so do the pelvic floor and the chest
 SOFT=float(os.environ.get('SOFT',5000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
 TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
@@ -120,7 +122,7 @@ class Body(Whole):
             near=np.isin(s.who,[i for i,q in enumerate(ms) if (np.maximum(np.maximum(lo-q.X.max(0),q.X.min(0)-hi),0)<.05).all()]);skin=np.zeros(m.N,bool);skin[np.concatenate([q.SF+o for q,o in zip(ms,at)])]=True;i=t(np.where(near&skin&~m.fix)[0],L)
             if len(i): s.solid.append([b,t(sd,S)[None],t(lo)[None],i,None])
         for q in s.solid: q[4]=s.look(q[1],q[2],s.X[None,q[3]]).clamp(max=0)
-        s.SF=t(np.concatenate([q.SF+o for q,o in zip(ms,at)]),L);s.fw=s.mus[s.SF[:,0]];s.sp=torch.unique(s.SF);s.ks=t(cat('ka')*whole.PUSH/2);from scipy.spatial import cKDTree
+        s.SF=t(np.concatenate([q.SF+o for q,o in zip(ms,at)]),L);s.fw=s.mus[s.SF[:,0]];s.sp=torch.unique(s.SF);s.ks=t(cat('ka')*whole.PUSH/2);full=t(s.full,torch.bool);s.Kv=torch.where(full[s.mus],YIELD,s.Kv);s.Ke=torch.where(full[s.el],.03*YIELD,s.Ke);s.push=torch.where(full[s.mus],PRESS,s.push);from scipy.spatial import cKDTree
         a,b=[],[];sp=s.sp.cpu().numpy();goes=np.array([(q.bone[q.fix]!=4).any() for q in ms])
         for j,q in enumerate(ms): d,_=cKDTree(q.X).query(m.X[sp],distance_upper_bound=s.reach);k=np.isfinite(d)&(s.who[sp]!=j)&((d<s.near)|goes[j]|goes[s.who[sp]]);a.append(sp[k]);b.append(np.full(k.sum(),j))
         s.pt,s.pj=t(np.concatenate(a),L),t(np.concatenate(b),L);x=s.X[None];s.find(x);s.roff=s.gaps(x)[0][0].clamp(max=0)

@@ -13,6 +13,7 @@ class Batch:
     def __init__(s,m,B,sdfs=None,dev=None):
         s.dev=dev or('cuda' if torch.cuda.is_available() else 'cpu');t=lambda a,d=D:torch.as_tensor(np.asarray(a),dtype=d,device=s.dev)
         s.m,s.B,s.N,s.M=m,B,m.N,m.M;s.T=t(m.T,torch.long);s.g=t(m.g);s.vol=t(m.vol);s.a=t(m.a);s.ten=t(m.ten);s.mu=t(m.mu);s.Vn=t(m.Vn);s.kc=t(m.kc);s.off=t(m.off);s.S0,s.SL=t(m.S0),t(m.SL);s.free=t(~m.fix).view(1,-1,1)
+        s.Kv=torch.full((m.N,),float(m.KAP),dtype=D,device=s.dev);s.Ke=torch.full((m.M,),.03*m.KAP,dtype=D,device=s.dev);s.push=torch.zeros(m.N,dtype=D,device=s.dev)   # how hard each point keeps its volume, and how hard it presses outwards by itself (the belly's contents)
         if sdfs is not None:   # one obstacle grid per position, padded to one size
             n=np.max([q[0].shape for q in sdfs],0);s.obs(torch.stack([torch.as_tensor(np.pad(q[0],[(0,int(a-b)) for a,b in zip(n,q[0].shape)],'edge'),dtype=S) for q in sdfs]).to(s.dev),t([q[-1] for q in sdfs]))
         s.kh=None   # hold(): off unless asked for
@@ -62,10 +63,10 @@ class Batch:
         return n[:,~fx].sum(1)/n[:,fx].sum(1).clamp(min=1)
     def pieces(s,x,act,hess):
         m=s.m;act=act.view(s.B,-1);F=torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g);J=torch.linalg.det(F);ok=J.amin(1)>.02;J=J.clamp(min=1e-3)
-        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=m.KAP*(vn-1);Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-s.SL).clamp(min=0);ke=.03*m.KAP
+        vn=s.gather((J*s.vol)[:,:,None].expand(-1,-1,4))/s.Vn;p=s.Kv*(vn-1)-s.push;Ic=(F*F).sum((2,3));fa=torch.einsum('Zeab,eb->Zea',F,s.a);l=fa.norm(dim=2);d=(l-1).clamp(min=0);dm=(l-s.SL).clamp(min=0);ke=s.Ke
         ex=torch.exp((5*dm).clamp(max=8));u=(l*s.S0-1)/.45;low=u<0;f_=torch.where(low,torch.exp(-u*u),1.);Fa=torch.where(low,.45*np.sqrt(np.pi)/2*torch.erf(u)/s.S0,l-1/s.S0);te=s.ten;mt=1-te
         psi=mt*(act*m.SIG*Fa+3e4*((ex-1)/5-dm))+te*m.ET*d*d/2;st=mt*(act*m.SIG*f_+3e4*(ex-1))+te*m.ET*d;lj=J.log();kb=10*m.KAP;cr=(lj-np.log(STOP)).clamp(max=0)
-        tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+kb/2*cr**2+psi)).sum(1)+(m.KAP/8*s.Vn*(vn-1)**2).sum(1)+tE;E=torch.where(ok,E,torch.inf)
+        tE,tG,tD=s.touch(x,hess);E=(s.vol*(s.mu/2*(J**(-2/3)*Ic-3)+ke/2*lj**2+kb/2*cr**2+psi)).sum(1)+(s.Vn/4*(s.Kv/2*(vn-1)**2-s.push*(vn-1))).sum(1)+tE;E=torch.where(ok,E,torch.inf)
         if s.kh is not None: sway=((x-s.at)[...,None,:]@s.Ph)[...,0,:];E=E+(s.kh*sway**2).sum((1,2))/2
         if not hess: return E
         c0,c1,c2=F.unbind(3);C=torch.stack([torch.linalg.cross(c1,c2),torch.linalg.cross(c2,c0),torch.linalg.cross(c0,c1)],3)
@@ -76,12 +77,12 @@ class Batch:
         s.H=torch.empty(s.B,s.M,3,3,3,3,dtype=S,device=s.dev);O=lambda q,r:q[...,:,None]*r[...,None,:]
         for i in range(0,s.M,SLICE):   # in slices: done all at once, this is what fills the card's memory
             e=slice(i,i+SLICE);k_,J_,Ic_,pe_,fa_,l_,sl_,cr_,te_,mt_,ex_,dm_,d_,low_,u_,ff=(q[:,e] if q.dim()>1 else q[e] for q in (k,J,Ic,pe,fa,l,sl,cr,te,mt,ex,dm,d,low,u,f_));A=act if act.shape[1]==1 else act[:,e];s0=s.S0[e] if torch.is_tensor(s.S0) and s.S0.dim() else s.S0;a_=s.a[e];sg=m.SIG;F_=F[:,e];c9,f9=C[:,e].flatten(2),F_.flatten(2)
-            h=v(k_)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J_)+v(5/9*Ic_/J_**2)*O(c9,c9))+v(pe_-k_*Ic_/3/J_)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC,F_).flatten(4).flatten(2,3)+v((ke*(1-lj[:,e])+kb*((cr_<0).to(D)-cr_))/J_**2)*O(c9,c9)
+            h=v(k_)*(s.I9-2/3*(O(f9,c9)+O(c9,f9))/v(J_)+v(5/9*Ic_/J_**2)*O(c9,c9))+v(pe_-k_*Ic_/3/J_)*torch.einsum('ijklmn,Zemn->Zeijkl',s.DC,F_).flatten(4).flatten(2,3)+v((ke[e]*(1-lj[:,e])+kb*((cr_<0).to(D)-cr_))/J_**2)*O(c9,c9)
             nh=fa_/l_[...,None];ds=mt_*(3e4*5*ex_*(dm_>0)+A*sg*torch.where(low_,-2*u_*ff*s0/.45,0.))+te_*m.ET*(d_>0);q=v(ds)*O(nh,nh)+v(sl_)*(s.I-O(nh,nh))
             h=h+torch.einsum('Zeac,eb,ed->Zeabcd',q,a_,a_).flatten(4).flatten(2,3);n_=h.shape[:2];w,Q=s.eig(h.reshape(-1,9,9));s.H[:,e]=(((Q*w.clamp(min=1.)[:,None])@Q.mT).to(S)).view(*n_,3,3,3,3)*s.vol[e].to(S).view(1,-1,1,1,1,1)
         s.C=C*v(s.vol)
         # preconditioner: each point's own 3x3 block
-        W=s.m.KAP/4/s.Vn;D3=torch.zeros(s.B,s.N,3,3,dtype=D,device=s.dev);WT=W[s.T].sum(1)
+        W=s.Kv/4/s.Vn;D3=torch.zeros(s.B,s.N,3,3,dtype=D,device=s.dev);WT=W[s.T].sum(1)
         for i in range(0,s.M,SLICE):
             e=slice(i,i+SLICE);g_=s.g[e];cg=torch.einsum('Zeab,eib->Zeia',s.C[:,e],g_);q=torch.einsum('Zeabcd,eib,eid->Zeiac',s.H[:,e],g_.to(S),g_.to(S)).double()+O(cg,cg)*WT[e].view(1,-1,1,1,1);D3.index_add_(1,s.T[e].reshape(-1),q.reshape(s.B,-1,3,3))
         D3=D3+tD;s.tD=tD.to(S)
