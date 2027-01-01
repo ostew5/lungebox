@@ -26,13 +26,13 @@ sensor = lambda g, spin: [subprocess.run(['adb', 'emu', 'sensor', 'set', k, v], 
 hand, down = lambda: sensor('0:5:8', '0.3:0.2:0.1'), lambda: sensor('0:9.3:3', '0:0:0')
 blank = dict(type='normal', kg=40, reps=None, rpe=None, secs=None, km=None, done=None); ms = int(time.time() * 1000)
 sh(f'am force-stop {PKG}'); put('active', dict(id='w', start=ms - 60000, title='Push', note='', routine=None, gym=None, last=ms, restUntil=0, blocks=[dict(id='b', ex='Bench Press (Barbell)', note='', rest=60, ss='', lo=6, hi=10, sets=[blank, blank])]))
-hand(); sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(8); shot('c0-open')
-if not find('Count reps', 2330): tap('Push', low=2330)
-before = set(sh(f'ls {home}', True).split()); tap('Count reps', low=2330); until(lambda: find('Put me where', 2330), 'the camera screen', 20); shot('c1-place'); down(); time.sleep(12); shot('c2-down'); assert find('Watching', 2330) or find('Lift when', 2330)
-assert not re.search(PKG + r'(?!\w)', sh('dumpsys media.audio_flinger; dumpsys audio | grep -iE "focus|record"')), 'it touched the sound'
-hand(); until(lambda: find('Finish', 2330), 'the workout again', 60); time.sleep(2); shot('c3-up'); alive('picked up')
-new = set(sh(f'ls {home}', True).split()) - before; print('kept', new); camera = lambda: sh('dumpsys media.camera | grep -iE "Camera ID|Client Package|Device . is"'); print(camera())
-for i in new: l = json.loads(sh(f'cat {home}/{i}/label.json', True)); print(l); assert l['read']['worker'], 'counting held up the screen'
-down(); ok = until(lambda: find('Lift when', 2330) or find('Watching', 2330), 'the camera again by itself', 40); shot('c4-again')
-sh('input keyevent 3'); time.sleep(4); assert PKG not in '\n'.join(x for x in sh('dumpsys media.camera').split('Active Camera Clients')[1].split('\n')[:6]), 'the camera is still held'; alive('left while counting')
+# The workout's clock never rests, so Android can't list what's on screen. The button is tapped by its place, and the recordings and the camera say what happened.
+kept = lambda: set(sh(f'ls {home}', True).split()); filming = lambda: PKG in '\n'.join(sh('dumpsys media.camera').split('Active Camera Clients')[1].split('\n')[:6])
+hand(); sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(10); shot('c0-open'); before = kept()
+sh('input tap 210 1280'); until(filming, 'the camera screen', 20); time.sleep(3); shot('c1-place'); first = kept() - before; assert len(first) == 1, first
+down(); time.sleep(14); shot('c2-down'); assert filming(); assert not re.search(PKG + r'(?!\w)', sh('dumpsys media.audio_flinger; dumpsys audio | grep -iE "focus|record"')), 'it touched the sound'
+hand(); until(lambda: not filming(), 'the camera let go once picked up', 30); time.sleep(12); shot('c3-up'); alive('picked up'); print('kept', kept() & first)
+for i in kept() & first: l = json.loads(sh(f'cat {home}/{i}/label.json', True)); print(l); assert l['read']['worker'], 'counting held up the screen'
+mark = kept(); down(); until(filming, 'the camera again by itself', 40); time.sleep(4); shot('c4-again'); assert len(kept() - mark) == 1
+sh('input keyevent 3'); until(lambda: not filming(), 'the camera let go when the app was left', 15); alive('left while counting')
 print('bar speed on a phone ok')
