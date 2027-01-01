@@ -12,7 +12,7 @@ function likelyNext() {
   const done = training.list.filter(w => isDone(w) && hasSets(w)).slice(-20), by = {};
   // "Evening workout" is the app's own name for one, so two of them needn't be alike.
   for (const w of done) if (w.title && !/^((morning|afternoon|evening) )?workout$/i.test(w.title)) (by[w.title] = by[w.title] || []).push(w);
-  const due = Object.values(by).filter(l => l.length > 1).map(l => l[l.length - 1]).sort((a, b) => a.start - b.start)[0], w = due || done[done.length - 1];
+  const due = Object.values(by).filter(l => l.length > 1).map(l => l[l.length - 1]).sort(byStart)[0], w = due || done[done.length - 1];
   return w ? {name: due ? w.title : 'last workout', routine: {id: null, name: due ? w.title : defaultTitle(), blocks: toRoutine(blocksOf(w))}} : null;
 }
 function glance() {

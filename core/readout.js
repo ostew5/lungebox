@@ -9,8 +9,6 @@
 const READ = {weeks: 12, narrowed: 0.8, sure: 2, stands: 1.3, minMachine: 3, // CHOICE, all of them
   trend: 0.0042}; // a muscle's own steady trend, a week, which the model's random walk leaves out. Set so that what's said fits simulated lifters over 3 to 26 weeks
 const pct1 = v => `${(Math.abs(v) * 100).toFixed(1).replace(/\.0$/, '')}%`, pct0 = v => `${Math.round(Math.abs(v) * 100)}%`;
-const howMany = (n, one) => `${n.toLocaleString('en-AU')} ${n === 1 ? one : `${one}s`}`;
-const listOf = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
 
 /** Goes through the history with a frozen copy of every muscle beside it, taken after its first session or at `from`, whichever is later. Later sets correct
  *  the copy too, so what comes out is the change and how sure it is, free of the part about the level that never gets clearer. */
@@ -45,9 +43,9 @@ function dayRead(L, s, sessions) {
     const at = L.B0 + i, sd = Math.sqrt(s.P[at * L.n + at]), x = s.x[at], n = sessions.filter(has[k]).length, by = Math.exp(x * z) - 1, give = Math.abs(sd * z), began = Math.exp(DAY_MEAN[i] * z) - 1;
     const state = !n || sd / DAY_SD[i] > READ.narrowed ? 'start' : Math.abs(x) < sd ? 'unclear' : Math.abs(x) < READ.sure * sd ? 'likely' : 'clear';
     const amount = `${pct1(by)} ${by <= 0 ? 'weaker' : 'stronger'}`;
-    const text = state === 'start' ? `${when}, it allows for about ${amount}. ${n ? `That's still mostly its starting guess: ${howMany(n, 'workout')} with ${of} ${n === 1 ? "isn't" : "aren't"} enough to tell.` : `That's its starting guess: no workout has ${of} yet.`}`
-      : state === 'unclear' ? `No clear effect across ${howMany(n, 'workout')} with ${of}. ${when}, it now allows for only ${amount}, give or take ${pct1(give)}.`
-      : `${when}, you've been about ${amount}, give or take ${pct1(give)}. From ${howMany(n, 'workout')} with ${of}. It began by assuming ${pct1(began)} weaker.`;
+    const text = state === 'start' ? `${when}, it allows for about ${amount}. ${n ? `That's still mostly its starting guess: ${countOf(n, 'workout')} with ${of} ${n === 1 ? "isn't" : "aren't"} enough to tell.` : `That's its starting guess: no workout has ${of} yet.`}`
+      : state === 'unclear' ? `No clear effect across ${countOf(n, 'workout')} with ${of}. ${when}, it now allows for only ${amount}, give or take ${pct1(give)}.`
+      : `${when}, you've been about ${amount}, give or take ${pct1(give)}. From ${countOf(n, 'workout')} with ${of}. It began by assuming ${pct1(began)} weaker.`;
     return {k, name, n, by, give, state, text};
   });
 }
@@ -78,7 +76,7 @@ function modelRead(now) {
   const {n, model, repeat} = br.score, enough = n >= 12;
   const lastDay = S[S.length - 1].t, guesses = br.m.first.filter(f => f.t === lastDay && f.seen > 0).map(f => { const g = gearOf(f.ex), extra = extraOn(g, f.t), off = Math.exp(f.was - f.said) - 1; return {ex: f.ex, floor: f.floor, off, said: g.kind === 'w' ? Math.exp(f.said) - extra : null, was: g.kind === 'w' ? Math.exp(f.was) - extra : null}; });
   const accuracy = {n, enough, model, repeat, trust: br.trust, guesses, at: lastDay,
-    text: !enough ? `It checks itself each time you come back to an exercise. After ${howMany(12 - n, 'more check')} it can say how close it gets.`
+    text: !enough ? `It checks itself each time you come back to an exercise. After ${countOf(12 - n, 'more check')} it can say how close it gets.`
       : `Before your first set of an exercise it works out what you could lift. Lately that has been off by ${pct1(model)} on average. Assuming you'd repeat last time would be off by ${pct1(repeat)}. ${br.trust ? (model < repeat * 0.95 ? 'So it knows more than your last workout does.' : 'So it does about as well as your last workout would.') : 'For now that makes it the worse guide, so your suggestions repeat your last weights instead.'}${br.score.quiet ? ' Most of your sets have no effort logged, so this is a rougher check.' : ''}`};
   // ---- muscles
   const met = GROUPS.map((m, i) => i).filter(i => s.trained[i] !== null), avg = met.reduce((v, i) => v + s.x[i], 0) / (met.length || 1);

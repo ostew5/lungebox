@@ -200,7 +200,7 @@ const draftKey = (k, id) => (id ? `${k}/${id}` : 'new');
 function saveDraft(key, d) {
   const all = drafts(), had = JSON.stringify(all);
   if (d && d.items.length) all[key] = d; else delete all[key];
-  if (JSON.stringify(all) !== had) { Native.write('draft', JSON.stringify(all)); redraw(); }
+  if (JSON.stringify(all) !== had) { store('draft', all); redraw(); }
 }
 
 if (typeof module !== 'undefined') module.exports = {unitOf, manyOf, amountOf, GOAL_BOUNDS, readGoal, readAmount, addItems, foodList, searchFoods, findFood, foodItem, typedItem, portionText, basisWeight, entryName, entryWords, askedFor, COMMON_FOODS, SPARE_FOODS, foodFits, suggestedFoods};
