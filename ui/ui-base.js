@@ -25,11 +25,10 @@ const mins = h => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1
 const perfText = v => (Math.abs(v) < 0.005 ? 'same as usual' : `${Math.round(Math.abs(v) * 1000) / 10}% ${v > 0 ? 'stronger' : 'weaker'}`);
 const span = (from, n) => [...Array(n)].map((_, i) => shift(from, i - n + 1));
 const kilos = v => `${v.toFixed(1)} kg`;
-const when = t => `${dayName(dayKey(new Date(t)))}, ${clock(hhmm(new Date(t)))}`;
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const when = t => `${dayName(dayAt(t))}, ${clock(hhmm(new Date(t)))}`;
 const parse = v => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) && x >= 0 ? x : null; };
-const lift = kg => (kg === null || kg === undefined ? '' : String(settings.lb ? Math.round(kg * 2.20462 * 10) / 10 : Math.round(kg * 100) / 100));
-const unlift = v => { const x = parse(v); return x === null ? null : settings.lb ? Math.round(x / 2.20462 * 1000) / 1000 : x; };
+const lift = kg => (kg === null || kg === undefined ? '' : String(settings.lb ? Math.round(kg * POUNDS * 10) / 10 : Math.round(kg * 100) / 100));
+const unlift = v => { const x = parse(v); return x === null ? null : settings.lb ? Math.round(x / POUNDS * 1000) / 1000 : x; };
 const liftUnit = () => (settings.lb ? 'lb' : 'kg');
 const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
 
@@ -76,7 +75,7 @@ const Menu = ({title, children}) => html`<div class="sheet menu" onClick=${e => 
 function notice(msg) { go({msg}); clearTimeout(notice.t); notice.t = setTimeout(() => go({msg: ''}), 6000); }
 const shortDate = (t, long) => new Date(t).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', ...(long ? {year: '2-digit'} : {})});
 /** For charts whose days are counted from 1970 (see dayNo). */
-const dayDate = d => new Date(d * 86400000).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
+const dayDate = d => new Date(d * DAY).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
 /** One line that opens something: a name, a smaller line under it, and what's on the right. end is for anything on the right that isn't plain grey text. */
 const Row = ({icon, name, about, value, end, go: act, tone, w}) => html`<button class=${'f lk' + (w ? ` ${w}` : '')} onClick=${act}>${icon && html`<span class="ri"><${Icon} n=${icon} s=${22}/></span>`}<span class="l">${name}${about && html`<small class=${tone || ''}>${about}</small>`}</span>${value && html`<span class="grey rv">${value}</span>`}${end}<${Icon} n="next" s=${18}/></button>`;
 const Seg = ({name, items, on, pick}) => html`<div class="seg" role="group" aria-label=${name}>${items.map(([id, t]) => html`<button aria-pressed=${on === id} class=${on === id ? 'on' : ''} onClick=${() => pick(id)}>${t}</button>`)}</div>`;

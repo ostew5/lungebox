@@ -13,13 +13,13 @@ const MUSCLE_MEANS = {Triceps: 'The back of your upper arm.', Biceps: 'The front
 const MUSCLE_VIEWS = [['sets', 'Sets'], ['last', 'Last trained'], ['rank', 'Rank']];
 /** Everything the viewer shows, by muscle. */
 function muscleFacts(now) {
-  const list = tracked(), D = 86400000, week = muscleSets(list, now - 7 * D, now + 1, findExercise), before = muscleSets(list, now - 35 * D, now - 7 * D, findExercise), last = {}, h = brain().hist || (brain().hist = strengthHistory()), first = {}, latest = {};
+  const list = tracked(), D = DAY, week = muscleSets(list, now - 7 * D, now + 1, findExercise), before = muscleSets(list, now - 35 * D, now - 7 * D, findExercise), last = {}, h = brain().hist || (brain().hist = strengthHistory()), first = {}, latest = {};
   for (const w of list) for (const s of flatSets(w)) { const e = findExercise(s.ex); if (!s.warm && e && e.kind !== 'd') for (const m of [e.muscle, ...(e.more || [])]) last[m] = Math.max(last[m] || 0, w.start); }
   for (const x of h) for (const m of x.by) { if (!(m.muscle in first)) first[m.muscle] = m.index; latest[m.muscle] = m.index; }
-  return {workouts: h.length, by: Object.fromEntries(GROUPS.map(m => [m, {sets: week[m] || 0, usual: (before[m] || 0) / 4, days: last[m] ? Math.round((keyDate(dayKey(new Date(now))) - keyDate(dayKey(new Date(last[m])))) / D) : null, up: m in first ? latest[m] / first[m] - 1 : null}]))};
+  return {workouts: h.length, by: Object.fromEntries(GROUPS.map(m => [m, {sets: week[m] || 0, usual: (before[m] || 0) / 4, days: last[m] ? Math.round((keyDate(dayAt(now)) - keyDate(dayAt(last[m]))) / D) : null, up: m in first ? latest[m] / first[m] - 1 : null}]))};
 }
 const setLevel = x => (x.sets ? 0.12 + 0.88 * x.sets / 10 : null);
-const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`), upText = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, setsText = v => plural(+v.toFixed(1), 'set');
+const agoText = d => (d === null ? 'Not trained yet' : d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`), upText = v => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(1)}%`, setsText = v => countOf(+v.toFixed(1), 'set');
 function MuscleView({first, start}) {
   const [view, setView] = useState(start || 'sets'), [on, setOn] = useState(first || null), [all, setAll] = useState(false), {workouts, by} = muscleFacts(Date.now()), ranks = ranksNow().saved, ranked = GROUPS.filter(m => ranks[m]);
   useEffect(() => { if (view === 'rank') noteUse('ranks'); }, [view]);
@@ -28,7 +28,7 @@ function MuscleView({first, start}) {
   const rank = m => { const x = by[m]; return view === 'sets' ? x.sets * 1000 + x.usual : view === 'last' ? (x.days === null ? -1e6 : -x.days) : ranks[m] ? ranks[m].p : x.days === null ? -2 : -1; }, x = on && by[on], used = on ? allExercises().map(e => ({e, v: muscleMap(e.gear).now[on] || 0})).filter(r => r.v > 0).sort((a, b) => b.v - a.v) : [];
   const order = [...GROUPS].sort((a, b) => rank(b) - rank(a)), none = m => (view === 'rank' ? !ranks[m] : by[m].days === null), idle = order.filter(none), shown = all ? order : order.filter(m => !none(m)), mean = ranked.length ? ranked.reduce((t, m) => t + ranks[m].p, 0) / ranked.length : 0;
   return html`<${Seg} name="Show" items=${MUSCLE_VIEWS} on=${view} pick=${setView}/>
-    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${plural(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${view === 'rank' ? null : on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${flat} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, plain) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${plain ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
+    <div class="card" style="margin-top:10px">${view === 'rank' && ranked.length > 0 && html`<div class="rkhead"><span><b>${rankName(mean)}</b><small>Your average across ${countOf(ranked.length, 'muscle group')}</small></span></div>`}<${Guy} ranked=${view === 'rank'} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(m => [m, level(m) || 0]))} lit=${view === 'rank' ? null : on} label="Muscles, front and back" tap=${m => setOn(m)} fallback=${html`<${BodyMap} level=${flat} on=${on} pick=${setOn} label="Muscles, front and back"/>`} foot=${(doing, plain) => view !== 'rank' && html`<div class="scale"><span>${view === 'sets' ? '0 sets' : '2 weeks ago'}</span><i style=${plain ? '' : `background:${keyFill(lookId())}`}/><span>${view === 'sets' ? '10 or more' : 'Today'}</span></div>`}/>
       <p class="hint">${view === 'sets' ? 'Sets in the last 7 days, not counting warm-ups. Helping muscles count as half. Around 10 or more a week is a good aim for growth.' : view === 'last' ? 'When each muscle last did a working set, as a main or helping muscle.' : html`Set by your best set for each muscle in the last 3 months, for your weight and sex. ${GROUPS.some(m => by[m].days === null && !ranks[m]) ? 'Muscles drawn in thin lines haven\'t been trained yet. ' : ''}<button class="blue rkhow" onClick=${() => openSheet('ranks')}>How ranks work</button>`}</p></div>
     ${on ? html`<div class="h2row"><h2>${on}</h2><button class="blue tb" onClick=${() => setOn(null)}>All muscles</button></div>
       ${MUSCLE_MEANS[on] && html`<p class="grey" style="margin-bottom:10px">${MUSCLE_MEANS[on]}</p>`}
@@ -48,7 +48,7 @@ const BEFORE_RANKS = [['Not trained yet', 'Only an outline, until its first set.
 const liftSaid = l => setText(l.s, l.g.kind, false, false, eachHand(l.g.name));
 /** How the machine behind a rank feels, and what that set counts as. */
 const feelSaid = l => { const by = Math.round((Math.exp(l.feel) - 1) * 100), as = l.s.kg / Math.exp(l.feel); return Math.abs(by) < 3 ? 'Going by your other lifts, this machine feels about normal.' : `Going by your other lifts, this machine feels ${by > 0 ? 'light' : 'heavy'}, so ${kgText(l.s.kg)} on it counts as about ${kgText(Math.round(as))}.`; };
-const bare = l => l.g.name.replace(/ \(.*\)$/, ''), l0 = r => r.lift.ask || r.odd === r.lift;
+const bare = l => plainName(l.g.name), l0 = r => r.lift.ask || r.odd === r.lift;
 /** A muscle's rank: what set it, and what gets the next step. */
 /** r: the rank, if there is one. fresh: the muscle has never been trained. */
 function RankCard({r, fresh}) {
@@ -161,7 +161,7 @@ function Burst({show, close}) {
   const said = `${whole ? 'Muscles trained' : 'Muscles worked'}: ${andList(of)}`;
   return html`<div class=${'burst' + (whole ? ' whole' : '') + (land ? ' land' : '')} role="dialog" aria-label=${said} onClick=${close}>
     ${broken ? html`<div class="flat"><${BodyMap} level=${g => workLevel(after[g] || 0)} label=${said}/></div>` : html`<canvas ref=${cv} role="img" aria-label=${said}/>`}
-    ${words.length > 0 && html`<div class="words">${words.map((g, i) => { const n = plan[g] || after[g], part = v => `${Math.round(100 * Math.min(1, (v || 0) / n))}%`; return html`<p key=${g}><b style=${`--k:${part(land ? after[g] : before[g])};--a:${c1};--b:${c2};transition-delay:${i * 0.14}s`}>${g}</b><small>${plain(+(after[g]).toFixed(1))}/${plural(+n.toFixed(1), 'set')}</small></p>`; })}</div>`}
+    ${words.length > 0 && html`<div class="words">${words.map((g, i) => { const n = plan[g] || after[g], part = v => `${Math.round(100 * Math.min(1, (v || 0) / n))}%`; return html`<p key=${g}><b style=${`--k:${part(land ? after[g] : before[g])};--a:${c1};--b:${c2};transition-delay:${i * 0.14}s`}>${g}</b><small>${plain(+(after[g]).toFixed(1))}/${countOf(+n.toFixed(1), 'set')}</small></p>`; })}</div>`}
     ${(rate || (!asked && asksLeft(b, si))) && html`<div class="bq" onClick=${e => e.stopPropagation()}><${SetRow} b=${b} bi=${bi} s=${s} si=${si} kind=${kind}/>${rate ? html`<${Rate} s=${s} name=${setName(b.sets, si).name} reps=${true} pick=${rpe => { setSet(bi, si, {rpe}); answered(); }}/>` : html`<${AskLeft} pick=${left => { setSet(bi, si, {left}); answered(); }}/>`}</div>`}
     <button class="hide" onClick=${close}>Tap anywhere to hide</button></div>`;
 }
@@ -203,6 +203,6 @@ function RankUp({s: {ups}}) {
     return () => { gone = true; if (stop) stop(); };
   }, [n]);
   return html`<div class=${'sheet rise' + (land ? ' land' : '')} style=${`--glow:${RANK_GLOW[rank]}`}><canvas key=${n} ref=${at} aria-hidden="true"/><i class="wave"/><i class="wave two"/>
-    <div class="says" role="status">${land && html`<p>${u.all ? 'Your overall rank' : u.m}</p><h1>${RANKS[rank]}</h1><small>${u.all ? `${RANK_MEANS[rank]} level across your whole body` : html`${RANK_MEANS[rank]} level for your size${l && Math.floor(r[u.m].p) === rank ? html`<br/>${l.g.name.replace(/ \(.*\)$/, '')}, ${liftSaid(l)}` : ''}`}</small>${u.all && EXTRA.icon && html`<button class="blue tb" onClick=${() => openSheet('icon')}>${settings.icon ? "It's on your app icon now" : 'Put it on your app icon'}</button>`}`}</div>
+    <div class="says" role="status">${land && html`<p>${u.all ? 'Your overall rank' : u.m}</p><h1>${RANKS[rank]}</h1><small>${u.all ? `${RANK_MEANS[rank]} level across your whole body` : html`${RANK_MEANS[rank]} level for your size${l && Math.floor(r[u.m].p) === rank ? html`<br/>${plainName(l.g.name)}, ${liftSaid(l)}` : ''}`}</small>${u.all && EXTRA.icon && html`<button class="blue tb" onClick=${() => openSheet('icon')}>${settings.icon ? "It's on your app icon now" : 'Put it on your app icon'}</button>`}`}</div>
     <button class="btn main" onClick=${() => (n + 1 < ups.length ? setN(n + 1) : closeSheet())}>${n + 1 < ups.length ? 'Next' : 'Done'}</button></div>`;
 }

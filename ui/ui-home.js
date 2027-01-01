@@ -14,19 +14,19 @@ function noticesFor(page) {
   const T = today(), out = [], add = x => out.push(x), more = (id, title) => () => openSheet('note', {id, title});
   if (page === 'train') {
     const p = gear.pending[0]; if (p) add({b: p.status === 'working' ? 'Reading a sticker' : p.read ? `Check ${p.read.name}` : 'Finish adding a machine', s: p.status === 'working' ? 'This takes a few seconds' : 'Then it joins My exercises', go: () => openSheet('newgear', {id: p.id}), dot: p.status !== 'working', spin: p.status === 'working'});
-    const w = toConfirm()[0]; if (w) add({b: `Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?`, s: `${w.title}, ${dayWord(dayKey(new Date(w.start)))}`, go: more('didyou', 'Did it happen?'), dot: true});
+    const w = toConfirm()[0]; if (w) add({b: `Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?`, s: `${w.title}, ${dayWord(dayAt(w.start))}`, go: more('didyou', 'Did it happen?'), dot: true});
     const ask = !active && !settings.loggedOff ? toAsk().length : 0;
     if (settings.weight && !active && !(body.days[T] || {}).at && new Date().getHours() < 12) add({b: 'Morning check-in', s: 'Weight, energy and soreness', go: () => openSheet('checkin', {k: T})});
-    if (ask) add({b: `Check how ${plural(ask, 'exercise')} ${ask === 1 ? 'was' : 'were'} logged`, s: 'Were the numbers for one arm, or both together?', go: () => openSheet('logged'), shut: () => saveSettings({loggedOff: true})});
+    if (ask) add({b: `Check how ${countOf(ask, 'exercise')} ${ask === 1 ? 'was' : 'were'} logged`, s: 'Were the numbers for one arm, or both together?', go: () => openSheet('logged'), shut: () => saveSettings({loggedOff: true})});
   }
   if (page === 'eat' && !isCheat(T)) {
-    const wait = waitingMeals(), u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed' && !x.wait), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayKey(new Date(plan.at)) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;
+    const wait = waitingMeals(), u = ui.undo, meals = loadDay(T).meals.filter(x => x.status === 'working' || x.status === 'failed'), bad = meals.find(x => x.status === 'failed' && !x.wait), busy = meals.filter(x => x.status === 'working'), picked = (drafts().new || {}).items, ideas = plan && dayAt(plan.at) === T && plan.status !== 'done' ? plan : null, g = settings.goals.energy_kcal;
     if (u && loadDay(T).meals.some(m => m.id === u.id)) add({b: `Logged ${u.name}`, act: 'Undo', go: () => { removeMeal(T, u.id); go({undo: null}); }});
     if (bad) add({b: bad.offline ? bad.error : "Couldn't work that one out", s: `${title(bad)}. ${!aiReady() ? 'Tap to pick it from the food list' : bad.offline ? 'Tap to try now' : 'Tap to try again'}`, go: () => openMeal(T, bad.id), dot: true});
     if (wait.length && !aiReady()) add({b: wait.length > 1 ? `${wait.length} meals saved, not read yet` : 'Saved, not read yet', s: 'Add an AI service, or pick the foods yourself', go: () => openMeal(wait[0].k, wait[0].id), dot: true});
     if (busy.length) add({b: busy.length > 1 ? `Working out ${busy.length} meals` : 'Working it out', s: title(busy[0]), go: () => openMeal(T, busy[0].id), spin: true});
     if (ideas) add({b: ideas.status === 'working' ? 'Finding ideas' : "Ideas didn't load", s: ideas.status === 'working' ? 'They will show here' : 'Open to try again', go: () => openSheet('plan'), spin: ideas.status === 'working', dot: ideas.status !== 'working'});
-    if (picked) add({b: `${plural(picked.length, 'food')} picked, not saved`, s: entryName(picked), go: () => openSheet('find', {photos: []}), dot: true});
+    if (picked) add({b: `${countOf(picked.length, 'food')} picked, not saved`, s: entryName(picked), go: () => openSheet('find', {photos: []}), dot: true});
     if (lowKind()) add({b: 'Eating much less than you need', s: 'Tap to read', go: more('lowfuel', 'Your food'), dot: true});
     if (g && g < myFloor() && settings.lowOk !== g) add({b: 'Your calorie goal is very low', s: 'Tap to check it', go: () => openSheet('settings', {at: 'goals'}), dot: true});
     if (!aiReady() && !settings.aiCardOff && !wait.length) add({b: 'Add an AI service', s: 'It reads food photos and sentences for you', go: () => openSheet('ai'), shut: () => saveSettings({aiCardOff: true})});
@@ -77,13 +77,13 @@ function Slot({page, children}) {
 const lastNight = () => sleepLog.nights[today()];
 /** Under your usual by an hour, or under six where there's no usual yet. */
 function shortNight() { const n = lastNight(), l = nightKeys().slice(-15, -1).map(k => sleepLog.nights[k].h); if (!n) return false; return n.h < 6 || (l.length > 4 && n.h < l.reduce((a, b) => a + b, 0) / l.length - 1); }
-const shortEx = n => n.replace(/ \(.*\)$/, '').toLowerCase();
+const shortEx = n => plainName(n).toLowerCase();
 const upFirst = s => s && s[0].toUpperCase() + s.slice(1);
 const andList = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
 /** One sentence about today, ending in the button under it. */
 function trainSays() {
   if (active) return active.editing ? 'You have an edit open.' : active.past ? "You're adding a past workout." : `${active.title} is under way.`;
-  const list = training.list, next = likelyNext(), did = list.filter(w => isDone(w) && dayKey(new Date(w.start)) === today()).pop();
+  const list = training.list, next = likelyNext(), did = list.filter(w => isDone(w) && dayAt(w.start) === today()).pop();
   if (!list.length && !routines.list.length) return 'Get a first workout made for your gym, or log your own.';
   if (did) return `${workoutName(did)} is done, ${minutesOf(did)} minutes. Rest up, or add something else.`;
   if (shortNight()) return brain().trust ? 'Short night. Suggested weights allow for it.' : 'Short night. Go lighter if the first sets feel heavy.';
@@ -111,7 +111,7 @@ function TrainMore() {
     <${FoodTraining}/>
     <div class="h2row"><h2>Routines</h2><button class="blue tb" onClick=${() => openSheet('routine')}>New</button></div><${RoutineList} start=${start}/><${TrainSetUp}/>`;
 }
-const RoutineList = ({start, skip}) => html`${routines.list.filter(r => r.id !== skip).map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
+const RoutineList = ({start, skip}) => html`${routines.list.filter(r => r.id !== skip).map(r => html`<div class="card routine" key=${r.id}><button class="l" onClick=${() => openSheet('routine', {id: r.id})}><b>${r.name}</b><small>${r.blocks.map(b => plainName(b.ex)).join(', ')}</small></button><button class="pill on" aria-label=${`Start ${r.name}`} disabled=${!!active} onClick=${() => start(r)}>Start</button></div>`)}
     ${!routines.list.length && html`<p class="grey">A routine is a workout you repeat. Build your own, save one after a workout, or have one made for you.</p>`}`;
 /** Everything that can be started, nearest first. */
 function Start() {
@@ -139,7 +139,7 @@ function NewPlan() {
 /** The big number: what's left today, or the average over the range that's picked. */
 function eatSays(x) {
   const u = energyUnit(), t = dayTotals(loadDay(today())), c = calNow(t);
-  if (!x.live) { const cal = x.rows.find(r => r.n.k === 'energy_kcal'); return x.has && cal ? [energy(cal.avg), `${u} a day, over ${plural(x.days.length, 'full day')}`] : ['–', `No full days in the last ${x.len}`]; }
+  if (!x.live) { const cal = x.rows.find(r => r.n.k === 'energy_kcal'); return x.has && cal ? [energy(cal.avg), `${u} a day, over ${countOf(x.days.length, 'full day')}`] : ['–', `No full days in the last ${x.len}`]; }
   if (!c || c.p.state === 'low') return [energy(t.energy_kcal), `${u} so far today`];
   if (c.p.state === 'in') return [energy(t.energy_kcal), `${u}, on target today`];
   if (c.p.state === 'over') return [energy(c.p.by), `${u} over today`];
@@ -166,7 +166,7 @@ function MealsToday() {
       ${(m.items || []).some(i => faults(i).length) && html`<small class="warn">A number here looks misread. Tap to check it</small>`}${m.error && html`<small class="bad">${m.error}</small>`}</span>${m.status === 'working' ? html`<span class="spin"/>` : m.items && html`<span class="grey rv">${energy(totals(m.items).energy_kcal)} ${energyUnit()}</span>`}<${Icon} n="next" s=${18}/></button>${asksFat(m) && html`<${FatAsk} k=${k} m=${m}/>`}</div>`)}</div>` : html`<p class="grey">Nothing logged yet.</p>`}`;
 }
 function EatMore() {
-  const k = today(), day = loadDay(k), cheat = isCheat(k), ideas = plan && dayKey(new Date(plan.at)) === k && plan.status === 'done' && plan.result.ideas.length, marked = cheat || cheatDays().length > 0, tick = settings.creatine > 0 && html`<${Creatine} day=${day}/>`;
+  const k = today(), day = loadDay(k), cheat = isCheat(k), ideas = plan && dayAt(plan.at) === k && plan.status === 'done' && plan.result.ideas.length, marked = cheat || cheatDays().length > 0, tick = settings.creatine > 0 && html`<${Creatine} day=${day}/>`;
   return html`${cheat ? html`${tick && html`<section class="card notes">${tick}</section>`}<${Off}><${FoodPart} home mid=${html`<${MealsToday}/>`}/><//>`
       : html`<${FoodPart} home mid=${html`${ui.range === 'today' && html`<section class="card notes"><${DayNotes} t=${dayTotals(day)}/><${DayDone}/>${tick}</section>`}<${MealsToday}/>`}/>`}
     <h2>More</h2><div class="card tight">${!cheat && html`${ideas && html`<${Row} icon="list" name=${`See your last ${ideas} ideas`} go=${() => openSheet('plan')}/>`}<${Row} icon="fork" name="Make today a cheat day" about="No logging, and it stays out of your averages" go=${() => markCheat(k)}/>`}

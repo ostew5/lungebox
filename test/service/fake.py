@@ -5,6 +5,7 @@ def w(cls, body, imports=''):
     pkg, name = cls.rsplit('.', 1); p = T / 'src' / pkg.replace('.', '/') / f'{name}.java'; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(f'package {pkg};\nimport java.util.*;\n{imports}\n{body}')
 src = (R / 'connectors/android/src/app/servings/WorkoutService.java').read_text().replace('System.currentTimeMillis()', 'fake.Phone.now')
 w('app.servings.WorkoutService', src.split('package app.servings;', 1)[1]); (T / 'src/app/servings/WorkoutService.java').write_text(src)
+(T / 'src/app/servings/Phone.java').write_text((R / 'connectors/android/src/app/servings/Phone.java').read_text())
 w('app.servings.R', 'public class R { static class drawable { static int ic_train = 1; } static class raw { static int latch = 2; } }')
 w('app.servings.MainActivity', 'public class MainActivity extends android.content.Context { static MainActivity current; static volatile boolean inFront; int told; void logged() { told++; } }')
 w('app.servings.Home', 'public class Home extends MainActivity {}')

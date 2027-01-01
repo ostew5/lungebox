@@ -1,6 +1,6 @@
 'use strict';
 /* Sport and other sessions, and putting any session at the right time. */
-const dateText = t => dayKey(new Date(t)), timeOfDay = t => hhmm(new Date(t));
+const dateText = dayAt, timeOfDay = t => hhmm(new Date(t));
 const atTime = (date, time) => { const d = keyDate(date), [h, m] = time.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
 const MINS = [30, 45, 60, 75, 90, 120];
 const effortName = id => (EFFORTS.find(e => e.id === id) || {}).name || '';
@@ -35,7 +35,7 @@ function Sport({s}) {
 
 /** A gym session from earlier: when and how long first, then the usual tracker. */
 function LogPast() {
-  const [d, setD] = useState({start: Date.now() - 86400000, mins: 60}), ok = d.mins > 0 && d.start + d.mins * 60000 <= Date.now();
+  const [d, setD] = useState({start: Date.now() - DAY, mins: 60}), ok = d.mins > 0 && d.start + d.mins * 60000 <= Date.now();
   return html`<${Sheet} title="Add a past workout" foot=${html`<button class="btn main" disabled=${!ok || !!active} onClick=${() => { startPast(d.start, d.mins); swapSheet('live'); }}>Add the exercises</button>`}>
     <p class="grey" style="margin:4px 0 12px">Say when it was and how long it took, then add what you did.</p><${WhenFields} start=${d.start} mins=${d.mins} set=${(t, mins) => setD({start: t ?? d.start, mins})}/>
     ${active ? html`<p class="hint warn">Finish the workout you have open first.</p>` : !ok && d.mins > 0 && html`<p class="hint warn">That hasn't finished yet. Check the date and time.</p>`}
@@ -71,7 +71,7 @@ function LowFuel() {
 function DidYou() {
   const w = toConfirm()[0];
   if (!w) return null;
-  return html`<div class="card didyou" role="status"><b>Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?</b><p class="grey">${w.title}, ${dayWord(dayKey(new Date(w.start)))}. If so, how hard was it?</p>
+  return html`<div class="card didyou" role="status"><b>Did you ${w.sport.kind === 'match' ? 'play' : 'do it'}?</b><p class="grey">${w.title}, ${dayWord(dayAt(w.start))}. If so, how hard was it?</p>
     <div class="pills">${EFFORTS.map(e => html`<button class="pill" onClick=${() => confirmPlanned(w.id, e.id)}>${e.name}</button>`)}<button class="pill" onClick=${() => removeWorkout(w.id)}>No, remove it</button></div></div>`;
 }
 /** The day before a big one. */

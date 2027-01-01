@@ -29,7 +29,7 @@ function Trend({keys, n, goal}) {
   // Each day is drawn against the goal it was shown, not today's.
   const max = Math.max(...data.map(d => d.goal * 1.15), ...data.map(d => d.v), 1), over = full.length ? full : data.filter(d => d.goal), mean = goal ? over.reduce((s, d) => s + (d.goal || goalsOn(d.k)[n.k] || 0), 0) / (over.length || 1) || goal : 0, sel = data.find(d => d.k === ui.pick);
   const label = d => `${dayName(d.k)}${d.k === today() ? ' so far' : ''}`;
-  return html`<p class="read">${sel ? html`<b>${sel.cheat ? 'Cheat day' : sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${plural(full.length, 'full day')}</span>`}</p>
+  return html`<p class="read">${sel ? html`<b>${sel.cheat ? 'Cheat day' : sel.on ? amount(n, sel.v) : 'Not logged'}</b> <span class="grey">${label(sel)}</span>` : avg === null ? html`<span class="grey">No full days logged yet</span>` : html`<b>${amount(n, avg)}</b> <span class="grey">average over ${countOf(full.length, 'full day')}</span>`}</p>
     <div class="trend" style=${`gap:${keys.length > 7 ? 2 : 8}px`}>
       ${data.map(d => html`<button key=${d.k} aria-label=${`${label(d)}, ${d.cheat ? 'cheat day' : d.on ? amount(n, d.v) : 'not logged'}`} aria-pressed=${d.k === ui.pick} onClick=${() => go({pick: ui.pick === d.k ? null : d.k})}>
         <i class=${(d.k === ui.pick ? 'pickd ' : '') + (d.cheat ? 'cheat' : d.on ? d.k === today() ? 'part' : '' : 'none')} style=${`height:${d.cheat ? (d.goal || max / 1.15) / max * 100 : d.on ? Math.max(1.5, d.v / max * 100) : 1.5}%`}/>${d.goal > 0 && html`<b style=${`bottom:${d.goal / max * 100}%`}/>`}</button>`)}</div>
@@ -46,7 +46,7 @@ function foodSentence(rows, live, days) {
   const gap = (x, what, of = what === 'energy' ? '' : ` of ${what}`) => (x.p.state === 'low' ? `the ${what} goal is very low` : x.p.state === 'in' ? `${what} on target` : `${amount(x.n, x.p.by)}${of} ${x.p.state === 'over' ? 'over' : live ? 'to go' : 'under'}`);
   const parts = [cal && gap(cal, 'energy'), pro && gap(pro, 'protein')].filter(Boolean);
   if (!parts.length) return '';
-  return live ? `So far today: ${parts.join(' and ')}.` : `${days > 1 ? `On average over ${plural(days, 'full day')}` : 'On the 1 full day logged'}: ${parts.join(' and ')}.`;
+  return live ? `So far today: ${parts.join(' and ')}.` : `${days > 1 ? `On average over ${countOf(days, 'full day')}` : 'On the 1 full day logged'}: ${parts.join(' and ')}.`;
 }
 const spokes = rows => SPOKES.map(k => rows.find(r => r.n.k === k)).filter(Boolean);
 /** Everything the Food page and the radar on Eat are drawn from, for the range that's picked. */
@@ -87,14 +87,14 @@ function FoodPart({home, mid}) {
 /* ---------- training ---------- */
 /** Workouts a week for eight weeks. */
 function WeeksCard() {
-  const list = training.list, DAY7 = 7 * 86400000, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
+  const list = training.list, DAY7 = 7 * DAY, now = Date.now(), weeks = [...Array(8)].map((_, i) => list.filter(w => w.start > now - (8 - i) * DAY7 && w.start <= now - (7 - i) * DAY7).length), most = Math.max(...weeks, 1);
   return html`<section class="card"><p class="read"><b>${weeks[7]}</b> <span class="grey">${weeks[7] === 1 ? 'workout' : 'workouts'} in the last 7 days</span></p><div class="weeks" role="img" aria-label=${`Workouts a week for 8 weeks: ${weeks.join(', ')}`}>${weeks.map((w, i) => html`<div><b>${w || ''}</b><i class=${i === 7 ? 'now' : ''} style=${`height:${Math.max(3, w / most * 72)}px`}/></div>`)}</div><div class="xs"><span>8 weeks ago</span><span>Now</span></div></section>`;
 }
 function StrengthList() {
-  const now = Date.now(), top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const all = exerciseHistory(tracked(), e.name), hand = eachHand(e.name) ? ' each hand' : '', reps = highReps(all) ? repsAtWeight(all, now - 30 * 86400000) : null;
+  const now = Date.now(), top = allExercises().filter(e => e.used && e.used.n > 1 && e.kind === 'w').sort((a, b) => b.used.n - a.used.n).slice(0, 8).map(e => { const all = exerciseHistory(tracked(), e.name), hand = eachHand(e.name) ? ' each hand' : '', reps = highReps(all) ? repsAtWeight(all, now - 30 * DAY) : null;
     // Lifts done for more than 15 reps compare reps at a weight.
-    if (reps) return {e, text: `${reps.now} reps at ${kgText(reps.kg)}${hand}, best ${reps.best}`, up: reps.was === null ? null : reps.now - reps.was, change: reps.was === null ? '' : `${reps.now >= reps.was ? '+' : '−'}${plural(Math.abs(reps.now - reps.was), 'rep')}`};
-    const h = all.filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * 86400000).pop() || h[0], last = h[h.length - 1], m = last && maxes(h), up = h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null;
+    if (reps) return {e, text: `${reps.now} reps at ${kgText(reps.kg)}${hand}, best ${reps.best}`, up: reps.was === null ? null : reps.now - reps.was, change: reps.was === null ? '' : `${reps.now >= reps.was ? '+' : '−'}${countOf(Math.abs(reps.now - reps.was), 'rep')}`};
+    const h = all.filter(x => x.e1rm > 0), old = h.filter(x => x.t < now - 30 * DAY).pop() || h[0], last = h[h.length - 1], m = last && maxes(h), up = h.length > 1 && old !== last ? last.e1rm / old.e1rm - 1 : null;
     return last && {e, up, text: `Max for 1 rep${hand}. Latest ${kgText(Math.round(m.latest * 10) / 10)}, best ${kgText(Math.round(m.best * 10) / 10)}`, change: up === null ? '' : `${up >= 0 ? '+' : '−'}${Math.abs(up * 100).toFixed(1)}%`}; }).filter(Boolean);
   return html`${top.length > 0 && html`<h2>Strength by exercise</h2><div class="card tight">${top.map(({e, text, up, change}) => html`<${Row} key=${e.name} name=${e.name} about=${text} end=${up !== null && html`<span class=${up > 0.005 ? 'good' : 'grey'}>${change}</span>`} go=${() => openSheet('exercise', {name: e.name})}/>`)}</div><p class="hint">Change over about the last month.</p>`}`;
 }
@@ -113,7 +113,7 @@ function FoodTraining() {
 const TrainPart = () => html`<${HistoryRows}/><${ReportCard}/><h2>This week</h2>${training.list.length ? html`<${WeeksCard}/><${StrengthList}/>` : html`<div class="card"><p class="grey">Your workouts, records and strength show here once you've logged one.</p></div>`}`;
 function TrainSetUp() {
   const ask = EXTRA.health && EXTRA.health.status() === 'ask';
-  return html`<h2>Set up</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}<div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${plural(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${plural(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
+  return html`<h2>Set up</h2>${healthNote && html`<p class="hint warn">${healthNote}</p>`}<div class="card tight"><${Row} icon="list" name="My exercises" about=${gear.list.length ? `${countOf(gear.list.length, 'exercise')}${gear.gyms.length ? ` across ${countOf(gear.gyms.length, 'gym')}` : ''}` : 'Add machines and exercises as you use them'} go=${() => openSheet('exercises')}/>
       <${Row} icon="list" name="Create a plan" about="Build it yourself or with AI" go=${() => openSheet('newplan')}/><${Row} icon="down" name="Import from another app" go=${() => openSheet('import')}/>${ask && html`<${Row} icon="timer" name=${`Connect ${EXTRA.health.name()}`} about="Shows workouts from your watch and other apps" go=${() => EXTRA.health.ask()}/>`}<${Row} icon="gear" name="Training settings" go=${() => openSheet('setgroup', {id: 'training'})}/></div>`;
 }
 /** A laptop opens each from its card. */

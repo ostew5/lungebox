@@ -30,7 +30,7 @@ function Reps({s}) {
 function RangeRow({b, bi, adv}) {
   if (!modelled(gearOf(b.ex)) || active.editing) return null;
   const r = rangeFor(b.ex, b), off = offRange(b), moved = adv && !adv.fresh && adv.was && !adv.same && !adv.fast, side = b.side ? ' each side' : '', warn = r.how !== 'routine' && !offRangeFine(b.ex, gearOf(b.ex).kind) && rangeNote(gearOf(b.ex), r.lo, r.hi, r.how), open = to => openSheet('reps', {name: b.ex, bi, to});
-  return off ? html`<div class="rr off"><p>${plural(off, 'rep')} at that weight is outside your ${r.lo} to ${r.hi}.</p><button onClick=${() => open(off)}>Change rep range?</button></div>`
+  return off ? html`<div class="rr off"><p>${countOf(off, 'rep')} at that weight is outside your ${r.lo} to ${r.hi}.</p><button onClick=${() => open(off)}>Change rep range?</button></div>`
     : html`<div class="rr"><button onClick=${() => open()}>${moved ? `${repsText(r.lo, r.hi)}${side}. Change rep range?` : repsText(r.lo, r.hi) + side}</button>${warn && html`<span class="grey">Outside the usual range for your goal</span>`}</div>`;
 }
 
@@ -49,11 +49,11 @@ function Starter() {
 function Next() {
   const [min, setMin] = useState(null), [skip, setSkip] = useState([]);
   if (!active || active.editing) return html`<${Sheet} title="What next?"><p class="grey">Start a workout first.</p><//>`;
-  const p = planNext(min), use = p.items.filter(i => !skip.includes(i.name)), add = () => { addNext(use); closeSheet(); notice(`Added ${plural(use.length, 'exercise')}`); };
-  return html`<${Sheet} title="What next?" foot=${use.length > 0 && html`<button class="btn main" onClick=${add}>Add ${use.length === p.items.length ? (use.length === 1 ? 'it' : `all ${use.length}`) : plural(use.length, 'exercise')}</button>`}>
-    <p class="grey" style="margin:4px 0 10px">${p.focus.length ? `Today looks like ${p.focus.map(f => FAMILY_NAME[f]).join(' and ')}. ` : ''}${min === null ? `About ${plural(p.minutes, 'minute')} left, going by your usual session.` : ''}</p>
+  const p = planNext(min), use = p.items.filter(i => !skip.includes(i.name)), add = () => { addNext(use); closeSheet(); notice(`Added ${countOf(use.length, 'exercise')}`); };
+  return html`<${Sheet} title="What next?" foot=${use.length > 0 && html`<button class="btn main" onClick=${add}>Add ${use.length === p.items.length ? (use.length === 1 ? 'it' : `all ${use.length}`) : countOf(use.length, 'exercise')}</button>`}>
+    <p class="grey" style="margin:4px 0 10px">${p.focus.length ? `Today looks like ${p.focus.map(f => FAMILY_NAME[f]).join(' and ')}. ` : ''}${min === null ? `About ${countOf(p.minutes, 'minute')} left, going by your usual session.` : ''}</p>
     <${Pills} items=${[[null, 'Usual'], ...[15, 30, 45, 60, 90].map(x => [x, `${x} min`])]} on=${min} pick=${setMin}/>
-    ${p.finish.length > 0 && html`<h2>Finish first</h2><div class="card tight">${p.finish.map(f => html`<div class="f"><span class="l">${f.name}</span><span class="grey">${plural(f.sets, 'set')} left</span></div>`)}</div>`}
+    ${p.finish.length > 0 && html`<h2>Finish first</h2><div class="card tight">${p.finish.map(f => html`<div class="f"><span class="l">${f.name}</span><span class="grey">${countOf(f.sets, 'set')} left</span></div>`)}</div>`}
     ${p.items.length > 0 && html`<h2>Then</h2><div class="card tight">${p.items.map((i, k) => { const on = !skip.includes(i.name), r = rangeFor(i.name); return html`<div class="f nx" key=${i.name}><label for=${`nx${k}`}>${i.name}<small>${i.sets} sets of ${repsText(r.lo, r.hi)}, about ${i.mins} min</small><small>${i.why}</small></label><input id=${`nx${k}`} type="checkbox" checked=${on} onChange=${() => setSkip(on ? [...skip, i.name] : skip.filter(n => n !== i.name))}/></div>`; })}</div>`}
     ${!p.items.length && html`<div class="card" style="margin-top:14px"><p>${!gear.list.length ? 'This picks from My exercises, and there are none yet. Pick what your gym has, or add your own.' : p.minutes < 6 && min === null ? "You're about at your usual length. Finish up, or pick how much time you have." : "Nothing worth adding. The muscles you can train here have had enough, or were trained yesterday."}</p></div>`}
     ${!gear.list.length && html`<button class="btn main" style="margin-top:12px" onClick=${() => swapSheet('starter')}>First time? Start here</button><button class="btn" onClick=${() => swapSheet('exercises', {live: true, pick: names => saveActive({...active, blocks: [...active.blocks, ...names.map(n => newBlock(n))]})})}>Add exercise</button>`}

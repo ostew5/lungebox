@@ -26,7 +26,7 @@ function WorkoutList() {
   const jump = x => { to.current = x.m; setN(Math.max(n, x.i + 15)); redraw(); };
   if (!list.length) return html`<${Empty} text="Your workouts show here once you've logged one." button="Bring in past workouts" go=${() => openSheet('import')}/>`;
   return html`${months.length > 1 && html`<nav class="jump hj" aria-label="Go to a month">${months.map(x => html`<button class="pill" key=${x.m} aria-label=${monthName(x.t)} onClick=${() => jump(x)}>${monthName(x.t, true)}</button>`)}</nav>`}
-    ${months.filter(x => x.i < n).map(x => html`<section key=${x.m}><div class="h2row hm" id=${`m${x.m}`}><h2>${monthName(x.t)}</h2><span class="grey">${plural(x.n, 'workout')}</span></div>${list.slice(x.i, Math.min(n, x.i + x.n)).map(w => html`<${WorkoutPost} card key=${w.id} w=${w}/>`)}</section>`)}
+    ${months.filter(x => x.i < n).map(x => html`<section key=${x.m}><div class="h2row hm" id=${`m${x.m}`}><h2>${monthName(x.t)}</h2><span class="grey">${countOf(x.n, 'workout')}</span></div>${list.slice(x.i, Math.min(n, x.i + x.n)).map(w => html`<${WorkoutPost} card key=${w.id} w=${w}/>`)}</section>`)}
     ${list.length > n && html`<${Further} n=${n} px=${1200} go=${() => setN(n + 15)}/>`}`;
 }
 
@@ -42,7 +42,7 @@ function PrList() {
 /** Meals and workouts under their day, newest first. show: 'all', 'food', or 'photos' for a wall of them. */
 const SHOWS = {all: () => true, food: e => e.m, photos: e => (e.m ? e.m.photos : e.w.photos || []).length > 0};
 function DayList({show}) {
-  const [n, setN] = useState(12), posts = [], wk = new Set(training.list.map(w => dayKey(new Date(w.start))));
+  const [n, setN] = useState(12), posts = [], wk = new Set(training.list.map(w => dayAt(w.start)));
   let more = false;
   for (const k of [...new Set([...allDays(), ...wk])].sort().reverse()) {
     if (posts.length >= n) { more = true; break; }
@@ -64,8 +64,8 @@ const Past = ({s}) => html`<${Sheet} title="History"><${HistoryView} start=${s.v
 /** The way in, near the top of Train. */
 function HistoryRows() {
   const last = training.list[training.list.length - 1], pr = prs().best[0]; if (!last) return null;
-  return html`<h2>History</h2><div class="card tight"><${Row} icon="cal" name="Past workouts" about=${`${plural(training.list.length, 'workout')}, latest ${dayWord(dayKey(new Date(last.start)))}`} go=${() => openSheet('past', {view: 'train'})}/>
-    ${pr && html`<${Row} icon="trophy" name="PRs" about=${`Latest: ${pr.ex.replace(/ \(.*\)$/, '')}, ${setSaid(pr.ex, pr.rows.find(r => r.w.start === pr.t).s, pr.rows.find(r => r.w.start === pr.t).side)}`} go=${() => openSheet('past', {view: 'prs'})}/>`}</div>`;
+  return html`<h2>History</h2><div class="card tight"><${Row} icon="cal" name="Past workouts" about=${`${countOf(training.list.length, 'workout')}, latest ${dayWord(dayAt(last.start))}`} go=${() => openSheet('past', {view: 'train'})}/>
+    ${pr && html`<${Row} icon="trophy" name="PRs" about=${`Latest: ${plainName(pr.ex)}, ${setSaid(pr.ex, pr.rows.find(r => r.w.start === pr.t).s, pr.rows.find(r => r.w.start === pr.t).side)}`} go=${() => openSheet('past', {view: 'prs'})}/>`}</div>`;
 }
 
 /* ---------- fixing one set ---------- */

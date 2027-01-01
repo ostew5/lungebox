@@ -56,7 +56,7 @@ function NewGear({s}) {
   const p = s.id ? gear.pending.find(x => x.id === s.id) : null, [d, setD] = useState(null), [closing, setClosing] = useState(false), [asGear, setAsGear] = useState(false);
   if (closing) return null;
   if (s.id && !p) return html`<${Sheet} title="Add exercise"><p class="grey">This one is already sorted.</p><//>`;
-  const photo = p && p.photos[0], live = p && p.live && active && !active.editing, it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
+  const photo = p && p.photos[0], live = p && p.live && training1(), it = d || (p && p.status === 'read' ? {...p.read, by: photo ? 'photo' : 'text'} : null);
   // the second photo waits with the sticker's. Something only typed gets a waiting entry to hold it, with what's on the form so far
   const whole = {id: p && p.whole, take: g => {
     const id = p ? p.id : uid();
@@ -125,26 +125,26 @@ function Import() {
   const i = incoming, [all, setAll] = useState(false), [app, setApp] = useState(null), [offer, setOffer] = useState(null), here = feedOnly().length;
   // Workouts that come round again can become routines straight away.
   const shut = msg => { const again = toRepeat(training.list); if (again.length) setOffer({msg, again}); else { closeSheet(); notice(msg); } };
-  const make = () => { saveRoutines([...routines.list, ...offer.again.map(r => ({id: uid(), name: r.name, blocks: r.blocks}))]); closeSheet(); notice(`Saved ${plural(offer.again.length, 'routine')}. They're on the Train tab.`); };
+  const make = () => { saveRoutines([...routines.list, ...offer.again.map(r => ({id: uid(), name: r.name, blocks: r.blocks}))]); closeSheet(); notice(`Saved ${countOf(offer.again.length, 'routine')}. They're on the Train tab.`); };
   useEffect(() => () => { incoming = null; }, []);
   const ex = i && i.status === 'ready' ? importedExercises(i.list) : [], odd = ex.filter(x => !x.as).length;
   if (offer) return html`<${Sheet} title="Make routines?"><p class="lead" role="status">${offer.msg}</p><p class="grey" style="margin:4px 0 14px">You repeat ${offer.again.length === 1 ? 'this workout' : 'these workouts'}. A routine starts it with your usual exercises and sets.</p>
-    ${offer.again.map(r => html`<div class="card item"><b class="sb">${r.name}</b><p class="why">Done ${r.times} times. ${r.blocks.map(b => b.ex.replace(/ \(.*\)$/, '')).join(', ')}</p></div>`)}
-    <button class="btn main" style="margin-top:14px" onClick=${make}>Make ${plural(offer.again.length, 'routine')}</button><button class="btn" onClick=${() => { closeSheet(); notice(offer.msg); }}>Not now</button><//>`;
+    ${offer.again.map(r => html`<div class="card item"><b class="sb">${r.name}</b><p class="why">Done ${r.times} times. ${r.blocks.map(b => plainName(b.ex)).join(', ')}</p></div>`)}
+    <button class="btn main" style="margin-top:14px" onClick=${make}>Make ${countOf(offer.again.length, 'routine')}</button><button class="btn" onClick=${() => { closeSheet(); notice(offer.msg); }}>Not now</button><//>`;
   return html`<${Sheet} title="Bring in workouts">
     ${!i || i.status === 'failed' ? html`${i && html`<p class="fail" style="margin:4px 0 14px">${i.error}</p>`}<p class="grey" style="margin:4px 0 14px">Export your history from the app you used before, then choose that file here.</p>
-        <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${plural(here, 'workout')} already in my feed</button>`}
+        <button class="btn main" onClick=${() => Native.restore()}>Choose a file</button>${here > 0 && html`<button class="btn" onClick=${useFeed}>Use the ${countOf(here, 'workout')} already in my feed</button>`}
         <h2>How to export it</h2><div class="card tight">${IMPORT_APPS.map(a => html`<button class="f lk" key=${a.app} aria-expanded=${app === a.app} onClick=${() => setApp(app === a.app ? null : a.app)}><span class="l">${a.app}${app === a.app && html`<small>${a.how}</small>`}</span><span style=${app === a.app ? 'display:flex;transform:rotate(180deg)' : 'display:flex'}><${Icon} n="down" s=${18}/></span></button>`)}</div>
         <p class="hint">Using something else? A CSV or JSON file with one row per set works too. If its headings aren't clear, they and up to 20 sample rows go to your AI service so it can tell what each column is. Your phone does the rest.</p>`
       : i.status === 'working' ? html`<${Working} text="Working out what each column means"/>`
       : i.status === 'unit' ? html`<p class="lead">${i.map.app ? `This ${i.map.app} file` : 'This file'} doesn't say which unit its weights are in. Which did you use?</p><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'kg')}>Kilograms</button><button class="btn main" onClick=${() => finishRead(i.table, i.map, 'lb')}>Pounds</button>`
-      : html`<p class="lead">${plural(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
-        ${i.unread > 0 && html`<p class="hint warn">${plural(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
+      : html`<p class="lead">${countOf(i.list.length, 'workout')}${i.app ? ` from ${i.app}` : ''}, ${longDate(i.list[0].start)} to ${longDate(i.list[i.list.length - 1].start)}.</p>
+        ${i.unread > 0 && html`<p class="hint warn">${countOf(i.unread, 'row')} couldn't be read and ${i.unread === 1 ? 'is' : 'are'} left out.</p>`}
         ${i.order && i.order.ambiguous && html`<p class="hint" role="status">Dates read as ${i.dayFirst ? 'day/month/year' : 'month/day/year'}.</p><button class="btn" onClick=${() => i.redo(!i.dayFirst)}>Read as ${i.dayFirst ? 'month/day/year' : 'day/month/year'}</button>`}
         ${ex.some(x => eachHand(x.ex)) && html`<p class="hint">Dumbbell weights are kept as they are in the file and read as each hand. If yours were both added together, you can fix that next, from Train.</p>`}
         <h2>Check a workout</h2><div class="card">${briefSets(i.list[i.list.length - 1]).slice(0, 5).map(x => html`<p class="ds2">${x}</p>`)}</div>
-        <h2>${plural(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${plural(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
-        ${odd > 0 && html`<p class="hint">${plural(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
+        <h2>${countOf(ex.length, 'exercise')}</h2><div class="card">${ex.slice(0, all ? 500 : 6).map(x => html`<p class="ds2"><b class="sb">${x.ex}</b><small>${countOf(x.sets, 'set')}, ${x.as ? [x.as.muscle, ...(x.as.more || [])].join(', ') : 'muscles unknown'}</small></p>`)}${ex.length > 6 && !all && html`<button class="more blue" onClick=${() => setAll(true)}>Show all</button>`}</div>
+        ${odd > 0 && html`<p class="hint">${countOf(odd, 'exercise')} without muscles can still be logged. Set them in My equipment to get suggestions.</p>`}
         <button class="btn main" style="margin-top:18px" onClick=${() => shut(saveImport(true))}>Learn from these</button><p class="hint">Adds them to My exercises and uses the history for suggestions.</p>
         ${!i.here && html`<button class="btn" style="margin-top:14px" onClick=${() => shut(saveImport(false))}>Only show them in my feed</button>`}`}<//>`;
 }
@@ -167,16 +167,16 @@ function Logged({s: {ex: only}}) {
   const undo = x => { sayLogged(x.ex, ''); setDone(done.filter(y => y !== x)); };
   if (!ex) return html`<${Sheet} title="Past sets checked" foot=${html`<button class="btn main" onClick=${() => closeSheet()}>Done</button>`}>
     <p class="grey" role="status" style="margin:4px 0 14px">${done.length ? 'Your records, ranks and suggested weights now go by these. You can change an answer later on the exercise\'s own page.' : 'Nothing was changed.'}</p>
-    ${done.map(x => html`<div class="card routine" key=${x.ex}><span class="l"><b>${x.ex}</b><small>${upFirst(saidText(x.ex, x.how))}. ${plural(x.n, 'workout')}</small></span><button class="pill" aria-label=${`Undo ${x.ex}`} onClick=${() => undo(x)}>Undo</button></div>`)}<//>`;
+    ${done.map(x => html`<div class="card routine" key=${x.ex}><span class="l"><b>${x.ex}</b><small>${upFirst(saidText(x.ex, x.how))}. ${countOf(x.n, 'workout')}</small></span><button class="pill" aria-label=${`Undo ${x.ex}`} onClick=${() => undo(x)}>Undo</button></div>`)}<//>`;
   const e = findExercise(ex), blocks = resaid(ex, 'unsure').flatMap(x => blocksOf(x.was).filter(b => b.ex === ex).map(unsayBlock)), limb = limbOf(ex), can = couldAdd(ex, blocks.flatMap(b => b.sets)), timed = e.kind === 't';
   // Both can only have been added up where there are both. The likelier one is offered first: a pair of dumbbells by weight, one arm at a time by reps.
   const parts = [['weight', 'Weight', can.weight], ['reps', timed ? 'Time' : 'Reps', can.reps], ['both', 'Both', can.weight && can.reps]].filter(x => x[2]).map(x => x.slice(0, 2)), was = ['weight', 'reps', 'both'].includes(before) ? before : '';
   const add = [part, was, limb === 'arm' || !eachHand(ex) ? 'reps' : 'weight', 'weight', 'reps'].find(x => x && parts.some(p => p[0] === x)), how = picked === 'together' ? add : picked;
-  const top = l => l.filter(s => s.type !== 'warmup')[0] || l[0], last = blocks[blocks.length - 1], s = last && top(last.sets), say = x => setText(x, e.kind, assisted(ex)), one = s && saidNumbers(s, add), p = how ? saidPreview(ex, how) : null, moves = p && p.sets > 0, tot = v => `${Math.round(settings.lb ? v * 2.20462 : v).toLocaleString('en-AU')} ${liftUnit()}`;
+  const top = l => l.filter(s => s.type !== 'warmup')[0] || l[0], last = blocks[blocks.length - 1], s = last && top(last.sets), say = x => setText(x, e.kind, assisted(ex)), one = s && saidNumbers(s, add), p = how ? saidPreview(ex, how) : null, moves = p && p.sets > 0, tot = v => `${Math.round(settings.lb ? v * POUNDS : v).toLocaleString('en-AU')} ${liftUnit()}`;
   if (!s) return html`<${Sheet} title="How was this logged?"><p class="grey">There are no older sets to check.</p><//>`;
   const next = () => { setPart(null); setI(i + 1); const to = list[i + 1]; if (!to) return; if (how === 'unsure') setPicked(''); const b = saidOf(to); if (b) setPicked(['each', 'unsure'].includes(b) ? b : 'together'); };
-  const same = !!how && how === before, save = () => { if (only && same) return closeSheet(); const n = sayLogged(ex, how); if (only) { closeSheet(); return notice(how === 'unsure' ? 'Left as it was' : moves ? `Rewrote ${plural(n, 'workout')}` : 'Saved. Your numbers stay as they are'); } if (how !== 'unsure') setDone([...done, {ex, how, n}]); next(); };
-  const foot = html`<button class="btn main" disabled=${!how} onClick=${save}>${!how ? 'Pick one' : same && only ? 'Keep this answer' : moves ? `Rewrite ${plural(p.n, 'workout')}` : how === 'unsure' ? 'Leave as it is' : 'Keep these numbers'}</button>`;
+  const same = !!how && how === before, save = () => { if (only && same) return closeSheet(); const n = sayLogged(ex, how); if (only) { closeSheet(); return notice(how === 'unsure' ? 'Left as it was' : moves ? `Rewrote ${countOf(n, 'workout')}` : 'Saved. Your numbers stay as they are'); } if (how !== 'unsure') setDone([...done, {ex, how, n}]); next(); };
+  const foot = html`<button class="btn main" disabled=${!how} onClick=${save}>${!how ? 'Pick one' : same && only ? 'Keep this answer' : moves ? `Rewrite ${countOf(p.n, 'workout')}` : how === 'unsure' ? 'Leave as it is' : 'Keep these numbers'}</button>`;
   return html`<${Sheet} title="How was this logged?" right=${list.length > 1 && html`<span class="grey">${i + 1} of ${list.length}</span>`} foot=${foot}>
     <h2 style="margin-top:8px">${ex}</h2><p class="grey" style="margin-bottom:4px">On ${longDate(p && p.rows[0] ? p.rows[0].t : resaid(ex, 'unsure').pop().was.start)} you logged <b class="sb">${say(s)}</b>. What was that for?</p>
     <${Choice} on=${picked === 'each'} name=${`Each ${limb}`} about=${limb === 'hand' ? `${kgText(s.kg || 0)} in each hand` : `${say(s)} on the left, then the same on the right`} pick=${() => setPicked('each')}/>
@@ -185,9 +185,9 @@ function Logged({s: {ex: only}}) {
     <${Choice} on=${picked === 'unsure'} name=${sideFor(ex) && !oneSided(ex) ? `I used both ${limb}s at once, or not sure` : 'Something else, or not sure'} about="Nothing changes" pick=${() => setPicked('unsure')}/>
     ${p && how !== 'unsure' && html`<h2>${!moves ? 'Your numbers stay' : same && only ? 'What was changed' : 'What will change'}</h2><div class="card">
       ${moves && p.rows.map(r => html`<p class="ds"><small class="grey when">${shortDate(r.t, true)}</small><span class="from">${say(r.was)}</span><b class="sb">${say(r.now)}</b></p>`)}
-      <p class=${'grey' + (moves ? ' sumup' : '')}>${plural(p.n, 'workout')}, ${longDate(p.from)}${p.n > 1 ? ` to ${longDate(p.to)}` : ''}. Numbers will be for each ${limb}.${Math.round(p.was) !== Math.round(p.now) ? ` Total lifted goes from ${tot(p.was)} to ${tot(p.now)}, counting both ${limb}s.` : ''}${how === 'reps' || how === 'both' ? ' Odd numbers round down.' : ''}</p></div>
+      <p class=${'grey' + (moves ? ' sumup' : '')}>${countOf(p.n, 'workout')}, ${longDate(p.from)}${p.n > 1 ? ` to ${longDate(p.to)}` : ''}. Numbers will be for each ${limb}.${Math.round(p.was) !== Math.round(p.now) ? ` Total lifted goes from ${tot(p.was)} to ${tot(p.now)}, counting both ${limb}s.` : ''}${how === 'reps' || how === 'both' ? ' Odd numbers round down.' : ''}</p></div>
       <p class="hint">Records, ranks and suggested weights are worked out again. You can undo this at any time.</p>`}
-    ${only && before && before !== 'unsure' && html`<button class="btn" style="margin-top:10px" onClick=${() => { const n = sayLogged(ex, ''); closeSheet(); notice(`Put ${plural(n, 'workout')} back as first logged`); }}>Undo and put back the first numbers</button>`}<//>`;
+    ${only && before && before !== 'unsure' && html`<button class="btn" style="margin-top:10px" onClick=${() => { const n = sayLogged(ex, ''); closeSheet(); notice(`Put ${countOf(n, 'workout')} back as first logged`); }}>Undo and put back the first numbers</button>`}<//>`;
 }
 
 /** The model's view of one exercise: which muscles, how this machine compares, and why. */
@@ -197,7 +197,7 @@ function GearStory({g}) {
   const most = Math.max(...Object.values(m.now)), uses = x => (m.now[x] ? 0.1 + 0.9 * m.now[x] / most : null);
   return html`${rg && html`<h2>Rep range</h2><button class="card rec" onClick=${() => openSheet('reps', {name: g.name})}><b>${repsText(rg.lo, rg.hi)}</b><small>${HOW[rg.how]}</small></button>`}${modelled(g) && html`<h2>Muscles</h2><div class="card"><${Guy} bg=${CARD} levels=${Object.fromEntries(GROUPS.map(x => [x, uses(x) || 0]))} label="Muscles this uses" fallback=${html`<${BodyMap} level=${uses} label="Muscles this uses"/>`}/><${HBars} rows=${(() => { const names = [...new Set([...byShare(m.now).map(x => x[0]), ...Object.keys(m.start)])], now = percents(names.map(x => m.now[x] || 0)), was = percents(names.map(x => m.start[x] || 0)); return names.map((x, i) => ({name: x, v: m.now[x] || 0, text: m.moved ? `${now[i]}%, started at ${was[i]}%` : `${now[i]}%`})); })()}/>
       <p class="hint">${m.moved ? 'Adjusted from how this and your other exercises have moved together. A muscle that started at zero is linked to it, which may not mean it trains it.' : 'The starting map. It only changes once your muscles have progressed at different enough rates to tell, which usually takes months.'}</p></div>`}
-    ${modelled(g) && !isFree(g) && html`<h2>This machine</h2><div class="card"><p>${feel ? `You move about ${Math.abs(Math.round(feel.by * 100))}% ${feel.by >= 0 ? 'more' : 'less'} on it than on a typical one, give or take ${Math.round(feel.sd * 100)}%.` : `${n ? `${plural(n, 'session')} so far.` : 'Not used yet.'} After three sessions it will show how this machine compares with a typical one.`}</p>
+    ${modelled(g) && !isFree(g) && html`<h2>This machine</h2><div class="card"><p>${feel ? `You move about ${Math.abs(Math.round(feel.by * 100))}% ${feel.by >= 0 ? 'more' : 'less'} on it than on a typical one, give or take ${Math.round(feel.sd * 100)}%.` : `${n ? `${countOf(n, 'session')} so far.` : 'Not used yet.'} After three sessions it will show how this machine compares with a typical one.`}</p>
       ${same2.length > 0 && html`<p class="hint">Learns together with ${same2.map(x => `${x.name}${x.gym ? ` at ${gymName(x.gym)}` : ''}`).join(' and ')}.</p>`}</div>`}`;
 }
 /* ---------- which gym ---------- */
@@ -217,7 +217,7 @@ function Gym({s: {id}}) {
   useEffect(() => { if (asked && !placing && p) { editGym(id, {spot: p}); setAsked(false); } });
   if (!g) return html`<${Sheet} title="Gym"><p class="grey">This gym was removed.</p><//>`;
   return html`<${Sheet} title=${g.name}><div class="card tight" style="margin-top:8px"><div class="f"><label for="gy">Name</label><input id="gy" class="wide" defaultValue=${g.name} onChange=${e => e.target.value.trim() && editGym(id, {name: e.target.value.trim()})}/></div></div>
-    <p class="hint">${n ? plural(n, 'machine') : 'No machines'} here. ${g.spot ? 'Its location is saved, so it can be recognised.' : 'Its location is not saved yet.'}</p>
+    <p class="hint">${n ? countOf(n, 'machine') : 'No machines'} here. ${g.spot ? 'Its location is saved, so it can be recognised.' : 'Its location is not saved yet.'}</p>
     <button class="btn" disabled=${!!placing} onClick=${() => { place = null; setAsked(true); locateGym(true); }}>${placing ? 'Finding where you are' : "I'm here now, save this spot"}</button>${!placing && asked && !p && placeNote && html`<p class="hint warn">${placeNote}</p>`}
     ${g.spot && html`<button class="btn" onClick=${() => { const {spot, ...rest} = g; saveGear({gyms: gear.gyms.map(x => (x.id === id ? rest : x))}); }}>Forget its location</button>`}
     <${Sure} text="Remove this gym" act=${() => { removeGym(id); closeSheet(); }}/><p class="hint">Its machines stay in My exercises.</p><//>`;

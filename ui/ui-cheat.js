@@ -14,7 +14,7 @@ function cheatWords(e) {
   if (e.ready) { const r = cheatRange(e); if (!lowFuel()) out.push(`Around ${energy(r.mid)} ${energyUnit()} over a usual day, likely between ${energy(r.lo)} and ${energy(r.hi)}. About ${kilos(r.mid / CHEAT.perKg)} of that stays.`); }
   else if (e.needBefore) out.push("There weren't enough weigh-ins before it to tell how big it was.");
   else if (old) out.push("There weren't enough weigh-ins after it to tell how big it was.");
-  else out.push(`Too early to tell how big it was. ${e.needAfter ? `${plural(e.needAfter, 'more weigh-in')} will help${e.needDays > e.needAfter ? `, over the next ${plural(e.needDays, 'day')}` : ''}.` : `Weigh in again in ${plural(e.needDays, 'day')}.`}`);
+  else out.push(`Too early to tell how big it was. ${e.needAfter ? `${countOf(e.needAfter, 'more weigh-in')} will help${e.needDays > e.needAfter ? `, over the next ${countOf(e.needDays, 'day')}` : ''}.` : `Weigh in again in ${countOf(e.needDays, 'day')}.`}`);
   return out;
 }
 function Cheat() {
