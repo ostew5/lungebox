@@ -17,6 +17,25 @@
 
 The same stage as the lab 67% of the time, kappa 0.43 (0 is chance, 1 is perfect). 133 of 189 nights had breathing clear enough to show stages. Hours asleep were 41 minutes out, usually too long. REM and deep minutes for one night are no better than guessing an average, so the app rounds them, says they are often wrong, and uses hours alone for anything else. These people were at a sleep clinic, many with sleep apnoea, so their nights are harder than most.
 
+Those are the scores before the next step, which is what the app now uses.
+
+## Real sound
+
+`real.py` and `further.py` carry on training with PSG-Audio: whole nights from a microphone a metre above the bed, with a technician's stages. Korompili G et al., "PSG-Audio, a scored polysomnography dataset with simultaneous audio recordings for sleep apnea studies", Scientific Data 2021, CC BY 4.0, from a partial copy at huggingface.co/datasets/dust-systems/psg-audio with sound for 191 people. Only loudness is kept, and none of it is in this repository. Most of these people have severe sleep apnoea and little deep or REM sleep, so the simulated nights stay in the training.
+
+Scored as the app runs it. For real sound, five networks were each trained without a fifth of the people and scored on that fifth. The app's own network is trained on all of them, so it has no real sound left to be scored on.
+
+| | Nights with stages | Same as the lab | Kappa | Awake found | Light | Deep | REM |
+|---|---|---|---|---|---|---|---|
+| Real sound, before | 159 of 191 | 75% | 0.26 | 34% | 82% | 50% | 38% |
+| Real sound, after | 161 of 191 | 81% | 0.31 | 33% | 89% | 42% | 32% |
+| Simulated, before | 180 of 189 | 67% | 0.43 | 53% | 75% | 57% | 53% |
+| Simulated, after | 180 of 189 | 65% | 0.41 | 57% | 72% | 55% | 55% |
+
+So: fewer false alarms of awake, deep and REM in a real room, but it finds a little less of them, and it is slightly worse on the simulated nights. Agreement looks high on real sound because about four fifths of those nights is light sleep; kappa allows for that. Minutes of deep and REM for one night are still about as far out as guessing an average.
+
+**Finer pitch was tried and not used.** A network reading 20 pitch bands ten times a second, first taught on simulated nights and then on real ones, got kappa 0.33 on one fifth of the people, against 0.35 for this one and 0.30 for the network before it (every half minute, blanks included). Averaging the two gave 0.36. Worth another look with more people who sleep well.
+
 ## Part of a night
 
 A fan that sweeps has a beat as slow as breathing. `takeOutFan` in `core/record.js` finds a beat too regular to be a person, takes it out and says so. Then an hour of heard breathing is enough to show, with the rest left blank. Tried on 80 of the held-out people, with breathing made inaudible and a fan's beat added for the first 35 to 60% of the night: stages shown for 71 of 80, half the minutes left blank, the same stage as the lab 67% of the time, kappa 0.40. Whole nights from the same 80 people: 68%, 0.44.
@@ -34,4 +53,6 @@ With no audible breathing all night, only a fan's beat: stages shown for 56 of 8
 
 64% of them rang early, by 18 minutes on average. So it helps a little: deep sleep is already rare near morning. The rule was picked on these same alarms, so expect slightly less. `Stages.java` is the same sums as `core/stages.js` for when the app is closed, and `test/alarm.js` holds them together.
 
-**To run it again:** `get.py 994` (paths are at its top), `sound.py`, `measure.js`, `train.py`, `pack.py`, then `score.js` on `sound.py` output for the held-out people. Python needs numpy, scipy, wfdb and torch.
+The network trained further on real sound was tried on 83 such alarms beside the one before: 7% of rings in deep sleep for both, and the same share rang early, so the rule stays.
+
+**To run it again:** `get.py 994` (paths are at its top), `sound.py`, `measure.js`, `train.py`, then `real.py`, `measure.js` on its output, `further.py` with group 9, `pack.py`, then `score.js` on `sound.py` output for the held-out people. Python needs numpy, scipy, wfdb and torch.
