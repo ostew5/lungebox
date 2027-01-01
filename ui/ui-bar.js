@@ -24,7 +24,8 @@ function BarTests() {
 /** While it records. Nothing is counted yet: that takes a second or more, and would hold up the pictures and the button. What the camera sees is drawn from the same small pictures that get measured, so this is a true check of the framing. */
 function BarLive() {
   const view = useRef(null), run = useRef(null), [st, setSt] = useState({secs: 0}), [hold, setHold] = useState(false), held = useRef(0);
-  const down = () => { setHold(true); held.current = setTimeout(end, 1000); }, up = () => { clearTimeout(held.current); setHold(false); }; // held, as a pocket presses things
+  // Held, as a pocket presses things. A busy phone can deliver the press late, so letting go also looks at how long it really was.
+  const since = useRef(0), down = e => { since.current = e.timeStamp; setHold(true); held.current = setTimeout(end, 1000); }, up = e => { clearTimeout(held.current); setHold(false); if (e.type === 'pointerup' && since.current && e.timeStamp - since.current >= 1000) end(); since.current = 0; };
   const end = () => { const r = run.current; if (!r || r.over) return; r.over = true; clearInterval(r.timer); EXTRA.bar.take(); EXTRA.bar.stop(); if (!r.id) return closeSheet(); EXTRA.bar.label(r.id, JSON.stringify({ex: barUsed.ex, kg: unlift(barUsed.kg)})); barEyes = {id: r.id, w: r.w}; swapSheet('barset', {id: r.id, fresh: true}); };
   useEffect(() => {
     const r = run.current = {id: EXTRA.bar.start(barUsed.front), w: barWatcher()};
@@ -41,7 +42,7 @@ function BarLive() {
   return html`<div class="sheet barlive"><main><canvas ref=${view} width=${BAR.W} height=${BAR.H} class=${barUsed.front ? 'me' : ''} aria-label="What the camera sees"/>
     <p class="bartime">${mmss(st.secs || 0)}</p><p role="status">Do your set, then come back and stop it</p>
     ${st.cameraWrong && html`<p class="warn" role="alert">${st.cameraWrong}</p>`}</main>
-    <div class="foot"><button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && end()}><i/><span>${hold ? 'Keep holding' : 'Hold to stop'}</span></button></div></div>`;
+    <div class="foot"><button style="touch-action:none" class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && end()}><i/><span>${hold ? 'Keep holding' : 'Hold to stop'}</span></button></div></div>`;
 }
 let barEyes = null; // what the camera measured in the recording just made
 
