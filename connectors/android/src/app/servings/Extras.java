@@ -23,6 +23,7 @@ final class Extras {
         web.addJavascriptInterface(new SleepBridge(), "NativeSleep");
         web.addJavascriptInterface(new RecorderBridge(), "NativeRecorder");
         web.addJavascriptInterface(new AlarmBridge(), "NativeAlarm");
+        web.addJavascriptInterface(new ClockBridge(), "NativeClock");
         web.addJavascriptInterface(new HealthBridge(), "NativeHealth");
         web.addJavascriptInterface(new IconBridge(), "NativeIcon");
     }
@@ -105,6 +106,14 @@ final class Extras {
     final class AlarmBridge {
         @JavascriptInterface public boolean set(String json) { return Alarm.set(app, json); }
         @JavascriptInterface public String state() { return Alarm.state(app); }
+    }
+
+    final class ClockBridge {
+        @JavascriptInterface public boolean is24() { return android.text.format.DateFormat.is24HourFormat(app); }
+        @JavascriptInterface public void set(String how) { Clock.set(app, how); }
+        @JavascriptInterface public void pick(final String json) {
+            app.runOnUiThread(new Runnable() { @Override public void run() { Clock.pick(app, json); } });
+        }
     }
 
     final class HealthBridge {

@@ -3,10 +3,10 @@
    No screens in here. Platform work goes through `Native` (see connector.js), and the screens listen through `redraw`, `showPlan` and `showWorkout`. */
 
 /* ---------- storage: one JSON file per day, plus settings ---------- */
-const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', look: 'classic', icon: '', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
+const DEFAULTS = {goals: {}, start: '07:00', end: '21:00', kj: false, clock: '', search: true, model: MODELS[0].id, endpoint: 'anthropic', endpoints: {}, rapid: null, review: null, notice: 0, avatar: '', look: 'classic', icon: '', creatine: 0, avoid: '', diet: [], weight: true, aim: 'gain', goalSince: '', goalLog: [],
   rpe: false, rpeSaid: false, setupDone: false, aiCardOff: false, edits: {}, askLeft: true, locate: false, lb: false, rest: 120, autoRest: true, nudge: true, nudgeMins: 3, glow: true, carry: true, fuel: true, tips: true, cycle: false, sleepFrom: '', sleepStep: '', sleepSince: '', sleepCardOff: false, sleepMic: false, recRead: 0, recRule: 0, freeAsked: false, alarmMode: 'easy', alarmAt: '06:30', alarmWindow: 30, alarmSnooze: 9, alarmQuiet: true, alarmVibrate: true};
 const readJson = (n, d) => { try { return JSON.parse(Native.read(n)) || d; } catch (e) { return d; } };
-let settings = {...DEFAULTS, ...readJson('settings', {})};
+let settings = {...DEFAULTS, ...readJson('settings', {})}; // clock: '12', '24', or '' to follow the phone
 /** Goals that are real numbers above 0. */
 const tidyGoals = g => Object.fromEntries(Object.entries(isObj(g) ? g : {}).filter(([, v]) => storedNum(v) > 0));
 settings.goals = tidyGoals(settings.goals);
@@ -44,6 +44,28 @@ const allDays = () => JSON.parse(Native.list()).filter(isDay).sort();
 /** Photos with the meal shot first. Entries from version 1 have no cover, so they use their first photo. */
 const shots = m => { const c = m.photos.includes(m.cover) ? m.cover : m.photos[0]; return m.photos.length ? [c, ...m.photos.filter(p => p !== c)] : []; };
 const hhmm = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Saved and sent to the AI as 18:05. Shown the way the phone writes times, unless they've picked one in Settings. */
+let phone24 = false, toldClock = null;
+function readClock() {
+  phone24 = EXTRA.clock ? EXTRA.clock.is24() : new Intl.DateTimeFormat(undefined, {hour: 'numeric'}).resolvedOptions().hour12 === false;
+  if (EXTRA.clock && toldClock !== settings.clock) EXTRA.clock.set(toldClock = settings.clock);
+}
+readClock();
+const is24 = () => settings.clock === '24' || (settings.clock !== '12' && phone24);
+const clock = (t, h24 = is24()) => { const [h, m] = t.split(':').map(Number); return h24 ? `${pad(h)}:${pad(m)}` : `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}`; };
+/** A whole hour in a sentence: "6 pm" or "18:00". */
+const clockHour = h => (is24() ? `${pad(h)}:00` : `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`);
+/** For the AI, which is given 24-hour times and would repeat them. */
+const clockAsk = () => `If you mention a time of day, write it like ${clock('18:05')}`;
+/** A typed time as 18:05, or '' if it isn't one. Without am or pm, a 12-hour one stays in the half of the day it was in. */
+function typedTime(text, was = '') {
+  const m = /^\s*(\d{1,2})(?:\s*[:.h]?\s*(\d\d))?\s*(?:([ap])\.?\s*(?:m\.?)?)?\s*$/i.exec(text);
+  if (!m) return '';
+  let h = +m[1]; const mi = +(m[2] || 0), half = m[3] ? m[3].toLowerCase() : '';
+  if (h > 23 || mi > 59 || (half && (h < 1 || h > 12))) return '';
+  if (half) h = h % 12 + (half === 'p' ? 12 : 0); else if (!is24() && h >= 1 && h <= 12 && m[1][0] !== '0' && was) h = h % 12 + (+was.slice(0, 2) >= 12 ? 12 : 0);
+  return `${pad(h)}:${pad(mi)}`;
+}
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* Everything you change is marked with when, so that bringing a file in from another copy of the app can keep the newer version.
@@ -277,7 +299,7 @@ function meanGoals(keys) {
 }
 function todayStatus() {
   const now = new Date(), day = loadDay(dayKey(now)), frac = dayFraction(now, settings.start, settings.end);
-  return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
+  return {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`, usually_stops_eating: settings.end, writing_times: clockAsk(), nutrients: paceStatus(dayTotals(day), dayGoals(today()), frac),
     eaten_today: day.meals.filter(m => m.items).map(m => `${m.time} ${m.name}`), ...(fuelFor(today()).kcal ? {goals_raised_for_training_kcal: fuelFor(today()).kcal} : {}), avoid: avoidText() || 'nothing listed', workouts_today: workoutsOn(today()), country: Native.country(), ...(day.complete ? {that_was_everything_today: true} : {}), ...bigDay(today())};
 }
 /** Another day has no pace to be on: it gets that day's goals. */
@@ -337,7 +359,7 @@ async function review(k, pick = review1()) {
   running.add('review' + k);
   const day = loadDay(k), sign = daySign(day), t = dayTotals(day), over = k !== today(), now = new Date();
   editDay(k, d => { d.review = {...(d.review || {}), status: 'working', error: ''}; });
-  const status = {date: k, day_is_over: over, ...(day.complete ? {that_was_everything: true} : {}), ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
+  const status = {date: k, day_is_over: over, writing_times: clockAsk(), ...(day.complete ? {that_was_everything: true} : {}), ...(over ? {} : {time_now: `${pad(now.getHours())}:${pad(now.getMinutes())}`}), aim: aimOf(settings.aim).words, avoid: avoidText() || 'nothing listed',
     ...(shownGoals(k).energy_kcal && shownGoals(k).energy_kcal < myFloor() ? {calorie_goal_is_very_low: 'The calorie goal is under what this body uses at rest. Never praise meeting it or eating less, and suggest talking to a doctor or dietitian.'} : {}),
     totals: Object.fromEntries(NUTRIENTS.map(n => [n.k, {eaten: Math.round(t[n.k]), ...(shownGoals(k)[n.k] ? {goal: Math.round(shownGoals(k)[n.k]), type: {target: 'aim for', flex: 'flexible guide', reach: 'at least', limit: 'no more than'}[n.kind]} : {})}])),
     creatine_g: creatineOf(day), workouts: workoutsOn(k), ...(Object.keys(checkInBrief(k)).length ? {morning_check_in: checkInBrief(k)} : {})};

@@ -9,7 +9,7 @@ const Minutes = ({mins, set}) => html`<input id="wm" inputmode="numeric" placeho
 /** Date, start time and length. */
 function WhenFields({start, mins, set, noMins}) {
   return html`<div class="card tight"><div class="f"><label for="wd">Date</label><input id="wd" class="when" type="date" value=${dateText(start)} onChange=${e => e.target.value && set(atTime(e.target.value, timeOfDay(start)), mins)}/></div>
-    <div class="f"><label for="wt">Start time</label><input id="wt" class="when" type="time" value=${timeOfDay(start)} onChange=${e => e.target.value && set(atTime(dateText(start), e.target.value), mins)}/></div>
+    <div class="f"><label for="wt">Start time</label><${TimeBox} id="wt" v=${timeOfDay(start)} set=${t => set(atTime(dateText(start), t), mins)}/></div>
     ${!noMins && html`<div class="f"><label for="wm">Minutes</label><${Minutes} mins=${mins} set=${set}/></div>`}</div>`;
 }
 

@@ -60,7 +60,7 @@ function streak(today, prev, taken) {
 }
 
 /** Up to three plain findings, only where there is enough data to say so. */
-function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal)) {
+function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal), six = '6 pm') {
   const out = [], avg = (ds, k) => ds.reduce((s, d) => s + dayTotals(d)[k], 0) / ds.length;
   if (days.length < 3) return out;
   const firm = rows.filter(r => r.n.kind !== 'flex'), worst = [...firm].sort((a, b) => a.score - b.score)[0], best = [...firm].sort((a, b) => b.score - a.score)[0];
@@ -72,7 +72,7 @@ function findings(days, rows, fmt, weekend, aim = r => fmt(r.n, r.goal)) {
     if (b && Math.abs(a - b) / b > 0.12) { out.push(`You average ${fmt(n, Math.abs(a - b))} ${a > b ? 'more' : 'less'} ${n.name === 'Calories' ? '' : n.name.toLowerCase() + ' '}on weekends.`); break; }
   }
   const t = byTime(days), sum = t.reduce((s, x) => s + x.v, 0);
-  if (sum && t[3].v / sum > 0.45) out.push(`${Math.round(t[3].v / sum * 100)}% of your calories come after 6 pm.`);
+  if (sum && t[3].v / sum > 0.45) out.push(`${Math.round(t[3].v / sum * 100)}% of your calories come after ${six}.`);
   return out.slice(0, 3);
 }
 

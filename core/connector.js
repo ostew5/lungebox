@@ -14,6 +14,7 @@
      onDictate(text)           dictated words, when a screen asked for them
      onImport(text, photos)    contents of a file picked after restore(), and the ids of any photos that came with it as JSON
      onPlace(status, json)     after locate. 'ok' with {lat, lon, acc in metres}, or 'denied', 'off' or 'none'
+     onTime(time)              the time chosen in Clock's pick, as 18:05
      onStored(name, json)      optional: another window of the same app saved something
      onTyped(text)             the capture note changed. Answers through matches
      onFind(text, pick, photos, ask)  the platform has switched to eat: open the food list for what was typed. pick is a match's id or '', photos the ids on screen as JSON, ask true in "What to eat"
@@ -96,6 +97,11 @@ const EXTRAS = {
                   // after ending the recording itself
     set: 1,         // (json {at, window, quiet, vibrate, snooze}, or '' for none) -> true if set. window: minutes it may ring early if the recorder hears them sleeping lightly, 0 for exactly then
     state: 0,       // -> {at, next, ringing, volume}. at 0 when none is set, next later than at after a snooze, volume 0 when the phone's alarms are silent
+  },
+  Clock: {        // how this phone writes the time. Without it the browser's language decides, and the browser draws its own time boxes
+    is24: 0,        // -> true if the phone is set to 24-hour time
+    set: 1,         // ('12', '24', or '' to follow the phone): how whatever is drawn outside the app's pages, such as the alarm, should write it
+    pick: 1,        // (json {time, h24}): let the person choose a time, starting from that one, then call onTime. Nothing if they back out
   },
   Health: {       // workouts, sleep and body numbers from the phone's health app. Both calls answer through onHealth(status, json): json null after ask, or with workouts,
                   // weights, fat, sleep [{start, end, awake, app}], sleepAllowed, height or error after read

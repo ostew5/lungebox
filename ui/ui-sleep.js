@@ -70,7 +70,7 @@ function SleepSetup() {
 /* ---------- one night ---------- */
 /** A time with a quarter hour either way, and tappable to type. */
 const TimeStep = ({id, name, v, set, start}) => { const by = d => { const [h, m] = (v || start).split(':').map(Number), x = v ? (h * 60 + m + d + 1440) % 1440 : h * 60 + m; set(`${pad(Math.floor(x / 60))}:${pad(x % 60)}`); };
-  return html`<div class="f tstep"><label for=${id}>${name}</label><span class="near"><button aria-label=${`${name} 15 minutes earlier`} onClick=${() => by(-15)}>−</button><input id=${id} class="when" type="time" value=${v} onChange=${e => set(e.target.value)}/><button aria-label=${`${name} 15 minutes later`} onClick=${() => by(15)}>+</button></span></div>`; };
+  return html`<div class="f tstep"><label for=${id}>${name}</label><span class="near"><button aria-label=${`${name} 15 minutes earlier`} onClick=${() => by(-15)}>−</button><${TimeBox} id=${id} v=${v} set=${set} start=${v || start} clears/><button aria-label=${`${name} 15 minutes later`} onClick=${() => by(15)}>+</button></span></div>`; };
 /** s.add shows a date box, for a night that isn't in the list. */
 function Night({s: {k, add}}) {
   const old = sleepLog.nights[k], was = sleepLog.auto[k], removed = !!sleepLog.skip[k], start = old && old.from ? {bed: nightTime(old, old.from), up: nightTime(old, old.to)} : {bed: '', up: ''}, [d, setD] = useState(start), set = o => setD({...d, ...o});

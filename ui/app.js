@@ -5,7 +5,7 @@ const SHEETS = {move: MoveCheck, meal: Meal, photo: Photo, plan: Plan, review: R
 
 function App() {
   const [, tick] = useState(0), Tab = WIDE.matches ? WIDE_TABS[pageOf(ui.tab)] : Home;
-  redraw = () => { tick(n => n + 1); tellGlance(); Native.assist(aiReady()); readWaiting(); };
+  redraw = () => { readClock(); tick(n => n + 1); tellGlance(); Native.assist(aiReady()); readWaiting(); };
   useEffect(() => { tellGlance(); Native.assist(aiReady()); readWaiting(); }, []);
   // The first-run questions are one thing at a time, so the tabs wait for them too.
   useEffect(() => Native.tabBar(!mustAccept() && !ui.sheets.some(s => s.kind === 'setup' || s.kind === 'sleeping')));

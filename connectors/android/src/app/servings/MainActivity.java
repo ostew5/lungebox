@@ -243,6 +243,8 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     }
     void tellSleep(String json) { js("window.onSleep&&onSleep(" + (json == null ? "null" : JSONObject.quote(json)) + ")"); }
 
+    void tellTime(String time) { js("window.onTime&&onTime(" + JSONObject.quote(time) + ")"); }
+
     void tellHealth(String json) {
         js("window.onHealth&&onHealth(" + JSONObject.quote(health.status()) + "," + (json == null ? "null" : JSONObject.quote(json)) + ")");
     }
