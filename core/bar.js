@@ -17,7 +17,7 @@ const BAR = { // CHOICE, all of them
 };
 
 /* ---------- camera ---------- */
-const half = (a, w, h) => { const W = w >> 1, H = h >> 1, o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 2 * y * w + 2 * x; o[y * W + x] = (a[i] + a[i + 1] + a[i + w] + a[i + w + 1]) / 4; } return o; };
+const halved = (a, w, h) => { const W = w >> 1, H = h >> 1, o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 2 * y * w + 2 * x; o[y * W + x] = (a[i] + a[i + 1] + a[i + w] + a[i + w + 1]) / 4; } return o; };
 /** Movement of one block from a to b, starting from a guess. {x, y, ok}: ok false where there is nothing to hold on to. */
 function blockMove(a, b, w, h, bx, by, n, gx, gy) {
   let xx = 0, xy = 0, yy = 0;
@@ -176,7 +176,7 @@ function repsIn({v, from}, hz = BAR.hz) {
   });
 }
 /** How much slower the last rep was than the quickest, 0 to 1. */
-const slowing = reps => (reps.length < BAR.least ? null : 1 - Math.min(...reps.map(r => r.secs)) / reps[reps.length - 1].secs);
+const slowedBy = reps => (reps.length < BAR.least ? null : 1 - Math.min(...reps.map(r => r.secs)) / reps[reps.length - 1].secs);
 /** Both answers side by side. The echo can't tell up from down when the phone is above the bar, so the camera settles it. */
 function compareBar(eye, ear) {
   const seen = eye ? repsIn(eye) : []; let heard = ear ? repsIn(ear) : [], flipped = false;
