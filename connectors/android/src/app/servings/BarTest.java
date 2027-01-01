@@ -78,8 +78,8 @@ final class BarTest {
         return c.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Starts, and answers with its id, or '' if it can't. */
-    static synchronized String start(Activity a, boolean front) {
+    /** Starts, and answers with its id, or '' if it can't. Without the tone it only films: the microphone is never opened. */
+    static synchronized String start(Activity a, boolean front, boolean sound) {
         if (now != null) halt();
         if (!allowed(a)) return "";
         String id = String.valueOf(System.currentTimeMillis());
@@ -90,8 +90,7 @@ final class BarTest {
         b.thread.start();
         b.h = new Handler(b.thread.getLooper());
         b.h.post(new Runnable() { @Override public void run() { b.openCamera(); } });
-        b.ears = new Thread("echo") { @Override public void run() { b.listen(); } };
-        b.ears.start();
+        if (sound) { b.ears = new Thread("echo") { @Override public void run() { b.listen(); } }; b.ears.start(); }
         b.h.postDelayed(new Runnable() { @Override public void run() { end(b); } }, LONGEST * 1000L);
         return id;
     }
@@ -104,7 +103,7 @@ final class BarTest {
         now = null;
         final double secs = b.ms() / 1000.0;
         b.running = false;
-        try { b.ears.join(3000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (b.ears != null) try { b.ears.join(3000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         final Object done = new Object();
         final boolean[] closed = {false};
         b.h.removeCallbacksAndMessages(null);
@@ -114,7 +113,7 @@ final class BarTest {
         try {
             JSONObject o = new JSONObject();
             o.put("made", Long.parseLong(b.dir.getName())).put("secs", secs).put("front", b.front).put("turn", b.turn).put("phone", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.SDK_INT)
-                .put("videoAt", b.videoAt).put("soundAt", b.soundAt).put("frames", b.frames).put("tones", new JSONArray(TONES)).put("middle", MIDDLE).put("iqRate", RATE / DOWN).put("toneLevel", b.tone)
+                .put("videoAt", b.videoAt).put("soundAt", b.soundAt).put("frames", b.frames).put("tones", new JSONArray(TONES)).put("middle", MIDDLE).put("iqRate", RATE / DOWN).put("toneLevel", b.tone).put("toneOn", b.ears != null)
                 .put("volume", volume(b.act)).put("cameraWrong", b.cameraWrong).put("soundWrong", b.soundWrong);
             put(new File(b.dir, "info.json"), o.toString().getBytes("UTF-8"));
         } catch (Exception e) { /* the video and sound are still there */ }

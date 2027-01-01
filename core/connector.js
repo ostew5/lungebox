@@ -100,7 +100,7 @@ const EXTRAS = {
   },
   Bar: {          // an experiment, in dev builds only: films a set and listens for echoes of a high tone, on one clock. Kept on the phone until the person saves or deletes it. Calls onBar() after ask
     may: 0, ask: 0, // is it allowed the camera and microphone, and ask for both
-    start: 1,       // (front camera) -> an id, or '' if it can't. Ends by itself after 5 minutes, or when the app is left
+    start: 2,       // (front camera, tone) -> an id, or '' if it can't. Without the tone it only films and the microphone stays off. Ends by itself after 5 minutes, or when the app is left
     stop: 0,        // returns once the files are whole
     state: 0,       // -> {on, secs, tone: decibels the tones stand above the sound around them or -1, volume 0 to 1, cameraWrong, soundWrong, filming, free in MB}
     take: 0,        // -> the small grey pictures since last time as base64: each 4 bytes of milliseconds, biggest first, then 96 x 128 bytes

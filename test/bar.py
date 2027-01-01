@@ -11,9 +11,9 @@ const n=Math.floor(S.end*4800),iq=new Int16Array(n*2);for(let i=0;i<n;i++){{cons
 process.stdout.write(JSON.stringify({{pics:out.toString('base64'),iq:Buffer.from(iq.buffer).toString('base64'),secs:S.end}}))'''
 d=json.loads(subprocess.run(['node','-e',JS],capture_output=True,text=True,check=True).stdout)
 PHONE='''window.T=%s;window.recs=[];window.may=false;(()=>{const raw=atob(T.pics),one=4+96*128;let at=0,on=null;
-window.NativeBar={may:()=>may,ask:()=>{may=true;onBar()},start:f=>{at=0;on={id:String(Date.now())};recs.push({id:on.id,mb:8.4,video:true,echo:true,whole:true,label:null});window.front=f;return on.id},stop:()=>{on=null},
+window.NativeBar={may:()=>may,ask:()=>{may=true;onBar()},start:(f,t)=>{at=0;window.toneOn=t;on={id:String(Date.now())};recs.push({id:on.id,mb:8.4,video:true,echo:true,whole:true,label:null});window.front=f;return on.id},stop:()=>{on=null},
 state:()=>JSON.stringify({on:!!on,volume:.4,free:9000,secs:at/30,tone:31,cameraWrong:'',soundWrong:''}),take:()=>{if(!on)return'';const s=raw.slice(at*one,(at+45)*one);at+=s.length/one;window.played=!s.length;return btoa(s)},
-sound:()=>T.iq,info:()=>'{"soundAt":0}',label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
+sound:()=>toneOn?T.iq:'',info:()=>JSON.stringify({soundAt:0,toneOn}),label:(i,j)=>{recs.find(r=>r.id===i).label=JSON.parse(j);return true},list:()=>JSON.stringify(recs),drop:i=>{recs=recs.filter(r=>r.id!==i)},save:n=>calls.push(['saveBars',n])}})();'''%json.dumps(d)
 async def main():
   async with async_playwright() as p:
     b=await p.chromium.launch(); c=await b.new_context(viewport=dict(width=390,height=844),device_scale_factor=2); g=await c.new_page(); g.on('pageerror',lambda e:ERR.append(str(e)))
@@ -26,6 +26,8 @@ async def main():
     await g.click('text="Stop"'); await g.wait_for_selector('.bart',timeout=30000); t=await g.inner_text('.sheet:last-of-type'); assert t.count('8 reps')==2,t
     await g.fill('#br','8'); await g.click('.pill:text-is("1")'); await g.wait_for_timeout(200); await g.screenshot(path='test/bar3.png',full_page=True); l=await g.evaluate('recs[0].label'); assert l['reps']==8 and l['left']=='1' and l['ex']=='Squat (Barbell)' and l['kg']==60 and len(l['read']['seen'])==8 and len(l['read']['heard'])==8,l
     await g.click('text="Done"'); await g.wait_for_timeout(300); await g.screenshot(path='test/bar4.png',full_page=True); await g.click('text=Save all'); assert (await g.evaluate('calls.pop()'))[0]=='saveBars'
+    await g.click('label[for=bt]'); await g.wait_for_timeout(200); assert 'Off, so this only films' in await g.inner_text('.sheet:last-of-type'); await g.screenshot(path='test/bar5.png')
+    await g.click('text=Start recording'); await g.wait_for_timeout(2500); assert 'Filming only' in await g.inner_text('.barlive') and await g.evaluate('toneOn')==False; await g.click('text="Stop"'); await g.wait_for_selector('text=Tone was off',timeout=20000); await g.click('text="Done"')
     for w in(320,): await g.set_viewport_size(dict(width=w,height=700)); assert await g.evaluate('document.documentElement.scrollWidth')<=w
     assert not ERR,ERR; print('bar screens ok'); await b.close()
 asyncio.run(main())
