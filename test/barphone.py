@@ -9,8 +9,8 @@ sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(10); sho
 def record(name, secs=14):
     time.sleep(secs); shot(name); alive('records'); tap('Stop'); time.sleep(6); shot(name + '-after'); alive('stops')
 tap('Bar speed test'); shot('b2-setup'); tap('Start recording', low=2330); record('b3-front')
-tap('Done'); tap('Back camera'); tap('Start recording', low=2330); record('b4-back')
-tap('Done'); shot('b5-list')
+tap('Done', low=2330); tap('Back camera'); tap('Start recording', low=2330); record('b4-back')
+tap('Done', low=2330); shot('b5-list')
 tap('Start recording', low=2330); time.sleep(6); sh('input keyevent 3'); time.sleep(3); alive('left while recording')
 home = f'/data/data/{PKG}/files/bar'; ids = sh(f'ls {home}', True).split(); print(sh(f'ls -l {home}/*')); assert len(ids) == 3, ids
 for k, i in enumerate(ids):

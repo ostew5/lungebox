@@ -167,7 +167,8 @@ function repsIn({v, from}, hz = BAR.hz) {
       const run = [ups[i]];
       for (let j = i + 1; j < ups.length; j++) { const mid = run.map(u => u.size).sort((p, q) => p - q)[run.length >> 1], r = ups[j].size / mid; if (r < BAR.like[0] || r > BAR.like[1] || (ups[j].a - run[run.length - 1].b) / hz > BAR.gap) break; run.push(ups[j]); }
       const worth = r => r.reduce((s, u) => s + Math.sqrt(u.size), 0);
-      if (run.length >= BAR.least && worth(run) > worth(best)) best = run;
+      if (run.length < BAR.least || (run[run.length - 1].a - run[0].a) / hz / (run.length - 1) < BAR.lag[0]) continue; // too quick for a weight: a shaking picture, or a fan
+      if (worth(run) > worth(best)) best = run;
     }
   }
   return best.map(u => { // pauses at the top and bottom don't count, so it's timed over the middle 80%

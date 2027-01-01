@@ -48,6 +48,7 @@ const eye = o => i => { const {s, eye} = film(i * 31, o); return mark(s, B.repsI
 // What it has to manage. Someone pacing all set long still beats the echo, and nothing here claims otherwise.
 many('camera', eye({}), 2, 2, 0.05); many('camera, 15 a second', eye({fps: 15}), 1, 1, 0.06); many('camera, far away and dim', eye({size: 0.09, noise: 30}), 1, 1, 0.08); many('camera, someone walking past', eye({walker: true}), 1, 1, 0.08); many('camera, another lifter behind', eye({other: true}), 1, 1, 0.08);
 many('echo', ear({}), 4, 4, 0.06); if (loud) { many('echo, faint', ear({db: -58}), 4, null); many('echo, someone pacing', ear({walker: true}), 4, null); }
+A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 0.7)), from: 0}).length, 0, 'a shake is not a set'); A.equal(B.repsIn({v: Float32Array.from({length: 400}, (_, i) => Math.sin(i / 20 * 2 * Math.PI / 2)), from: 0}).length, 10);
 { const {iq} = {iq: new Float32Array(400 * 10 * 20).map((_, i) => Math.sin(i * 12.9898) * 1e-4)}; A.equal(B.repsIn(B.echoSpeed(iq)).length > 20, false); } // noise doesn't crash it
 
 // ---- the recorder's own maths (BarTest.java): real 48 kHz sound in, the same set out, and a voice left behind
