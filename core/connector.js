@@ -88,7 +88,7 @@ const EXTRAS = {
     read: 0,        // -> the numbers as base64, a byte each: 0 not recorded, 1 pure silence, else half decibels
     all: 0,         // -> everything measured as base64, for the person to save while this is being tested
     awake: 1,       // (on) the night screen is up: keep the screen on and as dim as it goes, until told otherwise
-    log: 0,         // -> [[time, what, detail]] for this night. what: 'start', 'again', 'refused', 'nomic', 'mic', 'closed', 'stop why', or 'exit' and Android's number for why the app closed
+    log: 0,         // -> [[time, what, detail]] for this night. what: 'start', 'again', 'refused', 'nomic', 'mic', 'closed', 'stop why', 'dark why battery' (why: 'button', 'away', 'closed' or 'battery'), 'light battery', or 'exit' and Android's number for why the app closed
     free: 0, askFree: 0,  // is battery saving kept from closing it, and ask for that
     listen: 1, level: 0,  // (on) for the bar in setup, and how loud it is now in decibels, -1 before anything is heard
   },

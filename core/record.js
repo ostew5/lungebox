@@ -3,7 +3,7 @@
    A night then carries sound: {at, end, line, why, say}. line is the stages in minutes from at, such as 'a12l30d25x10', where x is a stretch it couldn't tell. An empty line means times only, and say is why: 'noise', 'quiet', 'mic' or 'short'.
    Only the hours go anywhere else (suggested weights, the AI service, spreadsheets). Stages stay on the sleep pages, as how good they are in a real bedroom isn't known. */
 // CHOICE: judgement, not measurement, apart from heard, which steady noise passes less than one time in a hundred.
-const REC = {heard: 0.27, near: 10, share: 0.15, stages: 3 * 60, least: 30, smooth: 3, blip: 4, undo: 5 * 60000, low: 30, flat: 15, again: 3 * HOUR};
+const REC = {heard: 0.27, near: 10, share: 0.15, stages: 3 * 60, least: 30, smooth: 3, blip: 4, undo: 5 * 60000, low: 50, flat: 15, again: 3 * HOUR};
 const canRecord = () => !!EXTRA.recorder && EXTRA.recorder.status() !== 'none';
 const mayRecord = () => !!EXTRA.recorder && EXTRA.recorder.status() === 'on';
 /** What the recorder says: {start, end, why, running, last, battery, used, charging}. */

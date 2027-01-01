@@ -101,9 +101,16 @@ public class SleepRecorder extends Service {
     static boolean free(Context c) { return ((PowerManager) c.getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(c.getPackageName()); }
     /** The night screen is up, which isn't using the phone. */
     static volatile boolean nightShown;
+    /** The app was left while the screen was on, rather than the screen going off over it. */
+    static volatile boolean away;
+    /** The same as REC.flat in core/record.js: under this the night screen lets go. */
+    private static final int FLAT = 15;
+    /** Why the screen just went off, so the morning can say. */
+    private static String dark(Context c) { return away ? "away" : nightShown ? "button" : battery(c) < FLAT ? "battery" : "closed"; }
     /** Called when the app is left with the screen on: from here on the phone is being used, though Android sends nothing to say so. */
     static void left(Context c) {
         SleepRecorder s = live;
+        away = ((PowerManager) c.getSystemService(POWER_SERVICE)).isInteractive();
         if (s != null && (s.usingSince == 0 || nightShown) && ((PowerManager) c.getSystemService(POWER_SERVICE)).isInteractive()) { s.usingSince = System.currentTimeMillis(); s.handler.removeCallbacks(s.up); s.handler.postDelayed(s.up, IN_USE); }
     }
     /** {start, end, why, running, last, battery, used, charging}. used is how much battery the night took, in percent. start is 0 when there is no night. A night with no end that isn't running was cut short, and last is when its numbers stop. */
@@ -136,15 +143,15 @@ public class SleepRecorder extends Service {
         try { return file(c).exists() ? Base64.encodeToString(MainActivity.read(file(c)), Base64.NO_WRAP) : ""; } catch (IOException e) { return ""; }
     }
 
-    /** Everything measured, for the person to save while this is being tested: "LBN2", the lengths of the three parts as four bytes each, then loudness, its four bands and the phone's movement. */
+    /** Everything measured, for the person to save while this is being tested: "LBN3", the lengths of the four parts as four bytes each, then loudness, its four bands, the phone's movement, and what happened as in log(). */
     static String all(Context c) {
         try {
-            byte[][] part = new byte[3][];
+            byte[][] part = new byte[4][];
             File[] from = {file(c), extra(c, "night-bands.bin"), extra(c, "night-moves.bin")};
             java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
             java.io.DataOutputStream d = new java.io.DataOutputStream(o);
-            d.writeBytes("LBN2");
-            for (int i = 0; i < 3; i++) { part[i] = from[i].exists() ? MainActivity.read(from[i]) : new byte[0]; d.writeInt(part[i].length); }
+            d.writeBytes("LBN3");
+            for (int i = 0; i < 4; i++) { part[i] = i == 3 ? log(c).getBytes("UTF-8") : from[i].exists() ? MainActivity.read(from[i]) : new byte[0]; d.writeInt(part[i].length); }
             for (byte[] p : part) d.write(p);
             return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
         } catch (IOException e) { return ""; }
@@ -155,6 +162,7 @@ public class SleepRecorder extends Service {
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             handler.removeCallbacks(up);
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) note(c, "dark " + dark(c) + " " + battery(c)); else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) note(c, "light " + battery(c));
             boolean locked = ((KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardLocked();
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction()) || (locked && !Intent.ACTION_USER_PRESENT.equals(i.getAction()))) { usingSince = 0; return; }
             if (usingSince == 0) usingSince = System.currentTimeMillis();

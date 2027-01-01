@@ -280,6 +280,7 @@ public class MainActivity extends Activity implements Cam.Listener, CaptureScree
     @Override protected void onResume() {
         super.onResume();
         resumed = inFront = true;
+        SleepRecorder.away = false;
         WorkoutService.opened(this);
         if (leftAt > 0 && System.currentTimeMillis() - leftAt > AWAY && !training() && "camera".equals(tab) && capture.idle()) show("train");
         else updateCamera();

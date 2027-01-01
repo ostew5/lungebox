@@ -1,6 +1,13 @@
 'use strict';
 /* Recording a night: setup, the dark screen while it runs, and the morning after. Each stands alone, like the rest of ui-sleep.js. The logic is in core/record.js. */
 const near15 = m => Math.round(m / 15) * 15;
+/** One stray swipe in bed shouldn't put the night screen away, because then the phone's screen goes off. */
+let backAt = 0;
+const stayOnNight = () => { if (ui.sheets[ui.sheets.length - 1].kind !== 'sleeping' || !recorderState().running || Date.now() - backAt < 4000) return false; backAt = Date.now(); notice('Go back again to leave the night screen'); return true; };
+/** Left open on another page while recording, it goes back to the night screen after a minute without a touch. */
+let touched = Date.now();
+for (const e of ['pointerdown', 'keydown', 'input']) window.addEventListener(e, () => { touched = Date.now(); }, true);
+setInterval(() => { if (!document.hidden && settings.sleepMic && Date.now() - touched > MINUTE && !ui.sheets.some(s => s.kind === 'sleeping') && recorderState().running) openRecorder(); }, 10000);
 const openRecorder = () => go({msg: '', sheets: [...ui.sheets.filter(s => s.kind !== 'sleeping'), {kind: 'sleeping', key: uid()}]});
 /** Start sleep: setup the first time, and the alarm page the first time or when last night's alarm needs a look. Otherwise one tap starts it. */
 function startSleep() {
@@ -98,7 +105,7 @@ function Sleeping() {
   const spare = st.battery >= REC.flat || st.charging;
   useEffect(() => { EXTRA.recorder.awake(spare); return () => EXTRA.recorder.awake(false); }, [spare]);
   // The app is in front here, which is the only time Android lets a recording that was stopped start again.
-  useEffect(() => { const t = setInterval(() => { const s = recorderState(); if (!document.hidden && s.start && !s.end && !s.running) EXTRA.recorder.start(); setNow(Date.now()); }, 5000); return () => { clearInterval(t); clearTimeout(timer.current); }; }, []);
+  useEffect(() => { const t = setInterval(() => { const s = recorderState(); if (!document.hidden && s.start && !s.end && !s.running) EXTRA.recorder.start(); if (s.battery >= REC.flat || s.charging) EXTRA.recorder.awake(true); setNow(Date.now()); }, 5000); return () => { clearInterval(t); clearTimeout(timer.current); }; }, []);
   // The words move a little every few minutes, so the same dots aren't lit all night.
   const spot = Math.floor(now / (3 * MINUTE)), drift = `transform:translate(${spot * 7 % 5 * 8 - 16}px,${spot * 3 % 7 * 14 - 42}px)`;
   const down = () => { setHold(true); timer.current = setTimeout(wakeUp, 1000); }, up = () => { setHold(false); clearTimeout(timer.current); };
@@ -106,7 +113,7 @@ function Sleeping() {
   // Once a minute at first, while there's still someone awake to move the phone. After that it leaves the answer up.
   const [heard, setHeard] = useState(null), mins = Math.floor((now - st.start) / MINUTE);
   useEffect(() => { if (mins >= 3 && mins <= 20) setHeard(breathHeard(bytesOf(EXTRA.recorder.read()))); }, [mins]);
-  return html`<div class="sheet sleeping"><main style=${drift}><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. Leave this screen on' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${EXTRA.alarm && html`<p>${alarmSays()}</p>`}${heard !== null && html`<p role="status">${heard ? 'It can hear you breathing' : "Can't hear you breathing yet. Point the bottom of the phone at your face"}</p>`}${low && html`<p>Battery is at ${st.battery}%. ${spare ? 'Plug in if you can' : 'The screen may turn off to save it. Recording carries on'}</p>`}</main>
+  return html`<div class="sheet sleeping"><main style=${drift}><p class="nightclock">${clock(hhmm(new Date(now)))}</p><p>${early ? 'Recording. Leave this screen on' : `Recording since ${clock(hhmm(new Date(st.start)))}`}</p>${EXTRA.alarm && html`<p>${alarmSays()}</p>`}${heard !== null && html`<p role="status">${heard ? 'It can hear you breathing' : "Can't hear you breathing yet. Point the bottom of the phone at your face"}</p>`}${low && html`<p>Battery is at ${st.battery}%. ${spare ? 'Plug in, or the screen may turn off before morning' : 'The screen may turn off to save it. Recording carries on'}</p>`}</main>
     <div class="foot">${early ? html`<button class="btn" onClick=${() => { cancelRecording(); stopAlarm(); closeSheet(); notice('Recording cancelled'); }}>Cancel</button>`
       // A screen reader sends a click with no pointer behind it, which counts as meaning it.
       : html`<button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && wakeUp()}><i/><span>${hold ? 'Keep holding' : "I'm awake"}</span></button><small>Hold for a second</small>`}</div></div>`;
@@ -162,13 +169,16 @@ function NightView({s: {k}}) {
 }
 /** What happened to the last recording, in order. */
 const LOGGED = {start: 'Recording started', again: 'Recording started again', refused: "Android didn't allow the recording", nomic: 'The microphone was busy', mic: 'The microphone was back', closed: 'Android stopped the recording', 'stop you': 'You ended it', 'stop used': 'Ended, as you were using your phone', 'stop long': 'Ended after 14 hours', 'stop lost': 'Closed off when you opened the app'};
+const DARK = {button: "Screen went off. You or your phone turned it off", away: 'Screen went off after you left the app', closed: 'Screen went off after you left the night screen', battery: 'Screen went off to save battery'};
+/** 'dark button 43' in words, with the battery under it. */
+const loggedLine = (what, more) => { const [a, b, c] = what.split(' '); return a === 'dark' ? [DARK[b] || DARK.button, `Battery ${c}%`] : a === 'light' ? ['Screen came back on', `Battery ${b}%`] : a.startsWith('exit') ? [`App closed: ${EXITS[a.slice(4)] || 'no reason given'}`, more && more !== 'null' ? more : ''] : [LOGGED[what] || what, '']; };
 const EXITS = {1: 'the app closed itself', 2: 'the phone stopped it', 3: 'the phone was low on memory', 4: 'the app crashed', 5: 'the app crashed', 6: 'the app stopped responding', 8: 'a permission was changed', 9: 'it used too much battery or processor', 10: 'it was closed by hand or by the phone', 11: 'the user was stopped', 16: 'it was updated'};
 function NightLog() {
   const st = recorderState(); if (!st.start || st.running) return null;
   // The app closing after the night ended, as it does for an update, says nothing about the night. Android also logs tidying away spare parts of the app's browser.
   const l = JSON.parse(EXTRA.recorder.log()).filter(([t, what, more]) => !what.startsWith('exit') || ((!st.end || t <= st.end) && !/isolated not needed/i.test(more)));
   const lines = l.some(x => !x[1].startsWith('exit')) ? l : [[st.start, 'start'], ...l, ...(st.end ? [[st.end, `stop ${st.why}`]] : [])]; // nights before this was kept
-  return html`<h2>What happened</h2><div class="card tight">${lines.sort((a, b) => a[0] - b[0]).map(([t, what, more]) => html`<div class="f"><span class="l">${what.startsWith('exit') ? `App closed: ${EXITS[what.slice(4)] || 'no reason given'}` : LOGGED[what] || what}${more && more !== 'null' && html`<small>${more}</small>`}</span><span>${clock(hhmm(new Date(t)))}</span></div>`)}</div>`;
+  return html`<h2>What happened</h2><div class="card tight">${lines.sort((a, b) => a[0] - b[0]).map(([t, what, more]) => { const [say, small] = loggedLine(what, more); return html`<div class="f"><span class="l">${say}${small && html`<small>${small}</small>`}</span><span>${clock(hhmm(new Date(t)))}</span></div>`; })}</div>`;
 }
 /** The person's own usual minutes, once there are seven nights with clear stages. */
 function UsualStages() {
