@@ -7,7 +7,7 @@ put('settings', dict(notice=1, setupDone=True, goals=dict(energy_kcal=2800, prot
 adb('logcat', '-c'); sh(f'pm revoke {PKG} android.permission.RECORD_AUDIO')
 sh(f'am start -W -n {PKG}/app.servings.MainActivity', True); time.sleep(10); shot('b1-train'); alive('opens')
 def record(name, secs=14):
-    time.sleep(secs); shot(name); alive('records'); assert not re.search(PKG + r'(?!\w)', sh('dumpsys media.audio_flinger; dumpsys audio | grep -iE "focus|record"')), 'it touched the sound'; a, b, c, d = until(lambda: find('Hold to stop', 2330), 'Hold to stop'); x, y = (a + c) // 2, (b + d) // 2; sh(f'input swipe {x} {y} {x} {y} 1500'); time.sleep(8); shot(name + '-after'); alive('stops')
+    time.sleep(secs); shot(name); alive('records'); assert not re.search(PKG + r'(?!\w)', sh('dumpsys media.audio_flinger; dumpsys audio | grep -iE "focus|record"')), 'it touched the sound'; a, b, c, d = until(lambda: find('Hold to stop', 2330), 'Hold to stop'); x, y = (a + c) // 2, (b + d) // 2; sh(f'input swipe {x} {y} {x} {y} 1500'); until(lambda: find('It can still get things wrong', 2330) or find('What the camera counted', 2330) and not find('Reading the set', 2330), 'the reading', 90); shot(name + '-after'); alive('stops')
 tap('Bar speed test'); shot('b2-setup'); tap('Start recording', low=2330); record('b3-front')
 tap('Done', low=2330); tap('Back camera'); tap('Start recording', low=2330); record('b4-back')
 tap('Done', low=2330); shot('b5-list')

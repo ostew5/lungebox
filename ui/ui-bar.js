@@ -21,13 +21,13 @@ function BarTests() {
       <button class="btn" style="margin-top:12px" onClick=${() => EXTRA.bar.save(`Lungebox bar speed ${today()}.zip`)}>Save all ${all.length > 1 ? all.length : ''} as one file</button><p class="hint">${all.reduce((t, r) => t + r.mb, 0).toFixed(0)} MB. Send it in the chat so the readings can be checked and improved.</p>`}<//>`;
 }
 
-/** While it records. What the camera sees is drawn from the same small pictures that get measured, so this is a true check of the framing. */
+/** While it records. Nothing is counted yet: that takes a second or more, and would hold up the pictures and the button. What the camera sees is drawn from the same small pictures that get measured, so this is a true check of the framing. */
 function BarLive() {
-  const view = useRef(null), run = useRef(null), [st, setSt] = useState({secs: 0}), [reps, setReps] = useState(0), [hold, setHold] = useState(false), held = useRef(0);
+  const view = useRef(null), run = useRef(null), [st, setSt] = useState({secs: 0}), [hold, setHold] = useState(false), held = useRef(0);
   const down = () => { setHold(true); held.current = setTimeout(end, 1000); }, up = () => { clearTimeout(held.current); setHold(false); }; // held, as a pocket presses things
   const end = () => { const r = run.current; if (!r || r.over) return; r.over = true; clearInterval(r.timer); EXTRA.bar.take(); EXTRA.bar.stop(); if (!r.id) return closeSheet(); EXTRA.bar.label(r.id, JSON.stringify({ex: barUsed.ex, kg: unlift(barUsed.kg)})); barEyes = {id: r.id, w: r.w}; swapSheet('barset', {id: r.id, fresh: true}); };
   useEffect(() => {
-    const r = run.current = {id: EXTRA.bar.start(barUsed.front), w: barWatcher(), from: Date.now(), next: 8000};
+    const r = run.current = {id: EXTRA.bar.start(barUsed.front), w: barWatcher()};
     if (!r.id) { notice("Couldn't start recording"); closeSheet(); return; }
     r.timer = setInterval(() => {
       const s = JSON.parse(EXTRA.bar.state()); if (!s.on) return end(); // five minutes are up, or the app was left
@@ -35,13 +35,11 @@ function BarLive() {
       for (let i = 0; i < n; i++) { const o = i * one, t = (got[o] * 16777216 + got[o + 1] * 65536 + got[o + 2] * 256 + got[o + 3]) / 1000; r.w.add(t, got.subarray(o + 4, o + one)); }
       if (n && view.current) { const c = view.current.getContext('2d'), im = c.createImageData(BAR.W, BAR.H), o = (n - 1) * one + 4; for (let k = 0; k < BAR.W * BAR.H; k++) { im.data[4 * k] = im.data[4 * k + 1] = im.data[4 * k + 2] = got[o + k]; im.data[4 * k + 3] = 255; } c.putImageData(im, 0, 0); }
       setSt(s);
-      const t = Date.now(); // counting takes longer as the set grows, so it's done less often, and given up before pictures would be missed
-      if (t - r.from > r.next) { setReps(barSet(r.w, {down: barDown(barUsed.ex)}).reps.length); const took = Date.now() - t; r.next = took > 4000 ? Infinity : t - r.from + Math.max(3000, 6 * took); }
     }, 250);
     return () => { clearInterval(r.timer); clearTimeout(held.current); if (!r.over) { r.over = true; EXTRA.bar.stop(); } };
   }, []);
   return html`<div class="sheet barlive"><main><canvas ref=${view} width=${BAR.W} height=${BAR.H} class=${barUsed.front ? 'me' : ''} aria-label="What the camera sees"/>
-    <p class="bartime">${mmss(st.secs || 0)}</p><p role="status">${reps >= BAR.least ? `${reps} reps seen` : 'Do your set, then come back and stop it'}</p>
+    <p class="bartime">${mmss(st.secs || 0)}</p><p role="status">Do your set, then come back and stop it</p>
     ${st.cameraWrong && html`<p class="warn" role="alert">${st.cameraWrong}</p>`}</main>
     <div class="foot"><button class=${'btn wake' + (hold ? ' held' : '')} onPointerDown=${down} onPointerUp=${up} onPointerLeave=${up} onPointerCancel=${up} onContextMenu=${e => e.preventDefault()} onClick=${e => e.detail === 0 && end()}><i/><span>${hold ? 'Keep holding' : 'Hold to stop'}</span></button></div></div>`;
 }

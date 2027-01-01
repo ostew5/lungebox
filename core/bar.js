@@ -29,7 +29,7 @@ function barPicture(px) {
     return o;
   };
   const mean = box(a), spread = box(a.map((v, i) => (v - mean[i]) ** 2));
-  return a.map((v, i) => (v - mean[i]) / (Math.sqrt(Math.max(0, spread[i])) + 4));
+  return Int16Array.from(a, (v, i) => 1000 * (v - mean[i]) / (Math.sqrt(Math.max(0, spread[i])) + 4)); // half the room, as five minutes is 9,000 of them
 }
 /** Takes grey pictures one at a time: when, in seconds, and W x H bytes. */
 function barWatcher() { const times = [], pics = []; return {times, pics, add(t, px) { if (times.length && t <= times[times.length - 1]) return; times.push(t); pics.push(barPicture(px)); }}; }
@@ -92,7 +92,7 @@ function barPath(P, starts) {
 function barStill({pics}) {
   const n = pics.length, jump = [0], across = BAR.w / 8;
   for (let i = 1; i < n; i++) { const a = pics[i], b = pics[i - 1], tile = new Float32Array(across * BAR.h / 8); for (let j = 0; j < a.length; j++) tile[(j / BAR.w / 8 | 0) * across + (j % BAR.w >> 3)] += Math.abs(a[j] - b[j]) / 64; jump.push(tile.sort()[tile.length / 3 | 0]); } // a third of the picture stays put even when a big plate goes by
-  const s = barSmooth(jump, 3), most = 4 * barMid(s) + 0.05; let a = 0, b = 0;
+  const s = barSmooth(jump, 3), most = 4 * barMid(s) + 50; let a = 0, b = 0;
   for (let i = 0, from = 0; i <= n; i++) if (i === n || s[i] > most) { if (i - from > b - a) { a = from; b = i; } from = i + 1; }
   return [a, b];
 }
