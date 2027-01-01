@@ -260,4 +260,6 @@ Until 1 January 2027 every muscle was 15 kPa firm when slack. Nine muscles of th
 typically and up to 7, as much as the small model is allowed to be off, so arm runs made before this are not mixed with later ones. Leg, arm and back
 results above this line are at 15 kPa unless they say otherwise. The triceps is drawn with a straight elbow, at its shortest, and now pulls hardest and goes taut at 1.25
 times that length (`SHORT`), as `muscle.py` already had it; at 120 degrees its long head slides along the arm by 7 mm typically and 20 at most. The medial
-triceps' worst piece is still crushed to 3% there. The quadriceps and the big glute are drawn short as well and have no such setting yet.
+triceps' worst piece is still crushed to 3% there. The
+outer and middle vasti don't need it: with the knee at 90 degrees, going taut at 1.3 times the drawn length instead of 1 moved their surface by under 0.6 mm
+typically (4 mm at 95%), and real ones go taut by about 23 degrees of knee bend (PMC5983182). The big glute hasn't been checked.
