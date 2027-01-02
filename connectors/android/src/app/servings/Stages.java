@@ -178,7 +178,7 @@ final class Stages {
             float[] y = new float[EPOCH / 2];
             for (int i = 0; i < y.length; i++) y[i] = wave[e * y.length + i] / 24f;
             y = filter(filter(filter(y, 1, "c1", 3, 4), 16, "c2", 2, 3), 24, "c3", 5, 0);
-            int size = y.length + FEATURES;
+            int size = w.length / H; // the rest of a row is for movement, which isn't used while the night is still going
             for (int h = 0; h < H; h++) { double s = b[h]; for (int i = 0; i < y.length; i++) s += w[h * size + i] * y[i]; for (int i = 0; i < FEATURES; i++) s += w[h * size + y.length + i] * x[e * FEATURES + i]; rows[e * H + h] = s > 0 ? (float) s : 0; }
         }
         float[] y = bothWays("b", bothWays("a", rows, n, H), n, 2 * H), ow = w("o.weight"), ob = w("o.bias");

@@ -4,7 +4,7 @@
    network trained by art/sleep on sleep-lab nights (PhysioNet 2018 challenge, Massachusetts General Hospital, ODC-By 1.0)
    and on real sound from a microphone over the bed (PSG-Audio, Korompili et al., CC BY 4.0). How well it did on people it hadn't seen is in art/sleep/README.md. */
 const STAGES = ['awake', 'light', 'deep', 'rem'], EPOCH = 300; // readings in half a minute
-const FEATURES = 10;
+const FEATURES = 10, MOVED = 5;
 const rankOf = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))];
 const sortedNums = a => Float32Array.from(a).sort();
 /** loud: decibels, ten a second, NaN where nothing was recorded. Returns {n, x: n rows of FEATURES, clear: how plainly breathing was heard, 0 to 1, for each half minute}. */
@@ -70,6 +70,32 @@ function breathing(loud) {
   return {n, x: out, clear, have, wave};
 }
 
+/** How much the person moved in each half minute, from a phone that lies on the bed: n rows of MOVED, or null without it. moves: x, y, z ten times a second, in thousandths of a metre per second squared.
+ *  Only whether it moved in a second counts, not how hard, so a soft mattress, a wrist and a belt round the chest all say much the same. */
+function movedOf(moves, n) {
+  const secs = Math.floor(moves.length / 30), f = new Float32Array(n), had = new Float32Array(n), s = new Float32Array(secs).fill(-1);
+  for (let t = 0; t < secs; t++) {
+    let top = 0, blank = 0;
+    for (let a = 0; a < 3; a++) { let m = 0, v = 0; for (let i = 0; i < 10; i++) m += moves[(t * 10 + i) * 3 + a]; m /= 10; for (let i = 0; i < 10; i++) v += (moves[(t * 10 + i) * 3 + a] - m) ** 2; top = Math.max(top, v / 10); }
+    for (let i = 0; i < 10; i++) { const j = (t * 10 + i) * 3; if (!moves[j] && !moves[j + 1] && !moves[j + 2]) blank++; }
+    if (!blank) s[t] = Math.sqrt(top);
+  }
+  const q = sortedNums(s.filter(v => v >= 0)); if (q.length < secs / 2 || q.length < 3600) return null;
+  // The sensor's own hiss sets how small a movement can be told from none.
+  const least = Math.max(8, rankOf(q, 0.5) * 3.5);
+  for (let e = 0; e < n; e++) for (let t = e * 30; t < Math.min(secs, e * 30 + 30); t++) { if (s[t] >= 0) had[e]++; if (s[t] > least) f[e] += 1 / 30; }
+  // Nobody lies still all night: a phone on a table feels nothing.
+  if (f.filter(v => v > 0).length < n * 0.02) return null;
+  const o = new Float32Array(n * MOVED), sum = new Float64Array(n + 1); for (let e = 0; e < n; e++) sum[e + 1] = sum[e] + f[e];
+  for (let e = 0, k = 40; e < n; e++) { k = f[e] > 0 ? 0 : k + 1; o[e * MOVED + 2] = Math.tanh(k / 20); }
+  for (let e = n - 1, k = 40; e >= 0; e--) { k = f[e] > 0 ? 0 : k + 1; o[e * MOVED + 3] = Math.tanh(k / 20); }
+  for (let e = 0; e < n; e++) {
+    if (had[e] < 15) { o.fill(0, e * MOVED, e * MOVED + MOVED); continue; }
+    const a = Math.max(0, e - 5), b = Math.min(n, e + 6); o[e * MOVED] = Math.min(1, f[e] * 4) * 2; o[e * MOVED + 1] = Math.min(1, 5 * (sum[b] - sum[a]) / (b - a)) * 2; o[e * MOVED + 4] = 1;
+  }
+  return o;
+}
+
 /* ---------- the network ----------
    Three small filters look at each half minute of loudness, then two layers read the whole night forwards and backwards, so what came before and after counts too. STAGE_NET (core/stages-net.js) is written by art/sleep/train.py. */
 const netOf = raw => Object.fromEntries(Object.entries(raw).map(([k, {shape, by, w}]) => { const b = atob(w), a = new Float32Array(b.length); for (let i = 0; i < a.length; i++) a[i] = (b.charCodeAt(i) << 24 >> 24) * by; return [k, {shape, a}]; }));
@@ -97,16 +123,16 @@ function readBothWays(net, name, x, n, size) {
   }
   return y;
 }
-/** The chance of each of STAGES in each half minute, n rows of four. heard is what breathing() gave. */
-function stageChances(raw, {n, x, wave}) {
+/** The chance of each of STAGES in each half minute, n rows of four. heard is what breathing() gave, and moved what movedOf() did. */
+function stageChances(raw, {n, x, wave}, moved = null) {
   const net = netOf(raw), W = EPOCH / 2, H = net['f.bias'].shape[0], rows = new Float32Array(n * H), out = new Float32Array(n * 4);
   for (let e = 0; e < n; e++) {
     let y = new Float32Array(W), len = W; for (let i = 0; i < W; i++) y[i] = wave[e * W + i] / 24;
     [y, len] = filterOver(y, 1, len, net['c1.weight'], net['c1.bias'].a, 3, 4);
     [y, len] = filterOver(y, 16, len, net['c2.weight'], net['c2.bias'].a, 2, 3);
     [y, len] = filterOver(y, 24, len, net['c3.weight'], net['c3.bias'].a, 5, 0);
-    const w = net['f.weight'].a, size = y.length + FEATURES;
-    for (let h = 0; h < H; h++) { let s = net['f.bias'].a[h]; for (let i = 0; i < y.length; i++) s += w[h * size + i] * y[i]; for (let i = 0; i < FEATURES; i++) s += w[h * size + y.length + i] * x[e * FEATURES + i]; rows[e * H + h] = s > 0 ? s : 0; }
+    const w = net['f.weight'].a, size = w.length / H;
+    for (let h = 0; h < H; h++) { let s = net['f.bias'].a[h]; for (let i = 0; i < y.length; i++) s += w[h * size + i] * y[i]; for (let i = 0; i < FEATURES; i++) s += w[h * size + y.length + i] * x[e * FEATURES + i]; if (moved) for (let i = 0; i < MOVED; i++) s += w[h * size + y.length + FEATURES + i] * moved[e * MOVED + i]; rows[e * H + h] = s > 0 ? s : 0; }
   }
   const y = readBothWays(net, 'b', readBothWays(net, 'a', rows, n, H), n, 2 * H), w = net['o.weight'].a, b = net['o.bias'].a;
   for (let e = 0; e < n; e++) { const v = [0, 1, 2, 3].map(j => { let s = b[j]; for (let i = 0; i < 2 * H; i++) s += w[j * 2 * H + i] * y[e * 2 * H + i]; return Math.exp(s); }), sum = v[0] + v[1] + v[2] + v[3]; for (let j = 0; j < 4; j++) out[e * 4 + j] = v[j] / sum; }

@@ -21,7 +21,7 @@ function sleepSays() {
     recording: {b: `Recording since ${clock(hhmm(new Date(recorderState().start || Date.now())))}`, s: "Sound isn't saved. Tap when you wake up", go: openRecorder},
     reading: {b: 'Working out your night', s: 'A few seconds', go: () => {}},
     sound: {b: slept, s: n && `${nightTimes(n)}. ${n.sound && n.sound.line ? 'Stages estimated' : 'Tap to open'}`, go: () => openNight()},
-    off: {b: 'Track your sleep', s: canRecord() ? 'Light, deep and REM, estimated from sound' : 'Nothing to press at night', go: openSetup, button: 'Set up', shuts: true},
+    off: {b: 'Track your sleep', s: canRecord() ? 'Light, deep and REM, estimated from sound and movement' : 'Nothing to press at night', go: openSetup, button: 'Set up', shuts: true},
     unfinished: {b: 'Finish sleep setup', s: 'One Android setting to go', go: () => openSheet('sleepsetup')},
     waiting: {b: 'Sleep is on', s: 'Your first night shows tomorrow morning', go: openSleep},
     phone: {b: slept, s: n && `${nightLine(n)}. Tap to fix`, go: () => openNight()},

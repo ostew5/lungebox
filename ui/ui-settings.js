@@ -90,7 +90,7 @@ const AboutSettings = () => { const crash = Native.crash(); return html`<div cla
     <h2>Credits</h2><p class="hint">Muscle anatomy adapted from models by Ruslan Gadzhiev, CC BY 4.0</p>
     <p class="hint">Some movements and all gym machines are adapted from work by Mustafa Cihat Aykaş and devteamdrew (MIT licence).</p>
     <p class="hint">How John and Jane's shoulders move is worked out from muscle studies by Ruslan Gadzhiev (CC Attribution).</p>
-    <p class="hint">Sleep stages were learned from lab nights in PSG-Audio by Korompili and others (CC BY 4.0) and the PhysioNet 2018 challenge (ODC-By 1.0).</p>
+    <p class="hint">Sleep stages were learned from lab nights in PSG-Audio by Korompili and others (CC BY 4.0), and the PhysioNet 2018 challenge, sleep-accel by Walch and others, and BIDSleep (all ODC-By 1.0).</p>
     ${crash && html`<h2>Last crash</h2><pre class="card">${crash}</pre>`}`; };
 
 /** Settings groups, in the order they're listed. Each page has the same parts: a heading, then a card of rows. */

@@ -2,8 +2,8 @@
 /* A night recorded with the microphone. The phone (SleepRecorder on Android) keeps ten loudness numbers a second and no sound; in the morning they are read here once and turned into a night with stages.
    A night then carries sound: {at, end, line, why, say}. line is the stages in minutes from at, such as 'a12l30d25x10', where x is a stretch it couldn't tell. An empty line means times only, and say is why: 'noise', 'quiet', 'mic' or 'short'.
    Only the hours go anywhere else (suggested weights, the AI service, spreadsheets). Stages stay on the sleep pages, as how good they are in a real bedroom isn't known. */
-// CHOICE: judgement, not measurement, apart from heard, which steady noise passes less than one time in a hundred.
-const REC = {heard: 0.27, some: 60, rule: 2, sure: 0.3, near: 10, share: 0.15, stages: 3 * 60, least: 30, smooth: 3, blip: 4, undo: 5 * 60000, low: 50, flat: 15, again: 3 * HOUR};
+// CHOICE: judgement, not measurement, apart from heard, which steady noise passes less than one time in a hundred, and told: how likely the likeliest stage has to be before it's shown (art/sleep/README.md).
+const REC = {heard: 0.27, some: 60, rule: 3, told: 0.45, gap: 6, sure: 0.3, near: 10, share: 0.15, stages: 3 * 60, least: 30, smooth: 3, blip: 4, undo: 5 * 60000, low: 50, flat: 15, again: 3 * HOUR};
 // Seen on a real night: a beat that kept within 2% for three hours at a step of 3.3 to 6.8 (probably a fan), then breathing that wandered by 5 to 10% at 2.2 to 4.8.
 const FAN = {same: 1.025, long: 4, step: 4};
 const canRecord = () => !!EXTRA.recorder && EXTRA.recorder.status() !== 'none';
@@ -76,8 +76,8 @@ function takeOutFan(loud) {
   }
   return out;
 }
-/** The night in a recording. bytes: what the recorder kept (0 not recorded, 1 silence from the microphone, else half decibels). Returns {line, say, from, to, h}; from and to are minutes into it. */
-function readNight(bytes, net) {
+/** The night in a recording. bytes: what the recorder kept (0 not recorded, 1 silence from the microphone, else half decibels). moves: how the phone moved, see movedOf(). Returns {line, say, from, to, h}; from and to are minutes into it. */
+function readNight(bytes, net, moves = null) {
   const loud = new Float32Array(bytes.length); let none = 0, mute = 0;
   for (let i = 0; i < bytes.length; i++) { const v = bytes[i]; if (v < 2) { loud[i] = NaN; v ? mute++ : none++; } else loud[i] = (v - 2) / 2; }
   const fan = [];
@@ -85,15 +85,19 @@ function readNight(bytes, net) {
   if (total < REC.stages) return plain('short');
   if (mute + none > bytes.length / 2) return plain('mic');
   for (const [a, b] of takeOutFan(loud)) { const x = fan[fan.length - 1], m = Math.round(a / 600), n = Math.round(b / 600); if (x && m <= x[1]) x[1] = n; else fan.push([m, n]); }
-  const b = breathing(loud), p = stageChances(net, b), n = b.n;
+  const b = breathing(loud), n = b.n, moved = moves && movedOf(moves, n), p = stageChances(net, b, moved);
   // Heard: enough half minutes nearby had a breathing-like rhythm in them.
   const told = e => { let s = 0, c = 0; for (let j = Math.max(0, e - REC.near); j <= Math.min(n - 1, e + REC.near); j++) { c++; if (b.clear[j] > REC.heard) s++; } return b.have[e] && s / c >= REC.share; };
-  let l = '';
+  let l = '', guess = '';
   for (let m = 0; m < total; m++) {
     const e = m * 2, sum = [0, 0, 0, 0]; let c = 0;
     for (let j = Math.max(0, e - REC.smooth + 1); j <= Math.min(n - 1, e + REC.smooth); j++) if (b.have[j]) { c++; for (let s = 0; s < 4; s++) sum[s] += p[j * 4 + s]; }
-    l += c && told(Math.min(n - 1, e)) ? 'aldr'[sum.indexOf(Math.max(...sum))] : 'x';
+    // Something to go by, breathing or movement, and one stage clearly likelier than the rest. Otherwise it's left blank.
+    const k = Math.min(n - 1, e), top = Math.max(...sum), g = c && (told(k) || (moved && moved[k * MOVED + 4])) ? 'aldr'[sum.indexOf(top)] : 'x';
+    guess += g; l += top >= c * REC.told ? g : 'x';
   }
+  // A few unsure minutes between sure ones are shown as the best guess, so the line doesn't come apart.
+  l = l.replace(/x+/g, (x, i) => (i && i + x.length < total && x.length < REC.gap ? guess.slice(i, i + x.length) : x));
   l = evenOut(l);
   // A few minutes by themselves say nothing. An hour heard is enough to show, with the rest left blank: on lab nights that half agreed as often as whole nights did (art/sleep/README.md).
   l = l.replace(/[^x]+/g, p => (p.length < 5 ? 'x'.repeat(p.length) : p));
@@ -118,12 +122,19 @@ function joinNights(a, b) {
   const both = a.sound.line || b.sound.line;
   return {h: Math.round((a.h + b.h) * 100) / 100, from: a.from, to: b.to, by: 'sound', sound: {...b.sound, at: a.sound.at, line: both ? packLine([...lineParts(had(a.sound)), ['a', between], ...lineParts(had(b.sound))].map(([c, m]) => c.repeat(m)).join('')) : '', ...(both ? {say: ''} : {})}};
 }
+/** The phone's movement out of everything it measured (SleepRecorder.all), or null on a phone that didn't keep any. */
+function movesOf(b64) {
+  const b = bytesOf(b64), at = i => (b[i] << 24 | b[i + 1] << 16 | b[i + 2] << 8 | b[i + 3]) >>> 0, kind = String.fromCharCode(...b.subarray(0, 4)), head = kind === 'LBN3' ? 20 : kind === 'LBN2' ? 16 : 0;
+  if (!head) return null;
+  const from = head + at(4) + at(8), n = Math.floor(Math.min(at(12), b.length - from) / 2), m = new Int16Array(Math.max(0, n)); for (let i = 0; i < n; i++) m[i] = b[from + i * 2] | b[from + i * 2 + 1] << 8;
+  return m.length ? m : null;
+}
 const bytesOf = b64 => { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < a.length; i++) a[i] = s.charCodeAt(i); return a; };
 let readingNight = false;
 /** Once a recording has ended: work out the night, keep it, and say which day it belongs to, or null if there wasn't enough to keep. The numbers stay on the phone until the next night starts. */
 function keepNight(st) {
   saveSettings({recRead: st.start, recRule: REC.rule});
-  const got = readNight(bytesOf(EXTRA.recorder.read()).subarray(0, Math.max(0, Math.floor((st.end - st.start) / 100))), STAGE_NET), length = (st.end - st.start) / MINUTE, d = new Date(st.end), h = new Date(st.start).getHours();
+  const got = readNight(bytesOf(EXTRA.recorder.read()).subarray(0, Math.max(0, Math.floor((st.end - st.start) / 100))), STAGE_NET, EXTRA.recorder.all ? movesOf(EXTRA.recorder.all()) : null), length = (st.end - st.start) / MINUTE, d = new Date(st.end), h = new Date(st.start).getHours();
   const night = h >= NIGHT.opens || h < NIGHT.ready;
   if (length < REC.least || (!night && got.h * HOUR < NIGHT.shortest)) return null; // a nap isn't the night
   const k = d.getHours() >= NIGHT.opens ? shift(dayKey(d), 1) : dayKey(d), t = m => st.start + m * MINUTE, plain = !got.line;
@@ -153,14 +164,15 @@ function finishRecording(end = Date.now(), why = 'you') {
   setTimeout(() => { let k = null; try { k = keepNight(recorderState()); } finally { readingNight = false; if (recordNote) recordNote(k); redraw(); } }, 60);
 }
 const cancelRecording = () => { EXTRA.recorder.drop(); redraw(); };
-/** Called when the app opens or comes back. */
-/** A new version may hear more in the last night, whose numbers are still on the phone. Only if it has no stages yet. */
+/** A new version may read the last night better, whose numbers are still on the phone. Only a night recorded in one go, as the earlier half of a joined one is gone. */
 function readAgain(st) {
   const had = Object.values(sleepLog.nights).find(n => n.sound && n.sound.at === st.start);
-  if (!had || had.sound.line) return saveSettings({recRule: REC.rule});
+  if (!had || had.sound.end !== st.end) return saveSettings({recRule: REC.rule});
+  const was = had.sound.line;
   readingNight = true;
-  setTimeout(() => { try { const k = keepNight(st); if (k && sleepLog.nights[k] && sleepLog.nights[k].sound && sleepLog.nights[k].sound.line) notice('Found sleep stages in your last night'); } finally { readingNight = false; redraw(); } }, 60);
+  setTimeout(() => { try { const k = keepNight(st); const s = k && sleepLog.nights[k] && sleepLog.nights[k].sound; if (s && s.line && s.line !== was) notice(was ? 'Read your last night again, with a better method' : 'Found sleep stages in your last night'); } finally { readingNight = false; redraw(); } }, 60);
 }
+/** Called when the app opens or comes back. */
 function syncRecorder(now = Date.now()) {
   const st = recorderState();
   if (st.start && st.start === settings.recRead && st.end && settings.recRule !== REC.rule) return readAgain(st);
