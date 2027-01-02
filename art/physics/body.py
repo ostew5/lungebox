@@ -75,6 +75,23 @@ def sheet(m,near,deep=.008,step=.005):
         i=np.where(back&(X[:,1]>=q)&(X[:,1]<q+step)&~m.fix)[0]
         if len(i): k[i[X[i,2]<X[i,2].min()+deep]]=True
     m.fix[k]=True;m.end[k]=1;m.bone[k]=near(X[k])
+def unbridge(m):
+    """Tendon is marked where the pull is concentrated, and with short fibres that ran from one bone to the other with no muscle between: 30 muscles had such a strip. It can't stretch, so it crushed what it pulled on and went through the bone it was drawn round. Real fibres of one muscle are all of much the same length, so first let go of the held spots that lie closer to the other end than half the usual way. If there is still a strip, its middle becomes muscle."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components,dijkstra
+    def strip():
+        t=m.T[m.ten>.5]
+        if not len(t): return np.zeros(len(m.T),bool)
+        c=connected_components(sp.csr_matrix((np.ones(3*len(t)),(np.repeat(t[:,0],3),t[:,1:].ravel())),(m.N,m.N)))[1];u=np.unique(t);f=u[m.fix[u]];j=[k for k in np.unique(c[f]) if len(set(m.end[f[c[f]==k]].tolist()))>1 and len(set(m.bone[f[c[f]==k]].tolist()))>1];return (m.ten>.5)&np.isin(c[m.T[:,0]],j)
+    m.bridged=None
+    if not strip().any(): return
+    e=np.unique(np.sort(np.concatenate([m.T[:,[i,j]] for i in range(4) for j in range(i)]),1),axis=0);W=sp.csr_matrix((np.linalg.norm(m.X[e[:,0]]-m.X[e[:,1]],axis=1),(e[:,0],e[:,1])),(m.N,m.N));far=lambda k:np.nan_to_num(dijkstra(W,False,np.where(k)[0],min_only=True),posinf=9.)
+    n=[int((m.fix&(m.end==k)).sum()) for k in (1,2)];big=1 if n[0]>=n[1] else 2;h=np.where(m.fix&(m.end==big))[0];d=far(m.fix&(m.end==3-big))[h];o=h[d.argsort()];was=m.fix.copy();gone=0
+    for share in (.05,.1,.15,.2,.25,.3,.35,.4,.45,.5):
+        m.fix=was.copy();m.fix[o[:int(share*len(o))]]=False
+        if not strip().any(): gone=share;break
+    else: m.fix=was.copy()
+    m.end=np.where(m.fix,m.end,0);m.bridged=(gone,round(d.min()*1e3),round(np.median(d)*1e3),int(strip().sum()))
 def muscle(z,i,grp,near=None,fine=False):
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
@@ -97,7 +114,9 @@ def muscle(z,i,grp,near=None,fine=False):
     if near is not None or fine or 'Gluteus maximus' in str(z['names'][i]) and not os.environ.get('NOAPART'): apart(m)   # the big glute is held to pelvis and thigh bone side by side in places, and a piece between them turned inside out as the hip opened
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
-    f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
+    f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1))
+    if not os.environ.get('BRIDGE'): unbridge(m)
+    m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
     if any(q in str(z['names'][i]) for q in WALL): m.mu=(1-m.ten)*LOOSE+m.ten*MU_T
     for q,l in SHORT.items():
         if q in str(z['names'][i]): m.SL,m.S0=l,1/l
