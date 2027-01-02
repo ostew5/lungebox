@@ -234,7 +234,7 @@ to the pelvis (not yet rerun). There is no skin or fat in any of this.
 
 `python learn.py folder model.npz` reads the runs `farm.py` has finished. Each muscle first follows its bones, then up to 24 learned shapes per muscle
 are added. How much of each comes from the learned positions most like this one (kernel ridge regression): where the muscle's ends have gone, the pose,
-the person's measurements and every muscle's pull. It learns in about a second and is marked only on people held back.
+the person's measurements and every muscle's pull. It is marked only on people held back.
 
 First trial: 16 made-up people, one arm movement and three sets of tensions each, 28 muscles, 262 states, 5.6 hours on a 4070, a quarter of the people
 held back in turn. In mm, over the muscles' surfaces:
@@ -252,6 +252,22 @@ batches of `trial.py` go nearer the ends of each joint.
 
 The medial triceps' worst piece falls to a few per cent of its volume past 90 degrees of elbow. That is about 1% of the muscle below 0.4 of its
 volume and 0.05% below 0.1, at the edge of its hold on the ulna. Several runs end with a leftover force above 0.5; `MORE=1` carries on the slow way: in one of them (arm0009) a typical point then moved 0.02 mm and 95% less than 0.7 mm, the worst spot 10.7 mm on the upper chest, with 0.47 still left over.
+
+Second round, 2 January 2027: 48 people with the softer slack muscle, more of them near the ends of each joint. 46 finished, two got stuck at a deep elbow bend with the medial triceps
+crushed. 765 states. How much each thing counts is now found for every muscle from the runs themselves (`tune()`, about 4 minutes for the folds and the final model), and what
+only one person's states share is put down to that person. In mm, on people held back:
+
+| | typical | 95% within |
+|---|---|---|
+| bones only | 4.7 | 30.5 |
+| fixed weights, as in the first trial | 1.3 | 9.1 |
+| weights found per muscle | 1.1 | 8.1 |
+| the same, in or out of the surface only | 0.4 | 4.3 |
+| bones only, in or out | 1.7 | 16.3 |
+
+The last two leave out sliding along the surface, which can't be seen: a spot that slid stays on the same surface. By that measure the shape is inside the target of 2 and 5, and by
+plain distance it isn't. Three times the people didn't lower the first trial's figure, but these poses are harder. With the fixed weights, 95% was within 5.4 mm with the arm below 30 degrees and 16.3 above 120. Worst: the
+deltoid's rear part (17 mm) and the transverse trapezius (16 mm).
 
 ### How firm slack muscle is
 
