@@ -183,7 +183,9 @@ class Body(Whole):
         if s.palm: c=s.J['radius'];fore=f[24]=bend(fore,cr(unit(s.J['ulna']-c)),th[:,9],c)   # the radius rolls over the ulna and takes the hand with it
         f[8]=bend(fore,s.Ax,th[:,4],s.J['wrist'])
         h=s.J['heel'];f[9]=(f[6][0],((f[7][0]-f[6][0])@h[...,None])[...,0]+f[7][1])
-        for g,on,by,h in ((25,f[0],fore,s.J['tuber']),(26,f[6],f[7],s.J['toes']),(27,f[0],f[2],s.J['beak'])): f[g]=(on[0],((by[0]-on[0])@h[...,None])[...,0]+by[1])
+        for g,on,by,h,a,side in ((25,f[0],fore,s.J['tuber'],s.t(HAX),.25),(26,f[6],f[7],s.J['toes'],unit(s.J['ankle']-s.J['knee']),.25),(27,f[0],f[2],s.J['beak'],s.t(HAX),1.)):
+            go=lambda q:(q[0]@h[...,None])[...,0]+q[1]
+            d=go(by)-go(on);a=on[0]@a;k=(d*a).sum(1,keepdim=True)*a;f[g]=(on[0],on[1]+k+side*(d-k))   # the whole pull along the limb, but a tendon lying on it is only drawn a little way off: the long head beside it moved 4 to 7 mm sideways where the forearm's end went 10 to 25
         return f   # 9: the top of the heel's tendon, pulled along by the heel but lying along the shin. 25 to 27 the same for the lower end of the biceps' short head, the long toe extensor and the short head's top
     def pull(s):
         W={b:[] for b in range(1,28)}
