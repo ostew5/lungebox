@@ -205,6 +205,16 @@ class Body(Whole):
             for q,(g,w) in enumerate(c): W[g][k]=w*(1-(c[q+1][1] if q+1<len(c) else 0))
         unit=lambda v:v/np.linalg.norm(v);ax={0:HAX,1:fore,8:fore,4:np.array([0,-1.,0]),15:np.array([0,-1.,0]),5:unit(j['knee']-j['hip']),6:unit(j['ankle']-j['knee']),7:np.array([0,0,1.])}
         return {b:(s.t(w),s.t(ax[b])) for b,w in W.items() if w.any()}
+    def guess(s,f):
+        """Following its ends, a muscle that goes past a joint is guessed straight through what it bends round: the plantaris went 15 mm into the soleus, and a step was cut in four or more. In the leg each spot goes along with the piece it lies on, and with its bone near its ends. A muscle keeps the old guess where that crushes it less."""
+        old=super().guess(f)
+        if not hasattr(s,'lie'): s.lie=s.lies()
+        if not hasattr(s,'leg'): s.leg=s.t([bool(set(m.bone[m.fix].tolist())&{5,6,7,9}) for m in s.ms],torch.bool)
+        if not bool(s.leg.any()): return old
+        go=dict(s.goes(f));d=sum(w[None,:,None]*go[q] for q,(w,_) in s.lie.items() if q);new=d
+        for q,w in s.stay.items(): new=new+w[None,:,None]*(go[q]-d)
+        new=s.seat(s.x+new,f);least=lambda x:torch.full((s.B,s.nm),9.,dtype=D,device=s.dev).scatter_reduce_(1,s.el.expand(s.B,-1),torch.linalg.det(torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g)),'amin')
+        a,b=least(old),least(new);return torch.where((s.leg&((b>.3)|(b>a)))[:,s.mus][...,None],new,old)
     def wrap(s):
         if not hasattr(s,'lie'): s.lie=s.lies()
         old=s.X.expand(s.B,-1,-1);tot=torch.zeros(s.nm,dtype=D,device=s.dev).index_add_(0,s.mus,s.Vn);h=s.t(HAX)
@@ -253,6 +263,7 @@ if __name__=='__main__':
     if sweep is not None:
         for q in (.3,.6,1.): lev[0]=(sweep*q).clamp(min=.03)[0];G,r,it=a.settle((sweep*q).clamp(min=.03),tol=2e-3,maxit=100)
         eff[0]='s';say('tensed',it,'worst',each(G),*squash());save()
+    a.tick=lambda at,its:print(f'  {at.min().item():.2f} of a step, {its} steps, {time.time()-t0:.0f} s',flush=True)   # so that a slow step can be told from a stuck one
     while bool(((a.th-to).abs().amax(1)+(a.E-up).abs()>1e-6).any()): n=a.move(up,to,eff=sweep);say(', '.join(f'{k} {v:.1f}' for k,v in zip(('elbow',)+JOINTS,a.th[0].tolist()) if v) or 'arm only','raised',round(a.E.max().item(),1),'steps',n,'touching',a.touching,*squash());save()
     if sweep is not None:   # then other tensions where the movement ends
         for c,v in enumerate(filter(None,os.environ.get('THEN','').split(';'))):

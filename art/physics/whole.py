@@ -145,18 +145,22 @@ class Whole(Batch):
         """eff: position by muscle. Over-stretched fibres pull less."""
         l=torch.einsum('Zeia,eib,eb->Zea',x[:,s.T],s.g,s.a).norm(dim=2)*s.w;l=torch.zeros(s.B,s.nm,dtype=D,device=s.dev).index_add_(1,s.el,l);return (eff*torch.exp(-((l*s.S0m-1).clamp(min=0)/.45)**2))[:,s.el]
     def settle(s,eff,**k): x=s.seat(s.x,s.f);s.wrap();s.x,G,r,it=s.newton(x,s.effort(x,eff),**{"cgtol":s.cgtol,**k});return G,r,it
+    def goes(s,f):
+        """How far each spot would go if it went along with each bone, from where things are now."""
+        for q in f: (R,t),(P,u)=s.f[q],f[q];yield q,((s.x-t[:,None])@R)@P.mT+u[:,None]-s.x
+    def guess(s,f): return s.seat(s.x+sum(s.follow[q][None,:,None]*d for q,d in s.goes(f) if q in s.follow),f)   # the next shape, before anything is solved: every muscle follows its bones
+    def tick(s,at,its): pass   # a part of a step is done
     def move(s,E,th,tol=2e-3,step=7.5,eff=None,**k):
         go=lambda a,b:a+(b-a).clamp(-step,step);E0,T0=s.E,s.th;E1,T1=go(E0,E),go(T0,th);at=torch.zeros(s.B,dtype=D,device=s.dev);rest=torch.full((s.B,s.nm),.03,dtype=D,device=s.dev) if eff is None else eff;its=0
         while bool((at<1-1e-6).any()):
             st=1-at;s.find(s.x);was=(s.gaps(s.x)[0]-s.roff).amin(1).clamp(max=0)
             while True:
-                f=s.frames(E0+(at+st)*(E1-E0),T0+(at+st).view(-1,*[1]*(T0.dim()-1))*(T1-T0));x=s.x
-                for q,w in s.follow.items(): (R,t),(P,u)=s.f[q],f[q];x=x+w[None,:,None]*(((s.x-t[:,None])@R)@P.mT+u[:,None]-s.x)
-                x=s.seat(x,f);bad=(torch.linalg.det(torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g)).amin(1)<=.02)&(st>.01)
+                f=s.frames(E0+(at+st)*(E1-E0),T0+(at+st).view(-1,*[1]*(T0.dim()-1))*(T1-T0));x=s.guess(f);bad=(torch.linalg.det(torch.einsum('Zeia,eib->Zeab',x[:,s.T],s.g)).amin(1)<=.02)&(st>.01)
                 s.find(x);g,_,_,_=s.gaps(x);bad=bad|(((g-s.roff).amin(1)<was-SINK)&(st>.12))   # nor may the guess push one muscle deep into another
                 if not bool(bad.any()): break
                 st=torch.where(bad,st/2,st)
             at=at+st;s.f=f;s.x=x;its+=s.settle(rest,tol=tol,**k)[2]
+            s.tick(at,its)
         s.E,s.th=E1,T1;return its
 if __name__=='__main__':
     names=os.environ.get('ONLY','biceps,brachialis,triceps').split(',');work=os.environ.get('WORK','biceps,brachialis').split(',');out=os.environ.get('OUT','whole.npz')
