@@ -7,7 +7,7 @@ from gpu import Batch,D,S,SLICE
 from field import far,inside,blur
 from shoulder import pose,REST
 HOLD=float(os.environ.get('HOLD',1000))   # N per metre across the arm, per muscle: a guess at the wrapping that keeps a slack muscle in place
-PUSH,EASE=float(os.environ.get('PUSH',1e8)),1e-4   # muscle on muscle: Pa per metre of overlap, and the first tenth of a millimetre comes on gradually so points don't flicker in and out of touch
+PUSH,EASE=float(os.environ.get('PUSH',4e8)),1e-4   # muscle on muscle: Pa per metre of overlap, and the first tenth of a millimetre comes on gradually so points don't flicker in and out of touch
 BEND=.004   # metres: how tightly surfaces are taken to curve where they touch
 SINK=.0025
 REACH=.004   # how close two surfaces must be to be watched during a step

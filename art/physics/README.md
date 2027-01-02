@@ -282,6 +282,27 @@ The second leg run (leg1001) showed another fault: a piece of the big glute turn
 were neighbours in one piece. Those ten or so spots are now let go, as was already done for the spine and palm (`apart()`). With the two biggest glutes alone, leg1001 used to crawl from 15 degrees on in hundredths of a step and was stopped at
 0.6 of one; now it reaches the end, with the most squashed piece at 0.40 or more. On the same body, three of the furthest hip poses got past 80 degrees of hip bend before they were stopped, lowest 0.22. Look at "most squashed" in the log: below 0 means a broken shape.
 
+### Muscles that didn't press on each other (2 January 2027)
+
+Oliver saw it in the animation. Slices through two arm runs showed four faults, so every arm and leg run made before this, and the small model's figures above, are to be redone:
+
+- The biceps' short head went straight through the upper arm bone. Its shape stops 5 cm short of the forearm but was fixed to it, so the end swung back as the elbow bent. The long toe extensor stops 3.5 cm short too and landed up to 25 mm off. Both ends are now
+  drawn along the limb by the bone they pull on (groups 25 to 27 in `body.py`), and the short head's top is held where it is highest. Three forearm muscles (flexor carpi ulnaris, both extensor carpi radialis) stop 4 to 5 cm short as well and aren't fixed yet.
+- Contact was too soft: tensed muscles sank up to 6 mm into each other. It is four times firmer (`PUSH`).
+- Some shapes lie up to 15 mm inside each other as drawn, and that much was let be. They are eased apart by up to 5 mm before anything moves (`APART`), in seven stages. In three stages and all the way, a few spots of the upper chest were caught for good (15.9 left over, against 0.05).
+- 30 muscles had tendon running from bone to bone with no muscle between, which can't stretch. It crushed the triceps' medial head and drew it 7 mm into the bone. The broad end now lets go of the spots nearest the other end, as few as it takes, 5 to 50% (`unbridge()`).
+
+Two full arms with all of this except the seven stages and the 5 mm, against the old runs, at the end of each:
+
+| | arm1002 | arm1008, raised to 146 |
+|---|---|---|
+| spots over 4 mm inside another muscle | 701, now 21 | 92, now 2 |
+| spots over 3 mm inside bone | 60, now 2 | 184, now 45 |
+| most crushed piece of the medial triceps | 0.05, now 0.24 | 0.03, now above 0.13 |
+| time | 941 s, now 758 | 1458 s, now 1469 |
+
+Left: the teres minor still goes 8 mm into bone with the arm high, the supraspinatus 5. `overlap.py` measures all this for a run.
+
 ### How firm slack muscle is
 
 Until 1 January 2027 every muscle was 15 kPa firm when slack. Nine muscles of the arm, leg and hand measured at rest are 2.99 to 4.50 kPa (Lacourpaille 2012, PubMed

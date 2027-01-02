@@ -18,6 +18,7 @@ STAND=float(os.environ.get('STAND',.08))   # the belly's wall is never quite sla
 PRESS=float(os.environ.get('PRESS',15000))   # Pa: how hard the belly's contents would press outwards if they couldn't grow. The wall gives a little and most of it is gone. A guess
 YIELD=float(os.environ.get('YIELD',300000))   # Pa: how much harder they press as they are squeezed smaller. A guess: gas gives way, and so do the pelvic floor and the chest
 SOFT=float(os.environ.get('SOFT',5000))   # Pa: how firmly the belly's contents keep their shape. Their volume they keep as well as muscle does. A guess
+APART=float(os.environ.get('APART',5))   # mm
 TIE=float(os.environ.get('TIE',10))   # how many times harder the wrapping holds the plantaris. A guess
 GUTS=float(os.environ.get('GUTS',20000))   # N per metre for each layer of the belly's wall: what is inside gives way about a centimetre under a few kPa. A guess
 def group(b):
@@ -289,9 +290,11 @@ if __name__=='__main__':
     if os.environ.get('FROM'):   # carry on from the relaxed first pose of an earlier result
         r=np.load(os.environ['FROM']);n=[str(q) for q in r['names']];a.x=a.t(np.concatenate([r[f'x{n.index(q)}'][:1] for q in a.names],1),D).expand(len(P),-1,-1).clone();a.E=a.t(np.full(len(P),r['now'][0][0]));a.th=a.t(np.tile(np.r_[r['now'][0][1:],np.zeros(1+NJ-len(r['now'][0]))],(len(P),1)));a.f=a.frames(a.E,a.th)
     lev=[levels('')[0]]
-    if os.environ.get('APART'):   # some shapes lie up to 8 mm inside each other as drawn, and that much was let be. Ease them apart before anything moves
-        rest_=a.roff.clone()
-        for q in ((.66,.33,0.) if not os.environ.get('FROM') else (0.,)): a.roff=rest_*q;G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('eased apart, kept',q,'steps',it,'worst',each(G),*squash())
+    if APART:   # some shapes lie up to 15 mm inside each other as drawn, and that much was let be. Ease them apart before anything moves, by up to APART: what lies deeper keeps the rest, since pushing it all out caught a few spots between two muscles for good. Small stages for the same reason
+        full=a.t(a.full,torch.bool);rest_=a.roff.clone();keep=torch.where(full[a.pj]|full[a.mus[a.pt]],rest_,(rest_+APART/1e3).clamp(max=0))
+        for q in ((.8,.6,.45,.3,.2,.1,0.) if not os.environ.get('FROM') else (0.,)):
+            a.roff=keep+(rest_-keep)*q
+            if not os.environ.get('FROM'): G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('eased apart, kept',q,'steps',it,'worst',each(G),*squash())
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
     if sweep is not None:
         for q in (.3,.6,1.): lev[0]=(sweep*q).clamp(min=.03)[0];G,r,it=a.settle((sweep*q).clamp(min=.03),tol=2e-3,maxit=100)
