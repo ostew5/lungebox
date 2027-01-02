@@ -84,6 +84,10 @@ def muscle(z,i,grp,near=None,fine=False):
     soft=fix&(on==-2)   # ends in a sheet or skin: rides with whatever its nearest held neighbour rides on
     if soft.any() and (fix&~soft).any(): from scipy.spatial import cKDTree;m.bone[soft]=m.bone[fix&~soft][cKDTree(X[fix&~soft]).query(X[soft])[1]]
     if any(q in str(z['names'][i]) for q in ('head of gastrocnemius','Soleus','Calcaneal tendon')): m.bone[soft]=9   # they end in the heel's tendon
+    if 'Short head of biceps brachii' in str(z['names'][i]):
+        k=fix&(m.bone==2);e=end[k].max() if k.any() else 1;fix[k]=False;end[k]=0;k=X[:,1]>X[:,1].max()-.012;fix[k]=True;end[k]=e;m.bone[k]=27   # its top was marked 3 cm too low, leaving a loose flap above
+        m.bone[fix&np.isin(m.bone,(1,24))]=25   # their shapes stop 5 and 3.5 cm short of the bone they pull on, and the biceps' top 1 cm. Fixed to it all the same, the lower end swung back through the upper arm bone as the elbow bent
+    if str(z['names'][i]).startswith('Extensor digitorum longus') : m.bone[fix&(m.bone==7)]=26
     if 'Tensor fasciae' in str(z['names'][i]): m.bone[soft]=5   # its long sheet lies along the thigh, and the model stops at the hip: riding with the shin threw it forward
     if 'Supinator' in str(z['names'][i]) and 24 in grp:   # held right up to its other end, 8 mm of belly had to take all of the palm's turn. It winds round to the far side of the radius, so hold it there
         from scipy.spatial import cKDTree;k=np.where(m.fix&(m.bone==24))[0];k=k[cKDTree(X[m.fix&(m.bone!=24)]).query(X[k])[0]<.014];m.fix[k]=False;m.end[k]=0
@@ -153,6 +157,9 @@ class Body(Whole):
         F=v('right femur');top=F[F[:,1]>F[:,1].max()-.05];head=top[top[:,0]<np.quantile(top[:,0],.4)].mean(0);low=F[F[:,1]<F[:,1].min()+.04];back=low[low[:,2]<np.median(low[:,2])];hull=back[[(back[:,1:]@d_).argmax() for d_ in [np.array([-np.cos(q),-np.sin(q)]) for q in np.radians(np.arange(0,100,5.))]]];round_=np.linalg.lstsq(np.c_[2*hull[:,1:],np.ones(len(hull))],(hull[:,1:]**2).sum(1),rcond=None)[0]   # the rounded back and bottom of the thigh bone's end
         t=v('right talus');dome=t[t[:,1]>np.quantile(t[:,1],.6)];w=np.concatenate([v('right lunate bone'),v('right scaphoid bone')])
         s.J=dict(hip=ball(F,head,.03),knee=np.r_[low[:,0].mean(),round_[:2]],ankle=np.r_[dome.mean(0)[0],np.quantile(t[:,1],.3),dome.mean(0)[2]],wrist=w.mean(0),radius=(lambda r:r[r[:,1]>np.quantile(r[:,1],.97)].mean(0))(v('right radius')),ulna=(lambda u:u[u[:,1]<np.quantile(u[:,1],.05)].mean(0))(v('right ulna')),heel=(lambda c:c[c[:,2]<np.quantile(c[:,2],.05)].mean(0))(v('right calcaneus')))
+        if 'Long head of biceps brachii.r' in [str(q) for q in z['names']]: i=[str(q) for q in z['names']].index('Long head of biceps brachii.r');k=(z[f'end{i}']>0)&(z[f'on{i}']==B.index('right radius'));s.J['tuber']=z[f'X{i}'][k].astype(float).mean(0)   # where the biceps pulls on the forearm
+        else: s.J['tuber']=s.J['radius']
+        s.J['toes']=v('right lateral cuneiform bone').mean(0);a=v('right scapula');s.J['beak']=a[a[:,2].argmax()]   # the tip of the shoulder blade's beak
         def body(n): q=v(n);q=q[np.abs(q[:,0])<.012];return q[q[:,2]>np.quantile(q[:,2],.6)].mean(0)   # the round front part of a vertebra
         S=v('sacrum');S=S[S[:,1]>S[:,1].max()-.03];top=S[(np.abs(S[:,0])<.015)&(S[:,2]>np.quantile(S[:,2],.7))].mean(0);A=v('atlas')
         c=[body('twelfth thoracic vertebra')]+[body(f'{q} lumbar vertebra') for q in LUMBAR];s.J['back']=np.array([(a+b)/2 for a,b in zip(c,c[1:])]+[(c[-1]+top)/2])
@@ -175,9 +182,11 @@ class Body(Whole):
         fore=f[1]
         if s.palm: c=s.J['radius'];fore=f[24]=bend(fore,cr(unit(s.J['ulna']-c)),th[:,9],c)   # the radius rolls over the ulna and takes the hand with it
         f[8]=bend(fore,s.Ax,th[:,4],s.J['wrist'])
-        h=s.J['heel'];f[9]=(f[6][0],((f[7][0]-f[6][0])@h[...,None])[...,0]+f[7][1]);return f   # 9: the top of the heel's tendon, pulled along by the heel but lying along the shin
+        h=s.J['heel'];f[9]=(f[6][0],((f[7][0]-f[6][0])@h[...,None])[...,0]+f[7][1])
+        for g,on,by,h in ((25,f[0],fore,s.J['tuber']),(26,f[6],f[7],s.J['toes']),(27,f[0],f[2],s.J['beak'])): f[g]=(on[0],((by[0]-on[0])@h[...,None])[...,0]+by[1])
+        return f   # 9: the top of the heel's tendon, pulled along by the heel but lying along the shin. 25 to 27 the same for the lower end of the biceps' short head, the long toe extensor and the short head's top
     def pull(s):
-        W={b:[] for b in range(1,25)}
+        W={b:[] for b in range(1,28)}
         for m,full in zip(s.ms,s.full):
             if full:   # goes over from ribs to pelvis little by little
                 a,c=(float(s.J['back'][k][1]) for k in (0,5));w=np.clip((a-m.X[:,1])/(a-c),0,1)*bool(s.back)
@@ -192,15 +201,15 @@ class Body(Whole):
                 w=np.where(m.fix&(m.bone==b),1.,0)
                 if w.any(): lu=lu or m.sl.splu(m.L[f][:,f].tocsc());w[f]=lu.solve(-m.L[f][:,m.fix]@w[m.fix])
                 W[b].append(np.clip(w,0,1))
-        W={b:np.concatenate(w) for b,w in W.items()};W={b:s.t(w) for b,w in W.items() if w.any()};arm=s.t([any(k in n for k in ('biceps','triceps','rachialis')) for n in s.names],torch.bool);s.arm=arm;s.keep=s.t([bool(l) or (m.bone[m.fix]==1).any() or (m.bone[m.fix]==8).any() or (m.bone[m.fix]==24).any() or m.X[:,1].mean()<-.05 or 'Diaphragm' in n for l,m,n in zip(arm.tolist(),s.ms,s.names)],torch.bool);s.stay={b:w**8 for b,w in W.items()};ex=torch.where(arm[s.mus],4.,1.);return {b:w**ex for b,w in W.items()}
+        W={b:np.concatenate(w) for b,w in W.items()};W={b:s.t(w) for b,w in W.items() if w.any()};arm=s.t([any(k in n for k in ('biceps','triceps','rachialis')) for n in s.names],torch.bool);s.arm=arm;s.keep=s.t([bool(l) or (m.bone[m.fix]==1).any() or (m.bone[m.fix]==8).any() or (m.bone[m.fix]==24).any() or (m.bone[m.fix]>24).any() or m.X[:,1].mean()<-.05 or 'Diaphragm' in n for l,m,n in zip(arm.tolist(),s.ms,s.names)],torch.bool);s.stay={b:w**8 for b,w in W.items()};ex=torch.where(arm[s.mus],4.,1.);return {b:w**ex for b,w in W.items()}
     def lies(s):
         """Which limb piece each spot lies along (shared over 8 cm at a joint). The wrapping round a limb holds a belly to that piece, whatever its ends hold on to."""
         j={k:v.cpu().numpy() for k,v in s.J.items()};E=s.ELB.cpu().numpy();fore=j['wrist']-E;reach=np.linalg.norm(fore);fore=fore/reach;W={b:np.zeros(s.m.N) for b in (0,1,4,5,6,7,8,15)};hips=15 if s.back else 4;on=lambda u:np.clip(u/.08+.5,0,1)
         for i,m in enumerate(s.ms):
             k=slice(s.at0[i],s.at0[i+1]);b=set(m.bone[m.fix].tolist())
-            if b&{0,1,2,8,24}: u=(m.X-E)@fore;c=[(0,1),(1,on(u)),(8,on(u-reach))]
+            if b&{0,1,2,8,24,25,27}: u=(m.X-E)@fore;c=[(0,1),(1,on(u)),(8,on(u-reach))]
             elif s.back and s.wall[i]: a_,b_=j['back'][0][1],j['back'][5][1];c=[(4,1),(15,np.clip((a_-m.X[:,1])/(a_-b_),0,1))]   # the belly's wall goes over from ribs to pelvis little by little
-            elif not b&{5,6,7,9}: c=[(4,1)]
+            elif not b&{5,6,7,9,26}: c=[(4,1)]
             else: c=[(hips,1)]+[(g,on(j[q][1]-m.X[:,1])) for g,q in ((5,'hip'),(6,'knee'),(7,'ankle'))]
             for q,(g,w) in enumerate(c): W[g][k]=w*(1-(c[q+1][1] if q+1<len(c) else 0))
         unit=lambda v:v/np.linalg.norm(v);ax={0:HAX,1:fore,8:fore,4:np.array([0,-1.,0]),15:np.array([0,-1.,0]),5:unit(j['knee']-j['hip']),6:unit(j['ankle']-j['knee']),7:np.array([0,0,1.])}
@@ -209,7 +218,7 @@ class Body(Whole):
         """Following its ends, a muscle that goes past a joint is guessed straight through what it bends round: the plantaris went 15 mm into the soleus, and a step was cut in four or more. In the leg each spot goes along with the piece it lies on, and with its bone near its ends. A muscle keeps the old guess where that crushes it less."""
         old=super().guess(f)
         if not hasattr(s,'lie'): s.lie=s.lies()
-        if not hasattr(s,'leg'): s.leg=s.t([bool(set(m.bone[m.fix].tolist())&{5,6,7,9}) for m in s.ms],torch.bool)
+        if not hasattr(s,'leg'): s.leg=s.t([bool(set(m.bone[m.fix].tolist())&{5,6,7,9,26}) for m in s.ms],torch.bool)
         if not bool(s.leg.any()): return old
         go=dict(s.goes(f));d=sum(w[None,:,None]*go[q] for q,(w,_) in s.lie.items() if q);new=d
         for q,w in s.stay.items(): new=new+w[None,:,None]*(go[q]-d)
@@ -259,6 +268,9 @@ if __name__=='__main__':
     if os.environ.get('FROM'):   # carry on from the relaxed first pose of an earlier result
         r=np.load(os.environ['FROM']);n=[str(q) for q in r['names']];a.x=a.t(np.concatenate([r[f'x{n.index(q)}'][:1] for q in a.names],1),D).expand(len(P),-1,-1).clone();a.E=a.t(np.full(len(P),r['now'][0][0]));a.th=a.t(np.tile(np.r_[r['now'][0][1:],np.zeros(1+NJ-len(r['now'][0]))],(len(P),1)));a.f=a.frames(a.E,a.th)
     lev=[levels('')[0]]
+    if os.environ.get('APART'):   # some shapes lie up to 8 mm inside each other as drawn, and that much was let be. Ease them apart before anything moves
+        rest_=a.roff.clone()
+        for q in ((.66,.33,0.) if not os.environ.get('FROM') else (0.,)): a.roff=rest_*q;G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('eased apart, kept',q,'steps',it,'worst',each(G),*squash())
     G,r,it=a.settle(torch.full((len(P),a.nm),.03,dtype=D,device=a.dev),tol=2e-3);say('at rest steps',it,'worst',each(G));save()
     if sweep is not None:
         for q in (.3,.6,1.): lev[0]=(sweep*q).clamp(min=.03)[0];G,r,it=a.settle((sweep*q).clamp(min=.03),tol=2e-3,maxit=100)
