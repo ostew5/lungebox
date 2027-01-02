@@ -280,6 +280,9 @@ triceps' worst piece is still crushed to 3% there. The
 outer and middle vasti don't need it: with the knee at 90 degrees, going taut at 1.3 times the drawn length instead of 1 moved their surface by under 0.6 mm
 typically (4 mm at 95%), and real ones go taut by about 23 degrees of knee bend (PMC5983182). The big glute hasn't been checked.
 
-With slack muscle this soft, many arm runs end with a large leftover force in one muscle, mostly the rhomboid minor (up to 28 times what its ends carry). Rebuilt with that muscle
-and the transverse trapezius alone it comes from three or four points within 3 mm of the spine, where the two press together as both pull. Elsewhere they settle. A step that isn't a number
+With slack muscle this soft, many arm runs end with a large leftover force in one muscle, mostly the rhomboid minor (the worst in 43 of the 54 end states
+above 0.5, out of 92; once 344 times what its ends carry, usually far less). Rebuilt with that muscle
+and the transverse trapezius alone it comes from three or four points within 3 mm of the spine, where the two press together as both pull. Elsewhere they mostly settle; the other large ones were the
+rhomboid major in arm1024 (20) and the teres major in arm1002 (15). Leaving those 54 states out of the training doesn't help the small model: 1.14 and 8.25 mm on unseen people without them, 1.13 and 8.09
+with. So they stay in. A step that isn't a number
 no longer breaks a run: it falls back to a plain downhill step (`newton()`).
