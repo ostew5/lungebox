@@ -303,6 +303,20 @@ Two full arms with all of this except the seven stages and the 5 mm, against the
 
 Left: the teres minor still goes 8 mm into bone with the arm high, the supraspinatus 5. `overlap.py` measures all this for a run.
 
+### Most of the overlap came from making bodies muscular (2 January 2027, later)
+
+A leg run with everything above still had 953 spots over 4 mm inside a neighbour. The shapes as drawn have next to none: 5 in the leg, 5 in the shoulder. `build.py` put it there. It only thickened a muscle about the bones it is held to, so the biceps, calf, hamstrings and long front thigh muscle stayed as they were (volume 1.00 to 1.10) while their neighbours grew by 1.6 or so into them. Chest, back and arm each had their own rule too, and met in the armpit.
+
+Now every spot moves by one rule, whichever muscle it belongs to. Arm and trunk go over into each other by which bone is nearer, and the growth goes in five small steps so nothing folds. Where a thin muscle still folds at the elbow or ankle, its spots share their neighbours' move. Spots over 4 mm deep before a run starts:
+
+| thickened by | before | now |
+|---|---|---|
+| shoulder and arm, 1.4 | 1,169 (arm muscles all growing, but by separate rules) | 22 |
+| arm1002 | 1,291 | 8 |
+| leg, 1.4 | not measured | 38 |
+
+This also means all earlier made-up people had arms and legs with the wrong proportions. `python trial.py again set.npz old-folder new-folder` builds the same people afresh with the same movements. John's and Jane's own builds (`main` in `build.py`) got the same choice of muscles but haven't been rebuilt or checked.
+
 ### How firm slack muscle is
 
 Until 1 January 2027 every muscle was 15 kPa firm when slack. Nine muscles of the arm, leg and hand measured at rest are 2.99 to 4.50 kPa (Lacourpaille 2012, PubMed

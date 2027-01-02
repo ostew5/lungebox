@@ -25,4 +25,11 @@ def main(src,folder,n,part='arm',seed=0):
         T=[levels(u[c+i*len(team):c+(i+1)*len(team)])(team) for i in range(3)];name=f'{part}{int(seed)*1000+r:04d}';np.savez_compressed(f'{folder}/sets/{name}.npz',**s)
         bend=','.join(str(q.get(k,0.)) for k in JOINTS);jobs.append(dict(name=name,set=f'sets/{name}.npz',only=only,elbow=q.get('elbow',0.),bend=bend,sweep=T[0],then=T[1]+';'+T[2],body={k:round(float(v),4) for k,v in w.items()},muscle=round(m,2),limbs=round(l,2),pose=q,nearer=shrink,**({'raise':q['lift']} if 'lift' in q else {})));print(name,q,{k:round(float(v),2) for k,v in w.items()},'muscle',round(m,2),round(l,2),'bent badly:',bad,'nearer' if shrink<1 else '',flush=True)
     json.dump(jobs,open(folder+'/jobs.json','w'),indent=1)
-if __name__=='__main__': main(*sys.argv[1:])
+def again(src,was,folder):
+    """Builds the same people of an earlier batch afresh, after a change to size.py or build.py, with the same movements: python trial.py again set.npz old-folder new-folder"""
+    z=np.load(src);o=plain(z);jobs=json.load(open(was+'/jobs.json'));os.makedirs(folder+'/sets',exist_ok=True);names=[str(q) for q in z['names']]
+    for j in jobs:
+        ks=[i for i,q in enumerate(names) if any(k in q for k in j['only'].split('|'))];small=dict(names=z['names'][ks],bones=z['bones'],**{k:z[k] for k in z.files if k[:2] in('bv','bf')},**{f'{k}{a}':z[f'{k}{i}'] for a,i in enumerate(ks) for k in ('X','T','end','on','fib','flow','phi') if f'{k}{i}' in z.files})
+        s,bad=size(small,j['body']);m,l=j['muscle'],j['limbs'];bad+=bulk(s,dict(uarm=l,fore=l,thigh=l,shin=l,trunk=m));np.savez_compressed(f"{folder}/{j['set']}",**s);print(j['name'],'muscle',m,l,'bent badly:',bad,flush=True)
+    json.dump(jobs,open(folder+'/jobs.json','w'),indent=1)
+if __name__=='__main__': again(*sys.argv[2:]) if sys.argv[1]=='again' else main(*sys.argv[1:])
