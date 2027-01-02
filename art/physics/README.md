@@ -277,6 +277,10 @@ now goes along with the piece it lies on and with its bone near its ends, unless
 7.5 degrees took 59 solver steps instead of 162 and ended better settled (0.17 left over, not 2.1), and it went through the place where the full leg stalled. The muscles ended within 0.2 mm typically of where they did before, the plantaris
 0.8 (5 at 95%). At rest, with all 43 muscles, far fewer spots are guessed more than 2.5 mm too deep: 511 instead of 2,570 in one test step and 734 instead of 3,599 in another. The full leg run hasn't been repeated yet. The arm and back are unchanged.
 
+The second leg run (leg1001) showed another fault: a piece of the big glute turned inside out (-0.41 of its volume) at 15 degrees, and nothing stops a run for that. The glute is held to pelvis and thigh bone, and in a few places held spots of the two
+were neighbours in one piece. Those ten or so spots are now let go, as was already done for the spine and palm (`apart()`). With the two biggest glutes alone, leg1001 used to crawl from 15 degrees on in hundredths of a step and was stopped at
+0.6 of one; now it reaches the end, with the most squashed piece at 0.40 or more. On the same body, three of the furthest hip poses went to 67 degrees or nearly in whole steps, lowest 0.24. Look at "most squashed" in the log: below 0 means a broken shape.
+
 ### How firm slack muscle is
 
 Until 1 January 2027 every muscle was 15 kPa firm when slack. Nine muscles of the arm, leg and hand measured at rest are 2.99 to 4.50 kPa (Lacourpaille 2012, PubMed

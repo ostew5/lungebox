@@ -90,7 +90,7 @@ def muscle(z,i,grp,near=None,fine=False):
     if near is not None and 'External abdominal oblique' in str(z['names'][i]):   # its sheet goes on to the groin and the pubic bone, but our shape stops 2 cm short and that edge lifted off
         e=np.where((X[:,1]<.06)&(X[:,0]<.08))[0];b=(X[e,0]/.006).astype(int);e=e[X[e,1]<np.array([X[e[b==q],1].min() for q in b])+.006];m.fix[e]=True;m.end[e]=2;m.bone[e]=15
     if near is not None and 'Transversus abdominis' in str(z['names'][i]): sheet(m,near)
-    if near is not None or fine: apart(m)
+    if near is not None or fine or 'Gluteus maximus' in str(z['names'][i]) and not os.environ.get('NOAPART'): apart(m)   # the big glute is held to pelvis and thigh bone side by side in places, and a piece between them turned inside out as the hip opened
     I=np.repeat(T,4,1).ravel();J=np.tile(T,(1,4)).ravel();m.L=sp.csr_matrix((np.einsum('eia,eja,e->eij',g,g,V).ravel(),(I,J)),(N,N))+1e-12*sp.eye(N)
     m.phi=z[f'phi{i}'].astype(float) if f'phi{i}' in z.files else None
     f=z[f'flow{i}'];o=np.argsort(f);w=np.cumsum(V[o]);ref=f[o[np.searchsorted(w,w[-1]/2)]];ss=lambda t:np.clip(t,0,1)**2*(3-2*np.clip(t,0,1));m.ten=ss((f/ref-DN)/DN);m.ten=np.maximum(m.ten,.3*(m.fix[T].sum(1)>=1));m.mus=m.ten<.05;m.mu=(1-m.ten)*MU_M+m.ten*MU_T;m.Vn=np.bincount(T.ravel(),np.repeat(V,4),N)
