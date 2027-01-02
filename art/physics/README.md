@@ -275,11 +275,12 @@ The first leg run (leg1000) stalled twice, 30 minutes each, between 7.5 and 15 d
 bone and heel, was guessed 15 mm into the soleus. Steps that go too deep are halved, so one became four or more. Nothing was written in between either, so a slow step looked like a stuck one. In the leg, each spot
 now goes along with the piece it lies on and with its bone near its ends, unless that crushes the muscle more (`guess()` in `body.py`), and every part of a step is written to the log. With the six calf muscles alone the first
 7.5 degrees took 59 solver steps instead of 162 and ended better settled (0.17 left over, not 2.1), and it went through the place where the full leg stalled. The muscles ended within 0.2 mm typically of where they did before, the plantaris
-0.8 (5 at 95%). At rest, with all 43 muscles, far fewer spots are guessed more than 2.5 mm too deep: 511 instead of 2,570 in one test step and 734 instead of 3,599 in another. The full leg run hasn't been repeated yet. The arm and back are unchanged.
+0.8 (5 at 95%). At rest, with all 43 muscles, far fewer spots are guessed more than 2.5 mm too deep: 511 instead of 2,570 in one test step and 734 instead of 3,599 in another. With this and the glute fix below, the full leg1000 finished on the 4070 in 22 minutes at its first try, and the bend it
+stalled in took one whole step and 93 seconds. One of its two end states is poorly settled (5.4 left over, plantaris and sartorius), the last one well (0.24). The arm and back are unchanged.
 
 The second leg run (leg1001) showed another fault: a piece of the big glute turned inside out (-0.41 of its volume) at 15 degrees, and nothing stops a run for that. The glute is held to pelvis and thigh bone, and in a few places held spots of the two
 were neighbours in one piece. Those ten or so spots are now let go, as was already done for the spine and palm (`apart()`). With the two biggest glutes alone, leg1001 used to crawl from 15 degrees on in hundredths of a step and was stopped at
-0.6 of one; now it reaches the end, with the most squashed piece at 0.40 or more. On the same body, three of the furthest hip poses went to 67 degrees or nearly in whole steps, lowest 0.24. Look at "most squashed" in the log: below 0 means a broken shape.
+0.6 of one; now it reaches the end, with the most squashed piece at 0.40 or more. On the same body, three of the furthest hip poses got past 80 degrees of hip bend before they were stopped, lowest 0.22. Look at "most squashed" in the log: below 0 means a broken shape.
 
 ### How firm slack muscle is
 
